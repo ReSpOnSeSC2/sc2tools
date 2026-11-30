@@ -5,6 +5,7 @@ import { Download, GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
+import { formatNumber } from "@/lib/i18n/format";
 import { MATCHUPS, matchupUnits, measuredTiers, THIN_SAMPLE, TIER_NAMES, unitLabel,
   type Matchup, type TierName } from "@/lib/fights/model";
 import { fightPanel } from "./FightToolShell";
@@ -157,7 +158,7 @@ export function UnitTierLists() {
                   {entries.map(({ unit, count }) => (
                     <li key={unit} className="flex flex-wrap items-baseline justify-between gap-x-2 text-caption">
                       <span className="text-text">{unitLabel(unit)}</span>
-                      <span className="tabular-nums text-text-muted">{count.toLocaleString("en-US")} fights</span>
+                      <span className="tabular-nums text-text-muted">{formatNumber(count)} fights</span>
                     </li>
                   ))}
                 </ul> : <p className="text-caption text-text-muted">No units</p>}

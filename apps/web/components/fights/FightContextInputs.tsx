@@ -3,6 +3,7 @@
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { FightModel } from "@/lib/fights/model";
+import { formatNumber } from "@/lib/i18n/format";
 
 const MAX_MINUTES = 999;
 const MAX_MMR = 10_000;
@@ -42,7 +43,7 @@ export function FightContextInputs({ values, onChange }: {
 }) {
   function field(key: keyof FightContextFields, label: string, min: number, max: number) {
     const value = values[key];
-    const error = value !== "" && readInteger(value, min, max) === null ? `Enter ${min} through ${max.toLocaleString("en-US")}.` : undefined;
+    const error = value !== "" && readInteger(value, min, max) === null ? `Enter ${min} through ${formatNumber(max)}.` : undefined;
     return (
       <Field label={label} className="min-w-0" htmlFor={`fight-context-${key}`} error={error}>
         <Input type="number" min={min} max={max} step={1} inputMode="numeric" className="min-h-11"
@@ -82,7 +83,7 @@ export function FightConfidenceMethod({ evaluation }: {
         How confidence was measured
       </summary>
       <div className="space-y-2 pb-2 text-caption text-text-muted">
-        <p>Measured on {evaluation.fights.toLocaleString("en-US")} fights held out by replay. Close fights have starting army values within 30% of each other.</p>
+        <p>Measured on {formatNumber(evaluation.fights)} fights held out by replay. Close fights have starting army values within 30% of each other.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["close", "other"] as const).map((group) => {
             const values = evaluation[group];

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { formatNumber } from "@/lib/i18n/format";
 import { Toggle } from "@/components/ui/Toggle";
 import { armyValue, fightChance, RACES, THIN_SAMPLE, unitLabel, UPGRADES, ZERO_UPGRADES,
   type Army, type FightModel, type Race, type UpgradeLevels } from "@/lib/fights/model";
@@ -50,7 +51,7 @@ function ArmyEditor({ id, label, side, onChange, model }: {
     <section aria-labelledby={`${id}-heading`} className={`${fightPanel} min-w-0 space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`${id}-heading`} className="text-lg font-semibold text-text">{label}</h2>
-        {model && <span className="text-caption tabular-nums text-text-muted">{armyValue(model, side.units).toLocaleString("en-US")} resources</span>}
+        {model && <span className="text-caption tabular-nums text-text-muted">{formatNumber(armyValue(model, side.units))} resources</span>}
       </div>
       <Field label={`${label} race`} htmlFor={`${id}-race`}>
         <Select id={`${id}-race`} selectSize="lg" value={side.race}
@@ -182,7 +183,7 @@ export function FightCalculator() {
                 </div>
               </>
             )}
-            <p className="text-caption text-text-muted">{data.fightCount.toLocaleString("en-US")} recorded fights · {data.source}</p>
+            <p className="text-caption text-text-muted">{formatNumber(data.fightCount)} recorded fights · {data.source}</p>
             {!highConfidence && confidence !== null && confidence < data.confidenceThreshold &&
               <p className="text-caption text-text">Low confidence. Small differences in how this fight unfolds could change the result.</p>}
             {thin.length > 0 && <p className="text-caption text-text">Limited evidence for {thin.map(unitLabel).join(", ")}. Each appears in fewer than {THIN_SAMPLE} fights.</p>}
