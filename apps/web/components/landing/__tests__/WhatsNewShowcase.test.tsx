@@ -32,7 +32,7 @@ it("gives every card one availability label, a picture with alt text and a help 
     expect(pictures).toHaveLength(card.image.dark ? 2 : 1);
     pictures.forEach((picture) => expect(picture.getAttribute("alt")).toBe(card.image.alt));
     expect(within(article).getByRole("link").getAttribute("href")).toBe(card.link.href);
-    expect(article.textContent).toMatch(/Live now|Desktop app 0\.26\.[02]|Coming soon/);
+    expect(article.textContent).toMatch(/Live now|Desktop app \d+\.\d+\.\d+|Coming soon/);
   });
 });
 
@@ -59,7 +59,7 @@ it("marks every desktop-only card with the release that carries it", () => {
   expect(desktop.map((card) => card.id)).toEqual([...nextRelease, "randomizer-loading-card", "stream-tags", "stream-guardian"]);
   const { container } = render(<WhatsNewShowcase />);
   for (const card of desktop) {
-    const version = nextRelease.includes(card.id) ? "0.26.2" : "0.26.0";
+    const version = nextRelease.includes(card.id) ? "0.26.3" : "0.26.0";
     expect(container.querySelector(`#${card.id}-title`)!.closest("article")!.textContent).toContain(`Desktop app ${version}`);
   }
 });

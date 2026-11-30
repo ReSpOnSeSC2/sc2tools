@@ -189,7 +189,7 @@ describe("/guides/maps/[map]", () => {
     expect(within(other).queryByRole("link", { name: /Old Sun Temple/ })).toBeNull();
     expect(within(other).getByRole("link", { name: "Previous map: First Map" }).getAttribute("href")).toBe("/guides/maps/first-map");
     expect(within(other).getByRole("link", { name: "Next map: Next Map" }).getAttribute("href")).toBe("/guides/maps/next-map");
-    expect(screen.getByRole("navigation", { name: "On this page" })).toBeTruthy();
+    expect(await screen.findByRole("navigation", { name: "On this page" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Enlarge map: Old Sun Temple" }));
     expect(await screen.findByRole("dialog", { name: "Old Sun Temple map preview" })).toBeTruthy();
   });
@@ -202,7 +202,7 @@ describe("/guides/maps/[map]", () => {
     expect(container.querySelector("#other-maps")).toBeNull();
     const section = document.getElementById("best-openers")!;
     expect(within(section).getAllByRole("heading", { level: 3 }).map((node) => node.textContent)).toEqual(["PvZ", "TvZ", "ZvP"]);
-    const nav = screen.getByRole("navigation", { name: "On this page" });
+    const nav = await screen.findByRole("navigation", { name: "On this page" });
     expect(within(nav).getByRole("link", { name: "You on this map" }).getAttribute("href")).toBe("#your-map");
     expect(within(nav).queryByRole("link", { name: "Other maps" })).toBeNull();
   });

@@ -512,7 +512,7 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
-### Agent 0.26.2
+### Agent 0.26.3
 
 - New 1v1 replay analyses include compact fight summaries and timestamps for
   multi-kill moments.
@@ -521,6 +521,13 @@ corresponding GitHub Release.
   in Recent Games.
 - Preview replay renames and folder changes in Replay Librarian. Apply and undo
   a run, or opt in to organizing new synced replays automatically.
+- The Replay Librarian journal preserves full Windows file identifiers, and
+  the new replay pages link to their help articles.
+
+### Agent 0.26.2
+
+- Withdrawn from stable updates after Windows CI found a file-identifier
+  overflow in Replay Librarian. Agent 0.26.3 supersedes this release.
 
 ### Agent 0.26.1
 

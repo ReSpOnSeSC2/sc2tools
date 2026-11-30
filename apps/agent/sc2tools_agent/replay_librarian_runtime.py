@@ -89,7 +89,7 @@ class LibrarianRuntime:
                 self._changes.update(self.engine.redirects())
         except (OSError, ValueError, sqlite3.Error, ReplayArchiveJournalError):
             log.exception("replay_librarian_recovery_failed")
-        self.watcher()._librarian_moved = self.moved_source
+        self.watcher()._librarian_moved_source = self.moved_source
         threading.Thread(target=self._work, name="sc2tools-replay-librarian", daemon=True).start()
 
     def _metadata(self, path):

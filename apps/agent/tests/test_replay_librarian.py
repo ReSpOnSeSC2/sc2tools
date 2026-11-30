@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 import shutil
+import sqlite3
 import sys
 import threading
 
@@ -75,6 +76,53 @@ def test_apply_and_undo_never_overwrite_and_do_not_replan(tmp_path):
     _replay(root, "Original", b"replacement")
     assert engine.undo().changed == 0
     assert source.read_bytes() == b"replacement" and plan.moves[0].target.read_bytes() == b"fixture"
+
+
+def test_large_file_ids_survive_legacy_integer_affinity_and_restart(tmp_path, monkeypatch):
+    root, state_dir = tmp_path / "replays", tmp_path / "state"
+    source = _replay(root, "Original")
+    metadata = lambda _path: ReplayDetails(map="Map")
+    engine = ReplayLibrarian(state_dir, metadata=metadata)
+    state_dir.mkdir()
+    with sqlite3.connect(engine.path) as connection:
+        connection.execute(
+            "CREATE TABLE moves (batch INTEGER, root TEXT, source TEXT, target TEXT, "
+            "device INTEGER, inode INTEGER, size INTEGER, mtime INTEGER, phase TEXT, error TEXT)"
+        )
+
+    device, inode = (1 << 63) + 19, (1 << 124) + 37
+    original_lstat = Path.lstat
+
+    class LargeIdentity:
+        st_dev = device
+        st_ino = inode
+
+        def __init__(self, info):
+            self.info = info
+
+        def __getattr__(self, key):
+            return getattr(self.info, key)
+
+    def lstat(path):
+        info = original_lstat(path)
+        return LargeIdentity(info) if path.parent == root and path.suffix == ".SC2Replay" else info
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    plan = engine.preview(root, LibrarianOptions("{map}"))
+    assert plan.moves[0].identity[:2] == (device, inode)
+    assert engine.apply(plan).changed == 1
+    with sqlite3.connect(engine.path) as connection:
+        row = connection.execute("SELECT device, inode, typeof(device), typeof(inode) FROM moves").fetchone()
+    assert row == (f"id:{device:x}", f"id:{inode:x}", "text", "text")
+    restarted = ReplayLibrarian(state_dir, metadata=metadata)
+    assert restarted.undo().changed == 1
+    assert source.read_bytes() == b"fixture"
+
+
+def test_reads_legacy_integer_device_and_decimal_inode():
+    inode = (1 << 124) + 37
+    move = ReplayLibrarian._from_row((1, "root", "before", "after", 100, str(inode), 42, 1000))
+    assert move.identity == (100, inode, 42, 1000)
 
 
 def test_locked_and_changed_files_are_skipped(tmp_path, monkeypatch):

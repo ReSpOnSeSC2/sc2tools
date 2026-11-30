@@ -2,7 +2,7 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
-## 0.26.2
+## 0.26.3
 
 ### Added
 
@@ -12,6 +12,12 @@ All notable changes to `@sc2tools/agent` go here. Newest first.
   later. Recent Games also lists supported organizer-published replay packs.
 - Replay Librarian previews rename and folder changes before applying them,
   supports undo and can organize newly synced replays when enabled.
+
+### Fixed
+
+- Replay Librarian preserves large Windows file identifiers in its local
+  journal, so previewed changes can be applied and undone on NTFS.
+- The two new replay pages open their matching help articles.
 
 ## 0.26.1
 

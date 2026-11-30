@@ -534,7 +534,6 @@ class ReplayWatcher:
         self._capture_active = False
         self._inflight: set[str] = set()
         self._inflight_lock = threading.Lock()
-        self._librarian_moved = lambda _path: False
         self._history_backlog: deque[tuple[Path, float]] = deque()
         self._history_lock = threading.Lock()
         self._history_drain_lock = threading.Lock()
@@ -764,6 +763,10 @@ class ReplayWatcher:
 
     def _ticket_current(self, ticket):
         return not self._stop.is_set() and ticket.current(self._state)
+
+    def _librarian_moved(self, path):
+        moved_source = getattr(self, "_librarian_moved_source", None)
+        return moved_source(path) if moved_source is not None else False
 
     def _mark_replay(self, path, marker, ticket):
         # Never acquire a queue lock from this state critical section.
@@ -1875,15 +1878,8 @@ class ReplayWatcher:
                 self._finish_replay(path)
 
     def on_replay_created(self, path: Path) -> None:  # Called by _Handler.
-        # Same global pause gate as ``_sweep_once``. The watchdog
-        # observer keeps running while paused (cheap, just listens for
-        # FS events), but we drop the work on the floor — the next
-        # sweep after un-pause re-discovers the file via the
-        # filesystem walk and re-submits cleanly. This makes the
-        # Pause button feel truthful: the activity log goes quiet
-        # the moment the user clicks it, rather than continuing to
-        # log replay_parsed lines for several seconds while the
-        # process pool drains.
+        # Keep the observer running while paused, but defer new work.
+        # The next sweep after unpause finds and submits those files.
         if getattr(self._state, "paused", False):
             with self._history_lock:
                 self._history_refresh_generation += 1

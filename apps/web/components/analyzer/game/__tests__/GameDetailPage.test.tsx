@@ -587,7 +587,7 @@ describe("GameDetailPage", () => {
     expect(download.textContent).toContain("Download replay");
     expect(download.getAttribute("title")).toContain("125 KB");
     const actionLine = screen.getByRole("toolbar", { name: "Game actions" });
-    // The owner's review queue controls lead the line, then Share, Export, Download and the VOD.
+    // Review controls lead the toolbar. The two replay actions stay together before the VOD.
     const reviewQueue = await within(actionLine).findByRole("group", { name: "Review queue" });
     const actions = Array.from(actionLine.querySelectorAll("a,button")).filter(action => !action.closest("details"));
     expect(within(actionLine).getByText("Export")).toBeTruthy();
@@ -595,7 +595,10 @@ describe("GameDetailPage", () => {
       within(reviewQueue).getByRole("button", { name: "Mark to review" }),
       within(reviewQueue).getByRole("button", { name: "Mark reviewed" }),
       within(reviewQueue).getByRole("button", { name: "Review tags" }),
-      screen.getByRole("button", { name: "Share" }), download, link,
+      within(actionLine).getByRole("button", { name: "Share" }),
+      download,
+      within(actionLine).getByRole("button", { name: "Open in StarCraft" }),
+      link,
     ]);
     expect(useApiMock).toHaveBeenCalledWith(
       "/v1/games/vod-links?gameId=g1",

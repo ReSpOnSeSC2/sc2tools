@@ -60,6 +60,14 @@ def _file_info(path: Path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
+def _read_file_id(value: int | str):
+    if isinstance(value, str):
+        return int(value[3:], 16) if value.startswith("id:") else int(value)
+    if isinstance(value, int):
+        return value
+    raise ValueError("Replay identity could not be read")
+
+
 def _check_path(root: Path, path: Path):
     """Validate every existing ancestor without following a linked directory."""
     relative = path.relative_to(root)
@@ -125,7 +133,7 @@ class ReplayLibrarian:
             with connection:
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS moves (batch INTEGER, root TEXT, source TEXT, target TEXT, "
-                    "device INTEGER, inode TEXT, size INTEGER, mtime INTEGER, phase TEXT, error TEXT)"
+                    "device TEXT, inode TEXT, size INTEGER, mtime INTEGER, phase TEXT, error TEXT)"
                 )
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS options (id INTEGER PRIMARY KEY, template TEXT, "
@@ -236,7 +244,8 @@ class ReplayLibrarian:
                     device, inode, size, mtime = move.identity
                     row = db.execute(
                         "INSERT INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'moving', NULL)",
-                        (batch, str(plan.root), str(move.source), str(move.target), device, str(inode), size, mtime),
+                        # Keep opaque IDs lossless even on Windows and in legacy INTEGER columns.
+                        (batch, str(plan.root), str(move.source), str(move.target), f"id:{device:x}", f"id:{inode:x}", size, mtime),
                     )
                     prepared.append((row.lastrowid, move))
             return self._run(plan.root, prepared, skipped, undo=False)
@@ -263,8 +272,13 @@ class ReplayLibrarian:
             if not rows:
                 return MoveResult(0, ())
             root = Path(rows[0][1])
-            prepared = [(row[0], self._from_row(row).reverse()) for row in rows]
-            available, skipped = self._available(root, (move for _, move in prepared), busy, ())
+            prepared, invalid = [], []
+            for row in rows:
+                try:
+                    prepared.append((row[0], self._from_row(row).reverse()))
+                except ValueError as exc:
+                    invalid.append((Path(row[3]), str(exc)))
+            available, skipped = self._available(root, (move for _, move in prepared), busy, invalid)
             selected = set(available)
             prepared = [(row_id, move) for row_id, move in prepared if move in selected]
             self._set_phase(((row_id, None) for row_id, _ in prepared), "undoing")
@@ -273,7 +287,7 @@ class ReplayLibrarian:
     @staticmethod
     def _from_row(row):
         _, _, source, target, device, inode, size, mtime = row
-        return Move(Path(source), Path(target), (device, int(inode), size, mtime))
+        return Move(Path(source), Path(target), (_read_file_id(device), _read_file_id(inode), size, mtime))
 
     @staticmethod
     def _available(root, moves, busy, skipped):
@@ -352,10 +366,10 @@ class ReplayLibrarian:
         for row in rows:
             row_id, root = row[0], Path(row[1])
             undo = row[-1] == "undoing"
-            move = self._from_row(row[:-1])
-            if undo:
-                move = move.reverse()
             try:
+                move = self._from_row(row[:-1])
+                if undo:
+                    move = move.reverse()
                 _check_path(root, move.source)
                 _check_path(root, move.target)
                 completed = _matching_file(move.target, move.identity)

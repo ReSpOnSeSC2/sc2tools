@@ -11,6 +11,7 @@ AGENT_HELP_SLUGS = (
     "desktop-app-tray", "desktop-app-performance", "desktop-app-updates", "desktop-app-status",
     "desktop-app-import", "my-game-didnt-show-up", "desktop-app-support", "practice-hud",
     "desktop-app-settings", "desktop-app-first-run", "desktop-app-shortcuts",
+    "desktop-tournament-replays", "desktop-replay-librarian",
 )
 
 
