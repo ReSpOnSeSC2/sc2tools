@@ -289,6 +289,7 @@ coverage only while the flag stays off and are never activation evidence.
 | Label | `services/devicePairings.js:384-392` | No: metadata |
 | Heartbeat | `services/devicePairings.js:441-449`, including the guarded `sync` report | No: metadata |
 | Connection marker | `services/devicePairings.js:456-459` | No: metadata |
+| Watch later queue | `routes/replayWatch.js`, through the explicit `buildReplayWatchRouter` hand-off in `app.js` | Queue data only |
 
 Erasure is reached from `routes/me.js:779`, from `routes/clerkWebhook.js:87`
 through `services/gdpr.js:588-594`, and from the identity-deletion retry wired at
@@ -311,6 +312,12 @@ receive time, `syncReportedAt` (`services/syncReport.js`). Both are metadata:
 a pipeline `$cond` keeps a stored report that is newer than the request, so a
 delayed heartbeat never rolls it back, and no credential read projects either
 field (`services/deviceAuthTokenRead.js:52`).
+
+The replay watch router reads active device rows and updates only `replayWatchQueue`
+or the readiness time of a queued replay. It never upserts a device. The source
+inventory checks the specific app hand-off and these literal update paths
+separately from the credential writers. Browser operations require the owning
+account and device ID. Agent operations require that device's active token.
 
 `apps/api/__tests__/deviceCredentialWriterInventory.test.js` checks the source
 against its own copy of this table and fails closed. It resolves direct

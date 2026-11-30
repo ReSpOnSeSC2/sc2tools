@@ -192,7 +192,7 @@ describe("/guides/[matchup]/[build] page", () => {
       "Related",
       "Coach's notes",
     ]);
-    const nav = screen.getByRole("navigation", { name: "On this page" });
+    const nav = await screen.findByRole("navigation", { name: "On this page" });
     const linkedIds = within(nav).getAllByRole("link").map((link) => link.getAttribute("href")?.slice(1));
     expect(linkedIds).toEqual(Array.from(document.querySelectorAll("article section[id]")).map((section) => section.id));
     expect(document.querySelectorAll("[data-guide-stats-legend]")).toHaveLength(1);
@@ -296,7 +296,7 @@ describe("/guides/[matchup]/[build] page sections", () => {
     }));
     await renderPage();
     expect(screen.queryByRole("heading", { name: "Related" })).toBeNull();
-    expect(within(screen.getByRole("navigation", { name: "On this page" })).queryByRole("link", { name: "Related" })).toBeNull();
+    expect(within(await screen.findByRole("navigation", { name: "On this page" })).queryByRole("link", { name: "Related" })).toBeNull();
   });
 
   it("links only the maps whose map guide is published (the rest are plain names)", async () => {

@@ -12,6 +12,8 @@ const PUBLIC_HANDLE = /^[a-z0-9-]{1,64}$/;
 const ACK_CODES = new Set(["opened", "saved", "version_missing", "install_unknown", "open_failed",
   "not_found", "invalid_original", "download_failed", "folder_unavailable", "owner_changed", "busy"]);
 
+/** @typedef {{deviceTokens: Pick<import('mongodb').Collection, 'findOne'|'updateOne'>}} QueueStore */
+
 /** @param {number} status @param {string} code */
 function fail(status, code) {
   return Object.assign(new Error(code), { status, code });
@@ -57,24 +59,24 @@ async function openReplay(socket, replay) {
   return { code: reply.code, ...(Number.isSafeInteger(reply.build) && reply.build > 0 ? { build: reply.build } : {}) };
 }
 
-/** @param {import('mongodb').Collection} devices @param {import('mongodb').Filter<import('mongodb').Document>} scope
+/** @param {QueueStore} deps @param {import('mongodb').Filter<import('mongodb').Document>} scope
  * @param {{ id: string, gameId: string, handle: string|null }} replay */
-async function queueReplay(devices, scope, replay) {
+async function queueReplay(deps, scope, replay) {
   const now = new Date();
   const queued = { ...replay, expiresAt: new Date(now.getTime() + WATCH_QUEUE_TTL_MS), readyAt: now };
   // The paired device's existing record participates in revocation and account erasure.
   const active = {
     $filter: { input: { $ifNull: ["$replayWatchQueue", []] }, cond: { $gt: ["$$this.expiresAt", now] } },
   };
-  const update = await devices.updateOne({
+  const update = await deps.deviceTokens.updateOne({
     ...scope, $expr: { $lt: [{ $size: active }, WATCH_QUEUE_LIMIT] },
   }, [{ $set: { replayWatchQueue: { $concatArrays: [active, { $literal: [queued] }] } } }]);
   if (!update.matchedCount) throw fail(409, "replay_watch_queue_full");
   return { code: "queued" };
 }
 
-/** @param {{ auth: import('express').RequestHandler, devices: import('mongodb').Collection,
- * pairings: Pick<import('../services/devicePairings').DevicePairingsService, 'listDevices'>, io?: any }} deps */
+/** @param {QueueStore & {auth: import('express').RequestHandler,
+ * pairings: Pick<import('../services/devicePairings').DevicePairingsService, 'listDevices'>, io?: any}} deps */
 function buildReplayWatchRouter(deps) {
   const router = express.Router();
   const limit = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false,
@@ -99,14 +101,14 @@ function buildReplayWatchRouter(deps) {
       const userId = owner(req);
       const { deviceId, action, handle, gameId } = target(req.body);
       const scope = { userId, _id: new ObjectId(deviceId), revokedAt: null };
-      if (!await deps.devices.findOne(scope, { projection: { _id: 1 } })) throw fail(404, "device_unavailable");
+      if (!await deps.deviceTokens.findOne(scope, { projection: { _id: 1 } })) throw fail(404, "device_unavailable");
       const replay = { id: new ObjectId().toHexString(), gameId, handle };
       if (action === "open") {
         const devices = await onlineDevices(deps.io, userId);
         res.json(await openReplay(devices.get(deviceId), replay));
         return;
       }
-      res.status(202).json(await queueReplay(deps.devices, scope, replay));
+      res.status(202).json(await queueReplay(deps, scope, replay));
     } catch (error) { next(error); }
   });
 
@@ -114,7 +116,7 @@ function buildReplayWatchRouter(deps) {
     try {
       const scope = deviceScope(req);
       const now = new Date();
-      const row = await deps.devices.findOne({ ...scope, replayWatchQueue: { $elemMatch: { expiresAt: { $gt: now }, readyAt: { $lte: now } } } },
+      const row = await deps.deviceTokens.findOne({ ...scope, replayWatchQueue: { $elemMatch: { expiresAt: { $gt: now }, readyAt: { $lte: now } } } },
         { projection: { _id: 0, "replayWatchQueue.$": 1 } });
       const replay = row?.replayWatchQueue?.[0];
       res.json({ replay: replay ? { id: replay.id, gameId: replay.gameId, handle: replay.handle } : null });
@@ -128,10 +130,10 @@ function buildReplayWatchRouter(deps) {
       if (typeof id !== "string" || !DEVICE_ID.test(id) || typeof retry !== "boolean") throw fail(400, "invalid_replay_watch");
       if (retry) {
         const readyAt = new Date(Date.now() + 15 * 60000);
-        await deps.devices.updateOne({ ...scope, "replayWatchQueue.id": id }, { $set: { "replayWatchQueue.$.readyAt": readyAt } });
+        await deps.deviceTokens.updateOne({ ...scope, "replayWatchQueue.id": id }, { $set: { "replayWatchQueue.$.readyAt": readyAt } });
       } else {
         const pending = { $filter: { input: "$replayWatchQueue", cond: { $ne: ["$$this.id", id] } } };
-        await deps.devices.updateOne({ ...scope, "replayWatchQueue.id": id }, [{ $set: { replayWatchQueue: pending } }]);
+        await deps.deviceTokens.updateOne({ ...scope, "replayWatchQueue.id": id }, [{ $set: { replayWatchQueue: pending } }]);
       }
       res.json({ ok: true });
     } catch (error) { next(error); }

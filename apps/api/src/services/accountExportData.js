@@ -28,30 +28,18 @@ async function* exportRows(collection, filter, projection, signal) {
   checkExportSignal(signal);
 }
 
-/** @param {any} db @param {string} name @param {object} filter
+/** @param {any} db @param {string|{collection:string,name:string}} source @param {object} filter
  * @param {object|undefined} projection @param {AbortSignal|undefined} signal
  * @param {(row:any)=>any} [redact]
  * @returns {AsyncGenerator<ExportRecord>}
  */
-async function* collectionRecords(db, name, filter, projection, signal, redact = row => row) {
-  if (!db[name]) return;
+async function* collectionRecords(db, source, filter, projection, signal, redact = row => row) {
+  const { collection, name } = typeof source === "string" ? { collection: source, name: source } : source;
+  if (!db[collection]) return;
   checkExportSignal(signal);
   yield { type: "collection", name };
-  for await (const row of exportRows(db[name], filter, projection, signal)) {
+  for await (const row of exportRows(db[collection], filter, projection, signal)) {
     yield { type: "record", collection: name, row: redact(row) };
-  }
-}
-
-/** Humdingers run tape chunks (ADR 0113): stored as humdingersTapeChunks, exported as humdingersTapes.
- * @param {any} db @param {string} userId @param {AbortSignal|undefined} signal
- * @returns {AsyncGenerator<ExportRecord>}
- */
-async function* humdingersTapeRecords(db, userId, signal) {
-  if (!db.humdingersTapeChunks) return;
-  checkExportSignal(signal);
-  yield { type: "collection", name: "humdingersTapes" };
-  for await (const row of exportRows(db.humdingersTapeChunks, { userId }, { _id: 0 }, signal)) {
-    yield { type: "record", collection: "humdingersTapes", row };
   }
 }
 
@@ -143,7 +131,7 @@ async function* accountExportRecords(db, userId, options = {}) {
   yield* collectionRecords(db, "playerGoals", { userId }, { _id: 0, slot: 0, criteriaRevision: 0 }, signal);
   yield* collectionRecords(db, "humdingersSaves", { userId }, { _id: 0 }, signal);
   yield* collectionRecords(db, "humdingersPlaySessions", { userId }, { _id: 0 }, signal);
-  yield* humdingersTapeRecords(db, userId, signal);
+  yield* collectionRecords(db, { collection: "humdingersTapeChunks", name: "humdingersTapes" }, { userId }, { _id: 0 }, signal);
   yield* collectionRecords(db, "supporters", { userId }, { _id: 0, editId: 0, reviewedBy: 0 }, signal);
   // Delivery channel exports describe registrations without their credentials.
   yield* collectionRecords(db, "streamSessions", { userId }, { _id: 0 }, signal);
@@ -152,7 +140,9 @@ async function* accountExportRecords(db, userId, options = {}) {
     { _id: 0, label: 1, endpoint: 1, createdAt: 1, updatedAt: 1, lastOkAt: 1, expiresAt: 1 }, signal, pushDeviceMetadata);
   // Receipt data can include transient viewer input until dispatch completes.
   yield* collectionRecords(db, "twitchRewardReceipts", { userId, kind: "redemption" }, REWARD_ACTIVITY_PROJECTION, signal);
-  yield* collectionRecords(db, "twitchAutomationReceipts", { userId, kind: "gameClip" }, { _id: 0, accountId: 0 }, signal);
+  // Export confirmed clips as user data while keeping provider operation receipts purge-only.
+  yield* collectionRecords(db, { collection: "twitchAutomationReceipts", name: "twitchGameClips" }, { userId, kind: "gameClip", state: "created" },
+    { _id: 0, clipId: 1, title: 1, channel: 1, race: 1, unit: 1, kills: 1, gameAt: 1, createdAt: 1 }, signal);
   // The link token is a bearer credential for the public page: the archive
   // lists each share (game, dates, views) but never the token itself.
   yield* collectionRecords(db, "gameShares", { userId }, { _id: 0, activeKey: 0 }, signal);

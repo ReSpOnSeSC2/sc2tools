@@ -107,9 +107,15 @@ test("an old broadcaster's open receipt cannot advertise controls under a replac
 test("registered provider journal is purge-only; erasure deletes only this owner and snapshots cannot restore it", async () => {
   expect(GDPR_CLASSIFICATION.TWITCH_AUTOMATION_RECEIPTS).toBe("purge_only"); expect(COLLECTIONS.TWITCH_AUTOMATION_RECEIPTS).toBe("twitch_automation_receipts");
   await active(); await active("owner-B");
+  await db.twitchAutomationReceipts.insertMany([
+    { userId: "owner-A", gameKey: "clip:confirmed", kind: "gameClip", state: "created", clipId: "OwnerClip", title: "Owner's clip", accountId: "private-account", offset: 42 },
+    { userId: "owner-A", gameKey: "clip:pending", kind: "gameClip", state: "pending", clipId: "PendingClip" },
+    { userId: "owner-B", gameKey: "clip:other", kind: "gameClip", state: "created", clipId: "ForeignClip" },
+  ]);
   const gdpr = new GdprService(db, {});
   // Real erasure over disposable collections; no identity/provider adapters.
   const exported = await gdpr.export("owner-A"); expect(exported.data).not.toHaveProperty("twitchAutomationReceipts");
+  expect(exported.data.twitchGameClips).toEqual([{ clipId: "OwnerClip", title: "Owner's clip" }]);
   await gdpr.deleteAll("owner-A");
-  expect(await db.twitchAutomationReceipts.countDocuments({ userId: "owner-A" })).toBe(0); expect(await db.twitchAutomationReceipts.countDocuments({ userId: "owner-B" })).toBe(1);
+  expect(await db.twitchAutomationReceipts.countDocuments({ userId: "owner-A" })).toBe(0); expect(await db.twitchAutomationReceipts.countDocuments({ userId: "owner-B" })).toBe(2);
 });

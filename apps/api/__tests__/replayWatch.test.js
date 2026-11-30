@@ -27,7 +27,7 @@ function setup() {
     },
     io: { in: () => ({ fetchSockets: async () => sockets }) },
     pairings: { listDevices },
-    devices: deviceStore,
+    deviceTokens: deviceStore,
   }));
   app.use((/** @type {any} */ error, /** @type {import('express').Request} */ _req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ _next) => {
     res.status(error.status || 500).json({ code: error.code });

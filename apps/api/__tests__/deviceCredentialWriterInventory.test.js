@@ -38,6 +38,7 @@ const TOKEN_READ = "src/services/deviceAuthTokenRead.js";
 const GDPR = "src/services/gdpr.js";
 const BACKUPS = "src/services/userBackups.js";
 const CONNECT = "src/db/connect.js";
+const REPLAY_WATCH = "src/routes/replayWatch.js";
 const WRITE_METHODS = new Set(["insertOne", "insertMany", "updateOne", "updateMany", "replaceOne", "deleteOne",
   "deleteMany", "findOneAndUpdate", "findOneAndReplace", "findOneAndDelete", "bulkWrite", "drop", "rename",
   "initializeOrderedBulkOp", "initializeUnorderedBulkOp", "mapReduce", "dropIndex", "dropIndexes"]);
@@ -62,9 +63,11 @@ const REGISTRIES = new Set(["COLLECTIONS", "REGISTRY"]);
 const LISTS = ["DASHBOARD_COLLECTIONS", "GDPR_CLASSIFICATION", "RESTORABLE", "USER_SCOPED_COLLECTIONS"];
 const REFERENCES = {
   "scripts/relink-clerk-user.js": "read",
+  "src/app.js": "hand-off",
   "src/config/constants.js": "definition",
   [CONNECT]: "definition",
   "src/db/schemaVersioning.js": "definition",
+  [REPLAY_WATCH]: "queue data only",
   "src/services/accountExportData.js": "read",
   "src/services/accountExportPolicy.js": "definition",
   "src/services/admin.js": "read",
@@ -87,7 +90,8 @@ const WRITERS = [
   { fn: "recordHeartbeat", method: "findOneAndUpdate", kind: null },
   { fn: "recordHeartbeat", method: "updateOne", kind: null },
 ];
-const HANDOFFS = [`${PAIRINGS} handoff:readDeviceAuthSnapshot`, `${PAIRINGS} handoff:readDeviceTokenCore`];
+const HANDOFFS = ["src/app.js handoff:buildReplayWatchRouter.deviceTokens",
+  `${PAIRINGS} handoff:readDeviceAuthSnapshot`, `${PAIRINGS} handoff:readDeviceTokenCore`];
 // Writes in classified files whose receiver comes from a loop or a parameter.
 const DYNAMIC = [
   `${BACKUPS} restore deleteMany loop:RESTORABLE`,
@@ -304,7 +308,12 @@ function memberUse(access) {
 function valueUse(parent, at) {
   const passed = (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && (parent.arguments || []).includes(at);
   if (passed) return `handoff:${calleeName(parent)}`;
-  if (ts.isPropertyAssignment(parent) && parent.initializer === at) return `definition:${parent.name.getText()}`;
+  if (ts.isPropertyAssignment(parent) && parent.initializer === at) {
+    const name = parent.name.getText(), options = parent.parent, caller = options.parent;
+    if (name === "deviceTokens" && ts.isObjectLiteralExpression(options) && ts.isCallExpression(caller)
+      && caller.arguments.includes(options) && calleeName(caller) === "buildReplayWatchRouter") return `handoff:buildReplayWatchRouter.${name}`;
+    return `definition:${name}`;
+  }
   return isTest(parent, at) ? "test" : `escape:${ts.SyntaxKind[parent.kind]}`;
 }
 
@@ -535,12 +544,24 @@ test("ADR 0072: every file naming the collection, or a list that names it, is cl
 test("ADR 0072: the collection is used only by reads, listed writers, listed hand-offs and the context", () => {
   const uses = allFiles().flatMap(tokenUses);
   expect(uses.filter(use => use.use.startsWith("escape:")).map(use => `${use.file} ${use.fn} ${use.use}`)).toEqual([]);
-  const writes = uses.filter(use => use.use.startsWith("write:"))
+  const writes = uses.filter(use => use.use.startsWith("write:") && use.file !== REPLAY_WATCH)
     .map(use => `${use.file} ${use.fn} ${use.call.expression.name.text} ${runKindOf(runCallOf(use.call))}`);
   expect(writes.sort()).toEqual(WRITERS.map(w => `${PAIRINGS} ${w.fn} ${w.method} ${w.kind}`).sort());
   expect(uses.filter(use => use.use.startsWith("handoff:")).map(use => `${use.file} ${use.use}`).sort()).toEqual(HANDOFFS);
   expect(uses.filter(use => use.use.startsWith("definition:")).map(use => `${use.file} ${use.use}`))
     .toEqual([`${CONNECT} definition:deviceTokens`]);
+});
+
+test("ADR 0072: the replay watch hand-off only updates queue data on an existing device", () => {
+  const writes = tokenUses(REPLAY_WATCH).filter(use => use.use.startsWith("write:"));
+  expect(writes.map(({ fn, call, use }) => {
+    const sets = setStages(call.arguments[1]);
+    return [fn, use, sets?.flatMap(set => set.properties.map(memberName)), mayUpsert(call), ts.isAwaitExpression(outer(call))];
+  })).toEqual([
+    ["queueReplay", "write:updateOne", ["replayWatchQueue"], false, true],
+    ["buildReplayWatchRouter", "write:updateOne", ["replayWatchQueue.$.readyAt"], false, true],
+    ["buildReplayWatchRouter", "write:updateOne", ["replayWatchQueue"], false, true],
+  ]);
 });
 
 test("ADR 0072: no read, pipeline stage or database-level call can write the collection", () => {

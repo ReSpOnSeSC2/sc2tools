@@ -1684,7 +1684,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   app.use("/v1/devices/obs", buildObsSourcesRouter({ auth, io: deps.io }));
   app.use("/v1/me/sync-health", buildSyncHealthActionsRouter({ auth, users: deps.db.users, pairings: services.pairings, io: deps.io }));
   app.use("/v1/me/reanalysis", buildReanalysisRouter({ auth, reanalysis: services.reanalysis }));
-  app.use("/v1/me/replay-watch", buildReplayWatchRouter({ auth, io: deps.io, devices: deps.db.deviceTokens, pairings: services.pairings }));
+  app.use("/v1/me/replay-watch", buildReplayWatchRouter({ auth, io: deps.io, deviceTokens: deps.db.deviceTokens, pairings: services.pairings }));
   app.use(SERVICE.ROUTE_PREFIX, buildPlaybackArtifactsRouter({ playbackArtifacts: services.playbackArtifacts, auth }));
   app.use(SERVICE.ROUTE_PREFIX, buildSessionsRouter({ sessionHistory: services.sessionHistory, auth }));
   // Email allowlist — the deterministic admin path. Lower-cased at load;
