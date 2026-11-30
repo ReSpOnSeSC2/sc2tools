@@ -14,8 +14,9 @@ Browser-only analysis keeps it local unless the user explicitly uploads.
 
 The public Fight Calculator runs a versioned offline fit in the browser.
 Trees, aggregate sample counts and tier weights are the only learned data
-published. All training folds are grouped by game. The first fit comes from
-one player's corpus, and a pooled fit requires five consenting accounts.
+published. Duplicate replays are removed before splitting, and all fights
+and both viewpoints from a game stay in the same fold. The first fit comes
+from one player's corpus, and a pooled fit requires five consenting accounts.
 
 ## Consequences
 

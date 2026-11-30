@@ -40,7 +40,10 @@ describe("fight model", () => {
     const samples = JSON.parse(readFileSync(new URL("./__fixtures__/predictions-context.json", import.meta.url), "utf8")) as
       Array<{ a: Army; b: Army; aUpgrades: string[]; bUpgrades: string[]; context: FightContext; chance: number }>;
     expect(contextualModel.requiredContext).toBe(true);
-    expect(contextualModel.confidenceThresholds).toEqual({ close: 0.785, other: 0.765 });
+    for (const group of ["close", "other"] as const) {
+      expect(contextualModel.confidenceThresholds?.[group]).toBeGreaterThanOrEqual(0.5);
+      expect(contextualModel.confidenceThresholds?.[group]).toBeLessThanOrEqual(1);
+    }
     for (const { a, b, aUpgrades, bUpgrades, context, chance } of samples) {
       expect(fightChance(contextualModel, a, b, levels(aUpgrades), levels(bUpgrades))).toBeNull();
       expect(fightChance(contextualModel, a, b, levels(aUpgrades), levels(bUpgrades), context)).toBeCloseTo(chance, 12);

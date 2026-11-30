@@ -10,7 +10,7 @@ test("restores armies and reacts to changes in composition", async ({ page }, in
   const original = await main.getByText(/Army A \d+%/).innerText();
   await main.getByLabel("Stalker count for Army A").fill("2");
   await expect(main.getByText(/Army A \d+%/)).not.toHaveText(original);
-  await expect(main.getByText("13,397 recorded fights", { exact: false })).toBeVisible();
+  await expect(main.getByText(/\d[\d,]* recorded fights/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -57,6 +57,7 @@ test("withholds high-confidence estimates, explains coverage, and restores share
   await marineCount.fill("24");
   await expect(prediction).toHaveText("Army A 77%");
   await main.getByText("How confidence was measured").click();
+  await expect(main.getByText(/Duplicate replays were removed before the test split/)).toBeVisible();
   for (const value of ["93.29%", "54.97%", "80.45%", "96.58%", "88.4%", "93.32%"]) {
     await expect(main.getByText(value, { exact: true })).toBeVisible();
   }

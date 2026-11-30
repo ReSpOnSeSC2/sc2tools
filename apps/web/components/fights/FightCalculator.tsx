@@ -130,14 +130,17 @@ export function FightCalculator() {
   const chance = data && (!highConfidence || context)
     ? fightChance(data, a.units, b.units, a.upgrades, b.upgrades, context) : null;
   const confidence = chance === null ? null : Math.max(chance, 1 - chance);
-  let withheld = false;
+  let withheld: string | null = null;
   if (highConfidence && data && confidence !== null) {
     const aValue = armyValue(data, a.units);
     const bValue = armyValue(data, b.units);
-    const group = Math.max(aValue, bValue) <= 1.3 * Math.min(aValue, bValue) ? "close" : "other";
+    const group = 10 * Math.max(aValue, bValue) <= 13 * Math.min(aValue, bValue) ? "close" : "other";
     const threshold = data.confidenceThresholds?.[group];
-    withheld = !data.requiredContext || typeof threshold !== "number" || !Number.isFinite(threshold)
-      || !Number.isFinite(confidence) || confidence < threshold;
+    if (!data.requiredContext || typeof threshold !== "number" || !Number.isFinite(threshold)) {
+      withheld = "Estimate withheld. This fight group has insufficient high-confidence results in validation.";
+    } else if (!Number.isFinite(confidence) || confidence < threshold) {
+      withheld = "Estimate withheld. Model confidence falls below this mode’s threshold.";
+    }
   }
   const thin = data ? [...new Set([...Object.keys(a.units), ...Object.keys(b.units)])]
     .filter((unit) => (a.units[unit] || b.units[unit]) && (data.units[unit]?.fights ?? 0) < THIN_SAMPLE) : [];
@@ -172,7 +175,7 @@ export function FightCalculator() {
             ) : chance === null ? (
               <p className="text-body text-text-muted">Add at least one unit to each army to estimate a chance.</p>
             ) : withheld ? (
-              <p className="text-body text-text-muted">Estimate withheld. Model confidence falls below this mode’s threshold.</p>
+              <p className="text-body text-text-muted">{withheld}</p>
             ) : (
               <>
                 <div className="flex flex-wrap justify-between gap-2 text-lg font-semibold tabular-nums text-text">

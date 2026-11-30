@@ -74,6 +74,10 @@ export function FightContextInputs({ values, onChange }: {
 
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
+function formatRate(rate: number | null) {
+  return rate === null ? "Unavailable" : percent.format(rate);
+}
+
 export function FightConfidenceMethod({ evaluation }: {
   evaluation: NonNullable<FightModel["confidenceEvaluation"]>;
 }) {
@@ -83,7 +87,11 @@ export function FightConfidenceMethod({ evaluation }: {
         How confidence was measured
       </summary>
       <div className="space-y-2 pb-2 text-caption text-text-muted">
-        <p>Measured on {formatNumber(evaluation.fights)} fights held out by replay. Close fights have starting army values within 30% of each other.</p>
+        <p>
+          Measured on {formatNumber(evaluation.fights)} rated fights from one player’s replay collection.
+          Duplicate replays were removed before the test split. In a close fight, the larger army’s
+          starting mineral and gas value is at most 30% higher than the smaller army’s.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["close", "other"] as const).map((group) => {
             const values = evaluation[group];
@@ -91,15 +99,14 @@ export function FightConfidenceMethod({ evaluation }: {
               <div key={group} className="rounded-lg border border-line bg-bg-subtle/40 p-3">
                 <p className="font-semibold text-text">{group === "close" ? "Close fights" : "Other fights"}</p>
                 <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 tabular-nums">
-                  <dt>Accuracy when an estimate was shown</dt><dd>{percent.format(values.accuracy)}</dd>
-                  <dt>Share of fights shown</dt><dd>{percent.format(values.coverage)}</dd>
-                  <dt>Accuracy across all fights in this group</dt><dd>{percent.format(values.overall)}</dd>
+                  <dt>Accuracy when an estimate was shown</dt><dd>{formatRate(values.accuracy)}</dd>
+                  <dt>Share of fights shown</dt><dd>{formatRate(values.coverage)}</dd>
+                  <dt>Accuracy before filtering</dt><dd>{formatRate(values.overall)}</dd>
                 </dl>
               </div>
             );
           })}
         </div>
-        <p>These figures describe past predictions. A new fight can play out differently.</p>
       </div>
     </details>
   );

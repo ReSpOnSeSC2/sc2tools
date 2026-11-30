@@ -5,16 +5,18 @@ export contains fitted weights and aggregates, with no game IDs or players.
 """
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
+import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit
 from threadpoolctl import threadpool_limits
 
 
@@ -25,7 +27,70 @@ from core.fight_summary import ARMY_VALUE  # noqa: E402
 
 UNITS = sorted(ARMY_VALUE)
 UPGRADES = ("Weapons", "Armors", "Shields")
-CONTEXT_THRESHOLDS = {"close": 0.785, "other": 0.765}
+CONTEXT_ACCURACY_TARGETS = {"close": .90, "other": .95}
+MINIMUM_VALIDATION_FIGHTS = 100
+REPLAY_DIGEST = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def _engagement_signature(fight):
+    sides = tuple({
+        field: fight[field + side] for field in ("c", "u", "v", "f")
+    } for side in ("a", "b"))
+    context = fight["t0"], fight["dur"], fight["in_base"]
+    orientation = (fight["mu"], fight["mmr"], sides)
+    reversed_orientation = (fight["mu"][::-1], fight["mmr"][::-1], sides[::-1])
+    return min(json.dumps((context, view), sort_keys=True, separators=(",", ":"))
+               for view in (orientation, reversed_orientation))
+
+
+def deduplicate_fights(fights):
+    """Keep one complete set per replay bytes ID or exact engagement multiset."""
+    sources = defaultdict(list)
+    for fight in fights:
+        sources[fight["f"]].append(fight)
+    # Union on either identity so partially duplicated sources cannot bridge a split.
+    parents = {key: key for key in sources}
+
+    def find(key):
+        while parents[key] != key:
+            parents[key] = parents[parents[key]]
+            key = parents[key]
+        return key
+
+    linked, identities = {}, {}
+    for key, rows in sorted(sources.items()):
+        records = "\n".join(sorted(_engagement_signature(row) for row in rows))
+        records_id = "records:" + hashlib.sha256(records.encode()).hexdigest()
+        supplied = [row["replaySha256"] for row in rows if row.get("replaySha256") is not None]
+        if any(not isinstance(digest, str) or not REPLAY_DIGEST.fullmatch(digest) for digest in supplied):
+            raise ValueError("A source's replaySha256 must be one consistent SHA-256 hex digest")
+        digests = {digest.lower() for digest in supplied}
+        if len(digests) > 1:
+            raise ValueError("A source's replaySha256 must be one consistent SHA-256 hex digest")
+        replay_id = "replay:" + next(iter(digests)) if digests else None
+        identities[key] = replay_id or records_id
+        for evidence in (records_id, replay_id):
+            if evidence is not None:
+                parents[find(key)] = find(linked.setdefault(evidence, key))
+
+    families = defaultdict(list)
+    for key in sources:
+        families[find(key)].append(key)
+    result = []
+    for family in families.values():
+        key = min(family, key=lambda item: (-len(sources[item]), item))
+        # Prefer the stable bytes identity for future collections, otherwise
+        # use a content key independent of where the replay was copied.
+        family_ids = [identities[item] for item in family]
+        group = min([identity for identity in family_ids if identity.startswith("replay:")] or family_ids)
+        result.extend({**row, "f": group} for row in sources[key])
+    return sorted(result, key=lambda row: (row["f"], row["t0"]))
+
+
+def close_armies(fight):
+    totals = [sum(army.get(unit, 0) * value for unit, value in ARMY_VALUE.items())
+              for army in (fight["ca"], fight["cb"])]
+    return 10 * max(totals) <= 13 * min(totals)
 
 
 def army_features(army, upgrades):
@@ -65,24 +130,39 @@ def finite_threshold(value):
     return math.copysign(sys.float_info.max, value) if math.isinf(value) else float(value)
 
 
-def context_evaluation(vectors, targets, groups, close):
-    # This split was set before the comparison. Confidence cutoffs came
-    # from a separate validation split inside dev, never from these games.
-    dev, test = next(GroupShuffleSplit(n_splits=1, test_size=.20, random_state=44319).split(vectors, targets, groups))
-    estimator = classifier().fit(vectors[dev], targets[dev])
-    direct = estimator.predict_proba(vectors[test])[:, 1]
-    reverse = estimator.predict_proba(vectors[test ^ 1])[:, 1]
+def predictions(estimator, vectors, targets, selected):
+    direct = estimator.predict_proba(vectors[selected])[:, 1]
+    reverse = estimator.predict_proba(vectors[selected ^ 1])[:, 1]
     chance = (direct + 1 - reverse) / 2
-    hits = np.where(chance == 0.5, 0.5, (chance > 0.5) == targets[test])
+    hits = np.where(chance == 0.5, 0.5, (chance > 0.5) == targets[selected])
     confidence = np.maximum(chance, 1 - chance)
-    with_ratings = np.isfinite(vectors[test, -9:-7]).all(axis=1)
-    result = {"fights": int(with_ratings.sum()) // 2}
+    return hits, confidence
+
+
+def select_threshold(hits, confidence, eligible, target):
+    # Smallest cutoff meeting the target on at least 100 validation fights.
+    for step in range(500, 991, 5):
+        cutoff = step / 1000
+        selected = eligible & (confidence >= cutoff)
+        if selected.sum() >= MINIMUM_VALIDATION_FIGHTS and hits[selected].mean() >= target:
+            return cutoff
+    return None
+
+
+def accuracy(hits, mask):
+    return round(float(hits[mask].mean()), 4) if mask.any() else None
+
+
+def evaluate_confidence(hits, confidence, eligible, close, thresholds):
+    result = {"fights": int(eligible.sum())}
     for bucket, is_close in (("close", True), ("other", False)):
-        mask = (close[test] == is_close) & with_ratings
-        selected = mask & (confidence >= CONTEXT_THRESHOLDS[bucket])
-        result[bucket] = {"accuracy": round(float(hits[selected].mean()), 4) if selected.any() else None,
+        mask = (close == is_close) & eligible
+        threshold = thresholds[bucket]
+        selected = mask & (confidence >= threshold) if threshold is not None else np.zeros_like(mask)
+        result[bucket] = {"accuracy": accuracy(hits, selected),
                           "coverage": round(float(selected.sum() / mask.sum()), 4) if mask.any() else None,
-                          "overall": round(float(hits[mask].mean()), 4) if mask.any() else None}
+                          "overall": accuracy(hits, mask), "fights": int(mask.sum()),
+                          "shownFights": int(selected.sum())}
     return result
 
 
@@ -127,17 +207,34 @@ def tiers(fights):
 
 
 def fit(fights, use_context=False):
+    original_count = len(fights)
+    fights = deduplicate_fights(fights)
     vectors, targets, groups = (np.asarray(values) for values in zip(*rows_for(fights, use_context)))
-    hits = np.empty(len(targets))
-    ratio = np.exp(vectors[:, 2 * (len(UNITS) + len(UPGRADES))])
-    close = (ratio >= 1 / 1.3) & (ratio <= 1.3)
-    for train, test in GroupKFold(n_splits=5).split(vectors, targets, groups):
-        estimator = classifier().fit(vectors[train], targets[train])
-        direct = estimator.predict_proba(vectors[test])[:, 1]
-        reverse = estimator.predict_proba(vectors[test ^ 1])[:, 1]
-        chance = (direct + 1 - reverse) / 2
-        hits[test] = np.where(chance == 0.5, 0.5, (chance > 0.5) == targets[test])
-    model = classifier().fit(vectors, targets)
+    close = np.repeat([close_armies(fight) for fight in fights], 2)
+    with_ratings = np.isfinite(vectors[:, -9:-7]).all(axis=1) if use_context else np.ones(len(targets), dtype=bool)
+    dev, test = next(GroupShuffleSplit(n_splits=1, test_size=.20, random_state=44319).split(vectors, targets, groups))
+    train, valid = next(GroupShuffleSplit(n_splits=1, test_size=.25, random_state=1003)
+                        .split(vectors[dev], targets[dev], groups[dev]))
+    train, valid = dev[train], dev[valid]
+    # Train on both perspectives, but score each fight exactly once.
+    valid, test = valid[valid % 2 == 0], test[test % 2 == 0]
+    selector = classifier().fit(vectors[train], targets[train])
+    valid_hits, valid_confidence = predictions(selector, vectors, targets, valid)
+    base_threshold = None
+    if use_context:
+        thresholds = {
+            bucket: select_threshold(valid_hits, valid_confidence, with_ratings[valid] & (close[valid] == (bucket == "close")), target)
+            for bucket, target in CONTEXT_ACCURACY_TARGETS.items()
+        }
+    else:
+        base_threshold = select_threshold(valid_hits, valid_confidence, with_ratings[valid], .90)
+    # Freeze the cutoffs first. The exported estimator trains on development
+    # games only and is evaluated on test games it never fits.
+    model = classifier().fit(vectors[dev], targets[dev])
+    hits, confidence = predictions(model, vectors, targets, test)
+    test_eligible = with_ratings[test]
+    training_groups = set(groups[dev])
+    training_fights = [fight for fight in fights if fight["f"] in training_groups]
     trees = []
     for (tree,) in model._predictors:
         trees.append([
@@ -146,19 +243,25 @@ def fit(fights, use_context=False):
              int(node["left"]), int(node["right"])]
             for node in tree.nodes
         ])
-    unit_fights = Counter(unit for row in fights for unit in (row["ca"].keys() | row["cb"].keys()))
+    unit_fights = Counter(unit for row in training_fights for unit in (row["ca"].keys() | row["cb"].keys()))
     artifact = {
         "version": 2, "source": "Early data from one player", "fightCount": len(fights),
-        "accuracy": round(float(hits.mean()), 4), "closeAccuracy": round(float(hits[close].mean()), 4),
-        "otherAccuracy": round(float(hits[~close].mean()), 4),
-        "confidenceThreshold": 0.65,
+        "sourceFightCount": original_count, "trainingFightCount": len(training_fights),
+        "heldOutGameCount": len(set(groups[test])), "heldOutFightCount": int(test_eligible.sum()),
+        "accuracy": accuracy(hits, test_eligible), "closeAccuracy": accuracy(hits, test_eligible & close[test]),
+        "otherAccuracy": accuracy(hits, test_eligible & ~close[test]),
+        "confidenceThreshold": .65 if use_context or base_threshold is None else base_threshold,
         "units": {unit: {"value": ARMY_VALUE[unit], "fights": unit_fights[unit]} for unit in UNITS},
-        "tiers": tiers(fights), "intercept": float(model._baseline_prediction.item()), "trees": trees,
+        "tiers": tiers(training_fights), "intercept": float(model._baseline_prediction.item()), "trees": trees,
     }
     if use_context:
         artifact["requiredContext"] = True
-        artifact["confidenceThresholds"] = CONTEXT_THRESHOLDS
-        artifact["confidenceEvaluation"] = context_evaluation(vectors, targets, groups, close)
+        artifact["confidenceThresholds"] = thresholds
+        artifact["confidenceEvaluation"] = evaluate_confidence(hits, confidence, test_eligible, close[test], thresholds)
+    else:
+        artifact["confidenceEvaluation"] = evaluate_confidence(
+            hits, confidence, test_eligible, close[test], {"close": base_threshold, "other": base_threshold},
+        )
     return artifact, model
 
 
@@ -198,8 +301,10 @@ def main():
     for path, document in ((output, artifact), (fixture, samples)):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
-    print(f"{artifact['fightCount']} fights, {artifact['accuracy']:.1%} held-out game accuracy, "
-          f"{artifact['closeAccuracy']:.1%} for close fights")
+    metrics = {key: artifact[key] for key in ("sourceFightCount", "fightCount", "trainingFightCount",
+                                             "heldOutGameCount", "heldOutFightCount", "accuracy", "closeAccuracy",
+                                             "otherAccuracy", "confidenceEvaluation")}
+    print(json.dumps(metrics, indent=2))
 
 
 if __name__ == "__main__":

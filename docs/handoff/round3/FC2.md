@@ -1,34 +1,51 @@
 # FC2 Fight model
 
 Run `python scripts/fit-fight-model.py <local-fights.jsonl>` with NumPy and
-scikit-learn to regenerate the public artifact. The server serves a static
-file. Refitting uses five grouped folds so both views of an engagement and
-all other engagements from the same game stay in the same fold.
+scikit-learn to regenerate the default artifact. Add `--context` for the
+model that uses the pre-fight clock, both ratings, and both races. The
+artifacts contain static model weights, per-unit counts, and matchup tier
+weights. The raw corpus and replay identifiers stay local.
 
-The fitted artifact represents 13,397 decisive fights with 85.3% accuracy
-across the held-out folds and 78.0% on close armies. The JavaScript evaluator matches the Python
-predictions and averages both orientations so swapping sides complements
-the chance. The artifact publishes aggregate values, counts, tree weights
-and per-matchup tier weights. It includes no game IDs or player names.
+The source contained 13,397 scored engagements across 9,011 path-based
+groups. Exact duplicate engagement sets crossed the old splits and
+affected 959 contextual holdout fights and 971 default holdout fights.
+The corrected trainer keeps one complete set per replay. It prefers a
+local input's `replaySha256` of the original replay bytes and also groups
+identical full engagement multisets, regardless of side orientation.
+This corpus has no replay-byte digests or match dates, so the correction
+uses exact engagement sets. Separate patch and chronological validation
+remain open.
 
-An additional grouped holdout kept 2,723 fights in 1,803 games unseen during
-model selection. Composition shares, resource differences and unit diversity
-improved the selected fit to 85.4% overall and 78.3% on close armies on that
-holdout. A confidence cutoff of 65%, selected on validation games, gave
-90.0% correctness at 85.2% coverage. The calculator flags estimates below
-that cutoff. These are results from one player's corpus.
+The corrected corpus contains 10,504 decisive fights across 7,043 replay
+groups. The initial training, validation, and test partitions contain
+4,225, 1,409, and 1,409 disjoint replay groups respectively. Validation
+chooses confidence cutoffs using at least 100 fights in the applicable
+group. The published estimators train on the combined development
+partition of 8,330 fights and never fit the test partition. Training uses
+both perspectives. Evaluation averages the two predictions and counts
+each fight once, with half credit for a model tie.
 
-The artifact is labeled as early data from one player. There is no public
-cross-account model. A future pooled artifact needs at least five distinct
-consenting contributors before it may be published.
+Close means the larger starting army's mineral-plus-gas value is at most
+1.3 times the smaller. The default model scores 83.69% across all 2,174
+test fights. The contextual model scores 84.63% across the 2,147 test
+fights with both ratings. The table separates scoring every eligible
+fight from scoring only fights that passed the contextual cutoff.
 
-The optional high-confidence calculator uses the pre-fight clock, ratings
-and races. Refit it with the same command plus `--context`. Its separate
-evaluation contains 2,652 held-out fights with both ratings available.
-With no cutoff, the model reached 80.6% on close fights and 93.4% on the rest.
-On the subgroup meeting the confidence cutoff, it reached 93.3% at 55.1%
-coverage for close fights and 96.6% at 88.5% coverage for the rest.
-The UI leaves lower-confidence fights unrated in this mode.
+| Test group | Default accuracy | Contextual accuracy | High-confidence accuracy | High-confidence coverage |
+| --- | --- | --- | --- | --- |
+| Close | 75.97% of 1,009 | 77.52% of 992 | 94.57% of 368 | 37.10% |
+| Other | 90.39% of 1,165 | 90.74% of 1,155 | 94.81% of 983 | 85.11% |
+
+The current evaluation covers decisive 1v1 fights from one player's replay
+collection. Counting every fight would require evaluation on small,
+indecisive, and reinforcement-heavy engagements that this corpus excluded.
+The target is which army loses a smaller share of its starting value.
+The evaluation measures accuracy and coverage. Probability calibration
+would require a separate study. A future pooled artifact needs at least
+five distinct consenting contributors before publication.
+
+Trainer regressions run with
+`python -m unittest discover -s scripts -p test_fit_fight_model.py`.
 
 ## Owner checks
 

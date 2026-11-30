@@ -48,7 +48,8 @@ corresponding GitHub Release.
   smaller share of its starting value. Unit Tier Lists adds recorded matchup
   rankings, shareable personal rankings and image export.
 - The optional high-confidence Fight Calculator mode uses the pre-fight time
-  and both ratings. It leaves fights without enough confidence unrated.
+  and both ratings. It leaves fights without enough confidence unrated and
+  shows accuracy and coverage on a test set with duplicate replays removed.
 - Stream Dock can show and download automatic Twitch clips, and streamers can
   opt in to the public Clip Wall. Twitch authorization and server enablement
   are required.

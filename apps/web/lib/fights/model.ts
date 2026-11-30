@@ -3,7 +3,7 @@ export type Matchup = (typeof MATCHUPS)[number];
 export type Army = Record<string, number>;
 export type UpgradeLevels = readonly [number, number, number];
 export type FightContext = { elapsedSeconds: number; aMmr: number; bMmr: number; aRace: Race; bRace: Race };
-type ConfidenceEvaluation = { accuracy: number; coverage: number; overall: number };
+type ConfidenceEvaluation = { accuracy: number | null; coverage: number | null; overall: number | null };
 type TreeNode = [score: number] | [feature: number, threshold: number, left: number, right: number];
 type TierRow = [unit: string, fights: number, score: number];
 
@@ -16,7 +16,7 @@ export type FightModel = {
   otherAccuracy?: number;
   confidenceThreshold: number;
   requiredContext?: boolean;
-  confidenceThresholds?: { close: number; other: number };
+  confidenceThresholds?: { close: number | null; other: number | null };
   confidenceEvaluation?: { close: ConfidenceEvaluation; other: ConfidenceEvaluation; fights: number };
   units: Record<string, { value: number; fights: number }>;
   tiers: Record<Matchup, TierRow[]>;
