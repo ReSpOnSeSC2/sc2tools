@@ -34,7 +34,7 @@ def _length(value):
     return f"{seconds // 3600}:{seconds // 60 % 60:02}:{seconds % 60:02}" if seconds >= 3600 else f"{seconds // 60}:{seconds % 60:02}"
 
 
-def build_recent_games(parent, *, QtCore, QtGui, QtWidgets, open_game, reveal, retry, open_help):
+def build_recent_games(parent, *, QtCore, QtGui, QtWidgets, open_game, reveal, retry, open_help, watch_later_library=None):
     class GamesModel(QtCore.QAbstractTableModel):
         def __init__(self):
             super().__init__(parent)
@@ -160,10 +160,23 @@ def build_recent_games(parent, *, QtCore, QtGui, QtWidgets, open_game, reveal, r
             layout.setContentsMargins(theme.PAGE_MARGIN_X, theme.PAGE_MARGIN_Y, theme.PAGE_MARGIN_X, theme.PAGE_MARGIN_Y)
             title = QtWidgets.QLabel("Recent games")
             title.setObjectName("h1")
-            layout.addWidget(title)
+            heading = QtWidgets.QHBoxLayout()
+            heading.addWidget(title, 1)
+            if watch_later_library is not None:
+                open_watch_later = QtWidgets.QPushButton("Open Watch later")
+                open_watch_later.setMinimumHeight(36)
+                open_watch_later.setToolTip("Find replays sent to this PC from the website")
+                open_watch_later.clicked.connect(self._open_watch_later)
+                heading.addWidget(open_watch_later)
+            layout.addLayout(heading)
             explanation = page_description("Every replay this PC uploaded. Double-click a game to open its analysis. "
                                            "Right-click for the replay file, error details or Retry.", QtWidgets)
             layout.addWidget(explanation)
+            if watch_later_library is not None:
+                self._watch_later_status = page_description("", QtWidgets)
+                self._watch_later_status.setAccessibleName("Watch later folder status")
+                self._watch_later_status.hide()
+                layout.addWidget(self._watch_later_status)
             self.controls_panel = QtWidgets.QWidget()
             self.controls_panel.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             self._controls_layout = QtWidgets.QGridLayout(self.controls_panel)
@@ -237,6 +250,20 @@ def build_recent_games(parent, *, QtCore, QtGui, QtWidgets, open_game, reveal, r
             self.skip_layout.setContentsMargins(0, 0, 0, 0)
             layout.addWidget(self.skip_panel)
             self.refresh_counts()
+
+        def _open_watch_later(self):
+            from ..reanalysis import ItemFailure
+            from ..replay_watch import watch_later_folder
+
+            message = ""
+            try:
+                folder = watch_later_folder(watch_later_library.config, watch_later_library.state)
+                if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder))):
+                    message = "Couldn’t open the Watch later folder in the file manager."
+            except (ItemFailure, OSError):
+                message = "Couldn’t find a writable Watch later folder outside your replay sync folders."
+            self._watch_later_status.setText(message)
+            self._watch_later_status.setVisible(bool(message))
 
         def _reflow_controls(self):
             if not hasattr(self, "date"):

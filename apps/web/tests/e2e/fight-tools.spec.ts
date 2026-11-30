@@ -1,6 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { checkAccessibility } from "./accessibility-check";
 
+test("navigates between the fight tools and back to the Tools page", async ({ page }) => {
+  await page.goto("/fight-calculator");
+  const nav = page.getByRole("navigation", { name: "Fight tools" });
+  await nav.getByRole("link", { name: "Unit Tier Lists" }).click();
+  await expect(page).toHaveURL(/\/unit-tier-lists$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Unit Tier Lists" })).toBeVisible();
+  await nav.getByRole("link", { name: "Fight Calculator" }).click();
+  await expect(page).toHaveURL(/\/fight-calculator$/);
+  await nav.getByRole("link", { name: "All tools" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Explore SC2 Tools" })).toBeVisible();
+});
+
 test("restores armies and reacts to changes in composition", async ({ page }, info) => {
   await page.goto("/fight-calculator?a=P%2C100%2CStalker%3A8&b=T%2C010%2CMarine%3A16");
   const main = page.getByRole("main");

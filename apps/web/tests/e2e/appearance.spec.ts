@@ -90,9 +90,12 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 900 });
       for (const audience of ["out", "player"] as const) {
         await page.evaluate(mode => (window as MobileFixtureWindow).fixtureMobileAuth(mode), audience);
-        const tools = header.getByRole("link", { name: "Tools", exact: true });
+        const tools = header.getByRole("button", { name: "Tools", exact: true });
         await expect(tools).toBeVisible();
-        await expect(tools).toHaveAttribute("href", "/tools");
+        await tools.click();
+        await expect(page.getByRole("dialog", { name: "Tool shortcuts" }).getByRole("link", { name: "All tools" })).toHaveAttribute("href", "/tools");
+        await page.keyboard.press("Escape");
+        await expect(tools).toBeFocused();
         const names = audience === "out" ? ["Sign in", "Get started"] : ["Open app"];
         for (const name of names) {
           const link = header.getByRole("link", { name, exact: true });
@@ -160,7 +163,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect(home).toHaveAttribute("href", "/");
       await expect(sheet.getByRole("link", { name: "Guides", exact: true })).toHaveAttribute("aria-current", "page");
       expect(await sheet.getByRole("navigation", { name: "Primary", exact: true }).locator("ul a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))))
-        .toEqual(["/try", "/tools", "/stream-studio", "/guides", "/community", "/reviews", "/help", "/download"]);
+        .toEqual(["/try", "/tools", "/fight-calculator", "/unit-tier-lists", "/live", "/clip-wall",
+          "/stream-studio", "/guides", "/community", "/reviews", "/help", "/download"]);
       await expect(sheet.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?redirect_url=%2Fguides%2Fpvz");
       await expect(sheet.getByRole("link", { name: "Get started", exact: true })).toHaveAttribute("href", "/sign-up?redirect_url=%2Fguides%2Fpvz");
       await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);

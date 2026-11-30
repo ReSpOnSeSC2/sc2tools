@@ -6,5 +6,7 @@ const intro = "Rank StarCraft II units by matchup and compare your list with obs
 export const metadata = pageMetadata({ title: "Unit Tier Lists", description: intro, canonical: "/unit-tier-lists" });
 
 export default function UnitTierListsPage() {
-  return <FightToolShell title="Unit Tier Lists" intro={intro}><UnitTierLists /></FightToolShell>;
+  return <FightToolShell title="Unit Tier Lists" intro={intro} relatedTool={{ href: "/fight-calculator", label: "Fight Calculator" }}>
+    <UnitTierLists />
+  </FightToolShell>;
 }

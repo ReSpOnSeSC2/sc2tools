@@ -152,6 +152,7 @@ const BASE_LESSONS: ReadonlyArray<Lesson> = [
     expected: "Your chosen feature has both its configuration and its display source in place. A Stream Dock action appears in its matching widget, real chat reaches the feed, or the randomizer has saved builds for the matchup you selected. You know where to return to change it.",
     links: [
       { href: "/settings?tab=chat", label: "Set up chat and the Stream Dock" },
+      { href: "/help/viewer-engagement#kick-reward-actions", label: "Kick reward setup" },
       { href: "/settings?tab=randomizer", label: "Choose randomizer builds" },
       { href: "/settings?tab=voice", label: "Set up voice" },
     ],

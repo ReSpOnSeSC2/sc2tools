@@ -58,6 +58,9 @@ corresponding GitHub Release.
 - The landing page marks the Twitch and Kick Live directory as available.
 - The Clip Wall can check availability while signed out, and the Stream Dock
   can list and download clips with its own token.
+- The Tools menu, mobile navigation, footer and search link to the fight
+  tools, Live streams and Clip Wall. The Tools directory guides players to
+  the desktop replay tools, and Stream Dock links to the Clip Wall.
 
 ### Design
 
@@ -515,6 +518,11 @@ corresponding GitHub Release.
   read the browser's address themselves. A form's destination and a `?q=` search
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
+
+### Agent 0.26.6
+
+- Recent games opens the Watch later folder directly so players can find
+  replays sent from the website.
 
 ### Agent 0.26.5
 

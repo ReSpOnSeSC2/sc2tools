@@ -84,7 +84,7 @@ test("says the board is not available yet while its gate is off", async ({ page 
   await serve(page, { available: false });
   await page.goto("/pros-on-ladder");
   await expect(page.getByText("Pros on Ladder is not available yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Live streams" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Live streams" })).toBeVisible();
   await expect(page.locator("main").getByRole("listitem")).toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);
   for (const theme of ["light", "dark"] as const) {

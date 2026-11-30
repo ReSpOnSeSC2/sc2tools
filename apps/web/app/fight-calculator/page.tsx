@@ -6,5 +6,7 @@ const intro = "Build two StarCraft II armies to estimate which side would lose l
 export const metadata = pageMetadata({ title: "Fight Calculator", description: intro, canonical: "/fight-calculator" });
 
 export default function FightCalculatorPage() {
-  return <FightToolShell title="Fight Calculator" intro={intro}><FightCalculator /></FightToolShell>;
+  return <FightToolShell title="Fight Calculator" intro={intro} relatedTool={{ href: "/unit-tier-lists", label: "Unit Tier Lists" }}>
+    <FightCalculator />
+  </FightToolShell>;
 }

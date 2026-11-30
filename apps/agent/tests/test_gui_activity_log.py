@@ -123,6 +123,56 @@ def test_log_search_copy_follow_and_help_navigation(tmp_path):
     ''')
 
 
+def test_recent_games_opens_watch_later_outside_the_sync_folders(tmp_path):
+    run_gui_check(tmp_path, '''
+        from types import SimpleNamespace
+        from sc2tools_agent import replay_watch
+
+        synced = base / "Synced replays"
+        synced.mkdir()
+        state_dir = base / "Agent data"
+        primary = state_dir / "Watch later"
+        fallback = base / "Test downloads" / "Watch later"
+        replay_watch.watch_later_folders = lambda _config: (primary, fallback)
+        config = SimpleNamespace(state_dir=state_dir, replay_folder=synced)
+        state = SimpleNamespace(replay_folders_override=[])
+        library = SimpleNamespace(catalog=(), config=config, state=state)
+        opened = []
+
+        def open_folder(url):
+            assert url.isLocalFile()
+            opened.append(Path(url.toLocalFile()))
+            return True
+
+        QtGui.QDesktopServices.openUrl = open_folder
+        ui, win = make_window(pro_replays=library, replay_folders=[synced])
+        win.show()
+        win._go_to_page("recent")
+        recent = win._stack.currentWidget().currentWidget()
+        button = next(item for item in recent.findChildren(QtWidgets.QPushButton)
+                      if item.text() == "Open Watch later")
+        assert button.isVisible()
+        button.click()
+        assert opened == [primary.resolve()] and primary.is_dir()
+
+        state.replay_folders_override = [primary]
+        button.click()
+        assert opened == [primary.resolve(), fallback.resolve()] and fallback.is_dir()
+
+        state.replay_folders_override = [primary, fallback]
+        button.click()
+        assert len(opened) == 2
+        assert recent._watch_later_status.isVisible()
+        assert "outside your replay sync folders" in recent._watch_later_status.text()
+
+        state.replay_folders_override = []
+        QtGui.QDesktopServices.openUrl = lambda _url: False
+        button.click()
+        assert "file manager" in recent._watch_later_status.text()
+        win.close()
+    ''')
+
+
 def test_missing_log_rotation_and_a_temporary_read_failure(tmp_path):
     run_gui_check(tmp_path, '''
         ui, win = make_window()

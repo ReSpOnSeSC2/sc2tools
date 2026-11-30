@@ -24,6 +24,7 @@ const BADGE_TONES: Record<NewFeatureAvailability, string> = {
   soon: "border-warning/30 bg-warning/5 text-warning",
 };
 const CARD = "flex h-full min-w-0 flex-col gap-4 rounded-2xl border border-line bg-bg-surface/70 p-5 shadow-card sm:p-6";
+const CARD_LINK = "inline-flex min-h-11 items-center gap-2 rounded-md text-caption font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 const GROUP_COLUMNS = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-2 lg:grid-cols-3" } as const;
 
 /** The orphan of a three-column group takes the whole tablet row and lays out like a feature card. */
@@ -99,13 +100,18 @@ function FeatureCard({ card, orphan }: { card: NewFeatureCard; orphan: boolean }
         <h4 id={`${card.id}-title`} className="font-display text-h4 font-bold text-text">{card.title}</h4>
         <p className="max-w-prose text-body text-text-muted">{card.text}</p>
         {card.note ? <p className="text-caption font-semibold text-warning">{card.note}</p> : null}
-        <Link
-          href={card.link.href}
-          className="mt-auto inline-flex min-h-11 items-center gap-2 self-start rounded-md text-caption font-semibold text-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          {card.link.label}
-          <ArrowRight className="h-4 w-4" aria-hidden />
-        </Link>
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1">
+          {card.openLink ? (
+            <Link href={card.openLink.href} className={`${CARD_LINK} text-accent`}>
+              {card.openLink.label}
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+          ) : null}
+          <Link href={card.link.href} className={`${CARD_LINK} text-text`}>
+            {card.link.label}
+            {card.openLink ? null : <ArrowRight className="h-4 w-4" aria-hidden />}
+          </Link>
+        </div>
       </div>
     </article>
   );

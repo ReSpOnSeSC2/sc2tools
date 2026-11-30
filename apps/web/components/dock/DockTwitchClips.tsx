@@ -38,6 +38,7 @@ function ClipList({ token }: { token: string }) {
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="secondary" className="min-h-11" disabled={loading} onClick={() => { setLoading(true); setAttempt(value => value + 1); }}>Refresh Twitch clips</Button>
       <a href="/settings?tab=chat#twitch-clips" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-caption text-accent underline">Clip settings</a>
+      <a href="/clip-wall" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-caption text-accent underline">Open Clip Wall</a>
     </div>
   </div>;
 }

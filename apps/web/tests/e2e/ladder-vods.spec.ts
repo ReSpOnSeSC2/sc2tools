@@ -74,7 +74,7 @@ test("says the finder is not available yet while its gate is off", async ({ page
   await page.route(API, route => route.fulfill({ json: { available: false }, headers }));
   await page.goto("/ladder-vods");
   await expect(page.getByText("The ladder VOD finder is not available yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Live streams" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Live streams" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("button", { name: "Search" })).toHaveCount(0);
   await expect(page.getByRole("listitem").filter({ hasText: "MMR" })).toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);

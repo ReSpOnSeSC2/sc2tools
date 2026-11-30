@@ -2,6 +2,13 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.26.6
+
+### Added
+
+- Open the Watch later folder directly from Recent games to find replays
+  sent from the website.
+
 ## 0.26.5
 
 ### Fixed

@@ -31,7 +31,10 @@ it("gives every card one availability label, a picture with alt text and a help 
     const pictures = within(article).getAllByRole("img");
     expect(pictures).toHaveLength(card.image.dark ? 2 : 1);
     pictures.forEach((picture) => expect(picture.getAttribute("alt")).toBe(card.image.alt));
-    expect(within(article).getByRole("link").getAttribute("href")).toBe(card.link.href);
+    expect(within(article).getByRole("link", { name: card.link.label }).getAttribute("href")).toBe(card.link.href);
+    if (card.openLink) {
+      expect(within(article).getByRole("link", { name: card.openLink.label }).getAttribute("href")).toBe(card.openLink.href);
+    }
     expect(article.textContent).toMatch(/Live now|Desktop app \d+\.\d+\.\d+|Coming soon/);
   });
 });

@@ -13,6 +13,7 @@ const article: HelpArticle = {
     { type: "heading", text: "Open a replay from the website", anchor: "open-a-replay" },
     { type: "paragraph", text: "Select **Open in StarCraft** next to a downloadable replay, choose your paired PC, then choose **Open now**. The PC needs the latest desktop agent, access to that replay and the matching StarCraft II build." },
     { type: "paragraph", text: "**Send to my PC** queues a copy in the PC’s **Watch later** folder. The agent checks for queued replays when it connects and while it’s online. Use **Download replay** to save the original in your browser." },
+    { type: "paragraph", text: "On your PC, choose **Recent games → Open Watch later** in the desktop app to find the saved files." },
     { type: "paragraph", text: "On Windows, Watch later is usually at `%LOCALAPPDATA%\\sc2tools\\Watch later`. If that folder overlaps with your sync library, the agent uses `Downloads\\SC2 Tools\\Watch later` when available." },
     { type: "heading", text: "Browse tournament replays", anchor: "tournament-replays" },
     { type: "paragraph", text: "In the desktop app, open **Recent games → Pro replays**. Pick a tournament, select **Download pack**, then choose a game by player, race or map. **Open in StarCraft** opens the selected replay using Windows’ file association." },

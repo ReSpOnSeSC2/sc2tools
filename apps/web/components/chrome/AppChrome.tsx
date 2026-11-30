@@ -46,6 +46,7 @@ import { WhatsNewButton } from "@/components/announcements/WhatsNewButton";
 import { useCommandChrome, useCommandSearch } from "./CommandSearchContext";
 import { CommandSearchButton } from "./CommandSearchButton";
 import { SiteIncidentBanner } from "@/components/announcements/SiteIncidentBanner";
+import { PUBLIC_TOOL_SHORTCUTS } from "@/lib/tools/navigation";
 const PracticeChip = dynamic(() => import("@/components/practice/PracticeChip").then(module => module.PracticeChip), { ssr: false });
 
 /* ------------------------------------------------------------------
@@ -182,7 +183,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   const commandSearch = useCommandSearch(), commandOwner = commandSearch?.ownerKey ?? null;
   // Registered once per change, not per render: each registration records Recent.
   const commandChrome = useMemo(() => ({ ownerKey: commandOwner,
-    navigation: commandOwner ? entries : publicEntries,
+    navigation: [...(commandOwner ? entries : publicEntries), ...PUBLIC_TOOL_SHORTCUTS],
     defaultSettingsAvailable: Boolean(commandOwner) }), [commandOwner, entries, publicEntries]);
   useCommandChrome(commandChrome);
   const mobileTabs = sections.filter((e) => MOBILE_TAB_KEYS.includes(e.key));

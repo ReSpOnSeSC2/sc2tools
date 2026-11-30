@@ -49,6 +49,7 @@ export interface NewFeatureCard {
   note?: string;
   image: NewFeatureImage;
   link: { href: string; label: string };
+  openLink?: { href: string; label: string };
 }
 
 export interface NewFeatureGroup {
@@ -83,6 +84,7 @@ export const NEW_FEATURE_GROUPS: readonly NewFeatureGroup[] = [
         title: "Compare two armies.",
         text: "Pick the units and upgrades on both sides and see which army is more likely to lose less of its starting value. The estimate comes from recorded fights and shows where the data is thin.",
         image: roundThreeImage("fight-calculator", "Fight Calculator with Terran and Zerg army controls, army values and a replay-based outcome estimate"),
+        openLink: { href: "/fight-calculator", label: "Open Fight Calculator" },
         link: { href: "/help/fight-calculator#compare-armies", label: "About the Fight Calculator" },
       },
       {
@@ -92,6 +94,7 @@ export const NEW_FEATURE_GROUPS: readonly NewFeatureGroup[] = [
         title: "Make a tier list for your matchup.",
         text: "Rank units for any matchup, then share a link or export an image. Use the recorded-fights list as a starting point and check how often each unit appeared.",
         image: roundThreeImage("unit-tier-lists", "Matchup tier list showing StarCraft II unit icons and the controls to share or export the list"),
+        openLink: { href: "/unit-tier-lists", label: "Open Unit Tier Lists" },
         link: { href: "/help/fight-calculator#unit-tier-lists", label: "About Unit Tier Lists" },
       },
     ],
@@ -257,6 +260,7 @@ export const NEW_FEATURE_GROUPS: readonly NewFeatureGroup[] = [
           src: "/landing/whats-new-live-light.png", dark: "/landing/whats-new-live-dark.png", width: 784, height: 512,
           alt: "Live StarCraft II streams page: platform, language and order filters above cards of sample channels with titles and viewer counts",
         },
+        openLink: { href: "/live", label: "Browse live streams" },
         link: { href: "/help/live-streams", label: "About Live streams" },
       },
     ],

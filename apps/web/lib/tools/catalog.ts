@@ -38,6 +38,9 @@ const CATALOG: readonly ToolSection[] = [
     id: "replays",
     title: "Analyze your replays",
     tools: [
+      { href: "/help/desktop-replay-librarian", title: "Replay Librarian", description: "Preview, organize, and undo changes to local replay files in the Windows Agent." },
+      { href: "/help/desktop-tournament-replays#open-a-replay", title: "Open a replay in StarCraft II", description: "Send a replay to your connected Windows Agent to open now or watch later." },
+      { href: "/help/desktop-tournament-replays#tournament-replays", title: "Pro Replays", description: "Browse and open tournament replays in the Windows Agent." },
       { href: "/try", title: "Instant Analysis", description: "Read your builds, results, and macro from replays on this device.", gate: "browser" },
       { href: "/try#balance-court", title: "Replay verdict", description: "Open Balance Court to compare a ranked loss with your ladder cohort and replay evidence.", gate: "browser" },
       { href: "/wrapped", title: "2026 Wrapped", description: "Create a shareable recap from your 2026 ladder replays.", gate: "browser" },
@@ -51,6 +54,7 @@ const CATALOG: readonly ToolSection[] = [
       { href: "/app", title: "Open your dashboard", description: "Sign in for synced games, opponent reports, practice, and notifications." },
       { href: "/download", title: "Download the Windows Agent", description: "Install automatic replay sync and the in-game Companion." },
       { href: "/live", title: "Live streams", description: "See every StarCraft II channel live now on Twitch and Kick, with small channels first if you want them." },
+      { href: "/clip-wall", title: "Clip Wall", description: "Browse highlights shared by Twitch streamers when public game clips are enabled." },
       { href: "/stream-studio", title: "Stream Studio", description: "Explore the OBS overlay, Stream Dock, and chat tools." },
       { href: "/help", title: "Help", description: "Find setup instructions and help with individual tools." },
       { href: "/changelog", title: "Release notes", description: "See what changed in SC2 Tools and the Windows Agent." },

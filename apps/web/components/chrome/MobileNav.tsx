@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { AuthContextLink } from "@/components/auth/AuthContextLink";
 import { SignedIn, SignedOut } from "@clerk/nextjs";
@@ -11,6 +11,8 @@ import { ThemeChoice } from "@/components/ui/ThemeChoice";
 import { LogoMark } from "./LogoMark";
 import { Wordmark } from "./Wordmark";
 import { NavAuthGate } from "./NavAuthGate";
+import { ToolShortcutList } from "./ToolShortcutMenu";
+import { TOOLS_PATH } from "@/lib/tools/navigation";
 
 /**
  * MobileNav — shared right Sheet for the <lg viewport.
@@ -89,7 +91,13 @@ export function MobileNav({ open, onClose, pathname, links }: MobileNavProps) {
                   label={link.label}
                   active={isActive(link.href, pathname)}
                   onSelect={onClose}
-                />
+                >
+                  {link.href === TOOLS_PATH ? (
+                    <div className="ml-4 border-l border-line pl-2">
+                      <ToolShortcutList pathname={pathname} onSelect={onClose} />
+                    </div>
+                  ) : null}
+                </DrawerLink>
               </NavAuthGate>
             ))}
           </ul>
@@ -129,9 +137,10 @@ interface DrawerLinkProps {
   label: string;
   active: boolean;
   onSelect: () => void;
+  children?: ReactNode;
 }
 
-function DrawerLink({ href, label, active, onSelect }: DrawerLinkProps) {
+function DrawerLink({ href, label, active, onSelect, children }: DrawerLinkProps) {
   return (
     <li>
       <Link
@@ -149,6 +158,7 @@ function DrawerLink({ href, label, active, onSelect }: DrawerLinkProps) {
       >
         {label}
       </Link>
+      {children}
     </li>
   );
 }

@@ -30,6 +30,10 @@ it("lists confirmed clips on demand and fetches a fresh link for each download",
   details.open = true;
   fireEvent(details, new Event("toggle"));
   const landscape = await screen.findByRole("button", { name: "Download landscape" });
+  const wall = screen.getByRole("link", { name: "Open Clip Wall" });
+  expect(wall.getAttribute("href")).toBe("/clip-wall");
+  expect(wall.getAttribute("target")).toBe("_blank");
+  expect(wall.getAttribute("rel")).toBe("noopener noreferrer");
   expect(screen.getByText("Waiting for Twitch to confirm")).toBeDefined();
   fireEvent.click(landscape);
   await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith("https://clips-media-assets2.twitch.tv/landscape.mp4?attempt=1"));

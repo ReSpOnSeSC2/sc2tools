@@ -6,8 +6,22 @@ describe("public tool directory", () => {
 
   it("shows the released public tools regardless of optional rollouts", () => {
     const base = hrefs({ browser: false, guides: false, reviews: false });
-    expect(base).toEqual(expect.arrayContaining(["/arcade", "/arcade/scout", "/match", "/balance", "/balance/claim", "/permit", "/live"]));
+    expect(base).toEqual(expect.arrayContaining([
+      "/arcade", "/arcade/scout", "/match", "/balance", "/balance/claim", "/permit",
+      "/fight-calculator", "/unit-tier-lists", "/live", "/clip-wall",
+    ]));
     for (const path of ["/try", "/try#balance-court", "/career", "/wrapped", "/guides", "/reviews"]) expect(base).not.toContain(path);
+  });
+
+  it("explains the Windows Agent requirement on the replay help links and the Clip Wall rollout", () => {
+    const sections = toolsCatalog({ browser: false, guides: false, reviews: false });
+    const replayTools = sections.find(section => section.id === "replays")?.tools;
+    expect(replayTools).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Replay Librarian", href: "/help/desktop-replay-librarian", description: expect.stringContaining("Windows Agent") }),
+      expect.objectContaining({ title: "Open a replay in StarCraft II", href: "/help/desktop-tournament-replays#open-a-replay", description: expect.stringContaining("Windows Agent") }),
+      expect.objectContaining({ title: "Pro Replays", href: "/help/desktop-tournament-replays#tournament-replays", description: expect.stringContaining("Windows Agent") }),
+    ]));
+    expect(sections.flatMap(section => section.tools).find(tool => tool.href === "/clip-wall")?.description).toContain("when public game clips are enabled");
   });
 
   it("exposes browser tools and public guides and reviews when their options allow them", () => {

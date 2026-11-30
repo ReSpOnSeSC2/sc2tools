@@ -1,6 +1,6 @@
 import type { MobileNavLink } from "./MobileNav";
 import type { CommandNavigation } from "./CommandSearchContext";
-import { TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
+import { PUBLIC_TOOL_SHORTCUTS, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
 
 /**
  * The marketing header's link list (desktop nav + MobileNav drawer),
@@ -79,7 +79,7 @@ const COMMAND_KEYS: Readonly<Record<string, string>> = { "/builds": "builds-libr
 export function headerLinkCommands(links: readonly MobileNavLink[], viewer: { signedIn: boolean; isAdmin: boolean }): CommandNavigation[] {
   return links.filter((link) => link.auth === "any" || (link.auth === "in" && viewer.signedIn)
     || (link.auth === "out" && !viewer.signedIn) || (link.auth === "admin" && viewer.signedIn && viewer.isAdmin))
-    .map((link) => ({ key: COMMAND_KEYS[link.href] ?? link.href.slice(1), href: link.href, label: link.label,
+    .flatMap((link) => [{ key: COMMAND_KEYS[link.href] ?? link.href.slice(1), href: link.href, label: link.label,
       ...(link.href === TOOLS_PATH ? { description: TOOLS_SEARCH_DESCRIPTION } : {}),
-    }));
+    }, ...(link.href === TOOLS_PATH ? PUBLIC_TOOL_SHORTCUTS : [])]);
 }

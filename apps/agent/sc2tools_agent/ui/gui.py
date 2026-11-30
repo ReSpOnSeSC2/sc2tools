@@ -1868,7 +1868,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             from .recent_games import build_recent_games, build_replay_tabs
             self._recent_widget = build_recent_games(self, QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets,
                 open_game=self._open_recent_game, reveal=self._show_recent_file,
-                retry=self._retry_recent, open_help=self._open_help)
+                retry=self._retry_recent, open_help=self._open_help, watch_later_library=ui._pro_replays)
             self._recent_table, self._recent_empty = self._recent_widget.table, self._recent_widget.empty
             return build_replay_tabs(self, self._recent_widget, QtCore=QtCore, QtWidgets=QtWidgets,
                 librarian=ui._replay_librarian, library=ui._pro_replays,

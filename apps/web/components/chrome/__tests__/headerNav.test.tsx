@@ -129,6 +129,21 @@ describe("headerNavLinks", () => {
 });
 
 describe("Header", () => {
+  it("opens the Tools hub and shortcuts from the desktop navigation menu", async () => {
+    render(<Header />);
+    const button = within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Tools" });
+    fireEvent.click(button);
+    const popup = await screen.findByRole("dialog", { name: "Tool shortcuts" });
+    expect(within(popup).getByRole("link", { name: "All tools" }).getAttribute("href")).toBe("/tools");
+    expect(within(popup).getByRole("link", { name: "Fight Calculator" }).getAttribute("href")).toBe("/fight-calculator");
+    expect(within(popup).getByRole("link", { name: "Unit Tier Lists" }).getAttribute("href")).toBe("/unit-tier-lists");
+    expect(within(popup).getByRole("link", { name: "Live streams" }).getAttribute("href")).toBe("/live");
+    expect(within(popup).getByRole("link", { name: "Clip Wall" }).getAttribute("href")).toBe("/clip-wall");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Tool shortcuts" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
   it("renders the Guides link (active on a guide page) when the flag is on", () => {
     vi.stubEnv("NEXT_PUBLIC_GUIDES_ENABLED", "on");
     render(<Header />);
@@ -193,11 +208,14 @@ describe("headerLinkCommands", () => {
   it("keys each header link like the app's NAV_ENTRY for the same page", () => {
     const signedIn = headerLinkCommands(headerNavLinks(options), { signedIn: true, isAdmin: false });
     expect(signedIn.map((row) => [row.key, row.href])).toEqual([
-      ["tools", "/tools"], ["builds-library", "/builds"], ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
+      ["tools", "/tools"], ["fight-calculator", "/fight-calculator"], ["unit-tier-lists", "/unit-tier-lists"],
+      ["live", "/live"], ["clip-wall", "/clip-wall"],
+      ["builds-library", "/builds"], ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
       ["help", "/help"], ["settings", "/settings"],
     ]);
     const visitor = headerLinkCommands(headerNavLinks(options), { signedIn: false, isAdmin: false });
-    expect(visitor.map((row) => row.key)).toEqual(["try", "tools", "stream-studio-page", "guides", "community", "reviews", "help", "download"]);
+    expect(visitor.map((row) => row.key)).toEqual(["try", "tools", "fight-calculator", "unit-tier-lists", "live", "clip-wall",
+      "stream-studio-page", "guides", "community", "reviews", "help", "download"]);
     const admin = headerLinkCommands(headerNavLinks({ ...options, isAdmin: true }), { signedIn: true, isAdmin: true });
     expect(admin.at(-1)).toEqual({ key: "admin", href: "/admin", label: "Admin" });
   });

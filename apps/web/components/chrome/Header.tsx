@@ -23,6 +23,8 @@ import { LogoMark } from "./LogoMark";
 import { Wordmark } from "./Wordmark";
 import { useCommandChrome, useCommandSearch } from "./CommandSearchContext";
 import { CommandSearchButton } from "./CommandSearchButton";
+import { ToolShortcutMenu } from "./ToolShortcutMenu";
+import { TOOLS_PATH } from "@/lib/tools/navigation";
 
 /**
  * Header — sticky site chrome shared by every authed and public page.
@@ -107,12 +109,14 @@ export function Header() {
           >
             {navLinks.map((link) => (
               <NavAuthGate key={`${link.auth}:${link.href}`} auth={link.auth}>
-                <NavLink
-                  href={link.href}
-                  label={link.label}
-                  active={isActiveLink(link.href, pathname)}
-                  wideOnly={link.wideOnly}
-                />
+                {link.href === TOOLS_PATH ? <ToolShortcutMenu pathname={pathname} /> : (
+                  <NavLink
+                    href={link.href}
+                    label={link.label}
+                    active={isActiveLink(link.href, pathname)}
+                    wideOnly={link.wideOnly}
+                  />
+                )}
               </NavAuthGate>
             ))}
           </nav>
