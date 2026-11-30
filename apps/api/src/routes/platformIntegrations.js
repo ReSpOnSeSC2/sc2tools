@@ -40,7 +40,9 @@ function buildPlatformIntegrationsRouter(deps) {
       const platform = parsePlatform(req.params.platform);
       res.set("Cache-Control", "no-store");
       const purpose = req.body?.purpose === undefined ? "alerts" : req.body.purpose;
-      if (!["alerts", "streaming", "chat"].includes(purpose) && !Object.hasOwn(TWITCH_PURPOSE_SCOPE, purpose) || Object.hasOwn(TWITCH_PURPOSE_SCOPE, purpose) && platform !== "twitch") {
+      const supportedPurpose = ["alerts", "streaming", "chat"].includes(purpose)
+        || platform === "twitch" && Object.hasOwn(TWITCH_PURPOSE_SCOPE, purpose) || platform === "kick" && purpose === "rewards";
+      if (!supportedPurpose) {
         throw new PlatformIntegrationError(400, "oauth_purpose_invalid", "Unsupported account connection purpose.");
       }
       res.json(await deps.integrations.begin(session.userId, platform, { purpose }));
@@ -126,7 +128,9 @@ function buildPlatformIntegrationsRouter(deps) {
       const result = await deps.integrations.handleKickWebhook(
         req.headers,
         /** @type {any} */ (req).rawBody,
+        deps.rewards,
       );
+      if (result.rewardAdmitted) res.once("finish", () => deps.rewards?.wake());
       sendWebhookResult(res, result);
     } catch (err) {
       if (err instanceof WebhookVerificationError) {

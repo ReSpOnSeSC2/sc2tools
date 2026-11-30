@@ -370,13 +370,13 @@ class GuiUI:
         on_install_update=None,
         on_update_later=None,
         on_restore_folders=None,
-        recent_games_enabled=False,
+        recent_games_enabled=False, replay_librarian=None, pro_replays=None,
         on_recent_retry=None,
         on_import_current_season=None,
         companion_panel_positions: Optional[dict] = None,
         on_companion_panel_positions: Optional[Callable[[dict], None]] = None,
     ) -> None:
-        self._recent_games_enabled = recent_games_enabled
+        self._recent_games_enabled, self._replay_librarian, self._pro_replays = recent_games_enabled, replay_librarian, pro_replays
         self._on_recent_retry = on_recent_retry or (lambda _paths, _reason: None)
         self._on_import_current_season = on_import_current_season or (lambda: None)
         self._on_restore_folders = on_restore_folders
@@ -1864,18 +1864,15 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
 
             return outer
 
-        # ---- Recent tab ----
-
         def _build_recent_tab(self) -> QtWidgets.QWidget:
-            from .recent_games import build_recent_games
+            from .recent_games import build_recent_games, build_replay_tabs
             self._recent_widget = build_recent_games(self, QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets,
                 open_game=self._open_recent_game, reveal=self._show_recent_file,
-                retry=self._retry_recent,
-                open_help=self._open_help)
+                retry=self._retry_recent, open_help=self._open_help)
             self._recent_table, self._recent_empty = self._recent_widget.table, self._recent_widget.empty
-            return self._recent_widget
-
-        # ---- Logs tab ----
+            return build_replay_tabs(self, self._recent_widget, QtCore=QtCore, QtWidgets=QtWidgets,
+                librarian=ui._replay_librarian, library=ui._pro_replays,
+                folders=lambda: ui._replay_folders, open_help=self._open_help)
 
         def _build_logs_tab(self) -> QtWidgets.QWidget:
             from .activity_log import build_activity_log
@@ -2727,7 +2724,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
         def _show_recent_file(self, path):
             if not path:
                 return
-            target = Path(path)
+            target = ui._replay_librarian.current_path(path) if ui._replay_librarian else Path(path)
             if not target.is_file():
                 self._show_transient_notice("This replay file is no longer on this PC.")
             elif sys.platform == "win32":
@@ -2868,7 +2865,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
         def _retry_recent(self, paths, reason):
             def retry():
                 try:
-                    ui._on_recent_retry(paths, reason)
+                    ui._on_recent_retry([ui._replay_librarian.current_path(path) for path in paths] if ui._replay_librarian else paths, reason)
                 except Exception:
                     ui.show_transient_notice("Could not retry these files. Check the Activity log and try again.")
             threading.Thread(target=retry, name="sc2tools-recent-retry", daemon=False).start()

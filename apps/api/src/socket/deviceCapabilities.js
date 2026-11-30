@@ -15,6 +15,7 @@ function initializeDeviceSocket(socket, hit) {
   socket.data.syncRetryVersion = deviceId && socket.handshake.auth.syncRetryVersion === 1 ? 1 : 0;
   // Managed re-analysis batches are bound to a stable device identity too.
   socket.data.reanalysisVersion = deviceId && socket.handshake.auth.reanalysisVersion === 1 ? 1 : 0;
+  socket.data.replayWatchVersion = deviceId && socket.handshake.auth.replayWatchVersion === 1 ? 1 : 0;
   socket.data.obsAddSource = {
     supported: socket.handshake.auth.obsAddSource?.supported === true,
     enabled: socket.handshake.auth.obsAddSource?.enabled === true,

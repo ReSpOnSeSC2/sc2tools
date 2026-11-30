@@ -2,6 +2,17 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.26.2
+
+### Added
+
+- 1v1 replay analysis now records fight composition, losses and multi-kill
+  moments without including player names in the summary.
+- Open supported replays in StarCraft II on a paired PC, or save them to Watch
+  later. Recent Games also lists supported organizer-published replay packs.
+- Replay Librarian previews rename and folder changes before applying them,
+  supports undo and can organize newly synced replays when enabled.
+
 ## 0.26.1
 
 ### Added

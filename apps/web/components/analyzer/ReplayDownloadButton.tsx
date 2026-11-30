@@ -6,6 +6,7 @@ import { AlertCircle, Download, Loader2 } from "lucide-react";
 import { apiCall, useOwnerRequestScope, type ClientApiError } from "@/lib/clientApi";
 import { useToastOptional } from "@/components/ui/Toast";
 import { buttonClassName, type ButtonSize, type ButtonVariant } from "@/components/ui/buttonStyles";
+import { ReplayWatchActions } from "@/components/replays/ReplayWatchActions";
 
 type ReplayDownloadResponse = {
   url: string;
@@ -206,6 +207,8 @@ export function ReplayDownloadButton({
           </span>
         ) : null}
       </button>
+      {owner && canDownload && gameId && !downloadPath ? <ReplayWatchActions gameId={gameId} contextLabel={contextLabel}
+        iconOnly={!mobile && !showLabel} download={download} /> : null}
       <span
         id={statusId}
         className="sr-only"

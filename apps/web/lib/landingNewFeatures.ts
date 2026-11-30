@@ -5,7 +5,7 @@
  *
  * Availability is the honest label, not decoration:
  *   live    - works on the site as soon as it is deployed
- *   desktop - needs the Windows desktop app, 0.26.0 or later
+ *   desktop - needs the named Windows desktop app release or later
  *   soon    - built, but behind a switch the owner has not turned on
  * Pictures are renders of the real interface with sample data and no names.
  * A picture with a `dark` file has a light and a dark render and follows the
@@ -42,6 +42,7 @@ export interface NewFeatureCard {
   id: string;
   size: NewFeatureCardSize;
   availability: NewFeatureAvailability;
+  desktopVersion?: string;
   title: string;
   text: string;
   /** A second availability a card also has, such as a part still switched off. */
@@ -54,11 +55,118 @@ export interface NewFeatureGroup {
   id: string;
   title: string;
   /** Columns the group's cards share from the large breakpoint up. */
-  columns: 1 | 3;
+  columns: 1 | 2 | 3;
   cards: readonly NewFeatureCard[];
 }
 
+function roundThreeImage(id: string, alt: string, desktop = false): NewFeatureImage {
+  const file = `/landing/whats-new-${id}`;
+  return {
+    src: `${file}${desktop ? "" : "-light"}.webp`,
+    dark: desktop ? undefined : `${file}-dark.webp`,
+    width: 960,
+    height: 600,
+    alt,
+  };
+}
+
 export const NEW_FEATURE_GROUPS: readonly NewFeatureGroup[] = [
+  {
+    id: "analysis",
+    title: "Learn from fights",
+    columns: 2,
+    cards: [
+      {
+        id: "fight-calculator",
+        size: "tile",
+        availability: "live",
+        title: "Compare two armies.",
+        text: "Pick the units and upgrades on both sides and see which army is more likely to lose less of its starting value. The estimate comes from recorded fights and shows where the data is thin.",
+        image: roundThreeImage("fight-calculator", "Fight Calculator with Terran and Zerg army controls, army values and a replay-based outcome estimate"),
+        link: { href: "/help/fight-calculator#compare-armies", label: "About the Fight Calculator" },
+      },
+      {
+        id: "unit-tier-lists",
+        size: "tile",
+        availability: "live",
+        title: "Make a tier list for your matchup.",
+        text: "Rank units for any matchup, then share a link or export an image. Use the recorded-fights list as a starting point and check how often each unit appeared.",
+        image: roundThreeImage("unit-tier-lists", "Matchup tier list showing StarCraft II unit icons and the controls to share or export the list"),
+        link: { href: "/help/fight-calculator#unit-tier-lists", label: "About Unit Tier Lists" },
+      },
+    ],
+  },
+  {
+    id: "replays",
+    title: "Organize and watch replays",
+    columns: 3,
+    cards: [
+      {
+        id: "replay-librarian",
+        size: "tile",
+        availability: "desktop",
+        desktopVersion: "0.26.2",
+        title: "Give your replays names you can find.",
+        text: "Choose a filename template and organize games into season folders. Preview every change, apply the ones shown, and undo the last run from the desktop app.",
+        image: roundThreeImage("replay-librarian", "Windows Replay Librarian showing a filename template and a preview of three sample replay moves", true),
+        link: { href: "/help/desktop-replay-librarian", label: "Organize your replays" },
+      },
+      {
+        id: "open-in-starcraft",
+        size: "tile",
+        availability: "desktop",
+        desktopVersion: "0.26.2",
+        title: "Open a replay in StarCraft II.",
+        text: "Send an available replay from the website to your connected Windows desktop app, then open it now or save it to watch later.",
+        image: roundThreeImage("open-in-starcraft", "Replay actions showing the option to open an available StarCraft II replay on a connected computer"),
+        link: { href: "/help/desktop-tournament-replays#open-a-replay", label: "Open a replay in StarCraft II" },
+      },
+      {
+        id: "tournament-replays",
+        size: "tile",
+        availability: "desktop",
+        desktopVersion: "0.26.2",
+        title: "Keep tournament replays ready to watch.",
+        text: "Browse a curated tournament catalog in the desktop app, then save or open a replay in StarCraft II.",
+        image: roundThreeImage("tournament-replays", "Windows desktop replay browser with sample tournament entries and replay actions", true),
+        link: { href: "/help/desktop-tournament-replays#tournament-replays", label: "Browse tournament replays" },
+      },
+    ],
+  },
+  {
+    id: "stream-clips",
+    title: "Capture and share stream moments",
+    columns: 3,
+    cards: [
+      {
+        id: "twitch-game-clips",
+        size: "tile",
+        availability: "soon",
+        title: "Find your Twitch game clips in the Dock.",
+        text: "Opt in to clip standout game moments on Twitch. The Stream Dock shows which clips were created so you can open the clip or copy its link.",
+        image: roundThreeImage("twitch-game-clips", "Stream Dock Twitch clips panel with a sample replay moment and a copy-link button"),
+        link: { href: "/help/twitch-game-clips", label: "About Twitch game clips" },
+      },
+      {
+        id: "clip-wall",
+        size: "tile",
+        availability: "soon",
+        title: "Watch clips streamers choose to share.",
+        text: "Browse standout moments from creators who opt in to the Clip Wall. Filter by race or unit and open the original clip on Twitch.",
+        image: roundThreeImage("clip-wall", "Public Clip Wall with race and unit filters above a fixture Twitch clip"),
+        link: { href: "/help/twitch-game-clips#clip-wall", label: "About the Clip Wall" },
+      },
+      {
+        id: "kick-reward-actions",
+        size: "tile",
+        availability: "soon",
+        title: "Connect Kick channel-point rewards.",
+        text: "Let viewers use Kick rewards to trigger the stream actions you choose, from a Randomizer reroll to an overlay or chat response.",
+        image: roundThreeImage("kick-reward-actions", "Kick reward configuration with connection status and available reward actions"),
+        link: { href: "/help/viewer-engagement#kick-reward-actions", label: "About Kick rewards" },
+      },
+    ],
+  },
   {
     id: "randomizer",
     title: "Randomizer",

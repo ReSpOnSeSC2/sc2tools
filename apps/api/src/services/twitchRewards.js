@@ -5,11 +5,15 @@ const { sha256 } = require("../util/hash");
 const { claimUserDataLease } = require("../middleware/userDataWriteFence");
 const { TWITCH_REWARD_SCOPE } = require("./platformOauthClients");
 const { rewardError, safeText, rewardSettings, object } = require("./twitchRewardPolicy");
+const { KICK_REWARD_SCOPES, kickRewardsEnabled } = require("./kickRewardPolicy");
+const { KickRewardProvider } = require("./kickRewardProvider");
 
 /** @typedef {import('./platformIntegrations').PlatformIntegrationsService} Integrations */
 /** @typedef {import('./twitchRewardReceipts').TwitchRewardReceipts} Receipts */
 /** @typedef {import('./twitchRewardProvider').TwitchRewardProvider} Provider */
 /** @typedef {import('./twitchRewardActions').TwitchRewardActions} Actions */
+/** @typedef {'twitch'|'kick'} Platform */
+/** @typedef {Parameters<Provider['create']>[0]} RewardGrant */
 
 /** @param {any} error */
 const errorCode = error => typeof error?.code === "string" ? error.code : "";
@@ -21,9 +25,10 @@ const refused = reason => ({ state: "skipped", reason });
 const deadlinePassed = (row, now) => !(row.deadlineAt instanceof Date && row.deadlineAt.getTime() > now);
 
 class TwitchRewardsService {
-  /** @param {{users:import('mongodb').Collection<any>,integrations:Integrations,receipts:Receipts,provider:Provider,actions:Actions,now?:()=>number}} deps */
+  /** @param {{users:import('mongodb').Collection<any>,integrations:Integrations,receipts:Receipts,provider:Provider,kickProvider?:KickRewardProvider,actions:Actions,now?:()=>number}} deps */
   constructor(deps) {
     this.deps = deps;
+    this.kickProvider = deps.kickProvider ?? new KickRewardProvider();
     this.now = deps.now || Date.now;
     /** @type {ReturnType<typeof setInterval>|undefined} */ this.timer = undefined;
     /** @type {Promise<void>|null} */ this.sweepPending = null;
@@ -35,66 +40,106 @@ class TwitchRewardsService {
     this.stopping = false;
   }
 
-  /** @param {string} userId */
-  async config(userId) {
-    const row = await this.deps.users.findOne({ userId }, { projection: { "preferences.twitchRewards": 1 }, maxTimeMS: 1200 });
-    return rewardSettings(row?.preferences?.twitchRewards);
+  /** @param {string} userId @param {Platform} [platform] */
+  async config(userId, platform = "twitch") {
+    const key = `${platform}Rewards`;
+    const row = await this.deps.users.findOne({ userId }, { projection: { [`preferences.${key}`]: 1 }, maxTimeMS: 1200 });
+    return rewardSettings(row?.preferences?.[key]);
   }
 
-  /** @param {string} userId */
-  async permissions(userId) {
+  /** @param {Platform} platform */
+  configured(platform) {
+    return (platform === "twitch" || kickRewardsEnabled()) && this.deps.integrations.isConfigured(platform);
+  }
+
+  /** @param {string} userId @param {Platform} [platform] */
+  async permissions(userId, platform = "twitch") {
+    if (platform === "kick" && !kickRewardsEnabled()) return { available: false, permission: false };
     const result = await this.deps.integrations.statuses(userId);
-    const twitch = result.platforms.find(row => row.platform === "twitch");
-    return { available: twitch?.configured === true && twitch.streamingAvailable === true,
-      permission: Boolean(twitch?.connected && twitch.rewardsConsent === true && twitch.scopes.includes(TWITCH_REWARD_SCOPE)) };
+    const connection = result.platforms.find(row => row.platform === platform);
+    const required = platform === "kick" ? KICK_REWARD_SCOPES : [TWITCH_REWARD_SCOPE];
+    return { available: connection?.configured === true && connection.streamingAvailable === true,
+      permission: Boolean(connection?.connected && connection.rewardsConsent === true && required.every(scope => connection.scopes.includes(scope))) };
   }
 
-  /** @param {string} userId */
-  async status(userId) {
-    const [settings, permissions, targets, builds, activity] = await Promise.all([this.config(userId), this.permissions(userId),
-      this.deps.actions.targets(userId), this.deps.actions.builds(userId), this.deps.receipts.recent(userId)]);
-    return { settings: { enabled: settings.enabled, target: settings.target, mappings: settings.mappings }, ...permissions, targets, builds, activity };
+  /** @param {string} userId @param {Platform} [platform] */
+  async status(userId, platform = "twitch") {
+    if (platform === "kick" && !this.configured("kick")) throw rewardError("kick_rewards_disabled", 503, "Kick reward actions are unavailable.");
+    const [settings, permissions, targets, builds, activity] = await Promise.all([this.config(userId, platform), this.permissions(userId, platform),
+      this.deps.actions.targets(userId), this.deps.actions.builds(userId), this.deps.receipts.recent(userId, platform)]);
+    return { settings: { enabled: settings.enabled, target: settings.target, mappings: settings.mappings }, ...permissions, targets, builds, activity,
+      ...(platform === "twitch" && this.configured("kick") ? { kickAvailable: true } : {}) };
   }
 
-  /** @param {string} userId */
-  listRewards(userId) {
-    return this.deps.integrations.withTwitchAutomationGrant(userId, { rewards: true }, grant => this.deps.provider.list(grant));
+  /** @template T @param {string} userId @param {Platform} platform @param {(grant:RewardGrant)=>Promise<T>} callback */
+  withGrant(userId, platform, callback) {
+    return platform === "kick" ? this.deps.integrations.withKickRewardsGrant(userId, callback)
+      : this.deps.integrations.withTwitchAutomationGrant(userId, { rewards: true }, callback);
   }
 
-  /** @param {string} userId @param {unknown} raw */
-  createReward(userId, raw) {
+  /** @param {string} userId @param {Platform} [platform] */
+  listRewards(userId, platform = "twitch") {
+    return this.withGrant(userId, platform, grant => this.catalog(userId, platform, grant));
+  }
+
+  /** @param {string} userId @param {Platform} platform @param {RewardGrant} grant */
+  async catalog(userId, platform, grant) {
+    if (platform === "twitch") return this.deps.provider.list(grant);
+    const row = await this.deps.users.findOne({ userId }, { projection: { "preferences.kickRewardIds": 1 }, maxTimeMS: 1200 });
+    const entries = row?.preferences?.kickRewardIds;
+    const managedIds = entries?.broadcasterId === grant.platformUserId && Array.isArray(entries.ids) ? entries.ids : [];
+    return this.kickProvider.list(grant, managedIds);
+  }
+
+  /** @param {string} userId @param {unknown} raw @param {Platform} [platform] */
+  createReward(userId, raw, platform = "twitch") {
     const input = object(raw);
-    const title = typeof input.title === "string" ? safeText(input.title, 45) : "";
+    const title = typeof input.title === "string" ? safeText(input.title, platform === "kick" ? 50 : 45) : "";
     if (!title || title !== input.title.trim() || !Number.isSafeInteger(input.cost) || input.cost < 1 || input.cost > 1_000_000
       || typeof input.requiresInput !== "boolean" || Object.keys(input).some(key => !["title", "cost", "requiresInput"].includes(key))) {
       throw rewardError("reward_create_invalid", 400, "Enter a plain reward title, a whole point cost, and an input choice.");
     }
-    return this.deps.integrations.withTwitchAutomationGrant(userId, { rewards: true }, grant => this.deps.provider.create(grant,
-      { title, cost: input.cost, requiresInput: input.requiresInput }));
+    const request = { title, cost: input.cost, requiresInput: input.requiresInput };
+    return this.withGrant(userId, platform, async grant => {
+      if (platform === "twitch") return this.deps.provider.create(grant, request);
+      const lease = await claimUserDataLease(this.deps.users, userId);
+      try {
+        const row = await this.deps.users.findOne({ userId }, { projection: { "preferences.kickRewardIds": 1 }, maxTimeMS: 1200 });
+        const previous = row?.preferences?.kickRewardIds;
+        const ids = previous?.broadcasterId === grant.platformUserId && Array.isArray(previous.ids) ? previous.ids : [];
+        await lease.assert();
+        const reward = await this.kickProvider.create(grant, request);
+        await lease.assert(); await grant.assertCurrent();
+        const result = await this.deps.users.updateOne({ userId }, { $set: { "preferences.kickRewardIds": { broadcasterId: grant.platformUserId, ids: [reward.id, ...ids].slice(0, 50) } } });
+        if (!result.matchedCount) throw rewardError("kick_reward_create_unconfirmed", 502, "Check the Kick rewards list before creating this reward again.");
+        return reward;
+      } finally { await lease.release(); }
+    });
   }
 
-  /** @param {string} userId @param {unknown} raw */
-  async save(userId, raw) {
+  /** @param {string} userId @param {unknown} raw @param {Platform} [platform] */
+  async save(userId, raw, platform = "twitch") {
     const next = rewardSettings(raw, true);
+    const channel = platform === "kick" ? "Kick" : "Twitch";
     const write = async (/** @type {string|null} */ broadcasterId) => {
       if (next.enabled && next.target && !await this.deps.actions.token(userId, next.target)) {
         throw rewardError("reward_target_unavailable", 409, "Choose an active overlay from this account.");
       }
-      const result = await this.deps.users.updateOne({ userId }, { $set: { "preferences.twitchRewards": { ...next, broadcasterId, revision: randomUUID() } } });
+      const result = await this.deps.users.updateOne({ userId }, { $set: { [`preferences.${platform}Rewards`]: { ...next, broadcasterId, revision: randomUUID() } } });
       if (!result.matchedCount) throw rewardError("reward_owner_unavailable", 404);
       return { enabled: next.enabled, target: next.target, mappings: next.mappings };
     };
     // Disabling never needs a usable provider credential. It still serializes
     // with an in-flight action when this owner has a reward grant.
-    if (!next.enabled) return this.deps.integrations.withTwitchRewardSettings(userId, async () => write((await this.config(userId)).broadcasterId));
-    return this.deps.integrations.withTwitchAutomationGrant(userId, { rewards: true }, async grant => {
-      const list = new Map((await this.deps.provider.list(grant)).map(reward => [reward.id, reward]));
+    if (!next.enabled) return this.deps.integrations.withTwitchRewardSettings(userId, async () => write((await this.config(userId, platform)).broadcasterId), platform);
+    return this.withGrant(userId, platform, async grant => {
+      const list = new Map((await this.catalog(userId, platform, grant)).map(reward => [reward.id, reward]));
       for (const mapping of next.mappings) {
         if (!mapping.enabled) continue;
         const found = list.get(mapping.rewardId);
-        if (!found) throw rewardError("reward_mapping_unavailable", 409, "Choose a reward from the connected Twitch channel.");
+        if (!found) throw rewardError("reward_mapping_unavailable", 409, `Choose a reward from the connected ${channel} channel.`);
         if (mapping.settlement !== "none" && (!found.manageable || found.autoSkipsQueue)) {
-          throw rewardError("reward_settlement_unavailable", 409, "Automatic settlement requires a reward created here with its Twitch request queue enabled.");
+          throw rewardError("reward_settlement_unavailable", 409, `Automatic settlement requires a reward created here with its ${channel} request queue enabled.`);
         }
         if (mapping.action === "buildVote" && !(await this.deps.actions.buildVote(userId, mapping.buildIds))) {
           throw rewardError("reward_builds_unavailable", 409, "Choose two or three available saved builds with different names.");
@@ -107,28 +152,30 @@ class TwitchRewardsService {
 
   /** A signed notification is acknowledged after this local write; the
    * worker alone checks provider liveness or performs provider mutations.
-   * @param {string} userId @param {NonNullable<ReturnType<import('./twitchRewardPolicy').signedRedemption>>} redemption */
-  async accept(userId, redemption) {
-    const settings = await this.config(userId);
+   * @param {string} userId @param {NonNullable<ReturnType<import('./twitchRewardPolicy').signedRedemption>>} redemption @param {Platform} [platform] */
+  async accept(userId, redemption, platform = "twitch") {
+    const settings = await this.config(userId, platform);
     const mapping = settings.mappings.find(value => value.rewardId === redemption.rewardId && value.enabled);
-    if (!settings.enabled || settings.broadcasterId !== redemption.broadcasterId || !mapping || !(await this.permissions(userId)).permission) return false;
+    if (!settings.enabled || settings.broadcasterId !== redemption.broadcasterId || !mapping || !(await this.permissions(userId, platform)).permission) return false;
     const lease = await claimUserDataLease(this.deps.users, userId);
     try {
       // Only actions that use viewer text need it while awaiting dispatch.
       const data = ["pin", "tts"].includes(mapping.action) ? redemption : { ...redemption, input: "", login: "", name: "" };
       const refund = mapping.settlement === "refund" || mapping.settlement === "both";
-      return await this.deps.receipts.accept(userId, data, mappingKey(mapping, settings.target, settings.revision), mapping.action, refund);
+      return await this.deps.receipts.accept(userId, data, mappingKey(mapping, settings.target, settings.revision), mapping.action, refund, platform);
     } finally { await lease.release(); }
   }
 
   /** @param {any} row @param {Record<string,any>|null} envelope */
   async process(row, envelope = null) {
-    const { receipts, integrations, users, actions, provider } = this.deps;
+    const { receipts, users, actions } = this.deps;
+    const platform = row.platform === "kick" ? "kick" : "twitch";
+    const provider = platform === "kick" ? this.kickProvider : this.deps.provider;
     const expired = () => deadlinePassed(row, this.now());
     const lease = await claimUserDataLease(users, row.userId);
     try {
-      await integrations.withTwitchAutomationGrant(row.userId, { rewards: true }, async grant => {
-        const settings = await this.config(row.userId);
+      await this.withGrant(row.userId, platform, async grant => {
+        const settings = await this.config(row.userId, platform);
         const mapping = settings.mappings.find(value => value.rewardId === row.rewardId && value.enabled);
         if (!settings.enabled || !mapping || settings.broadcasterId !== row.broadcasterId || grant.platformUserId !== row.broadcasterId
           || mappingKey(mapping, settings.target, settings.revision) !== row.settingsKey) {
@@ -137,6 +184,14 @@ class TwitchRewardsService {
         }
         const token = row.unavailable !== true && !expired() && settings.target ? await actions.token(row.userId, settings.target) : null;
         const live = !expired() && token ? await provider.isLive(grant) : false;
+        if (platform === "kick" && live && !expired()) {
+          const current = await this.kickProvider.redemption(grant, row.rewardId, row.redemptionId);
+          if (!current) throw rewardError("kick_redemption_unavailable", 502);
+          if (current.status === "rejected") {
+            if (await receipts.claim(row)) await receipts.finish(row, "skipped", "provider_refunded", "already_settled");
+            return;
+          }
+        }
         if (!await receipts.claim(row)) {
           if (expired()) await this.scrub();
           return;
@@ -156,7 +211,7 @@ class TwitchRewardsService {
       // An unavailable/changed grant can never authorize a refund or write.
       // Leave transient provider reads pending until their finite deadline.
       const code = errorCode(error);
-      if (["streaming_consent_required", "streaming_reconnect_required", "platform_disabled", "streaming_connection_changed"].includes(code)
+      if (["streaming_consent_required", "streaming_reconnect_required", "platform_disabled", "streaming_connection_changed", "kick_rewards_disabled"].includes(code)
           || expired()) {
         if (await receipts.claim(row)) await receipts.finish(row, "skipped", "connection_unavailable");
       }
@@ -216,7 +271,7 @@ class TwitchRewardsService {
   }
 
   wake() {
-    if (this.timer && !this.stopping && this.deps.integrations.isConfigured("twitch")) {
+    if (this.timer && !this.stopping && (this.configured("twitch") || this.configured("kick"))) {
       setImmediate(() => { if (!this.stopping) void this.sweep().catch(() => {}); });
     }
   }
@@ -276,7 +331,7 @@ class TwitchRewardsService {
   /** Called only for server-accepted, paired-device phases.
    * @param {string} userId @param {Record<string,any>} envelope */
   async onDeviceGame(userId, envelope) {
-    if (this.stopping || !this.deps.integrations.isConfigured("twitch") || this.deviceChecks.has(userId) || this.deviceChecks.size >= 12
+    if (this.stopping || !this.configured("twitch") && !this.configured("kick") || this.deviceChecks.has(userId) || this.deviceChecks.size >= 12
       || typeof envelope.gameKey !== "string" || !envelope.gameKey || envelope.gameKey.length > 120 || /[\p{Cc}]/u.test(envelope.gameKey)) return;
     if (!this.deps.actions.isDeviceMatch(userId, envelope)) return;
     const work = (async () => {

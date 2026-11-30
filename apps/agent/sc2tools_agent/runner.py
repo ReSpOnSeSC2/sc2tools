@@ -72,6 +72,8 @@ from .errors import classify
 from .health import HealthMonitor, classify_boot_error
 from .health_notices import HealthNotices, TITLE as HEALTH_NOTICE_TITLE
 from .recent_games import parse_time
+from .reanalysis import replay_socket_callbacks
+from .pro_replays import ProReplayLibrary
 from .milestone_notices import MilestoneNotices
 from .relaunch import AgentRelaunch, remember_launch_environ, take_restart_marker
 from .status_model import StatusFacts, ConnectionFacts, derive_status
@@ -616,7 +618,7 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
             on_recompute_opp_build=on_opp,
             on_full_resync=on_full_resync,
             on_sync_retry=SyncRetryController(cfg=cfg, state=state, cell=recovery_cell, stop_event=stop_event).handle,
-            **_reanalysis_callbacks(cfg, state, recovery_cell, stop_event),
+            **replay_socket_callbacks(cfg, state, recovery_cell, stop_event),
             on_import_scan=import_ctl.handle_scan_request,
             on_import_start=import_ctl.handle_start_request,
             on_import_cancel=import_ctl.handle_cancel_request,
@@ -771,12 +773,12 @@ def _run_with_gui(
     initial_folders = _discover_replay_folders(cfg, state)
 
     cell = _RuntimeCell()
-    # ``--no-obs`` is an authoritative runtime prohibition, including GUI
-    # settings changes that arrive after the boot worker has started.
     cell.no_obs = bool(no_obs)
     stream_service = _build_stream_service(cfg, state, no_obs=no_obs)
     cell.stream_service = stream_service
     stop_event = threading.Event()
+    from .replay_librarian_runtime import LibrarianRuntime
+    cell.replay_librarian = LibrarianRuntime(cfg.state_dir, state, lambda: cell.watcher, stop_event)
     request_stop_lock = threading.Lock()
     stop_called = {"value": False}
 
@@ -963,6 +965,7 @@ def _run_with_gui(
         stream_status_provider=stream_service.status if stream_service else None,
         on_stream_action=stream_service.action if stream_service else None,
         recent_games_enabled=True,
+        replay_librarian=cell.replay_librarian, pro_replays=ProReplayLibrary(cfg, state),
         on_recent_retry=lambda paths, reason: _retry_desktop_replays(cfg, state, cell, paths, reason, log),
         on_import_current_season=lambda: _handle_save_settings(cfg, state,
             SettingsPayload(sync_filter_preset="current_season", sync_filter_since="", sync_filter_until=""), cell, log),
@@ -1240,6 +1243,7 @@ def _gui_boot_worker(
                                    stop_event=stop_event, controls=cell.pairing_controls)
         cell.recovery = recovery
         cell.recent_history = _start_desktop_history(cfg, state, ui)
+        librarian = getattr(cell, "replay_librarian", None)
         upload = UploadQueue(
             on_connection_state=ui.on_connection_state,
             on_auth_outcome=recovery.queue_auth_outcome,
@@ -1252,7 +1256,7 @@ def _gui_boot_worker(
             on_support_error=lambda context, code: cell.support.record_upload_error(context, code) if cell.support else None,
             on_pending_changed=ui.on_pending,
             on_archive_pending_changed=ui.health.set_archive_pending,
-            on_game_synced_current=ui.on_game_synced,
+            on_game_synced_current=librarian.after_sync(ui.on_game_synced) if librarian else ui.on_game_synced,
             # Late-bound: the build check-in starts with the live bridge.
             on_game_accepted=lambda *accepted: _handle_checkin_game_accepted(
                 cfg.state_dir, state, cell, *accepted,
@@ -1341,7 +1345,7 @@ def _gui_boot_worker(
                 on_recompute_opp_build=on_opp,
                 on_full_resync=on_full_resync,
                 on_sync_retry=SyncRetryController(cfg=cfg, state=state, cell=cell, stop_event=stop_event).handle,
-                **_reanalysis_callbacks(cfg, state, cell, stop_event),
+                **replay_socket_callbacks(cfg, state, cell, stop_event),
                 on_import_scan=import_ctl.handle_scan_request,
                 on_import_start=import_ctl.handle_start_request,
                 on_import_cancel=import_ctl.handle_cancel_request,
@@ -1441,11 +1445,11 @@ def _gui_boot_worker(
                 )
 
         _release_engine_skips(cfg, state, log)
+        if librarian:
+            librarian.start()
         upload.start()
         watcher.start()
-        # Register the startup sweep as a visible import job when the
-        # un-uploaded backlog is large. Threaded: sizing the job walks
-        # every replay folder and boot must not wait on it.
+        # Size the backlog off the boot thread to keep startup responsive.
         threading.Thread(
             target=import_ctl.maybe_start_auto_backfill,
             name="sc2tools-auto-backfill",
@@ -1874,16 +1878,6 @@ def _surface_replay_archive_prompt(
     callback = getattr(ui, "on_replay_archive_status", None)
     if callable(callback):
         callback(missing_games, total_games)
-
-
-def _reanalysis_callbacks(cfg, state, cell, stop_event):
-    """Managed re-analysis: one worker per agent, shared across socket rebuilds."""
-    controller = getattr(cell, "reanalysis", None)
-    if controller is None:
-        from .reanalysis import ReanalysisController
-        controller = ReanalysisController(cfg=cfg, state=state, cell=cell, stop_event=stop_event)
-        cell.reanalysis = controller
-    return {"on_reanalyze": controller.handle_batch, "on_reanalyze_cancel": controller.handle_cancel}
 
 
 def _queue_replays_for_resync(
@@ -3940,7 +3934,7 @@ class _RuntimeCell:
 
     __slots__ = (
         "api", "recovery", "pairing_controls", "activity_gate", "update_scheduler", "stream_service",
-        "recent_history", "support",
+        "recent_history", "support", "replay_librarian",
         "resync_lock",
         "gui",
         "tray",
@@ -3968,7 +3962,7 @@ class _RuntimeCell:
 
     def __init__(self) -> None:
         self.reanalysis = None
-        self.recent_history = None
+        self.recent_history = self.replay_librarian = None
         self.support = None
         self.resync_lock = threading.Lock()
         self.stream_service = None

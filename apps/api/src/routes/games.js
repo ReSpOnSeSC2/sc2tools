@@ -231,6 +231,7 @@ function analysisCorpusPage(analysisCorpusAdmission, prepare, load) {
  *   gameMoments?: import('../services/gameMoments').GameMomentsService,
  *   twitchAutomation?: import('../services/twitchAutomation').TwitchAutomationService,
  *   discord?: {onFreshGame: (userId: string, game: Record<string, any>) => Promise<void>},
+ *   twitchClips?: import('../services/twitchGameClips').TwitchGameClips,
  *   gameVods?: {
  *     resolveForGames: (userId: string, games: Array<Record<string, any>>, opts?: {includeOpponent?: boolean}) => Promise<{
  *       configuredPlatforms: string[],
@@ -767,6 +768,7 @@ function buildGamesRouter(deps) {
           });
           continue;
         }
+        if (created && deps.twitchClips?.enabled) void deps.twitchClips.onReplay(userId, game).catch(() => {});
         if (game.opponent && game.opponent.pulseId) {
           // Only bump counters on a brand-new ``games`` row
           // (``created === true``). Re-uploads of an existing
@@ -1034,8 +1036,7 @@ function buildGamesRouter(deps) {
           }
         }
       }
-      // Discord result/peak posts (the user's own opt-in webhooks) are only
-      // queued here; the outbox job sends. Never delays or fails the ingest.
+      // The outbox delivers opt-in Discord result and peak posts after ingest.
       const freshGame = accepted.length > 0 ? pickFreshOverlayGame(competitiveIncoming, competitiveAccepted) : null; queueDiscordPosts(deps.discord, userId, freshGame, req.log);
       if (freshGame && deps.twitchAutomation?.deps.enabled === true && deps.liveGameBroker) {
         const key = pickGameKey(deps.liveGameBroker, userId, freshGame, { oppName: freshGame.opponent?.displayName });
@@ -1043,9 +1044,7 @@ function buildGamesRouter(deps) {
         // token/socket fanout; service also checks replay start/matchup identity.
         void deps.twitchAutomation.settleVerifiedReplay(userId, key, freshGame).catch(() => {});
       }
-      // Series scoring uses every successfully accepted real row, including
-      // custom games and delayed uploads. It has its own exact start/identity
-      // and durable receipt checks; the freshest-live gate below is unrelated.
+      // Series scores accepted games, including custom and delayed uploads, using its own identity and receipt checks.
       if (deps.series && accepted.length) {
         const eligible = new Set(accepted.filter(row => !row.quarantined && !row.excluded).map(row => row.gameId));
         try { await deps.series.ingest(userId, competitiveIncoming.filter(game => eligible.has(game.gameId))); }

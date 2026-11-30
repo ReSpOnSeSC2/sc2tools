@@ -15,7 +15,8 @@ export default function LivePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
       <header className="space-y-1">
-        <Link href="/tools" className={LINK}>All tools</Link>
+        <div className="flex flex-wrap gap-x-4"><Link href="/tools" className={LINK}>All tools</Link>
+          <Link href="/clip-wall" className={LINK}>Clip wall</Link></div>
         <h1 className="font-display text-3xl font-bold leading-tight text-text sm:text-display-lg">Live StarCraft&nbsp;II streams</h1>
         <p className="max-w-prose text-body text-text-muted">Who is live now on Twitch and Kick. Switch the order to find small channels first. Each card opens the channel on its own site.</p>
       </header>

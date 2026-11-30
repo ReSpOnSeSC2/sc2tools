@@ -11,6 +11,7 @@ import { RequestError } from "@/components/ui/RequestError";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
 import { StreamReportSharing } from "./StreamReportSharing";
 import { StreamVodField } from "./StreamVodField";
+import { StreamTwitchClips } from "./StreamTwitchClips";
 import { formatOffset, vodLinkAt } from "@/lib/vodLinks";
 
 const ENDED = { manual: "You ended this stream in the Dock.", idle: "Closed after four hours without a game.", restart: "Closed when a new session started in the Dock." };
@@ -41,6 +42,7 @@ export function StreamReportView({ id }: { id: string }) {
         <Records title="Builds" rows={report.builds} />
       </div>
       <StreamExtras report={report} onSaveVod={(vodUrl) => void query.mutate((current) => current ? { ...current, vodUrl } : current, { revalidate: false })} />
+      {report.twitchClips?.length ? <StreamTwitchClips streamId={report.streamId} clips={report.twitchClips} /> : null}
       {report.publication ? <StreamReportSharing id={id} publication={report.publication} onSave={(publication) => void query.mutate((current) => current ? { ...current, publication } : current, { revalidate: false })} /> : null}
       <p className="text-caption text-text-muted">{ENDED[report.endedBy] || ""}</p>
     </>}

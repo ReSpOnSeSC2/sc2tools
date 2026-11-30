@@ -36,6 +36,7 @@ const BUILD_LOG_LINE_MAX_LENGTH = 256;
 const { PLAY_SIGNATURE_SCHEMA, validPlaySignatureSemantics } = require("./playSignature");
 const { PRESET_EVIDENCE_SCHEMA } = require("./presetEvidence");
 const { CASUALTY_EVENTS_SCHEMA } = require("./casualtyEvents");
+const { FIGHT_SUMMARY_SCHEMA } = require("./fightSummary");
 const { INGEST_PROVENANCE, LIMITS } = require("../config/constants");
 
 const UNIT_TIMELINE_SIDE_SCHEMA = {
@@ -294,6 +295,7 @@ const GAME_SCHEMA = {
         stats_events: { type: "array", maxItems: 5000 },
         opp_stats_events: { type: "array", maxItems: 5000 },
         casualty_events: CASUALTY_EVENTS_SCHEMA,
+        fightSummary: FIGHT_SUMMARY_SCHEMA,
         myMechanics: MY_MECHANICS_SCHEMA,
         // unit_timeline arrives at the same cadence as stats_events
         // (one entry per 10 s game-time bucket post-downsample, matching

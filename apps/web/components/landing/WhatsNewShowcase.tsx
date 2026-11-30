@@ -24,7 +24,7 @@ const BADGE_TONES: Record<NewFeatureAvailability, string> = {
   soon: "border-warning/30 bg-warning/5 text-warning",
 };
 const CARD = "flex h-full min-w-0 flex-col gap-4 rounded-2xl border border-line bg-bg-surface/70 p-5 shadow-card sm:p-6";
-const GROUP_COLUMNS = { 1: "", 3: "md:grid-cols-2 lg:grid-cols-3" } as const;
+const GROUP_COLUMNS = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-2 lg:grid-cols-3" } as const;
 
 /** The orphan of a three-column group takes the whole tablet row and lays out like a feature card. */
 export const ORPHAN_SPAN = "md:col-span-2 lg:col-span-1";
@@ -56,9 +56,8 @@ export function WhatsNewShowcase() {
         What&rsquo;s new
       </h2>
       <p className="mt-3 max-w-prose text-body-lg text-text-muted">
-        A Randomizer that draws for every race and new tools for your stream,
-        with a live stream directory on its way. Cards marked Desktop app 0.26.0
-        need the Windows app.
+        Compare armies, organize your replay library, and see what’s coming for
+        your stream. Desktop cards show the Windows app version you’ll need.
       </p>
       {NEW_FEATURE_GROUPS.map((group) => <FeatureGroup key={group.id} group={group} />)}
     </section>
@@ -86,16 +85,17 @@ function FeatureGroup({ group }: { group: NewFeatureGroup }) {
 
 /** The last card of a three-column group would sit alone in a two-column row on a tablet. */
 export function isOrphan(group: NewFeatureGroup, index: number): boolean {
-  return group.columns === 3 && index === group.cards.length - 1;
+  return group.columns === 3 && group.cards.length % 2 === 1 && index === group.cards.length - 1;
 }
 
 function FeatureCard({ card, orphan }: { card: NewFeatureCard; orphan: boolean }) {
   const { size } = card;
+  const availability = card.desktopVersion ? `Desktop app ${card.desktopVersion}` : AVAILABILITY_LABELS[card.availability];
   return (
     <article aria-labelledby={`${card.id}-title`} className={`${CARD} ${CARD_LAYOUT[size]} ${orphan ? ORPHAN_LAYOUT : ""}`}>
       <Picture image={card.image} size={size} />
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <p><span className={`${BADGE_BASE} ${BADGE_TONES[card.availability]}`}>{AVAILABILITY_LABELS[card.availability]}</span></p>
+        <p><span className={`${BADGE_BASE} ${BADGE_TONES[card.availability]}`}>{availability}</span></p>
         <h4 id={`${card.id}-title`} className="font-display text-h4 font-bold text-text">{card.title}</h4>
         <p className="max-w-prose text-body text-text-muted">{card.text}</p>
         {card.note ? <p className="text-caption font-semibold text-warning">{card.note}</p> : null}

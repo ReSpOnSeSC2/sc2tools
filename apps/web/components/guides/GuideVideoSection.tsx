@@ -1,5 +1,5 @@
 import { GuideSection as Section } from "@/components/guides/GuideSection";
-import { YouTubeFacade } from "@/components/guides/YouTubeFacade";
+import { GuideVideoPlayer } from "@/components/guides/LazyGuideMedia";
 import { GUIDE_LINK_CLASS, GUIDE_VIDEO_AUTHOR } from "@/components/guides/guideUi";
 import { safeVideoUrls } from "@/components/guides/youtubeUrls";
 import { fmtGuideDate } from "@/lib/guides/format";
@@ -25,7 +25,7 @@ export function GuideVideoSection({
   return (
     <Section title={title} id="video">
       <div className="grid gap-5 md:grid-cols-2 md:items-start">
-        <YouTubeFacade
+        <GuideVideoPlayer
           video={{
             youtubeId: first.youtubeId,
             title: first.title,

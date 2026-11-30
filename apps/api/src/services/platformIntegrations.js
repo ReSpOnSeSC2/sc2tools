@@ -1,6 +1,8 @@
 "use strict";
 
 const { signedRedemption } = require("./twitchRewardPolicy");
+const { KICK_REWARD_SCOPES, kickRewardsEnabled } = require("./kickRewardPolicy");
+const { dispatchKickWebhook } = require("./kickWebhookDispatch");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
 const { PlatformCredentialVault } = require("./platformCredentialVault");
@@ -130,7 +132,7 @@ class PlatformIntegrationsService {
         scopes: [],
         streamingConsent: false,
         predictionsConsent: false,
-        rewardsConsent: false, raidsConsent: false,
+        rewardsConsent: false, raidsConsent: false, clipsConsent: false,
         chatConsent: false,
         expiresAt: null,
         connectedAt: null,
@@ -173,23 +175,28 @@ class PlatformIntegrationsService {
    * request no new consent; prediction and marker writes require their own
    * completed grant. A callback is never retried after it starts.
    * @template T
-   * @param {string} userId @param {{predictions?:boolean,markers?:boolean,rewards?:boolean,raids?:boolean}} permissions
+   * @param {string} userId @param {{predictions?:boolean,markers?:boolean,rewards?:boolean,raids?:boolean,clips?:boolean}} permissions
    * @param {(grant:{accessToken:string,platformUserId:string,platformUserName:string,connectionRevision:string,fetchImpl:typeof fetch,boundedFetch:typeof fetch,assertCurrent:()=>Promise<void>})=>Promise<T>} callback */
   async withTwitchAutomationGrant(userId, permissions, callback) {
-    if (!permissions || Object.keys(permissions).some(key => !["predictions", "markers", "rewards", "raids"].includes(key))
+    if (!permissions || Object.keys(permissions).some(key => !["predictions", "markers", "rewards", "raids", "clips"].includes(key))
       || Object.values(permissions).some(value => typeof value !== "boolean")) {
       throw integrationError(400, "twitch_automation_permission_invalid", "Use supported Twitch automation permissions.");
     }
     return this._withProviderGrant(userId, "twitch", callback, {
-      required: [...oauthDefault.TWITCH_SCOPES, ...(permissions.predictions ? ["channel:manage:predictions"] : []), ...(permissions.markers ? ["channel:manage:broadcast"] : []), ...(permissions.rewards ? [oauthDefault.TWITCH_REWARD_SCOPE] : []), ...(permissions.raids ? [TWITCH_PURPOSE_SCOPE.raids] : [])],
-      consents: [...(permissions.predictions ? ["predictionsConsent"] : []), ...(permissions.markers ? ["streamingConsent"] : []), ...(permissions.rewards ? ["rewardsConsent"] : []), ...(permissions.raids ? ["raidsConsent"] : [])],
+      required: [...oauthDefault.TWITCH_SCOPES, ...(permissions.predictions ? ["channel:manage:predictions"] : []), ...(permissions.markers ? ["channel:manage:broadcast"] : []), ...(permissions.rewards ? [oauthDefault.TWITCH_REWARD_SCOPE] : []), ...(permissions.raids ? [TWITCH_PURPOSE_SCOPE.raids] : []), ...(permissions.clips ? [TWITCH_PURPOSE_SCOPE.clips] : [])],
+      consents: [...(permissions.predictions ? ["predictionsConsent"] : []), ...(permissions.markers ? ["streamingConsent"] : []), ...(permissions.rewards ? ["rewardsConsent"] : []), ...(permissions.raids ? ["raidsConsent"] : []), ...(permissions.clips ? ["clipsConsent"] : [])],
     });
   }
 
-  /** Serialize preference edits with redemption dispatch, including disconnect.
-   * @template T @param {string} userId @param {()=>Promise<T>} callback */
-  withTwitchRewardSettings(userId, callback) {
-    return this._withConnectionLock(userId, "twitch", callback);
+  /** @template T @param {string} userId @param {(grant:{accessToken:string,platformUserId:string,boundedFetch:typeof fetch,assertCurrent:()=>Promise<void>})=>Promise<T>} callback */
+  withKickRewardsGrant(userId, callback) {
+    if (!kickRewardsEnabled()) throw integrationError(503, "kick_rewards_disabled", "Kick reward actions are unavailable.");
+    return this._withProviderGrant(userId, "kick", callback, { required: [...oauthDefault.KICK_SCOPES, ...KICK_REWARD_SCOPES], consents: ["rewardsConsent"] });
+  }
+
+  /** Serialize reward settings with dispatch and disconnect. @template T @param {string} userId @param {()=>Promise<T>} callback @param {'twitch'|'kick'} [platform] */
+  withTwitchRewardSettings(userId, callback, platform = "twitch") {
+    return this._withConnectionLock(userId, platform, callback);
   }
 
   /** @template T
@@ -563,22 +570,23 @@ class PlatformIntegrationsService {
     return updated ? { accessToken: refreshed.accessToken } : null;
   }
 
-  /** @param {string} userId @param {Platform} platform @param {{purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'}} [options] */
+  /** @param {string} userId @param {Platform} platform @param {{purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'}} [options] */
   async begin(userId, platform, options = {}) {
     this._requireConfigured(platform);
     const vault = this._vault();
     if (!userId) throw integrationError(401, "auth_required", "Sign in first");
     const purpose = options.purpose || "alerts";
+    if (platform === "kick" && purpose === "rewards" && !kickRewardsEnabled()) throw integrationError(503, "kick_rewards_disabled", "Kick reward actions are unavailable.");
     const existing = (await vault.statuses(userId)).find(row => row.platform === platform);
-    // Preserve only previously completed, explicit write purposes. Raw scopes
-    // alone must never silently opt a user into another capability.
+    // Preserve only previously completed, explicit write purposes.
     const existingScopes = (existing?.scopes || []).filter(scope =>
       Object.entries(TWITCH_PURPOSE_SCOPE).every(([purpose, extra]) => scope !== extra || Reflect.get(existing || {}, TWITCH_PURPOSE_CONSENT[purpose]) === true)
+      && (!KICK_REWARD_SCOPES.includes(scope) || existing?.rewardsConsent === true && kickRewardsEnabled())
       && (!["channel:manage:broadcast", "channel:write"].includes(scope) || existing?.streamingConsent === true)
       && (!["user:write:chat", "chat:write"].includes(scope) || existing?.chatConsent === true)
       && (scope !== "https://www.googleapis.com/auth/youtube.force-ssl" || existing?.streamingConsent === true || existing?.chatConsent === true));
     const requiredScopes = oauthDefault.scopesForPurpose(platform, purpose, existingScopes);
-    if (["streaming", "predictions", "chat", "rewards", "raids"].includes(purpose) && !vault.supportsStreamingLeases()) {
+    if (["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(purpose) && !vault.supportsStreamingLeases()) {
       throw integrationError(503, "streaming_coordination_unavailable", "Stream control is unavailable until server coordination is ready.");
     }
     const provider = this.config[platform];
@@ -636,6 +644,7 @@ class PlatformIntegrationsService {
     if (!pending) {
       throw integrationError(400, "oauth_state_invalid", "This connection link expired or was already used");
     }
+    if (platform === "kick" && pending.purpose === "rewards" && !kickRewardsEnabled()) throw integrationError(503, "kick_rewards_disabled", "Kick reward actions are unavailable.");
     const provider = this.config[platform];
     let token;
     /** @type {{userId:string,userName?:string,clientId?:string}} */
@@ -663,7 +672,7 @@ class PlatformIntegrationsService {
       if (!token.scopes.length && pending.purpose === "alerts") token.scopes = [...this.oauth.YOUTUBE_SCOPES];
     }
 
-    if (["streaming", "predictions", "chat", "rewards", "raids"].includes(pending.purpose)) {
+    if (["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(pending.purpose)) {
       const required = oauthDefault.scopesForPurpose(platform, pending.purpose);
       if (platform === "kick") {
         // Verify the active user grant and actual scopes even when the token
@@ -708,7 +717,7 @@ class PlatformIntegrationsService {
    *   provider:{clientId:string,clientSecret:string,redirectUri:string,callbackUrl?:string,webhookSecret?:string},
    *   token:{accessToken:string,refreshToken?:string|null,expiresAt?:Date|null,scopes?:string[]},
    *   identity:{userId:string,userName?:string},
-   *   purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids',
+   *   purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips',
    * }} input
    */
   async _installConnection(input) {
@@ -719,8 +728,10 @@ class PlatformIntegrationsService {
     const streamingConsent = input.purpose === "streaming" || sameIdentity
       && previous?.metadata?.streamingConsent === true
       && oauthDefault.STREAMING_SCOPES[input.platform].every(scope => grantedScopes.includes(scope));
-    const twitchConsents = Object.fromEntries(Object.entries(TWITCH_PURPOSE_CONSENT).map(([purpose, key]) => [key, input.platform === "twitch"
-      && (input.purpose === purpose || sameIdentity && previous?.metadata?.[key] === true && grantedScopes.includes(TWITCH_PURPOSE_SCOPE[purpose]))]));
+    const purposeConsents = Object.fromEntries(Object.entries(TWITCH_PURPOSE_CONSENT).map(([purpose, key]) => [key, (
+      input.platform === "twitch" && grantedScopes.includes(TWITCH_PURPOSE_SCOPE[purpose])
+      || input.platform === "kick" && purpose === "rewards" && KICK_REWARD_SCOPES.every(scope => grantedScopes.includes(scope)))
+      && (input.purpose === purpose || sameIdentity && previous?.metadata?.[key] === true)]));
     const chatConsent = input.purpose === "chat" || sameIdentity
       && previous?.metadata?.chatConsent === true
       && oauthDefault.CHAT_SCOPES[input.platform].every(scope => grantedScopes.includes(scope));
@@ -755,7 +766,7 @@ class PlatformIntegrationsService {
           subscriptionsReady: false,
           lastError: null,
           streamingConsent,
-          ...twitchConsents,
+          ...purposeConsents,
           chatConsent,
           ...(input.platform === "twitch"
             ? { lastTokenValidatedAt: new Date(this.now()) }
@@ -894,29 +905,11 @@ class PlatformIntegrationsService {
     return rewardAdmitted ? { status: 204, rewardAdmitted: true } : { status: 204 };
   }
 
-  /** @param {Record<string,unknown>} headers @param {Buffer|string} rawBody */
-  async handleKickWebhook(headers, rawBody) {
+  /** @param {Record<string,unknown>} headers @param {Buffer|string} rawBody @param {import('./twitchRewards').TwitchRewardsService|null} [rewards] */
+  async handleKickWebhook(headers, rawBody, rewards) {
     this._requireConfigured("kick");
-    const vault = this._vault();
-    const verified = this.webhooks.verifyKickWebhook({
-      headers,
-      rawBody,
-      publicKey: this.kickPublicKey,
-      nowMs: this.now(),
-    });
-    const payload = this.webhooks.parseWebhookJson(rawBody);
-    const platformUserId = kickBroadcasterId(payload);
-    const userId = await vault.findOwnerByPlatformIdentity("kick", platformUserId);
-    if (userId) {
-      const event = this.webhooks.normalizeKickEvent(
-        verified.eventType,
-        payload,
-        verified.messageId,
-      );
-      if (event) await this.events.publish(userId, event);
-    }
-    await vault.claimWebhookReceipt("kick", verified.messageId);
-    return { status: 204 };
+    return dispatchKickWebhook({ headers, rawBody, rewards, vault: this._vault(), webhooks: this.webhooks,
+      events: this.events, publicKey: this.kickPublicKey, nowMs: this.now(), broadcasterId: kickBroadcasterId });
   }
 
   start() {
@@ -1175,10 +1168,11 @@ class PlatformIntegrationsService {
               if (!current.refreshToken) {
                 throw new Error("Kick authorization expired; reconnect Kick");
               }
-              const hasWriteConsent = current.metadata?.streamingConsent === true || current.metadata?.chatConsent === true;
+              const hasWriteConsent = ["streamingConsent", "chatConsent", "rewardsConsent"].some(key => current.metadata?.[key] === true);
               const required = [...new Set([...oauthDefault.KICK_SCOPES,
                 ...(current.metadata?.streamingConsent === true ? oauthDefault.STREAMING_SCOPES.kick : []),
-                ...(current.metadata?.chatConsent === true ? oauthDefault.CHAT_SCOPES.kick : [])])];
+                ...(current.metadata?.chatConsent === true ? oauthDefault.CHAT_SCOPES.kick : []),
+                ...(current.metadata?.rewardsConsent === true && kickRewardsEnabled() ? KICK_REWARD_SCOPES : [])])];
               const refreshed = hasWriteConsent
                 ? await this._refreshStreamingConnection(row.userId, "kick", current, fetchImpl, required)
                 : await this.oauth.refreshKickToken(this.config.kick, current.refreshToken, fetchImpl);
@@ -1380,7 +1374,7 @@ class PlatformIntegrationsService {
       const vault = this.vault;
       const info = vault?.getStreamingLeaseInfo
         ? await vault.getStreamingLeaseInfo(userId, platform) : null;
-      if (!info || !info.streamingConsent && !info.predictionsConsent && !info.rewardsConsent && !info.raidsConsent && !info.chatConsent && !forceLease) return task();
+      if (!info || !info.streamingConsent && !info.predictionsConsent && !info.rewardsConsent && !info.raidsConsent && !info.clipsConsent && !info.chatConsent && !forceLease) return task();
       if (!vault || !vault.supportsStreamingLeases()) {
         throw integrationError(503, "streaming_coordination_unavailable", "Stream control coordination is unavailable.");
       }

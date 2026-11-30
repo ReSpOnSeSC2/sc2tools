@@ -422,3 +422,14 @@ class ReanalysisController:
             emit(payload)
         except Exception:  # noqa: BLE001 - redelivery recovers the outcome
             log.debug("reanalysis_outcome_emit_failed")
+
+
+def replay_socket_callbacks(cfg, state, cell, stop_event):
+    """Wire replay requests while keeping the managed re-analysis worker across reconnects."""
+    from .replay_watch import ReplayWatch
+    controller = getattr(cell, "reanalysis", None)
+    if controller is None:
+        controller = ReanalysisController(cfg=cfg, state=state, cell=cell, stop_event=stop_event)
+        cell.reanalysis = controller
+    return {"on_reanalyze": controller.handle_batch, "on_reanalyze_cancel": controller.handle_cancel,
+            "replay_watch": ReplayWatch(cfg, state)}

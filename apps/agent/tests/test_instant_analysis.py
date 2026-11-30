@@ -216,6 +216,14 @@ def test_parse_replay_bytes_data_views_share_game_ids(
     )
 
 
+def test_instant_analysis_carries_1v1_fight_summary() -> None:
+    result = ia.parse_replay_bytes(WARPGATE.read_bytes(), filename=f"{RESPONSE_TOON}/{WARPGATE.name}")
+    assert result["ok"]
+    summary = result["payload"]["macroBreakdown"]["fightSummary"]
+    assert 0 < len(summary["fights"]) <= 20
+    assert set(summary) == {"fights", "moments"}
+
+
 def _golden_summary(golden_dir: Path, entry: Dict[str, Any]) -> Dict[str, Any]:
     """Reduce one golden file to the facts the index promises about it."""
     golden = json.loads((golden_dir / entry["file"]).read_text(encoding="utf-8"))

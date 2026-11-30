@@ -228,7 +228,7 @@ test("landing What's new sits above Humdingers with sized pictures and no layout
   await expect(section.getByRole("heading", { level: 2, name: /^What.s new$/ })).toBeVisible();
   expect(await page.evaluate(() => document.querySelector("#whats-new")?.nextElementSibling?.id)).toBe("humdingers");
   const cards = section.locator("article");
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(14);
   for (const card of await cards.all()) await expect(card.locator("img:visible")).toHaveCount(1);
   for (const image of await section.locator("img:visible").all()) {
     await image.scrollIntoViewIfNeeded();

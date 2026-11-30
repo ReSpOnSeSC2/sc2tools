@@ -4,6 +4,8 @@
  * button share. No text here explains a result; it states counts.
  */
 
+import type { TwitchGameClip } from "./twitchClips";
+
 export type WinLoss = { games: number; wins: number; losses: number };
 export type NamedRecord = WinLoss & { name: string };
 export type MacroFacts = { average: number | null; games: number; topLeak: { name: string; games: number } | null };
@@ -29,6 +31,7 @@ export type StreamSummary = { id: string; startAt: string; endAt: string; games:
 export type StreamReport = WinLoss & {
   publication?: StreamPublication;
   vodUrl?: string | null;
+  twitchClips?: TwitchGameClip[];
   streamId: string; startAt: string; endAt: string; endedBy: "manual" | "idle" | "restart"; hours: number;
   matchups: NamedRecord[]; maps: NamedRecord[]; builds: NamedRecord[];
   mmr: (MmrRow & { points: number[] }) | null;

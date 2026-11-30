@@ -38,7 +38,7 @@ const AGENT_MODULES = [
 
 const CORE_MODULES = [
   "__init__", "ability_casts", "atomic_io", "build_definitions", "build_durations", "custom_builds",
-  "event_extractor",
+  "event_extractor", "fight_summary",
   "file_lock", "map_playback_data", "paths", "replay_errors", "replay_loader", "sc2_catalog",
   "sc2_observation_export", "sc2_replay_parser", "strategy_detector", "strategy_detector_base",
   "strategy_detector_helpers", "strategy_detector_matchups", "strategy_detector_opponent",

@@ -4,6 +4,7 @@ import { useId, useState, type MouseEvent } from "react";
 import { AlertCircle, Download, Loader2 } from "lucide-react";
 import { useToastOptional } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { ReplayWatchActions } from "@/components/replays/ReplayWatchActions";
 
 /**
  * Public-share download control. It never receives an object-store URL in the
@@ -104,6 +105,8 @@ export function PublicReplayDownloadButton({
       >
         {icon}{mobile || showLabel ? <span>{text}</span> : null}
       </button>}
+      {canDownload ? <ReplayWatchActions handle={handle} gameId={gameId} contextLabel={contextLabel}
+        iconOnly={!mobile && !showLabel && !appearance} download={download} /> : null}
       <span id={statusId} className="sr-only" role={state === "error" ? "alert" : "status"}>
         {!canDownload
           ? "The original replay file is unavailable."

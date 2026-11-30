@@ -97,6 +97,8 @@ const { TwitchAutomationReceipts } = require("./services/twitchAutomationReceipt
 const { TwitchAutomationStatus } = require("./services/twitchAutomationStatus");
 const { buildTwitchAutomationRouter } = require("./routes/twitchAutomation");
 const { createTwitchRaids } = require("./services/twitchRaids");
+const { createTwitchGameClips } = require("./services/twitchGameClips");
+const { buildTwitchGameClipsRouter } = require("./routes/twitchGameClips");
 const { buildAgentStreamingRouter } = require("./routes/agentStreaming");
 const { YoutubeStreamingService } = require("./services/youtubeStreaming");
 const { StreamChaptersService } = require("./services/streamChapters");
@@ -250,6 +252,7 @@ const { buildBotLabRouter } = require("./routes/botLab");
 const { buildObsSourcesRouter } = require("./routes/obsSources");
 const { buildSyncHealthActionsRouter } = require("./routes/syncHealthActions");
 const { buildReanalysisRouter } = require("./routes/reanalysis");
+const { buildReplayWatchRouter } = require("./routes/replayWatch");
 const { ReanalysisService } = require("./services/reanalysis");
 const {
   buildInfrastructureCostsRouter,
@@ -884,8 +887,8 @@ function makeServices(deps, clerk, adminClerkIds) {
     actions: new TwitchRewardActions({ users, tokens: overlayTokens, studio: multichatStudio, customBuilds, buildIntents, broker: liveGameBroker, io: deps.io }),
   }) : null;
   const twitchRaids = createTwitchRaids({ db: deps.db, config: deps.config, integrations: platformIntegrations, liveStreams });
-  // A saved, renamed or deleted custom build changes the check-in options:
-  // drop the cached lists so "Add new build" can confirm the new build at once.
+  const twitchClips = createTwitchGameClips({ ...deps, integrations: platformIntegrations });
+  // A changed build needs fresh options for the next check-in.
   customBuilds.onDefinitionsChanged = (userId) => {
     buildIntents.invalidateOptions(userId);
     gameExecution.invalidateForUser(userId);
@@ -940,10 +943,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     secret: deps.config.serverPepper, logger: deps.logger,
     guidesEnabled: deps.config.guidesEnabled, reviewsEnabled: deps.config.reviewsEnabled === "on",
   });
-  // SC2 Tools Guides: compact pseudonymous per-game guide inputs, captured
-  // fire-and-forget by POST /v1/games (routes/games.js). The backfill job
-  // distils older games from game_details; it is admin-triggered only and
-  // never started here or in server.js (server.js only stops it).
+  // Ingest captures pseudonymous guide inputs. Only an admin runs the backfill.
   const guideSamples = new GuideSamplesService(deps.db, {
     pepper: deps.config.serverPepper,
     logger: deps.logger,
@@ -956,9 +956,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     gameDetails,
     logger: deps.logger,
   });
-  // SC2 Tools Guides nightly aggregate (guide_stats) and its job. The job
-  // is built here but only started by server.js when GUIDES_ENABLED; the
-  // admin "Recompute now" route calls guideStatsJob.runOnce({ force: true }).
+  // server.js schedules guide stats when enabled. Admins can also recompute them.
   const guideStats = new GuideStatsService(deps.db, { logger: deps.logger });
   const { guideFreshness, discordBuildCache, revalidateGuides } = makeGuideRefresh(deps);
   const guideStatsJob = buildGuideStatsRecomputeJob({
@@ -1126,7 +1124,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   } });
   return withOwnerDataServices({
     gameStatsWrites: games.gameStatsWrites,
-    userRevision, userCache, sessionPolicy, sessionHistory, jobLedger, adminAudit, gameControls, gameMoments, twitchAutomation, twitchRewards, twitchRaids, chatStats, chatCommands,
+    userRevision, userCache, sessionPolicy, sessionHistory, jobLedger, adminAudit, gameControls, gameMoments, twitchAutomation, twitchRewards, twitchRaids, twitchClips, chatStats, chatCommands,
     privateSearch,
     users,
     activation, notes: /** @type {import('./services/notes').NotesService} */ (opponents.notes),
@@ -1686,6 +1684,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   app.use("/v1/devices/obs", buildObsSourcesRouter({ auth, io: deps.io }));
   app.use("/v1/me/sync-health", buildSyncHealthActionsRouter({ auth, users: deps.db.users, pairings: services.pairings, io: deps.io }));
   app.use("/v1/me/reanalysis", buildReanalysisRouter({ auth, reanalysis: services.reanalysis }));
+  app.use("/v1/me/replay-watch", buildReplayWatchRouter({ auth, io: deps.io, devices: deps.db.deviceTokens, pairings: services.pairings }));
   app.use(SERVICE.ROUTE_PREFIX, buildPlaybackArtifactsRouter({ playbackArtifacts: services.playbackArtifacts, auth }));
   app.use(SERVICE.ROUTE_PREFIX, buildSessionsRouter({ sessionHistory: services.sessionHistory, auth }));
   // Email allowlist — the deterministic admin path. Lower-cased at load;
@@ -1908,8 +1907,8 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
     }),
   );
   app.use(SERVICE.ROUTE_PREFIX, buildGameControlsRouter({ auth, controls: services.gameControls }));
-  // Private game notes + review queue, before the games router's /games/:gameId.
-  app.use(SERVICE.ROUTE_PREFIX, buildGameNotesRouter({ auth, notes: services.notes }));
+  if (services.twitchClips) app.use(SERVICE.ROUTE_PREFIX, buildTwitchGameClipsRouter({ auth, clips: services.twitchClips, tokens: services.overlayTokens }));
+  app.use(SERVICE.ROUTE_PREFIX, buildGameNotesRouter({ auth, notes: services.notes })); // Before /games/:gameId.
   app.use(
     SERVICE.ROUTE_PREFIX,
     buildGamesRouter({
@@ -1929,7 +1928,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
       ladderMapPool: services.seasons ? services.seasons.ladderMapPool : undefined,
       series: services.streamSeries,
       gameMoments: services.gameMoments,
-      twitchAutomation: services.twitchAutomation || undefined, discord: services.discordWebhooks,
+      twitchAutomation: services.twitchAutomation || undefined, twitchClips: services.twitchClips, discord: services.discordWebhooks,
       replayFiles: services.replayFiles || undefined,
       io: deps.io,
       guideSamples: services.guideSamples,
@@ -2053,6 +2052,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
       buildIntents: services.buildIntents,
       twitchRewards: services.twitchRewards || undefined,
       twitchAutomation: services.twitchAutomation || undefined,
+      twitchClips: services.twitchClips,
       logger: deps.logger,
     }),
   );

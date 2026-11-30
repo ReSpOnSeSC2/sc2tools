@@ -49,8 +49,6 @@ import { DockChat } from "./DockChat";
 import { DockBlockedUsers } from "./DockBlockedUsers";
 import { DOCK_BLOCKLIST_MAX, DOCK_CONFIG_REFRESH_MS } from "./dockConstants";
 import { DockPollCard } from "./DockPollCard";
-import { DockGoals } from "./DockGoals";
-import { DockScenes, DockTimer } from "./DockScenes";
 import { DockMarkUndoNotice, useDockMarkUndo } from "./DockMarkUndo";
 import { useEngagementState } from "@/lib/multichat/useEngagementState";
 import { newestStudioSnapshot, useStudioUpdates } from "@/lib/multichat/useStudioUpdates";
@@ -71,6 +69,9 @@ import { DockStatusHeader } from "./DockStatusHeader";
 import { loadChatComposer, loadGameDesk } from "./dockLazyLoaders";
 import { DockLazyPanel } from "./DockLazyPanel";
 const loadClips = () => import("./DockClips").then(module => module.DockClips);
+const loadGoals = () => import("./DockGoals").then(module => module.DockGoals);
+const loadScenes = () => import("./DockScenes").then(module => module.DockScenes);
+const loadTimer = () => import("./DockScenes").then(module => module.DockTimer);
 const loadBuildProfile = () => import("./BuildProfileEditor").then(module => module.BuildProfileEditor);
 const loadScout = () => import("./DockScout").then(module => module.DockScout);
 const loadTwitchAutomation = () => import("./DockTwitchAutomation").then(module => module.DockTwitchAutomation);
@@ -451,19 +452,10 @@ function ActiveDockClient({ token, onInvalid }: { token: string; onInvalid: (rep
                 <span>Auto-read new highlights (spoken on this device)</span>
               </div>
     </>,
-    "dock-scenes": <>
-<DockScenes
-                token={token}
-                brollOpen={layout.brollOpen}
-                onBrollOpenChange={setBrollOpen}
-                studioReady={studioSnapshotReady}
-                scene={studio.scene}
-                broll={studio.broll}
-                busy={busy}
-                streamStartMs={studio.streamStartMs}
-                onPost={postStudioAction}
-              />
-    </>,
+    "dock-scenes": <DockLazyPanel label="scene controls" loader={loadScenes} componentProps={{
+      token, brollOpen: layout.brollOpen, onBrollOpenChange: setBrollOpen, studioReady: studioSnapshotReady,
+      scene: studio.scene, broll: studio.broll, busy, streamStartMs: studio.streamStartMs, onPost: postStudioAction,
+    }} />,
     "dock-build-profile": <>
 <DockLazyPanel key={token} label="build assessment" loader={loadBuildProfile} componentProps={{
                 profile: studio.buildProfile,
@@ -472,14 +464,9 @@ function ActiveDockClient({ token, onInvalid }: { token: string; onInvalid: (rep
                 onPost: postStudio,
               }} />
     </>,
-    "dock-timer": <>
-<DockTimer
-                studioReady={studioSnapshotReady}
-                timer={studio.timer}
-                busy={busy}
-                onPost={postStudioAction}
-              />
-    </>,
+    "dock-timer": <DockLazyPanel label="timer controls" loader={loadTimer} componentProps={{
+      studioReady: studioSnapshotReady, timer: studio.timer, busy, onPost: postStudioAction,
+    }} />,
     "dock-poll": <>
 <DockPollCard
                 token={token}
@@ -490,14 +477,9 @@ function ActiveDockClient({ token, onInvalid }: { token: string; onInvalid: (rep
                 onPost={postStudioAction}
               />
     </>,
-    "dock-goals": <>
-<DockGoals
-                studioReady={studioSnapshotReady}
-                goals={studio.goals}
-                busy={busy}
-                onPost={postStudioAction}
-              />
-    </>,
+    "dock-goals": <DockLazyPanel label="goals editor" loader={loadGoals} componentProps={{
+      studioReady: studioSnapshotReady, goals: studio.goals, busy, onPost: postStudioAction,
+    }} />,
     "dock-clips": <DockLazyPanel
       key={token}
       label="clip log"

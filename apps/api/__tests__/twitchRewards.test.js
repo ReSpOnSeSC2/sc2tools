@@ -1,7 +1,7 @@
 // @ts-nocheck
 "use strict";
 
-const { createHmac } = require("node:crypto");
+const { createHmac, generateKeyPairSync, sign } = require("node:crypto");
 const express = require("express"), request = require("supertest");
 const { MongoMemoryServer } = require("mongodb-memory-server"), { MongoClient } = require("mongodb");
 const oauth = require("../src/services/platformOauthClients");
@@ -121,17 +121,73 @@ const save = (action, settlement) => request(app).put(SETTINGS).send(settings(ac
 const recent = () => receipts.recent(OWNER);
 const patchCalls = () => fetchMock.mock.calls.filter(([, options]) => options.method === "PATCH");
 
-test("scope is requested only for explicit Twitch reward consent and stays owner-only", async () => {
+test("reward scope is explicit and settings stay owner-only", async () => {
   for (const purpose of ["alerts", "predictions", "streaming", "chat"]) expect(oauth.scopesForPurpose("twitch", purpose)).not.toContain(oauth.TWITCH_REWARD_SCOPE);
   const connected = await request(app).post("/v1/me/integrations/twitch/connect").send({ purpose: "rewards" }).expect(200);
   expect(new URL(connected.body.authorizeUrl).searchParams.get("scope").split(" ")).toContain(oauth.TWITCH_REWARD_SCOPE);
-  await request(app).post("/v1/me/integrations/kick/connect").send({ purpose: "rewards" }).expect(400);
+  await request(app).post("/v1/me/integrations/kick/connect").send({ purpose: "rewards" }).expect(503);
   await request(app).get(SETTINGS).set("x-source", "device").expect(403);
   const status = await request(app).get(SETTINGS).expect(200);
   expect(status.headers["cache-control"]).toBe("private, no-store");
   expect(status.body.settings.enabled).toBe(false);
   expect(JSON.stringify(status.body)).not.toContain(token);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("signed Kick duplicates run the shared action once and settle through Kick only", async () => {
+  const gate = process.env.KICK_REWARDS_ENABLED;
+  process.env.KICK_REWARDS_ENABLED = "true";
+  try {
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    integrations.kickPublicKey = publicKey.export({ type: "spki", format: "pem" });
+    integrations.config.kick = { clientId: "fixture-kick-app", clientSecret: "fixture-kick-secret", redirectUri: "https://fixture.invalid/kick" };
+    const scopes = oauth.scopesForPurpose("kick", "rewards");
+    integrations.oauth.getKickTokenInfo = jest.fn(async () => ({ clientId: "fixture-kick-app", scopes }));
+    integrations.oauth.getKickCurrentUser = jest.fn(async () => ({ userId: "44", userName: "Fixture broadcaster" }));
+    const started = await request(app).post("/v1/me/integrations/kick/connect").send({ purpose: "rewards" }).expect(200);
+    const authorize = new URL(started.body.authorizeUrl);
+    expect(authorize.origin).toBe("https://id.kick.com");
+    expect(authorize.searchParams.get("scope").split(" ")).toEqual(expect.arrayContaining(["channel:rewards:read", "channel:rewards:write"]));
+    await integrations.vault.saveConnection(OWNER, "kick", { accessToken: "fixture-kick-access", refreshToken: "fixture-kick-refresh",
+      platformUserId: "44", platformUserName: "Fixture broadcaster", expiresAt: new Date(now + 3_600_000), scopes, metadata: { rewardsConsent: true } });
+
+    const rewardId = "01KBHE7RZNHB0SKDV1H86CD4F3", redemptionId = "01KBHE78QE4HZY1617DK5FC7YD";
+    const kickPath = "/public/v1/channels/rewards";
+    fetchMock.mockImplementation(async (url, init) => {
+      const { origin, pathname } = new URL(url);
+      if (origin !== "https://api.kick.com") return mockTwitch(url, init);
+      if (pathname === kickPath && init.method === "POST") return Response.json({ data: { id: rewardId, ...JSON.parse(init.body) } });
+      if (pathname === kickPath) return Response.json({ data: [{ id: rewardId, title: "Kick pin", is_enabled: true, should_redemptions_skip_request_queue: false }] });
+      if (pathname === "/public/v1/channels") return Response.json({ data: [{ broadcaster_user_id: 44, stream: { is_live: true } }] });
+      if (pathname === `${kickPath}/redemptions`) return Response.json({ data: [{ reward: { id: rewardId, can_manage: true }, redemptions: [{ id: redemptionId, status: "pending" }] }] });
+      if (pathname === `${kickPath}/redemptions/accept`) return Response.json({ data: [] });
+      throw new Error("Unexpected Kick request");
+    });
+    const settings = "/v1/me/kick-rewards";
+    await request(app).post(`${settings}/catalog`).send({ title: "Kick pin", cost: 500, requiresInput: true }).expect(201);
+    await request(app).put(settings).send({ enabled: true, target: targetId(token),
+      mappings: [{ rewardId, enabled: true, action: "pin", settlement: "both", cooldownSec: 30, buildIds: [] }] }).expect(200);
+
+    const body = JSON.stringify({ id: redemptionId, status: "pending", redeemed_at: new Date(now).toISOString(), user_input: "Fixture text",
+      broadcaster: { user_id: 44 }, redeemer: { user_id: 123, username: "fixture-viewer" }, reward: { id: rewardId, title: "Kick pin" } });
+    for (const messageId of ["first-event", "redelivery"]) {
+      const timestamp = new Date(now).toISOString();
+      const signature = sign("RSA-SHA256", Buffer.from(`${messageId}.${timestamp}.${body}`), privateKey).toString("base64");
+      await request(app).post("/v1/webhooks/kick/events").set("Content-Type", "application/json")
+        .set("Kick-Event-Type", "channel.reward.redemption.updated").set("Kick-Event-Version", "1").set("Kick-Event-Message-Id", messageId)
+        .set("Kick-Event-Message-Timestamp", timestamp).set("Kick-Event-Signature", signature).send(body).expect(204);
+    }
+
+    await service.sweep();
+    expect((await studio.get(token)).highlight).toMatchObject({ platform: "kick", text: "Fixture text" });
+    const status = await request(app).get(settings).expect(200);
+    expect(status.body.activity).toEqual([expect.objectContaining({ state: "applied", settlement: "fulfilled", platform: "kick" })]);
+    expect((await request(app).get(SETTINGS).expect(200)).body.activity).toEqual([]);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/redemptions/accept"))).toHaveLength(1);
+  } finally {
+    if (gate === undefined) delete process.env.KICK_REWARDS_ENABLED;
+    else process.env.KICK_REWARDS_ENABLED = gate;
+  }
 });
 
 test("a signed webhook records before ACK, waits for no provider work and dedupes different transport messages", async () => {

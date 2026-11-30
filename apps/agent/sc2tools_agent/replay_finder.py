@@ -268,6 +268,18 @@ def is_within(key: str, parent_key: str) -> bool:
     return key.startswith(parent_key.rstrip("\\/") + os.sep)
 
 
+def watch_later_folders(config):
+    base = getattr(config, "state_dir", None)
+    if base is not None:
+        yield Path(base) / "Watch later"
+    yield Path.home() / "Downloads" / "SC2 Tools" / "Watch later"
+
+
+def is_watch_later_replay(config, path: Path) -> bool:
+    key = path_key(path)
+    return any(is_within(key, path_key(folder)) for folder in watch_later_folders(config))
+
+
 def safe_iterdir(p: Path) -> Iterator[Path]:
     """iterdir that swallows permission errors so a single bad dir
     doesn't kill enumeration."""

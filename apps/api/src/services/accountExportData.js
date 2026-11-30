@@ -152,6 +152,7 @@ async function* accountExportRecords(db, userId, options = {}) {
     { _id: 0, label: 1, endpoint: 1, createdAt: 1, updatedAt: 1, lastOkAt: 1, expiresAt: 1 }, signal, pushDeviceMetadata);
   // Receipt data can include transient viewer input until dispatch completes.
   yield* collectionRecords(db, "twitchRewardReceipts", { userId, kind: "redemption" }, REWARD_ACTIVITY_PROJECTION, signal);
+  yield* collectionRecords(db, "twitchAutomationReceipts", { userId, kind: "gameClip" }, { _id: 0, accountId: 0 }, signal);
   // The link token is a bearer credential for the public page: the archive
   // lists each share (game, dates, views) but never the token itself.
   yield* collectionRecords(db, "gameShares", { userId }, { _id: 0, activeKey: 0 }, signal);

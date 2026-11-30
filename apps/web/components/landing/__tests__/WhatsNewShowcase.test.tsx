@@ -1,5 +1,6 @@
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import { afterEach, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { getArticle, helpArticleAnchors } from "@/lib/help";
@@ -11,13 +12,14 @@ afterEach(cleanup);
 const CARDS = NEW_FEATURE_GROUPS.flatMap((group) => group.cards);
 const PUBLIC_DIR = path.join(__dirname, "../../../public");
 
-it("groups the cards under short headings with the Randomizer lead first", () => {
+it("groups the cards by task and leads with the Fight Calculator", () => {
   render(<WhatsNewShowcase />);
   expect(screen.getByRole("heading", { level: 2, name: /^What.s new$/ })).toBeTruthy();
-  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Randomizer", "Stream tools", "Live"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Learn from fights", "Organize and watch replays", "Capture and share stream moments", "Randomizer", "Stream tools", "Live",
+  ]);
   const first = screen.getAllByRole("article")[0];
-  expect(within(first).getByRole("heading", { level: 4 }).textContent).toBe("Draw a build, your opening units, or both.");
-  expect(CARDS[0].size).toBe("feature");
+  expect(within(first).getByRole("heading", { level: 4 }).textContent).toBe("Compare two armies.");
 });
 
 it("gives every card one availability label, a picture with alt text and a help link", () => {
@@ -30,7 +32,7 @@ it("gives every card one availability label, a picture with alt text and a help 
     expect(pictures).toHaveLength(card.image.dark ? 2 : 1);
     pictures.forEach((picture) => expect(picture.getAttribute("alt")).toBe(card.image.alt));
     expect(within(article).getByRole("link").getAttribute("href")).toBe(card.link.href);
-    expect(article.textContent).toMatch(/Live now|Desktop app 0\.26\.0|Coming soon/);
+    expect(article.textContent).toMatch(/Live now|Desktop app 0\.26\.[02]|Coming soon/);
   });
 });
 
@@ -43,34 +45,41 @@ it("never presents a gated feature as live", () => {
   const liveCard = container.querySelector("#live-streams-title")!.closest("article")!;
   expect(liveCard.textContent).toContain("Coming soon");
   expect(liveCard.textContent).not.toContain("Live now");
+  for (const id of ["twitch-game-clips", "clip-wall", "kick-reward-actions"]) {
+    expect(CARDS.find((card) => card.id === id)?.availability).toBe("soon");
+  }
+  for (const id of ["fight-calculator", "unit-tier-lists"]) {
+    expect(CARDS.find((card) => card.id === id)?.availability).toBe("live");
+  }
 });
 
 it("marks every desktop-only card with the release that carries it", () => {
   const desktop = CARDS.filter((card) => card.availability === "desktop");
-  expect(desktop.map((card) => card.id)).toEqual(["randomizer-loading-card", "stream-tags", "stream-guardian"]);
+  const nextRelease = ["replay-librarian", "open-in-starcraft", "tournament-replays"];
+  expect(desktop.map((card) => card.id)).toEqual([...nextRelease, "randomizer-loading-card", "stream-tags", "stream-guardian"]);
   const { container } = render(<WhatsNewShowcase />);
   for (const card of desktop) {
-    expect(container.querySelector(`#${card.id}-title`)!.closest("article")!.textContent).toContain("Desktop app 0.26.0");
+    const version = nextRelease.includes(card.id) ? "0.26.2" : "0.26.0";
+    expect(container.querySelector(`#${card.id}-title`)!.closest("article")!.textContent).toContain(`Desktop app ${version}`);
   }
 });
 
-it("ships small pictures whose declared size is the file's real size", () => {
+it("ships small pictures whose declared size is the file's real size", async () => {
   for (const { image } of CARDS) {
     for (const src of [image.src, image.dark].filter((file): file is string => Boolean(file))) {
       const file = path.join(PUBLIC_DIR, src);
-      const bytes = readFileSync(file);
-      // PNG header: 8-byte signature, then the IHDR chunk with width and height.
-      expect(bytes.readUInt32BE(16), src).toBe(image.width);
-      expect(bytes.readUInt32BE(20), src).toBe(image.height);
+      const metadata = await sharp(file).metadata();
+      expect(metadata.width, src).toBe(image.width);
+      expect(metadata.height, src).toBe(image.height);
       expect(statSync(file).size, src).toBeLessThan(200 * 1024);
     }
     expect(image.alt.length, image.src).toBeGreaterThan(30);
   }
 });
 
-it("gives the web pictures a light and a dark render and leaves only the desktop app dark-only", () => {
+it("gives the web pictures a light and a dark render and keeps native Qt pictures dark", () => {
   const darkOnly = CARDS.filter((card) => !card.image.dark).map((card) => card.id);
-  expect(darkOnly).toEqual(["randomizer-loading-card", "stream-tags", "stream-guardian"]);
+  expect(darkOnly).toEqual(["replay-librarian", "tournament-replays", "randomizer-loading-card", "stream-tags", "stream-guardian"]);
   const { container } = render(<WhatsNewShowcase />);
   for (const card of CARDS.filter((entry) => entry.image.dark)) {
     const images = container.querySelector(`#${card.id}-title`)!.closest("article")!.querySelectorAll("img");
@@ -96,7 +105,7 @@ it("tells next/image the slot each card's picture really fills", () => {
 it("lets the last card of a three-column group take the tablet row, and nothing else", () => {
   const { container } = render(<WhatsNewShowcase />);
   const spanning = (id: string) => container.querySelector(`#${id}-title`)!.closest("li")!.className.includes(ORPHAN_SPAN);
-  expect(CARDS.filter((card) => spanning(card.id)).map((card) => card.id)).toEqual(["game-chapters"]);
+  expect(CARDS.filter((card) => spanning(card.id)).map((card) => card.id)).toEqual(["tournament-replays", "kick-reward-actions", "game-chapters"]);
   const tools = NEW_FEATURE_GROUPS.find((group) => group.id === "stream-tools")!;
   expect(tools.cards.map((_, index) => isOrphan(tools, index))).toEqual([false, false, true]);
   const articleOf = (id: string) => container.querySelector(`#${id}-title`)!.closest("article")!;
@@ -125,7 +134,7 @@ it("describes Stream Guardian's game warning as it fires, and the section as not
   const section = container.querySelector("#whats-new")!;
   expect(section.textContent).not.toMatch(/Just shipped/);
   expect(section.querySelector("p")!.textContent).toBe("Latest releases");
-  expect(section.textContent).toMatch(/live stream directory on its way/);
+  expect(section.textContent).toMatch(/Desktop cards show the Windows app version/);
 });
 
 it("sets its headings on the design system's type scale", () => {

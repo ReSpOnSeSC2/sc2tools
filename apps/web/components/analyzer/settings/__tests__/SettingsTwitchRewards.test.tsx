@@ -10,13 +10,14 @@ vi.mock("@/components/help/LazyHelpLink", () => ({ LazyHelpLink: ({ children }: 
 const TARGET = "a".repeat(64);
 const INITIAL = { settings: { enabled: false, target: null, mappings: [] }, available: true, permission: true, targets: [{ id: TARGET, label: "My overlay" }], builds: [], activity: [] };
 const REWARDS = [{ id: "managed", title: "Managed reward", manageable: true, enabled: true, autoSkipsQueue: false }, { id: "manual", title: "Dashboard reward", manageable: false, enabled: true, autoSkipsQueue: false }];
-function fixture() {
+function fixture(kickAvailable = false) {
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const pathname = new URL(String(input), "http://localhost").pathname;
     if (pathname.endsWith("/catalog")) return Response.json({ rewards: REWARDS });
     if (init?.method === "PUT") return Response.json(JSON.parse(String(init.body)));
-    if (pathname.endsWith("/connect")) return Response.json({ authorizeUrl: "https://id.twitch.tv/oauth2/authorize?state=synthetic" });
-    return Response.json(INITIAL);
+    if (pathname.endsWith("/connect")) return Response.json({ authorizeUrl: pathname.includes("/kick/")
+      ? "https://id.kick.com/oauth/authorize?state=synthetic" : "https://id.twitch.tv/oauth2/authorize?state=synthetic" });
+    return Response.json(pathname.endsWith("/twitch-rewards") ? { ...INITIAL, kickAvailable } : { ...INITIAL, permission: false });
   });
   vi.stubGlobal("fetch", fetch);
   render(<SettingsSaveScope tabId="chat"><SettingsTwitchRewards /></SettingsSaveScope>);
@@ -53,5 +54,20 @@ describe("Twitch rewards Settings", () => {
     await screen.findByText("Twitch reward settings saved.");
     const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT");
     expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ enabled: true, target: TARGET, mappings: [{ rewardId: "manual", action: "recap", settlement: "none" }] });
+  });
+
+  it("opens the same mapping form with the independently authorized Kick connection", async () => {
+    const fetch = fixture(true);
+    const popup = { close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    fireEvent.click(await screen.findByRole("button", { name: "Kick" }));
+    expect(screen.getByRole("heading", { name: "Kick Channel Points rewards" })).toBeDefined();
+    const connect = screen.getByRole("button", { name: "Connect reward actions" }) as HTMLButtonElement;
+    await waitFor(() => expect(connect.disabled).toBe(false));
+    fireEvent.click(connect);
+    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith("https://id.kick.com/oauth/authorize?state=synthetic"));
+    expect(fetch.mock.calls.some(([path, init]) => String(path).endsWith("/integrations/kick/connect")
+      && JSON.parse(String(init?.body)).purpose === "rewards")).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "Run mapped reward actions" }) as HTMLInputElement).checked).toBe(false);
   });
 });

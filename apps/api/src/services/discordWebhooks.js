@@ -52,7 +52,7 @@ const PEAK_MIN_HISTORY = 20;
 const EMBED_POLICY = 1;
 // The old drainer uses this independent marker to admit verified peak rows.
 const REPLAY_RATING_POLICY = 1;
-/** @typedef {{hookId?: string, shareToken?: string, bellKind?: string, sessionStartAt?: Date}} DiscordDelivery */
+/** @typedef {{hookId?: string, shareToken?: string, bellKind?: string, sessionStartAt?: Date, requiresReplayLink?:boolean}} DiscordDelivery */
 /** @typedef {(options: ReturnType<typeof templates.hookOptions>) => Record<string, unknown>} BuildDiscordMessage */
 const RANKED_RESULT_PROJECTION = {
   _id: 0, gameId: 1, date: 1, result: 1, myRace: 1, myLadderRace: 1, myToonHandle: 1,
@@ -128,7 +128,7 @@ function matchesDeliveryConsent(row, hook) {
   const ratingAllowed = row.options.mmr === false || (currentConsent !== null && row.mmrConsent === currentConsent);
   return +new Date(row.hookEnabledAt) === +new Date(hook.enabledAt) &&
     row.hookActivationId === (hook.activationId || null) && ratingAllowed &&
-    (!row.shareToken || templates.hookOptions(hook).replayLink);
+    (!row.shareToken && row.requiresReplayLink !== true || templates.hookOptions(hook).replayLink);
 }
 
 /** @param {string|undefined} kind @param {any} user */
@@ -140,7 +140,7 @@ function bellStillAllowed(kind, user) {
 
 /** @param {string} status @param {Record<string,unknown>} [details] */
 function retireUpdate(status, details = {}) {
-  const unset = { payload: "", options: "", shareToken: "", replaySlug: "", ratingPolicy: "", bellKind: "", embedPolicy: "", mmrConsent: "" };
+  const unset = { payload: "", options: "", shareToken: "", replaySlug: "", ratingPolicy: "", bellKind: "", embedPolicy: "", mmrConsent: "", requiresReplayLink: "" };
   return { $set: { status, ...details }, $unset: unset };
 }
 
@@ -154,6 +154,7 @@ function makeOutboxRow(hook, kind, eventKey, build, delivery, now) {
     payload: build(options), options, embedPolicy: EMBED_POLICY, hookEnabledAt: hook.enabledAt || null,
     hookActivationId: hook.activationId || null, attempts: 0, status: "queued",
     ...(delivery.shareToken ? { shareToken: delivery.shareToken } : {}),
+    ...(delivery.requiresReplayLink ? { requiresReplayLink: true } : {}),
     ...(options.mmr ? { mmrConsent: templates.mmrConsent(hook.mmrConsent) } : {}),
     ...(kind === "milestone" ? { ratingPolicy: REPLAY_RATING_POLICY } : {}),
     ...(delivery.bellKind ? { bellKind: delivery.bellKind } : {}),
@@ -440,6 +441,18 @@ class DiscordWebhooksService {
     if (!game) throw discordError(404, "share_not_found", "This share link doesn't exist or was turned off.");
     const queued = await this.enqueue(userId, "result", `battle-report:${token}`,
       () => templates.battleReportMessage({ token, result: game.result }), { hookId: hook._id, shareToken: token });
+    return { queued };
+  }
+
+  /** The stream report verifies the clip belongs to this owner and stream before queuing.
+   * @param {string} userId @param {string} hookId @param {string} clipId */
+  async queueTwitchClip(userId, hookId, clipId) {
+    const hook = await this.ownHook(userId, hookId);
+    if (!hook.enabled || hook.status !== "active" || hook.events?.result !== true || hook.options?.replayLink !== true) {
+      throw discordError(409, "discord_clip_not_enabled", "Turn on results and replay links for that channel in Settings.");
+    }
+    const queued = await this.enqueue(userId, "result", `twitch-clip:${clipId}`,
+      () => templates.twitchClipMessage(clipId), { hookId: hook._id, requiresReplayLink: true });
     return { queued };
   }
 

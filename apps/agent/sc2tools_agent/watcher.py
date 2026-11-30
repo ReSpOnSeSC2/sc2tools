@@ -78,7 +78,7 @@ from .analysis_provenance import ParsedGame, as_parsed_game, capture_provenance
 from .replay_finder import (
     all_multiplayer_dirs,
     drop_nested_folders,
-    path_key,
+    is_watch_later_replay, path_key,
     watched_replay_folders,
 )
 from .replay_files import temporarily_unreadable
@@ -534,6 +534,7 @@ class ReplayWatcher:
         self._capture_active = False
         self._inflight: set[str] = set()
         self._inflight_lock = threading.Lock()
+        self._librarian_moved = lambda _path: False
         self._history_backlog: deque[tuple[Path, float]] = deque()
         self._history_lock = threading.Lock()
         self._history_drain_lock = threading.Lock()
@@ -768,7 +769,7 @@ class ReplayWatcher:
         # Never acquire a queue lock from this state critical section.
         with _STATE_SAVE_LOCK:
             key = str(path)
-            if not self._ticket_current(ticket) or key in self._state.uploaded:
+            if not self._ticket_current(ticket) or key in self._state.uploaded or self._librarian_moved(Path(key)):
                 return False
             self._state.uploaded[key] = marker
             return True
@@ -1015,7 +1016,7 @@ class ReplayWatcher:
                 if not sync_filter.mtime_in_range(mtime):
                     continue
                 with self._inflight_lock:
-                    if key in self._inflight:
+                    if key in self._inflight or key in self._state.uploaded or self._librarian_moved(path):
                         continue
 
                 live = False
@@ -1052,7 +1053,7 @@ class ReplayWatcher:
             if not self._reserve_sweep_live(path, root):
                 continue
             with self._inflight_lock:
-                if key in self._inflight:
+                if key in self._inflight or key in self._state.uploaded or self._librarian_moved(path):
                     self._release_sweep_live(path)
                     continue
                 self._inflight.add(key)
@@ -1150,7 +1151,7 @@ class ReplayWatcher:
                     self._mark_replay(key, "filtered", ticket)
                     continue
                 with self._inflight_lock:
-                    if key in self._inflight:
+                    if key in self._inflight or key in self._state.uploaded or self._librarian_moved(path):
                         continue
                     if len(self._inflight) >= self._parse_inflight_limit:
                         with self._history_lock:
@@ -1771,7 +1772,7 @@ class ReplayWatcher:
         ticket = ticket or replay_ticket(self._state)
         deferred = False
         try:
-            if not self._ticket_current(ticket) or ticket.toons == ():
+            if not self._ticket_current(ticket) or ticket.toons == () or is_watch_later_replay(self._cfg, path):
                 return
             if not _wait_for_file_ready(path, SETTLE_TIMEOUT_SEC):
                 log.warning("file_never_settled %s", path.name)
@@ -1873,8 +1874,7 @@ class ReplayWatcher:
             if not deferred:
                 self._finish_replay(path)
 
-    # Called by _Handler on a watchdog event.
-    def on_replay_created(self, path: Path) -> None:
+    def on_replay_created(self, path: Path) -> None:  # Called by _Handler.
         # Same global pause gate as ``_sweep_once``. The watchdog
         # observer keeps running while paused (cheap, just listens for
         # FS events), but we drop the work on the floor — the next
@@ -1895,7 +1895,7 @@ class ReplayWatcher:
         if self._upload.is_pending(path):
             return
         with self._inflight_lock:
-            if key in self._inflight:
+            if key in self._inflight or key in self._state.uploaded or self._librarian_moved(path):
                 return
             self._inflight.add(key)
         self._submit_parse(path, live=True)

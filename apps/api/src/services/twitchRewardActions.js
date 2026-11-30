@@ -97,7 +97,7 @@ class TwitchRewardActions {
       await this.requireViewerInput(userId, token, row);
       if (row.action === "pin") {
         row.assertDispatch?.();
-        return this.deps.studio.applyReward(token, { highlight: { platform: "twitch", user: row.name, text: row.input } }, "pin");
+        return this.deps.studio.applyReward(token, { highlight: { platform: row.platform === "kick" ? "kick" : "twitch", user: row.name, text: row.input } }, "pin");
       }
       return this.speak(userId, token, row);
     });
@@ -109,7 +109,7 @@ class TwitchRewardActions {
     const matchup = envelopeMatchup(envelope);
     if (!matchup) throw unavailable("next_game_unavailable");
     row.assertDispatch?.();
-    try { await this.deps.buildIntents.live.rewardReroll(userId, envelope.gameKey, matchup, row.redemptionId); }
+    try { await this.deps.buildIntents.live.rewardReroll(userId, envelope.gameKey, matchup, row.platform === "kick" ? `kick-${row.redemptionId}` : row.redemptionId); }
     catch (error) {
       const code = /** @type {any} */ (error)?.code;
       if (["stale_game", "matchup_changed", "unknown_build", "randomizer_disabled", "build_declared", "not_eligible", "randomizer_changed", "randomizer_already_rerolled"].includes(code)) throw unavailable("next_game_unavailable");
@@ -125,7 +125,7 @@ class TwitchRewardActions {
     const raw = /** @type {any} */ (config);
     if (row.action === "tts") {
       const tts = sanitizeChatTts(raw?.tts);
-      if (!tts.enabled || (tts.platforms.length && !tts.platforms.includes("twitch"))) throw unavailable("audio_unavailable");
+      if (!tts.enabled || (tts.platforms.length && !tts.platforms.includes(row.platform === "kick" ? "kick" : "twitch"))) throw unavailable("audio_unavailable");
     }
     const blocked = new Set([...(state.blockedUsers || []), ...String(raw?.appearance?.blockedUsers || "").split(",")].map(lowerLogin).filter(Boolean));
     if (blocked.has(lowerLogin(row.name)) || blocked.has(lowerLogin(row.login))) throw unavailable("viewer_blocked");
@@ -139,12 +139,13 @@ class TwitchRewardActions {
     const candidates = sockets.filter(socket => socket.data?.kind === "overlay" && socket.data.overlayToken === token
       && socket.data.overlayUserId === userId && socket.data.overlayControlOnly !== true
       && overlayDescriptor(socket.data.overlayPresence).widget === "multichat").slice(0, 4);
+    const id = row.platform === "kick" ? `kick-${row.redemptionId}` : row.redemptionId;
     for (const socket of candidates) {
-      const ready = await socket.timeout(800).emitWithAck("overlay:rewardSpeechReady", row.redemptionId).catch(() => false);
+      const ready = await socket.timeout(800).emitWithAck("overlay:rewardSpeechReady", id).catch(() => false);
       if (ready !== REWARD_SPEECH_READY_ACK) continue;
       row.assertDispatch?.();
       const outcome = await socket.timeout(1500).emitWithAck("overlay:rewardSpeech", {
-        id: row.redemptionId, name: row.name, text: row.input,
+        id, name: row.name, text: row.input, ...(row.platform === "kick" ? { platform: "kick" } : {}),
       }).catch(() => null);
       if (outcome === true) return;
       // A dispatched cue belongs to this source. Never replay it elsewhere.

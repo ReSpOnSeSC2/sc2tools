@@ -360,3 +360,23 @@ def build_recent_games(parent, *, QtCore, QtGui, QtWidgets, open_game, reveal, r
                     self.menu_for(row).exec(self.table.viewport().mapToGlobal(point))
 
     return RecentGames()
+
+
+def build_replay_tabs(parent, recent, *, QtCore, QtWidgets, librarian, library, folders, open_help):
+    if librarian is None and library is None:
+        return recent
+    tabs = QtWidgets.QTabWidget(parent)
+    tabs.addTab(recent, "Recent games")
+    if librarian is not None:
+        from .replay_librarian_page import build_replay_librarian_page
+
+        page = build_replay_librarian_page(tabs, QtCore=QtCore, QtWidgets=QtWidgets,
+                                          service=librarian, folders=folders, open_help=open_help)
+        tabs.addTab(page, "Replay Librarian")
+    if library is not None:
+        from .pro_replays_page import build_pro_replays_page
+
+        page = build_pro_replays_page(tabs, QtCore=QtCore, QtWidgets=QtWidgets,
+                                      library=library, open_help=open_help)
+        tabs.addTab(page, "Pro replays")
+    return tabs

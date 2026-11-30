@@ -37,7 +37,8 @@ export function subscribeTwitchRewardSpeech(
   const onSpeech = (payload: unknown, reply: unknown) => {
     if (typeof reply !== "function") return;
     if (!payload || typeof payload !== "object") { reply(false); return; }
-    const { id, name, text } = payload as Record<string, unknown>;
+    const { id, name, text, platform = "twitch" } = payload as Record<string, unknown>;
+    if (platform !== "twitch" && platform !== "kick") { reply(false); return; }
     if (typeof id !== "string" || !REDEMPTION_ID.test(id)) { reply(false); return; }
     let outcome = attempts.get(id);
     if (!outcome) {
@@ -50,7 +51,7 @@ export function subscribeTwitchRewardSpeech(
         if (typeof name !== "string" || !name || name.length > 120 || typeof text !== "string" || !text
           || text.length > 400 || /[\p{Cc}\p{Cf}]/u.test(text)
           || blocked.has(name.trim().toLowerCase().replace(/^@+/, ""))) return false;
-        return speak({ id: `reward:${id}`, user: name, platform: "twitch", text, badges: [], atMs: Date.now() }, signal, startBy);
+        return speak({ id: `reward:${id}`, user: name, platform, text, badges: [], atMs: Date.now() }, signal, startBy);
       }).catch(() => false);
       attempts.set(id, outcome);
       if (attempts.size > REWARD_RESULTS_CAP) {

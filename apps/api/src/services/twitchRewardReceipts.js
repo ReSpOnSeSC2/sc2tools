@@ -20,7 +20,7 @@ function omitViewer(receipt) {
   return result;
 }
 const REWARD_ACTIVITY_PROJECTION = Object.freeze({
-  _id: 0, rewardId: 1, rewardTitle: 1, action: 1, receivedAt: 1, state: 1, reason: 1, settlement: 1,
+  _id: 0, platform: 1, rewardId: 1, rewardTitle: 1, action: 1, receivedAt: 1, state: 1, reason: 1, settlement: 1,
 });
 
 class TwitchRewardReceipts {
@@ -31,6 +31,7 @@ class TwitchRewardReceipts {
     await this.rows.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.rows.createIndex({ kind: 1, state: 1, receivedAt: 1 });
     await this.rows.createIndex({ userId: 1, kind: 1, receivedAt: -1 });
+    await this.rows.createIndex({ userId: 1, kind: 1, platform: 1, receivedAt: -1 });
     await this.rows.createIndex({ userId: 1, pendingSlot: 1 }, {
       unique: true, partialFilterExpression: { pendingSlot: { $exists: true } },
     });
@@ -43,13 +44,13 @@ class TwitchRewardReceipts {
    * Keep the durable receipt for every redemption. A full owner queue
    * admits only redacted metadata for the configured unavailable refund.
    * @param {string} userId @param {NonNullable<ReturnType<import('./twitchRewardPolicy').signedRedemption>>} redemption
-   * @param {string} settingsKey @param {string} action @param {boolean} [settleUnavailable]
+   * @param {string} settingsKey @param {string} action @param {boolean} [settleUnavailable] @param {'twitch'|'kick'} [platform]
    */
-  async accept(userId, redemption, settingsKey, action, settleUnavailable = false) {
-    const _id = sha256(JSON.stringify(["twitch-redemption", userId, redemption.broadcasterId, redemption.redemptionId]));
+  async accept(userId, redemption, settingsKey, action, settleUnavailable = false, platform = "twitch") {
+    const _id = sha256(JSON.stringify([`${platform}-redemption`, userId, redemption.broadcasterId, redemption.redemptionId]));
     if (await this.rows.findOne({ _id }, { projection: { _id: 1 } })) return false;
     const now = this.now();
-    const data = stampVersion({ _id, ...PENDING, userId, ...redemption, settingsKey, action,
+    const data = stampVersion({ _id, ...PENDING, userId, ...redemption, settingsKey, action, ...(platform === "kick" ? { platform } : {}),
       settleUnavailable: settleUnavailable && redemption.providerStatus === "unfulfilled",
       receivedAt: new Date(now), deadlineAt: new Date(now + PENDING_MS), expiresAt: new Date(now + KEEP_MS) }, COLLECTIONS.TWITCH_REWARD_RECEIPTS);
     const slots = await this.availableSlots(userId);
@@ -88,7 +89,7 @@ class TwitchRewardReceipts {
 
   /** @param {any} row @param {number} seconds */
   async admitViewer(row, seconds) {
-    const _id = sha256(JSON.stringify(["twitch-cooldown", row.userId, row.broadcasterId, row.rewardId, row.viewerId]));
+    const _id = sha256(JSON.stringify([`${row.platform === "kick" ? "kick" : "twitch"}-cooldown`, row.userId, row.broadcasterId, row.rewardId, row.viewerId]));
     const now = this.now(), until = new Date(now + seconds * 1000);
     try {
       const result = await this.rows.updateOne({ _id, expiresAt: { $lte: new Date(now) } }, {
@@ -191,9 +192,9 @@ class TwitchRewardReceipts {
     });
   }
 
-  /** @param {string} userId */
-  async recent(userId) {
-    return this.rows.find({ kind: "redemption", userId }, { projection: REWARD_ACTIVITY_PROJECTION })
+  /** @param {string} userId @param {'twitch'|'kick'} [platform] */
+  async recent(userId, platform = "twitch") {
+    return this.rows.find({ kind: "redemption", userId, platform: platform === "kick" ? "kick" : null }, { projection: REWARD_ACTIVITY_PROJECTION })
       .sort({ receivedAt: -1 }).limit(20).toArray();
   }
 }

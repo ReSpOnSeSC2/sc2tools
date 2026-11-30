@@ -80,19 +80,15 @@ class SocketClient:
         on_sync_retry: Optional[Callable] = None,
         on_reanalyze: Optional[Callable] = None,
         on_reanalyze_cancel: Optional[Callable] = None,
+        replay_watch=None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._account_base_url = base_url
         self._device_token = device_token
         self._on_recompute_games = on_recompute_games
         self._on_recompute_opp_build = on_recompute_opp_build
-        # Optional — older callers that pre-date the resync:request event
-        # can omit it; the handler is just skipped if not supplied.
         self._on_full_resync = on_full_resync
-        # Optional import-flow callbacks (ImportController). The cloud
-        # has emitted these events since the SaaS cutover; until these
-        # callbacks existed the agent simply never listened, which left
-        # web-triggered import jobs stuck in "running" forever.
+        # Optional import-flow callbacks for web-triggered jobs.
         self._on_import_scan = on_import_scan
         self._on_import_start = on_import_start
         self._on_import_cancel = on_import_cancel
@@ -101,9 +97,7 @@ class SocketClient:
         self._on_obs_add = on_obs_add
         self._on_overlay_tokens_changed = on_overlay_tokens_changed
         self._obs_add_enabled_provider = obs_add_enabled_provider or (lambda: False)
-        # Build check-in ping: a live record or a game's check-in changed
-        # (web pick, randomizer roll, confirmation), or the check-in
-        # preference did. Only ids and the prefs flag travel.
+        # Build check-in pings carry IDs and preference changes.
         self._on_build_intent_changed = on_build_intent_changed
         self._on_scouting_brief = on_scouting_brief
         self._overlay_token_provider = overlay_token_provider
@@ -111,10 +105,11 @@ class SocketClient:
         self._on_connection = on_connection
         self._on_weekly_report = on_weekly_report
         self._on_sync_retry = on_sync_retry
-        # Managed re-analysis (sc2tools_agent.reanalysis). Advertised in the
-        # handshake only when wired, so older servers never send batches.
+        # Managed re-analysis is advertised only when wired.
         self._on_reanalyze = on_reanalyze
         self._on_reanalyze_cancel = on_reanalyze_cancel
+        from .replay_watch_socket import ReplayWatchSocket
+        self._replay_watch = ReplayWatchSocket(replay_watch, device_token, lambda: self._device_connected and not self._stop.is_set())
         from .sync_retry_socket import SyncRetrySocket
         self._sync_retry = SyncRetrySocket(self, on_sync_retry)
         self._session_lock = threading.RLock()
@@ -138,7 +133,8 @@ class SocketClient:
         return SocketClient(base_url=self._account_base_url, device_token=token,
             on_connection=self._on_connection, on_weekly_report=self._on_weekly_report,
             overlay_token_provider=self._overlay_token_provider,
-            session_enabled=self._session_enabled, obs_add_enabled_provider=self._obs_add_enabled_provider, **callbacks)
+            session_enabled=self._session_enabled, obs_add_enabled_provider=self._obs_add_enabled_provider,
+            replay_watch=self._replay_watch.watch, **callbacks)
 
     def obs_capabilities(self):
         return {"supported": self._on_obs_add is not None, "enabled": self._obs_add_enabled_provider() is True}
@@ -277,6 +273,7 @@ class SocketClient:
     def _wire_handlers(self) -> None:
         sio = self._sio
         assert sio is not None
+        self._replay_watch.register(sio)
 
         @sio.event
         async def connect() -> None:  # noqa: ARG001
@@ -287,6 +284,7 @@ class SocketClient:
             log.info("socket_client_connected base=%s", self._base_url)
             self._notify_connection(self._device_connected)
             self.request_weekly_report()
+            self._replay_watch.connected()
 
         @sio.event
         async def disconnect() -> None:  # noqa: ARG001
@@ -296,6 +294,7 @@ class SocketClient:
                 self._invalidate_session()
                 session_sio = self._session_sio
             self._notify_connection(False)
+            self._replay_watch.disconnected()
             if session_sio is not None:
                 await session_sio.disconnect()
             log.info("socket_client_disconnected")
@@ -642,7 +641,7 @@ class SocketClient:
                     self._base_url,
                     auth={"deviceToken": self._device_token, "obsAddSource": self.obs_capabilities(),
                           **({"syncRetryVersion": 1} if self._on_sync_retry is not None else {}),
-                          **({"reanalysisVersion": 1} if self._on_reanalyze is not None else {})},
+                          **({"reanalysisVersion": 1} if self._on_reanalyze is not None else {}), **self._replay_watch.capability()},
                     transports=["websocket", "polling"],
                     wait_timeout=10,
                 )

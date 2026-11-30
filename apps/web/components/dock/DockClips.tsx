@@ -4,6 +4,7 @@ import { DockCopyText } from "./DockCopyText";
 import { Circle, Flag, Flame, Play } from "lucide-react";
 import { DockInput, DockButton } from "./DockControls";
 import { DockGameChapters } from "./DockGameChapters";
+import { DockTwitchClips } from "./DockTwitchClips";
 
 /**
  * DockClips — the clip-moment log for the Stream Dock: every moment
@@ -73,6 +74,7 @@ export function DockClips({
   return (
     <fieldset disabled={busy || pending} className="min-w-0"><div className="space-y-2.5">
       <DockActionNotice message={notice} />
+      {token && loadHistory ? <DockTwitchClips key={token} token={token} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         {streamStartMs ? (
           <>

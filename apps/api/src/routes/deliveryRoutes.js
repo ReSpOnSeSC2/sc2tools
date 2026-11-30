@@ -13,13 +13,13 @@ const { buildDiscordRouter } = require("./discord");
  *
  * @param {import('express').Express} app
  * @param {string} prefix
- * @param {{notifications: any, pushNotifications: any, calendarFeed: any, weeklyReports: any, streamReports: any, discordWebhooks: any}} services
+ * @param {{notifications: any, pushNotifications: any, calendarFeed: any, weeklyReports: any, streamReports: any, discordWebhooks: any, twitchClips?: import('../services/twitchGameClips').TwitchGameClips|null}} services
  * @param {import('express').RequestHandler} auth
  */
 function mountNotificationRoutes(app, prefix, services, auth) {
   app.use(prefix, buildNotificationsRouter({ notifications: services.notifications, auth }));
   app.use(prefix, buildPushRouter({ push: services.pushNotifications, calendar: services.calendarFeed, auth }));
-  app.use(prefix, buildReportsRouter({ weekly: services.weeklyReports, streams: services.streamReports, auth }));
+  app.use(prefix, buildReportsRouter({ weekly: services.weeklyReports, streams: services.streamReports, clips: services.twitchClips, discord: services.discordWebhooks, auth }));
   app.use(prefix, buildDiscordRouter({ discord: services.discordWebhooks, auth }));
 }
 

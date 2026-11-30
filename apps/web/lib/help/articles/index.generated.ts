@@ -25,6 +25,7 @@ import analyzer_analyzerFilters from "./analyzer/analyzer-filters";
 import analyzer_arcade from "./analyzer/arcade";
 import analyzer_builds from "./analyzer/builds";
 import analyzer_dashboardAndAnalyzer from "./analyzer/dashboard-and-analyzer";
+import analyzer_fightCalculator from "./analyzer/fight-calculator";
 import analyzer_filterByAccount from "./analyzer/filter-by-account";
 import analyzer_glossary from "./analyzer/glossary";
 import analyzer_goals from "./analyzer/goals";
@@ -78,8 +79,10 @@ import desktopApp_desktopAppSyncRange from "./desktop-app/desktop-app-sync-range
 import desktopApp_desktopAppTray from "./desktop-app/desktop-app-tray";
 import desktopApp_desktopAppUpdates from "./desktop-app/desktop-app-updates";
 import desktopApp_desktopCompanion from "./desktop-app/desktop-companion";
+import desktopApp_desktopReplayLibrarian from "./desktop-app/desktop-replay-librarian";
 import desktopApp_desktopScouting from "./desktop-app/desktop-scouting";
 import desktopApp_desktopStreamTitles from "./desktop-app/desktop-stream-titles";
+import desktopApp_desktopTournamentReplays from "./desktop-app/desktop-tournament-replays";
 import desktopApp_pairingTroubleshooting from "./desktop-app/pairing-troubleshooting";
 import desktopApp_replayFolders from "./desktop-app/replay-folders";
 import gamePage_battleReports from "./game-page/battle-reports";
@@ -136,6 +139,7 @@ import streamStudio_streamDock from "./stream-studio/stream-dock";
 import streamStudio_streamGuardian from "./stream-studio/stream-guardian";
 import streamStudio_streamReports from "./stream-studio/stream-reports";
 import streamStudio_streamViewerPage from "./stream-studio/stream-viewer-page";
+import streamStudio_twitchGameClips from "./stream-studio/twitch-game-clips";
 import streamStudio_viewerEngagement from "./stream-studio/viewer-engagement";
 import streamStudio_voice from "./stream-studio/voice";
 import troubleshooting_myGameDidntShowUp from "./troubleshooting/my-game-didnt-show-up";
@@ -166,6 +170,7 @@ export const ALL_HELP_ARTICLES: readonly HelpArticle[] = [
   analyzer_arcade,
   analyzer_builds,
   analyzer_dashboardAndAnalyzer,
+  analyzer_fightCalculator,
   analyzer_filterByAccount,
   analyzer_glossary,
   analyzer_goals,
@@ -219,8 +224,10 @@ export const ALL_HELP_ARTICLES: readonly HelpArticle[] = [
   desktopApp_desktopAppTray,
   desktopApp_desktopAppUpdates,
   desktopApp_desktopCompanion,
+  desktopApp_desktopReplayLibrarian,
   desktopApp_desktopScouting,
   desktopApp_desktopStreamTitles,
+  desktopApp_desktopTournamentReplays,
   desktopApp_pairingTroubleshooting,
   desktopApp_replayFolders,
   gamePage_battleReports,
@@ -277,6 +284,7 @@ export const ALL_HELP_ARTICLES: readonly HelpArticle[] = [
   streamStudio_streamGuardian,
   streamStudio_streamReports,
   streamStudio_streamViewerPage,
+  streamStudio_twitchGameClips,
   streamStudio_viewerEngagement,
   streamStudio_voice,
   troubleshooting_myGameDidntShowUp,

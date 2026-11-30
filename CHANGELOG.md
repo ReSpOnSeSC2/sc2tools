@@ -42,6 +42,19 @@ corresponding GitHub Release.
   website update. Notes for a version still being prepared stay hidden,
   including while GitHub can't be reached. See ADR 0100.
 
+### Replay and stream tools
+
+- Fight Calculator estimates which StarCraft II army is likely to lose a
+  smaller share of its starting value. Unit Tier Lists adds recorded matchup
+  rankings, shareable personal rankings and image export.
+- The optional high-confidence Fight Calculator mode uses the pre-fight time
+  and both ratings. It leaves fights without enough confidence unrated.
+- Stream Dock can show and download automatic Twitch clips, and streamers can
+  opt in to the public Clip Wall. Twitch authorization and server enablement
+  are required.
+- Kick reward actions share the Twitch mapping workflow, with a separate Kick
+  connection and server switch.
+
 ### Design
 
 - The website and the desktop agent have a new look, Command Glass: deep tonal
@@ -498,6 +511,16 @@ corresponding GitHub Release.
   read the browser's address themselves. A form's destination and a `?q=` search
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
+
+### Agent 0.26.2
+
+- New 1v1 replay analyses include compact fight summaries and timestamps for
+  multi-kill moments.
+- Open an available replay in StarCraft II from the website or send it to a
+  paired PC's Watch later folder. Browse organizer-published tournament replays
+  in Recent Games.
+- Preview replay renames and folder changes in Replay Librarian. Apply and undo
+  a run, or opt in to organizing new synced replays automatically.
 
 ### Agent 0.26.1
 

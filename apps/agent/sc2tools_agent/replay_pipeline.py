@@ -3159,16 +3159,7 @@ def _compute_macro_breakdown(
         # Older bundled engines omit the field, which remains unavailable.
         **({"casualty_events": list(my_macro["casualty_events"])}
            if isinstance(my_macro.get("casualty_events"), list) else {}),
-        # Structure lifetimes ({name, unit_id, born_time, died_time})
-        # for BOTH sides. The SPA's Buildings roster subtracts
-        # destroyed structures using these records
-        # (deriveBuildingComposition in compositionAt.ts); without
-        # them it falls back to the cumulative build-order count and
-        # killed spines / spores / cannons never leave the roster.
-        # ``bases`` / ``opp_bases`` are the town-hall subset the API's
-        # phase classifier and scouting surfaces prefer. Each record
-        # is ~5 small fields, bounded by structures-built-per-game
-        # (~100s), so the wire cost is a few kB per game.
+        # Both building lifetimes and their town-hall subset serve roster and phase views.
         "production_buildings": list(
             my_macro.get("production_buildings") or []),
         "opp_production_buildings": list(
@@ -3182,6 +3173,13 @@ def _compute_macro_breakdown(
     derived: Optional[float] = None
     if isinstance(macro_score_val, (int, float)):
         derived = float(macro_score_val)
+    if _match_format(ctx) == "1v1" and not getattr(ctx, "is_resumed_from_replay", False):
+        try:
+            summary = _load_sc2ra_package_module("fight_summary").summarize_fights(replay, me.pid, opp_pid)
+            if summary is not None:
+                payload["fightSummary"] = summary
+        except (ImportError, AttributeError, TypeError, ValueError) as exc:
+            log.warning("fight_summary_unavailable: %s", type(exc).__name__)
     return payload, derived
 
 

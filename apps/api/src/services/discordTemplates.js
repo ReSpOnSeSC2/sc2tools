@@ -162,5 +162,11 @@ function battleReportMessage(report) {
     color, url: `${SITE}/g/${encodeURIComponent(report.token)}#battle-report`, footer: { text: "SC2 Tools" } }]);
 }
 
+/** @param {string} clipId */
+function twitchClipMessage(clipId) {
+  return message([{ title: "StarCraft II stream clip", color: COLORS.brand,
+    url: `https://clips.twitch.tv/${encodeURIComponent(clipId)}`, footer: { text: "SC2 Tools" } }]);
+}
+
 module.exports = { resultMessage, sessionMessage, weeklyMessage, milestoneMessage, promotionMessage,
-  ladderHeadline, ladderMessage, testMessage, battleReportMessage, hookOptions, mmrConsent, DEFAULT_OPTIONS };
+  ladderHeadline, ladderMessage, testMessage, battleReportMessage, twitchClipMessage, hookOptions, mmrConsent, DEFAULT_OPTIONS };
