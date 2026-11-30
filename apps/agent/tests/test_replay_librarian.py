@@ -1,5 +1,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import shutil
@@ -24,6 +26,15 @@ def _replay(folder, name, data=b"fixture"):
     path = folder / (name + ".SC2Replay")
     path.write_bytes(data)
     return path
+
+
+def _rewrite_preserving_identity(path, data):
+    info = path.stat()
+    before = librarian._file_info(path)
+    assert len(data) == info.st_size
+    path.write_bytes(data)
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+    assert librarian._file_info(path) == before
 
 
 def test_preview_matches_apply_and_undo_across_restart(tmp_path):
@@ -80,7 +91,8 @@ def test_apply_and_undo_never_overwrite_and_do_not_replan(tmp_path):
 
 def test_large_file_ids_survive_legacy_integer_affinity_and_restart(tmp_path, monkeypatch):
     root, state_dir = tmp_path / "replays", tmp_path / "state"
-    source = _replay(root, "Original")
+    replay = b"fixture" * 50_000
+    source = _replay(root, "Original", replay)
     metadata = lambda _path: ReplayDetails(map="Map")
     engine = ReplayLibrarian(state_dir, metadata=metadata)
     state_dir.mkdir()
@@ -112,16 +124,16 @@ def test_large_file_ids_survive_legacy_integer_affinity_and_restart(tmp_path, mo
     assert plan.moves[0].identity[:2] == (device, inode)
     assert engine.apply(plan).changed == 1
     with sqlite3.connect(engine.path) as connection:
-        row = connection.execute("SELECT device, inode, typeof(device), typeof(inode) FROM moves").fetchone()
-    assert row == (f"id:{device:x}", f"id:{inode:x}", "text", "text")
+        row = connection.execute("SELECT device, inode, typeof(device), typeof(inode), sha256 FROM moves").fetchone()
+    assert row == (f"id:{device:x}", f"id:{inode:x}", "text", "text", hashlib.sha256(replay).hexdigest())
     restarted = ReplayLibrarian(state_dir, metadata=metadata)
     assert restarted.undo().changed == 1
-    assert source.read_bytes() == b"fixture"
+    assert source.read_bytes() == replay
 
 
 def test_reads_legacy_integer_device_and_decimal_inode():
     inode = (1 << 124) + 37
-    move = ReplayLibrarian._from_row((1, "root", "before", "after", 100, str(inode), 42, 1000))
+    move = ReplayLibrarian._from_row((1, "root", "before", "after", 100, str(inode), 42, 1000, None))
     assert move.identity == (100, inode, 42, 1000)
 
 
@@ -132,9 +144,28 @@ def test_locked_and_changed_files_are_skipped(tmp_path, monkeypatch):
     engine = ReplayLibrarian(tmp_path / "state", metadata=lambda _path: ReplayDetails(map="Map"))
     plan = engine.preview(root, LibrarianOptions("{map}"))
     assert [path for path, _ in plan.skipped] == [locked]
-    source.write_bytes(b"changed")
-    assert engine.apply(plan).changed == 0
+    _rewrite_preserving_identity(source, b"changed")
+    result = engine.apply(plan)
+    assert result.changed == 0
+    assert (source, "Source content changed since preview") in result.skipped
     assert all(path.exists() for path in (source, locked))
+    assert source.read_bytes() == b"changed"
+
+
+def test_undo_retains_a_replay_with_same_size_and_mtime_but_changed_bytes(tmp_path):
+    source = _replay(tmp_path / "replays", "Original")
+    state_dir = tmp_path / "state"
+    metadata = lambda _path: ReplayDetails(map="Map")
+    engine = ReplayLibrarian(state_dir, metadata=metadata)
+    plan = engine.preview(source.parent, LibrarianOptions("{map}"))
+    assert engine.apply(plan).changed == 1
+    target = plan.moves[0].target
+    _rewrite_preserving_identity(target, b"changed")
+    restarted = ReplayLibrarian(state_dir, metadata=metadata)
+    result = restarted.undo()
+    assert result.changed == 0
+    assert result.skipped == ((target, "Source content changed since preview"),)
+    assert not source.exists() and target.read_bytes() == b"changed"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing modes")
@@ -165,7 +196,8 @@ def test_cursor_commit_failure_rolls_back_disk_and_state(tmp_path):
     assert not engine.can_undo()
 
 
-def test_recovery_completes_an_interrupted_journal_update(tmp_path, monkeypatch):
+@pytest.mark.parametrize("changed", (False, True))
+def test_recovery_checks_content_before_restoring_an_interrupted_journal(tmp_path, monkeypatch, changed):
     root = tmp_path / "replays"
     source = _replay(root, "Original")
     state_dir = tmp_path / "state"
@@ -182,12 +214,19 @@ def test_recovery_completes_an_interrupted_journal_update(tmp_path, monkeypatch)
     plan = engine.preview(root, LibrarianOptions("{map}"))
     with pytest.raises(OSError, match="interrupted"):
         engine.apply(plan)
+    target = plan.moves[0].target
+    if changed:
+        _rewrite_preserving_identity(target, b"changed")
     restored = []
     recovered = ReplayLibrarian(state_dir, metadata=metadata, commit=lambda moves: restored.extend(moves))
     recovered.recover()
-    assert restored == list(plan.moves)
-    assert recovered.can_undo()
-    assert recovered.undo().changed == 1 and source.exists()
+    if changed:
+        assert not restored and not recovered.can_undo()
+        assert not source.exists() and target.read_bytes() == b"changed"
+    else:
+        assert restored == list(plan.moves)
+        assert recovered.can_undo()
+        assert recovered.undo().changed == 1 and source.exists()
 
 
 def test_runtime_updates_upload_cursor_and_reverse_index(tmp_path, monkeypatch):

@@ -59,7 +59,7 @@ it("marks every desktop-only card with the release that carries it", () => {
   expect(desktop.map((card) => card.id)).toEqual([...nextRelease, "randomizer-loading-card", "stream-tags", "stream-guardian"]);
   const { container } = render(<WhatsNewShowcase />);
   for (const card of desktop) {
-    const version = nextRelease.includes(card.id) ? "0.26.3" : "0.26.0";
+    const version = nextRelease.includes(card.id) ? "0.26.4" : "0.26.0";
     expect(container.querySelector(`#${card.id}-title`)!.closest("article")!.textContent).toContain(`Desktop app ${version}`);
   }
 });

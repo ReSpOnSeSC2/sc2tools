@@ -11,4 +11,4 @@ Owner checks
 - Leave **Coming soon** on Twitch clips and the Clip Wall until the `TWITCH_CLIPS_ENABLED` gate and the Twitch clip connection are operational. Public listing also requires a streamer’s opt-in.
 - Leave **Coming soon** on Kick rewards until `KICK_REWARDS_ENABLED` is on and Kick reward authorization and delivery work on a live channel.
 - Keep `/live` marked **Coming soon** until its provider credentials are ready. Keep the YouTube chapters note until `YOUTUBE_CHAPTERS_ENABLED` is on.
-- Confirm the replay tools against the Windows 0.26.3 release.
+- Confirm the replay tools against the Windows 0.26.4 release.

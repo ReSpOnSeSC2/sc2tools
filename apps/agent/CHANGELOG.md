@@ -2,7 +2,7 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
-## 0.26.3
+## 0.26.4
 
 ### Added
 
@@ -17,6 +17,8 @@ All notable changes to `@sc2tools/agent` go here. Newest first.
 
 - Replay Librarian preserves large Windows file identifiers in its local
   journal, so previewed changes can be applied and undone on NTFS.
+- Replay Librarian detects edits made after preview even when the file size
+  and modification time stay the same.
 - The two new replay pages open their matching help articles.
 
 ## 0.26.1

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import os
 from contextlib import contextmanager
 from ctypes import wintypes
@@ -15,6 +16,9 @@ _CREATE_FILE.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, winty
 _CREATE_FILE.restype = wintypes.HANDLE
 _CLOSE = _KERNEL.CloseHandle
 _CLOSE.argtypes = (wintypes.HANDLE,)
+_READ = _KERNEL.ReadFile
+_READ.argtypes = (wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID)
+_READ.restype = wintypes.BOOL
 _SET_FILE_INFO = _KERNEL.SetFileInformationByHandle
 _SET_FILE_INFO.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
 _SET_FILE_INFO.restype = wintypes.BOOL
@@ -26,6 +30,7 @@ _DELETE = 0x10000
 _OPEN_EXISTING = 3
 _OPEN_REPARSE_POINT = 0x00200000
 _FILE_RENAME_INFO = 3
+_HANDLE_EOF = 38
 
 
 class _RenameInfo(ctypes.Structure):
@@ -52,15 +57,51 @@ def is_open(path):
         return True
 
 
-def rename(source, target, expected):
-    with _exclusive(source, _DELETE | _READ_ATTRIBUTES, _OPEN_REPARSE_POINT) as handle:
-        # Inspect the original directory entry without following a link that
-        # might have replaced the previewed path before this handle opened.
-        info = source.lstat()
-        if (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) != expected:
-            raise OSError("Source changed since preview")
-        if getattr(info, "st_file_attributes", 0) & CLOUD_PLACEHOLDER_ATTRIBUTES:
-            raise OSError("Available online only")
+def _check_identity(path, expected):
+    # Read the directory entry under the no-delete-sharing handle.
+    info = path.lstat()
+    if (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) != expected:
+        raise OSError("Source changed since preview")
+    if getattr(info, "st_file_attributes", 0) & CLOUD_PLACEHOLDER_ATTRIBUTES:
+        raise OSError("Available online only")
+
+
+def _handle_sha256(handle, expected_size):
+    digest = hashlib.sha256()
+    buffer = ctypes.create_string_buffer(256 * 1024)
+    data = memoryview(buffer).cast("B")
+    received = wintypes.DWORD()
+    total = 0
+    while True:
+        if not _READ(handle, buffer, len(data), ctypes.byref(received), None):
+            error = ctypes.get_last_error()
+            if error != _HANDLE_EOF:
+                raise ctypes.WinError(error)
+            break
+        count = received.value
+        if not count:
+            break
+        total += count
+        if total > expected_size:
+            raise OSError("File changed while reading")
+        digest.update(data[:count])
+    if total != expected_size:
+        raise OSError("File changed while reading")
+    return digest.hexdigest()
+
+
+def file_sha256(path, expected):
+    with _exclusive(path, _GENERIC_READ, _OPEN_REPARSE_POINT) as handle:
+        _check_identity(path, expected)
+        return _handle_sha256(handle, expected[2])
+
+
+def rename(source, target, expected, sha256):
+    access = _GENERIC_READ if sha256 is not None else _READ_ATTRIBUTES
+    with _exclusive(source, _DELETE | access, _OPEN_REPARSE_POINT) as handle:
+        _check_identity(source, expected)
+        if sha256 is not None and _handle_sha256(handle, expected[2]) != sha256:
+            raise OSError("Source content changed since preview")
         encoded = os.fspath(target).encode("utf-16-le")
         size = max(ctypes.sizeof(_RenameInfo), _RenameInfo.name.offset + len(encoded) + 2)
         memory = ctypes.create_string_buffer(size)

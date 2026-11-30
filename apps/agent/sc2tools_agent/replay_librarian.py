@@ -1,6 +1,7 @@
 """Preview, apply and undo local replay moves with a restart-safe journal."""
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import stat
@@ -32,9 +33,10 @@ class Move:
     source: Path
     target: Path
     identity: tuple[int, int, int, int]
+    sha256: str | None
 
     def reverse(self):
-        return Move(self.target, self.source, self.identity)
+        return Move(self.target, self.source, self.identity, self.sha256)
 
 
 @dataclass(frozen=True)
@@ -92,13 +94,15 @@ def _file_is_open(path: Path):
     return temporarily_unreadable(path)
 
 
-def _safe_rename(source: Path, target: Path, identity):
+def _safe_rename(source: Path, target: Path, identity, sha256):
     if os.name == "nt":
         from .replay_librarian_windows import rename
 
-        rename(source, target, identity)
+        rename(source, target, identity, sha256)
         return
     # Link on Unix to get the same no-overwrite behavior.
+    if sha256 is not None and _file_sha256(source, identity) != sha256:
+        raise OSError("Source content changed since preview")
     os.link(source, target, follow_symlinks=False)
     try:
         if not _matching_file(source, identity) or not _matching_file(target, identity):
@@ -117,6 +121,18 @@ def _matching_file(path: Path, identity):
         return False
 
 
+def _file_sha256(path: Path, identity):
+    if os.name == "nt":
+        from .replay_librarian_windows import file_sha256
+
+        return file_sha256(path, identity)
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if not _matching_file(path, identity):
+        raise OSError("File changed while reading")
+    return digest
+
+
 class ReplayLibrarian:
     def __init__(self, state_dir, *, metadata, guard=None, commit=None):
         self.path = Path(state_dir) / "replay-librarian.sqlite3"
@@ -133,8 +149,11 @@ class ReplayLibrarian:
             with connection:
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS moves (batch INTEGER, root TEXT, source TEXT, target TEXT, "
-                    "device TEXT, inode TEXT, size INTEGER, mtime INTEGER, phase TEXT, error TEXT)"
+                    "device TEXT, inode TEXT, size INTEGER, mtime INTEGER, phase TEXT, error TEXT, sha256 TEXT)"
                 )
+                columns = {row[1] for row in connection.execute("PRAGMA table_info(moves)")}
+                if "sha256" not in columns:
+                    connection.execute("ALTER TABLE moves ADD COLUMN sha256 TEXT")
                 connection.execute(
                     "CREATE TABLE IF NOT EXISTS options (id INTEGER PRIMARY KEY, template TEXT, "
                     "by_season INTEGER, short_games INTEGER, automatic INTEGER)"
@@ -187,8 +206,9 @@ class ReplayLibrarian:
                 elif busy((source, target)):
                     skipped.append((source, "Replay is still being processed or backed up"))
                 else:
+                    digest = _file_sha256(source, identity)
                     directory_names[folder].add(name_key(target.name))
-                    moves.append(Move(source, target, identity))
+                    moves.append(Move(source, target, identity, digest))
             except (OSError, ValueError) as exc:
                 skipped.append((source, str(exc)))
         return Plan(root, tuple(moves), tuple(skipped), unchanged)
@@ -243,9 +263,11 @@ class ReplayLibrarian:
                 for move in available:
                     device, inode, size, mtime = move.identity
                     row = db.execute(
-                        "INSERT INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'moving', NULL)",
+                        "INSERT INTO moves (batch, root, source, target, device, inode, size, mtime, phase, sha256) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'moving', ?)",
                         # Keep opaque IDs lossless even on Windows and in legacy INTEGER columns.
-                        (batch, str(plan.root), str(move.source), str(move.target), f"id:{device:x}", f"id:{inode:x}", size, mtime),
+                        (batch, str(plan.root), str(move.source), str(move.target),
+                         f"id:{device:x}", f"id:{inode:x}", size, mtime, move.sha256),
                     )
                     prepared.append((row.lastrowid, move))
             return self._run(plan.root, prepared, skipped, undo=False)
@@ -265,7 +287,7 @@ class ReplayLibrarian:
             self._recover_locked()
             with self._db() as db:
                 rows = db.execute(
-                    "SELECT rowid, root, source, target, device, inode, size, mtime FROM moves "
+                    "SELECT rowid, root, source, target, device, inode, size, mtime, sha256 FROM moves "
                     "WHERE phase='applied' AND batch=(SELECT MAX(batch) FROM moves WHERE phase='applied') "
                     "ORDER BY rowid DESC"
                 ).fetchall()
@@ -286,8 +308,9 @@ class ReplayLibrarian:
 
     @staticmethod
     def _from_row(row):
-        _, _, source, target, device, inode, size, mtime = row
-        return Move(Path(source), Path(target), (_read_file_id(device), _read_file_id(inode), size, mtime))
+        _, _, source, target, device, inode, size, mtime, digest = row
+        identity = _read_file_id(device), _read_file_id(inode), size, mtime
+        return Move(Path(source), Path(target), identity, digest)
 
     @staticmethod
     def _available(root, moves, busy, skipped):
@@ -344,7 +367,7 @@ class ReplayLibrarian:
             raise OSError("Source changed, is open, or is no longer available")
         move.target.parent.mkdir(parents=True, exist_ok=True)
         _check_path(root, move.target)
-        _safe_rename(move.source, move.target, move.identity)
+        _safe_rename(move.source, move.target, move.identity, move.sha256)
 
     def _set_phase(self, rows, phase):
         with self._db() as db:
@@ -359,7 +382,7 @@ class ReplayLibrarian:
     def _recover_locked(self):
         with self._db() as db:
             rows = db.execute(
-                "SELECT rowid, root, source, target, device, inode, size, mtime, phase "
+                "SELECT rowid, root, source, target, device, inode, size, mtime, sha256, phase "
                 "FROM moves WHERE phase IN ('moving', 'undoing')"
             ).fetchall()
         migrated, settled = [], []
@@ -373,6 +396,8 @@ class ReplayLibrarian:
                 _check_path(root, move.source)
                 _check_path(root, move.target)
                 completed = _matching_file(move.target, move.identity)
+                if completed and move.sha256 is not None:
+                    completed = _file_sha256(move.target, move.identity) == move.sha256
                 if completed and _matching_file(move.source, move.identity):
                     move.source.unlink()
                 if completed:
