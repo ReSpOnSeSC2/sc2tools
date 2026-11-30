@@ -20,13 +20,17 @@ def scope(tmp_path, monkeypatch):
     return config, state
 
 
-def test_watch_later_has_verified_original_and_settles_idempotently(scope, monkeypatch):
+@pytest.mark.parametrize("executable", ["SC2_x64.exe", "SC2.exe", None])
+def test_watch_later_has_verified_original_and_settles_idempotently(scope, monkeypatch, executable):
     opened = []
     config, state = scope
     build = replay_watch.inspect_replay(FIXTURE).base_build
     install = config.state_dir / "StarCraft II"
-    (install / "Versions" / f"Base{build:05}").mkdir(parents=True)
-    monkeypatch.setenv("SC2PATH", str(install))
+    version_folder = install / "Versions" / f"Base{build:05}"
+    version_folder.mkdir(parents=True)
+    if executable:
+        (version_folder / executable).touch()
+    monkeypatch.setattr(replay_watch, "_starcraft_installations", lambda: [install])
     watch = replay_watch.ReplayWatch(config, state, launcher=opened.append,
                                     transfer=lambda _url, out, _original: out.write(FIXTURE.read_bytes()))
     api = SimpleNamespace(
@@ -37,18 +41,21 @@ def test_watch_later_has_verified_original_and_settles_idempotently(scope, monke
     api.complete_replay_watch = lambda job, *, retry: completed.append((job, retry))
     monkeypatch.setattr(watch, "_api", lambda *_: api)
 
-    assert watch.open(JOB, "current") == {"code": "opened"}
+    expected = {"code": "opened"} if executable else {"code": "version_missing", "build": build}
+    assert watch.open(JOB, "current") == expected
     watch.poll("current")
     assert completed == [(JOB["id"], False)]
     saved = list((config.state_dir / "Watch later").glob("*.SC2Replay"))
     assert len(saved) == 1 and saved[0].read_bytes() == FIXTURE.read_bytes()
-    assert opened == [str(saved[0])]
+    assert opened == ([str(saved[0])] if executable else [])
     assert list(config.replay_folder.iterdir()) == []
 
 
 def test_missing_exact_build_does_not_launch(tmp_path):
     opened = []
-    (tmp_path / "Versions" / "Base12345").mkdir(parents=True)
+    other_version = tmp_path / "Versions" / "Base12345"
+    other_version.mkdir(parents=True)
+    (other_version / "SC2_x64.exe").touch()
     assert replay_watch.launch_replay(tmp_path / "test.SC2Replay", 54321, launcher=opened.append,
                                      installations=[tmp_path]) == {"code": "version_missing", "build": 54321}
     assert not opened

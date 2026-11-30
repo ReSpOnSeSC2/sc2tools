@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from sc2tools_agent import pro_replays
+from sc2tools_agent import pro_replays, replay_watch
 from sc2tools_agent.pro_replay_catalog import ReplayPack
 
 
@@ -22,8 +22,10 @@ def test_pack_catalogs_only_replays_and_launches_selected_game(tmp_path, monkeyp
     destination.mkdir()
     monkeypatch.setattr(pro_replays, "watch_later_folder", lambda *_: destination)
     build = pro_replays.inspect_replay(FIXTURE).base_build
-    (tmp_path / "Versions" / f"Base{build:05}").mkdir(parents=True)
-    monkeypatch.setenv("SC2PATH", str(tmp_path))
+    version_folder = tmp_path / "Versions" / f"Base{build:05}"
+    version_folder.mkdir(parents=True)
+    (version_folder / "SC2_x64.exe").touch()
+    monkeypatch.setattr(replay_watch, "_starcraft_installations", lambda: [tmp_path])
     opened = []
     pack = ReplayPack("some-event", "Some event", "Main event", "https://example.com", "https://example.com/pack.zip", "Public.")
     calls = []

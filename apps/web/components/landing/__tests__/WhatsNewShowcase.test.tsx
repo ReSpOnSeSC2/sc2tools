@@ -36,15 +36,12 @@ it("gives every card one availability label, a picture with alt text and a help 
   });
 });
 
-it("never presents a gated feature as live", () => {
-  const live = CARDS.find((card) => card.id === "live-streams");
-  expect(live?.availability).toBe("soon");
+it("labels the live directory and distinguishes features that are still gated", () => {
   const chapters = CARDS.find((card) => card.id === "game-chapters");
   expect(chapters?.note).toMatch(/YouTube.*coming soon/);
   const { container } = render(<WhatsNewShowcase />);
   const liveCard = container.querySelector("#live-streams-title")!.closest("article")!;
-  expect(liveCard.textContent).toContain("Coming soon");
-  expect(liveCard.textContent).not.toContain("Live now");
+  expect(liveCard.textContent).toContain("Live now");
   for (const id of ["twitch-game-clips", "clip-wall", "kick-reward-actions"]) {
     expect(CARDS.find((card) => card.id === id)?.availability).toBe("soon");
   }

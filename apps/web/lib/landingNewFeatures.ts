@@ -250,9 +250,9 @@ export const NEW_FEATURE_GROUPS: readonly NewFeatureGroup[] = [
       {
         id: "live-streams",
         size: "wide",
-        availability: "soon",
+        availability: "live",
         title: "Find a StarCraft II stream to watch.",
-        text: "One public page lists every StarCraft II channel live on Twitch and Kick. Filter by platform and language, or put small channels first to find someone with room for a new viewer. It switches on once its Twitch and Kick connections are set up.",
+        text: "Browse StarCraft II channels live on Twitch and Kick. Filter by platform and language, or sort by fewest viewers to find smaller streams.",
         image: {
           src: "/landing/whats-new-live-light.png", dark: "/landing/whats-new-live-dark.png", width: 784, height: 512,
           alt: "Live StarCraft II streams page: platform, language and order filters above cards of sample channels with titles and viewer counts",

@@ -55,6 +55,9 @@ corresponding GitHub Release.
   are required.
 - Kick reward actions share the Twitch mapping workflow, with a separate Kick
   connection and server switch.
+- The landing page marks the Twitch and Kick Live directory as available.
+- The Clip Wall can check availability while signed out, and the Stream Dock
+  can list and download clips with its own token.
 
 ### Design
 
@@ -512,6 +515,13 @@ corresponding GitHub Release.
   read the browser's address themselves. A form's destination and a `?q=` search
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
+
+### Agent 0.26.5
+
+- Open in StarCraft now checks for the game executable in the matching
+  version folder and reports incomplete installs as missing builds.
+- The website uses the published Agent 0.26.4 release when it cannot read
+  current release information.
 
 ### Agent 0.26.4
 

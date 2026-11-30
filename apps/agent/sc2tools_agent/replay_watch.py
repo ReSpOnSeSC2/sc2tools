@@ -92,7 +92,8 @@ def launch_replay(path: Path, build: int, *, launcher=None, installations=None) 
     known = [path for path in versions if path.is_dir()]
     if not known:
         return {"code": "install_unknown", "build": build}
-    if not any((root / f"Base{build:05}").is_dir() for root in known):
+    if not any((root / f"Base{build:05}" / executable).is_file()
+               for root in known for executable in ("SC2_x64.exe", "SC2.exe")):
         return {"code": "version_missing", "build": build}
     try:
         (launcher or os.startfile)(str(path))

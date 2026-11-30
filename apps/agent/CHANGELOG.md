@@ -2,6 +2,14 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.26.5
+
+### Fixed
+
+- Open in StarCraft checks for the matching game executable before opening
+  a replay. Incomplete Battle.net version folders are reported as missing
+  builds.
+
 ## 0.26.4
 
 ### Added

@@ -1663,6 +1663,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
     auth, automation: services.twitchAutomation, tokens: services.overlayTokens, raids: services.twitchRaids,
     status: new TwitchAutomationStatus({ automation: services.twitchAutomation, broker: services.liveGameBroker }),
   }));
+  if (services.twitchClips) app.use(SERVICE.ROUTE_PREFIX, buildTwitchGameClipsRouter({ auth, clips: services.twitchClips, tokens: services.overlayTokens }));
   app.use(SERVICE.ROUTE_PREFIX, buildYoutubeStreamingRouter({
     auth,
     youtubeStreaming: services.youtubeStreaming,
@@ -1907,7 +1908,6 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
     }),
   );
   app.use(SERVICE.ROUTE_PREFIX, buildGameControlsRouter({ auth, controls: services.gameControls }));
-  if (services.twitchClips) app.use(SERVICE.ROUTE_PREFIX, buildTwitchGameClipsRouter({ auth, clips: services.twitchClips, tokens: services.overlayTokens }));
   app.use(SERVICE.ROUTE_PREFIX, buildGameNotesRouter({ auth, notes: services.notes })); // Before /games/:gameId.
   app.use(
     SERVICE.ROUTE_PREFIX,
