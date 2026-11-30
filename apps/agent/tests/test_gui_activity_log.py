@@ -34,8 +34,12 @@ def test_live_log_preserves_selection_filters_tracebacks_and_carries_partial_lin
 
 def test_log_search_copy_follow_and_help_navigation(tmp_path):
     run_gui_check(tmp_path, '''
+        from types import SimpleNamespace
+        from sc2tools_agent.replay_librarian import LibrarianOptions
+
         (base / "agent.log").write_text("".join(f"2026-10-23T12:00:00 INFO error detail {i}\\n" for i in range(250)), encoding="utf-8")
-        ui, win = make_window()
+        librarian = SimpleNamespace(engine=SimpleNamespace(options=LibrarianOptions, can_undo=lambda: False))
+        ui, win = make_window(replay_librarian=librarian, pro_replays=SimpleNamespace(catalog=()))
         win._go_to_page("log"); win.show(); app.processEvents()
         log = win._activity_log
         log.search.setText("ERROR")
@@ -102,6 +106,18 @@ def test_log_search_copy_follow_and_help_navigation(tmp_path):
         win._show_first_run(FirstRunSetup(folders=[], start_with_windows=None, save=lambda _: None))
         win._first_run_wizard.button(QtWidgets.QWizard.HelpButton).click()
         win._first_run_wizard.reject()
+
+        win._go_to_page("recent")
+        replay_tabs = win._stack.currentWidget()
+        for tab, label, slug in (("Replay Librarian", "Help", "desktop-replay-librarian"),
+                                 ("Pro replays", "Replay help", "desktop-tournament-replays")):
+            index = next(index for index in range(replay_tabs.count()) if replay_tabs.tabText(index) == tab)
+            replay_tabs.setCurrentIndex(index)
+            button = next(button for button in replay_tabs.currentWidget().findChildren(QtWidgets.QPushButton)
+                          if button.text() == label)
+            button.click()
+            assert opened[-1] == f"https://example.test/help/{slug}?src=agent"
+
         assert {url.split("/help/")[1].split("?")[0] for url in opened} == set(AGENT_HELP_SLUGS)
         assert all(url.startswith("https://example.test/help/") and url.split("#")[0].endswith("?src=agent") for url in opened)
     ''')
