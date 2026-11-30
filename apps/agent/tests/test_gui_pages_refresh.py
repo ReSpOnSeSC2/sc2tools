@@ -36,7 +36,8 @@ def build_page(kind, tmp_path):
     if kind == "recent":
         page = build_recent_games(None, QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets,
                                   open_game=lambda _value: None, reveal=lambda _path: None,
-                                  retry=lambda _paths, _reason: None, open_help=lambda *_args: None)
+                                  retry=lambda _paths, _reason: None, open_help=lambda *_args: None,
+                                  watch_later_library=object())
         page.set_rows([{"gameId": "replay-1", "path": "fixture", "dateIso": "2026-11-10T12:00:00+00:00",
                         "status": "uploaded"}])
         return page
@@ -48,11 +49,11 @@ def build_page(kind, tmp_path):
                                        "text": theme.TEXT, "accent": theme.ACCENT})
 
 
-def stacked_widgets(page):
+def stacked_rows(page):
     layout = page.widget().layout()
-    items = (layout.itemAt(index).widget() for index in range(layout.count()))
-    return sorted((widget for widget in items if widget is not None and not widget.isHidden() and widget.height() > 0),
-                  key=lambda widget: widget.geometry().top())
+    items = (layout.itemAt(index) for index in range(layout.count()))
+    return sorted((item for item in items if not item.isEmpty() and item.geometry().height() > 0),
+                  key=lambda item: item.geometry().top())
 
 
 def test_the_scroll_area_receives_content_with_its_layout_already_installed(app):
@@ -76,10 +77,18 @@ def test_a_page_scrolls_at_the_smallest_window_and_never_overlaps_its_controls(a
         settle(app)
         assert isinstance(page, QtWidgets.QScrollArea)
         assert page.verticalScrollBar().maximum() > 0
-        widgets = stacked_widgets(page)
-        assert len(widgets) >= 4
-        for above, below in zip(widgets, widgets[1:]):
+        rows = stacked_rows(page)
+        assert len(rows) >= 4
+        for above, below in zip(rows, rows[1:]):
             assert above.geometry().bottom() < below.geometry().top(), (above, below)
+        if kind == "recent":
+            heading = rows[0].layout()
+            assert isinstance(heading, QtWidgets.QHBoxLayout)
+            title, watch_later = (heading.itemAt(index).widget() for index in (0, 1))
+            assert (title.text(), watch_later.text()) == ("Recent games", "Open Watch later")
+            for control in (title, watch_later):
+                assert control.isVisible() and heading.geometry().contains(control.geometry())
+            assert title.geometry().right() < watch_later.geometry().left()
         listing = page.table if kind == "recent" else page.view
         assert listing.minimumHeight() >= theme.PAGE_LIST_MIN_HEIGHT
         assert listing.height() >= theme.PAGE_LIST_MIN_HEIGHT
@@ -93,6 +102,8 @@ def test_a_page_scrolls_at_the_smallest_window_and_never_overlaps_its_controls(a
 def test_log_and_recent_controls_fit_the_smallest_window_at_display_scale(tmp_path, monkeypatch, scale):
     monkeypatch.setenv("QT_SCALE_FACTOR", scale)
     run_gui_check(tmp_path, THEMED_SETUP.replace("FONT_SIZE", "10") + dedent('''
+        from types import SimpleNamespace
+
         def check_controls(panel, *controls):
             for index, control in enumerate(controls):
                 assert control.isVisible() and control.parentWidget() is panel
@@ -105,7 +116,8 @@ def test_log_and_recent_controls_fit_the_smallest_window_at_display_scale(tmp_pa
         (base / "agent.log").write_text("".join(
             f"2026-11-10T12:00:00 INFO search target {index}\\n" for index in range(50)
         ), encoding="utf-8")
-        ui, win = make_window(window_page="recent", window_animations=False)
+        ui, win = make_window(window_page="recent", window_animations=False,
+                              pro_replays=SimpleNamespace(catalog=()))
         win.show()
         win.resize(480, 360)
         QtTest.QTest.qWait(50)
@@ -115,6 +127,9 @@ def test_log_and_recent_controls_fit_the_smallest_window_at_display_scale(tmp_pa
         assert (win.width(), win.height()) == (480, 360)
         assert recent.horizontalScrollBar().maximum() == 0
         check_controls(recent.controls_panel, *recent.filters.values(), recent.date)
+        watch_later = next(button for button in recent.findChildren(QtWidgets.QPushButton)
+                           if button.text() == "Open Watch later")
+        check_controls(recent.widget(), recent.findChild(QtWidgets.QLabel, "h1"), watch_later)
 
         win._go_to_page("log")
         QtTest.QTest.qWait(50)
