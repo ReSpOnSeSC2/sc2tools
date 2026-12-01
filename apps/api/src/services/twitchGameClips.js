@@ -10,17 +10,33 @@ const WINDOW_MS = 15 * 60_000;
 const DAYS = 24 * 60 * 60_000;
 const PREFS = "preferences.twitchGameClips";
 const MOMENTS = ["burst", "fight", "win"];
+/** @type {readonly (string|undefined)[]} */
 const RACES = ["Protoss", "Terran", "Zerg"];
 
-/** @param {Record<string, any>|undefined} input */
+/** @typedef {(value: unknown) => value is number} NumberCheck */
+/** @typedef {{enabled?: boolean, public?: boolean, duration?: number, moments?: string[]}} ClipSettingsInput */
+/** @typedef {{gameKey: string, receivedAt: number, opponent: {name: string}, user: {race: string}}} LiveStart */
+/** @typedef {{side: "me"|"opp", end: number, kills: number, time: number, unit: string}} FightMoment */
+/** @typedef {{start: number, length: number, decisive: boolean, sides: {valueLost: number}[]}} Fight */
+/** @typedef {{durationSec?: number, result: "Victory"|"Defeat"|"Tie",
+ * macroBreakdown?: {fightSummary?: {moments: FightMoment[], fights: Fight[]}}}} MomentGame */
+/** @typedef {{displayName?: string, name?: string, rawName?: string, race?: string, mmr?: number}} ReplayOpponent */
+/** @typedef {MomentGame & {startedAt?: string, date: string, ingestSource?: string, isResumedFromReplay?: boolean,
+ * isAiGame?: boolean, matchFormat?: string, playerCount?: number, opponent?: ReplayOpponent, myRace: string, gameId: string}} ReplayGame */
+/** @typedef {{clipId?: string, gameKey: string, state: "pending"|"unconfirmed"|"failed"|"created",
+ * title: string, channel: string, unit: string, kills: number, race: string, createdAt: Date, accountId: string}} ClipReceipt */
+/** @typedef {import('mongodb').WithId<ClipReceipt>} StoredClipReceipt */
+
+/** @param {ClipSettingsInput|undefined} input */
 function clipSettings(input) {
   const duration = input?.duration;
   return { enabled: input?.enabled === true, public: input?.public === true,
-    duration: Number.isInteger(duration) && duration >= 5 && duration <= 60 ? Number(duration) : 45,
-    moments: Array.isArray(input?.moments) ? MOMENTS.filter(kind => input.moments.includes(kind)) : [...MOMENTS] };
+    duration: (/** @type {NumberCheck} */ (Number.isInteger))(duration) && duration >= 5 && duration <= 60 ? Number(duration) : 45,
+    moments: Array.isArray(input?.moments)
+      ? MOMENTS.filter(kind => (/** @type {string[]} */ (input.moments)).includes(kind)) : [...MOMENTS] };
 }
 
-/** @param {Record<string, any>} game @param {string[]} allowed */
+/** @param {MomentGame} game @param {string[]} allowed */
 function chooseMoment(game, allowed) {
   const summary = game.macroBreakdown?.fightSummary;
   if (!summary || !Number.isFinite(game.durationSec)) return null;
@@ -39,7 +55,7 @@ function chooseMoment(game, allowed) {
     ? { time: duration, unit: "", kills: 0, label: "Game win" } : null;
 }
 
-/** @param {Record<string, any>} row */
+/** @param {ClipReceipt} row */
 function view(row) {
   const id = row.clipId || row.gameKey.slice(5);
   const state = row.state === "pending" && !row.clipId ? "unconfirmed" : row.state;
@@ -54,7 +70,7 @@ const name = raw => typeof raw === "string" ? raw.trim().toLocaleLowerCase("en-U
 const problem = (status, code) => Object.assign(new Error(code), { status, code });
 
 class TwitchGameClips {
-  /** @param {{ users: import('mongodb').Collection, receipts: import('mongodb').Collection,
+  /** @param {{ users: import('mongodb').Collection, receipts: import('mongodb').Collection<ClipReceipt>,
    * integrations: import('./platformIntegrations').PlatformIntegrationsService,
    * provider: import('./twitchClipProvider').TwitchClipProvider, enabled:boolean, now?:()=>number }} deps */
   constructor(deps) {
@@ -67,7 +83,7 @@ class TwitchGameClips {
     this.active = new Set();
   }
 
-  /** @param {string} userId @param {Record<string,any>} env */
+  /** @param {string} userId @param {LiveStart} env */
   observeStart(userId, env) {
     const recent = this.live.get(userId) || [];
     if (!this.enabled || recent.some(row => row.key === env.gameKey)) return;
@@ -101,11 +117,12 @@ class TwitchGameClips {
     return { available: true, permission: Boolean(await this.connection(userId)), ...current };
   }
 
-  /** @param {string} userId @param {Record<string,any>} input */
+  /** @param {string} userId @param {ClipSettingsInput} input */
   async saveSettings(userId, input) {
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !["enabled", "public", "duration", "moments"].includes(key))
         || ("enabled" in input && typeof input.enabled !== "boolean") || ("public" in input && typeof input.public !== "boolean")
-        || ("duration" in input && (!Number.isInteger(input.duration) || input.duration < 5 || input.duration > 60))
+        || ("duration" in input && (!(/** @type {NumberCheck} */ (Number.isInteger))(input.duration)
+          || input.duration < 5 || input.duration > 60))
         || ("moments" in input && (!Array.isArray(input.moments) || input.moments.length > 3 || input.moments.some(kind => !MOMENTS.includes(kind))))) {
       throw problem(400, "invalid_twitch_clip_settings");
     }
@@ -118,9 +135,10 @@ class TwitchGameClips {
     return this.settingsView(userId);
   }
 
-  /** @param {string} userId @param {Record<string,any>} game */
+  /** @param {string} userId @param {ReplayGame} game */
   async onReplay(userId, game) {
-    const started = Date.parse(game.startedAt), ended = Date.parse(game.date), now = this.now();
+    // Missing timestamps on older replays parse to NaN and fail the time check.
+    const started = (/** @type {(date: string|undefined) => number} */ (Date.parse))(game.startedAt), ended = Date.parse(game.date), now = this.now();
     if (!this.enabled || game.ingestSource !== "agent" || game.isResumedFromReplay || game.isAiGame
         || game.matchFormat !== "1v1" || game.playerCount !== 2
         || !(ended >= started && ended <= now + 20_000 && now - ended < WINDOW_MS)
@@ -133,16 +151,18 @@ class TwitchGameClips {
     try {
       const settings = await this.settings(userId);
       const moment = chooseMoment(game, settings.moments);
-      if (!settings.enabled || !moment || !RACES.includes(game.myRace) || !RACES.includes(game.opponent.race)) return;
+      // A matching opponent name was required to find the live start.
+      if (!settings.enabled || !moment || !RACES.includes(game.myRace)
+          || !RACES.includes((/** @type {ReplayOpponent} */ (game.opponent)).race)) return;
       await this.deps.integrations.withTwitchAutomationGrant(userId, { clips: true }, async grant => {
         const broadcast = await this.deps.provider.currentBroadcast(grant);
         if (!broadcast || started < broadcast.started) return;
         const pad = Math.min(10, Math.floor(settings.duration / 3));
         const end = Math.round(Math.min(now - broadcast.started, (started - broadcast.started) + 1000 * (moment.time + pad)) / 1000);
         if (end < settings.duration) return;
-        const mmr = game.opponent.mmr;
-        const rating = Number.isFinite(mmr) && mmr > 0 && mmr < 15000 ? ` · ${Math.round(mmr / 100) * 100} MMR` : "";
-        const title = `${moment.label} · ${game.myRace[0]}v${game.opponent.race[0]}${rating}`.slice(0, 95);
+        const mmr = (/** @type {ReplayOpponent} */ (game.opponent)).mmr;
+        const rating = (/** @type {NumberCheck} */ (Number.isFinite))(mmr) && mmr > 0 && mmr < 15000 ? ` · ${Math.round(mmr / 100) * 100} MMR` : "";
+        const title = `${moment.label} · ${game.myRace[0]}v${(/** @type {{race: string}} */ (game.opponent)).race[0]}${rating}`.slice(0, 95);
         const gameKey = "clip:" + createHash("sha256").update(String(game.gameId)).digest("hex");
         const filter = { userId, gameKey, kind: "gameClip" };
         // Unique owner+game receipt is durable before POST. A lost response
@@ -155,7 +175,7 @@ class TwitchGameClips {
             gameAt: new Date(ended), createdAt: new Date(now), expiresAt: new Date(now + 30 * DAYS),
           } }, { upsert: true, maxTimeMS: 1500 });
         } catch (error) {
-          if (/** @type {any} */ (error)?.code === 11000) return;
+          if (/** @type {{code?: number}} */ (error)?.code === 11000) return;
           throw error;
         }
         if (!receipt.upsertedCount) return;
@@ -164,7 +184,7 @@ class TwitchGameClips {
           await this.deps.receipts.updateOne(filter, { $set: { clipId } });
           if (await this.deps.provider.confirmed(grant, clipId)) await this.deps.receipts.updateOne(filter, { $set: { state: "created" } });
         } catch (error) {
-          const state = /** @type {any} */ (error)?.uncertain === false ? "failed" : "unconfirmed";
+          const state = /** @type {{uncertain?: boolean}} */ (error)?.uncertain === false ? "failed" : "unconfirmed";
           await this.deps.receipts.updateOne({ ...filter, clipId: { $exists: false } }, { $set: { state } });
         }
       });
@@ -182,9 +202,10 @@ class TwitchGameClips {
     return { available: true, clips: rows.map(view) };
   }
 
-  /** @param {string} userId @param {Record<string,any>[]} rows */
+  /** @param {string} userId @param {StoredClipReceipt[]} rows */
   async reconcilePending(userId, rows) {
-    const pending = rows.filter(row => row.state === "pending" && validId(row.clipId)).slice(0, 3);
+    const pending = rows.filter(/** @returns {row is StoredClipReceipt & {clipId: string}} */ row =>
+      row.state === "pending" && validId(row.clipId)).slice(0, 3);
     if (pending.length && !this.active.has(userId) && this.active.size < 8) {
       this.active.add(userId);
       try {
@@ -228,7 +249,7 @@ class TwitchGameClips {
     if (!this.enabled) return { available: false, clips: [] };
     // Check consent at read time. Switching the wall off and account removal
     // take effect before the next response, even on an old clip.
-    const rows = await this.deps.receipts.aggregate([
+    const rows = /** @type {ClipReceipt[]} */ (await this.deps.receipts.aggregate([
       { $match: { kind: "gameClip", state: "created", kills: { $gte: 5 }, createdAt: { $gte: new Date(this.now() - 7 * DAYS) } } },
       { $sort: { kills: -1, createdAt: -1, _id: 1 } },
       { $lookup: { from: this.deps.users.collectionName, localField: "userId", foreignField: "userId", let: { account: "$accountId" },
@@ -236,7 +257,7 @@ class TwitchGameClips {
           { $project: { _id: 1 } }], as: "consented" } },
       { $match: { "consented.0": { $exists: true } } },
       { $limit: 40 },
-    ], { maxTimeMS: 2000 }).toArray();
+    ], { maxTimeMS: 2000 }).toArray());
     return { available: true, clips: rows.map(view) };
   }
 }

@@ -4,7 +4,6 @@ const express = require("express");
 const rateLimitModule = require("express-rate-limit");
 const { sha256 } = require("../util/hash");
 const { BoundedRateLimitStore } = require("../middleware/boundedRateLimitStore");
-const rateLimit = /** @type {any} */ (rateLimitModule).default || rateLimitModule;
 
 /** @param {{auth: import('express').RequestHandler, clips: import('../services/twitchGameClips').TwitchGameClips,
  * tokens: import('../services/overlayTokens').OverlayTokensService}} deps */
@@ -13,7 +12,7 @@ function buildTwitchGameClipsRouter({ auth, clips, tokens }) {
   const paths = ["/overlay/multichat/:token/twitch-clips", "/multichat/:token/twitch-clips"];
   const downloads = paths.map(path => path + "/:clipId/download");
   const owner = "/me/twitch-clips";
-  const limited = rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false,
+  const limited = (rateLimitModule.default || rateLimitModule)({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false,
     store: new BoundedRateLimitStore({ maxEntries: 2048 }),
     /** @param {import('express').Request} req */
     keyGenerator: req => sha256(String(req.params.token || req.auth?.userId || req.ip)) });

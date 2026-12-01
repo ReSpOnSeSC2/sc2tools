@@ -7,15 +7,21 @@ const KICK_REWARD_SCOPES = Object.freeze(["channel:rewards:read", "channel:rewar
 const KICK_REWARD_EVENT = "channel.reward.redemption.updated";
 const kickRewardsEnabled = () => process.env.KICK_REWARDS_ENABLED === "true";
 
+/** @typedef {{id?:unknown,title?:unknown}} KickWebhookReward */
+/** @typedef {{user_id?:unknown,username?:unknown}} KickWebhookRedeemer */
+/** @typedef {{id?:unknown,reward?:KickWebhookReward|null,redeemer?:KickWebhookRedeemer|null,
+ * broadcaster?:{user_id?:unknown}|null,status:string,redeemed_at?:unknown,user_input?:unknown}} KickRewardWebhook */
+
 /** @param {unknown} value */
 function userId(value) {
   const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
   return typeof text === "string" && /^[1-9][0-9]{0,29}$/.test(text) ? text : "";
 }
 
-/** @param {Record<string,any>} payload @param {{eventType?:string,eventVersion?:string}} headers @param {string} broadcasterId @param {number} now */
+/** @param {KickRewardWebhook} payload @param {{eventType?:string,eventVersion?:string}} headers @param {string} broadcasterId @param {number} now */
 function signedKickRedemption(payload, headers, broadcasterId, now) {
-  const reward = object(payload.reward), redeemer = object(payload.redeemer);
+  const /** @type {KickWebhookReward} */ reward = object(payload.reward),
+    /** @type {KickWebhookRedeemer} */ redeemer = object(payload.redeemer);
   const viewerId = userId(redeemer.user_id);
   if (headers.eventType !== KICK_REWARD_EVENT || headers.eventVersion !== "1" || !viewerId || !broadcasterId
     || userId(payload.broadcaster?.user_id) !== broadcasterId || !kickRewardId(payload.id) || !kickRewardId(reward.id)

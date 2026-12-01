@@ -8,11 +8,25 @@ const REWARDS = `${API}/channels/rewards`;
 const REDEMPTIONS = `${REWARDS}/redemptions`;
 
 /** @typedef {{accessToken:string,platformUserId:string,boundedFetch:typeof fetch}} Grant */
+/** @typedef {{title:string,cost:number,is_enabled:boolean,is_user_input_required:boolean,should_redemptions_skip_request_queue:boolean}} KickCreateRewardBody */
+/** @typedef {{ids:string[]}} KickSettleRewardBody */
+/** @typedef {{id?:string,title?:string,is_enabled?:boolean,is_paused?:boolean,should_redemptions_skip_request_queue?:boolean}} KickRewardRow */
+/** @typedef {KickRewardRow & {id:string,title:string}} KickCatalogRow */
+/** @typedef {KickCatalogRow & {cost?:number,is_user_input_required?:boolean}} KickCreatedReward */
+/** @typedef {{broadcaster_user_id?:number|string,stream?:{is_live?:boolean}|null}} KickChannelRow */
+/** @typedef {{id?:string,status:string}} KickRedemptionRow */
+/** @typedef {{reward?:{id?:string,can_manage?:boolean}|null,redemptions?:(KickRedemptionRow|null)[]|null}} KickRedemptionGroup */
+/** @template Data @typedef {{data?:Data|null}|null} KickResponse */
 
 /** @param {unknown} value @returns {value is string} */
 const kickRewardId = value => typeof value === "string" && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(value);
 
-/** @param {Grant} grant @param {string} url @param {Record<string,any>} [body] */
+/** @overload @param {Grant} grant @param {typeof REWARDS} url @returns {Promise<KickResponse<(KickRewardRow|null)[]>>} */
+/** @overload @param {Grant} grant @param {typeof REWARDS} url @param {KickCreateRewardBody} body @returns {Promise<KickResponse<KickCreatedReward>>} */
+/** @overload @param {Grant} grant @param {`${typeof API}/channels?${string}`} url @returns {Promise<KickResponse<(KickChannelRow|null)[]>>} */
+/** @overload @param {Grant} grant @param {`${typeof REDEMPTIONS}?${string}`} url @returns {Promise<KickResponse<(KickRedemptionGroup|null)[]>>} */
+/** @overload @param {Grant} grant @param {`${typeof REDEMPTIONS}/${"accept"|"reject"}`} url @param {KickSettleRewardBody} body @returns {Promise<KickResponse<unknown[]>>} */
+/** @param {Grant} grant @param {string} url @param {KickCreateRewardBody|KickSettleRewardBody} [body] @returns {Promise<KickResponse<unknown>>} */
 async function request(grant, url, body) {
   try {
     return await fetchJson(grant.boundedFetch, url, {
@@ -28,7 +42,7 @@ async function request(grant, url, body) {
   }
 }
 
-/** @param {any} row @param {boolean} manageable */
+/** @param {KickCatalogRow} row @param {boolean} manageable */
 function catalogEntry(row, manageable) {
   return { id: String(row.id), title: safeText(row.title, 50), enabled: row.is_enabled === true && row.is_paused !== true,
     manageable, autoSkipsQueue: row.should_redemptions_skip_request_queue !== false };
@@ -40,8 +54,8 @@ class KickRewardProvider {
     const result = await request(grant, REWARDS);
     if (!Array.isArray(result?.data)) throw rewardError("kick_reward_catalog_unavailable", 502);
     const managed = new Set(managedIds);
-    const rows = /** @type {Record<string,any>[]} */ (result.data);
-    return rows.slice(0, 50).filter(row => kickRewardId(row?.id) && typeof row.title === "string")
+    const rows = result.data;
+    return rows.slice(0, 50).filter(/** @returns {row is KickCatalogRow} */ row => kickRewardId(row?.id) && typeof row.title === "string")
       .map(row => catalogEntry(row, managed.has(row.id)));
   }
 
@@ -73,9 +87,9 @@ class KickRewardProvider {
     // Kick disallows combining the redemption ID with other filters.
     const result = await request(grant, `${REDEMPTIONS}?${new URLSearchParams({ id: redemptionId })}`);
     if (!Array.isArray(result?.data)) throw rewardError("kick_redemption_unavailable", 502);
-    const groups = /** @type {Record<string,any>[]} */ (result.data);
+    const groups = result.data;
     const group = groups.find(row => row?.reward?.id === rewardId);
-    const redemptions = Array.isArray(group?.redemptions) ? /** @type {Record<string,any>[]} */ (group.redemptions) : [];
+    const redemptions = Array.isArray(group?.redemptions) ? group.redemptions : [];
     const redemption = redemptions.find(row => row?.id === redemptionId);
     return redemption && ["pending", "accepted", "rejected"].includes(redemption.status)
       ? { status: redemption.status, manageable: group?.reward?.can_manage === true } : null;
