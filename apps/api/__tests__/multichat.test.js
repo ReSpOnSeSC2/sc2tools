@@ -1128,6 +1128,24 @@ describe("routes/multichat", () => {
     },
   );
 
+  test("serves saved platform card styling through the token config route", async () => {
+    const appearance = {
+      layout: "platform-cards",
+      newestAt: "top",
+      entryAnimation: "pop",
+      bgOpacity: 0,
+      panelBorder: false,
+      showPlatformChips: true,
+      messageTtlSec: 45,
+    };
+    await users.updatePreferences(userId, "multichat", { appearance });
+
+    const res = await request(app).get(`/v1/multichat/${token}/config`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.config.appearance).toMatchObject(appearance);
+  });
+
   test("persists every 3D StarCraft alert preset through the token config route", async () => {
     const eventVisuals = {
       sub: "zealot-dance-3d",

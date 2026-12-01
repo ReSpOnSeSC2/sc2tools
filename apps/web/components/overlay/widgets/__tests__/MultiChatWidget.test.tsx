@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import {
   MultiChatWidget,
@@ -9,7 +9,7 @@ import {
 import { DEFAULT_APPEARANCE } from "@/lib/multichat/appearance";
 import { DEFAULT_ALERTS } from "@/lib/multichat/alerts";
 import { TEST_DURATION_MS } from "@/components/overlay/widgetLifecycle";
-import type { MultichatConfig } from "@/lib/multichat/types";
+import { CHAT_PLATFORMS, type MultichatConfig } from "@/lib/multichat/types";
 import type { MultiChatState } from "@/lib/multichat/useMultiChat";
 
 let mockConfig: { config: MultichatConfig | null; loaded: boolean } = {
@@ -761,6 +761,51 @@ describe("MultiChatWidget", () => {
     // stream itself is unaffected.
     expect(await screen.findByText("offline")).toBeTruthy();
     expect(screen.getByText("Connected — waiting for chat…")).toBeTruthy();
+  });
+
+  it("shows a labeled card for every platform and clears the cards when they expire", async () => {
+    vi.useFakeTimers();
+    const atMs = Date.now();
+    mockConfig.config = {
+      twitch: { enabled: true, channel: "me" },
+      kick: { enabled: true, chatroomId: 123 },
+      youtube: { enabled: true, channel: "me" },
+      tiktok: { enabled: true, username: "me" },
+      appearance: { layout: "platform-cards", newestAt: "top", messageTtlSec: 30 },
+    };
+    mockChat = {
+      active: true,
+      statuses: {
+        twitch: { state: "connected" },
+        kick: { state: "connected" },
+        youtube: { state: "connected" },
+        tiktok: { state: "connected" },
+      },
+      events: [],
+      messages: CHAT_PLATFORMS.map((platform, index) => ({
+        id: "shared-id",
+        platform,
+        atMs: atMs - (3 - index),
+        text: `Hello from ${platform}`,
+        user: "Viewer",
+        badges: [],
+      })),
+    };
+
+    await renderWidget();
+
+    const cards = screen.getAllByTestId("mc-message-card");
+    expect(cards).toHaveLength(4);
+    ["TikTok", "YouTube", "Kick", "Twitch"].forEach((platform, index) => {
+      const card = within(cards[index]);
+      expect(card.getByText(platform)).toBeTruthy();
+      expect(card.getByText("Viewer")).toBeTruthy();
+      expect(card.getByText(`Hello from ${platform.toLowerCase()}`)).toBeTruthy();
+    });
+
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(screen.queryByTestId("mc-message-card")).toBeNull();
+    expect(screen.queryByText("Connected — waiting for chat…")).toBeNull();
   });
 
   it("removes an idle chat line at its configured 30-second lifetime", async () => {

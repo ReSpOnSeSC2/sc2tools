@@ -62,6 +62,7 @@ const LABELS: Record<string, string> = {
   "two-line": "Name above message",
   bubbles: "Bubbles",
   framed: "Classic framed cards",
+  "platform-cards": "Platform cards",
   // newestAt
   bottom: "Bottom (classic chat)",
   top: "Top (news ticker)",
@@ -100,18 +101,18 @@ function previewMessages(nowMs: number): ChatMessage[] {
       platform: "kick",
       id: "p2",
       user: "KickFan",
-      text: "Kick lines carry the green chip.",
+      text: "Kick checking in.",
       color: "#75FD48",
       badges: ["member"],
-      atMs: nowMs - 60_000,
+      atMs: nowMs - 24_000,
     },
     {
       platform: "youtube",
       id: "p3",
       user: "YT Regular",
-      text: "YouTube and TikTok get readable auto-colours :fire:",
+      text: "Watching from YouTube :fire:",
       badges: ["member"],
-      atMs: nowMs - 32_000,
+      atMs: nowMs - 20_000,
     },
     {
       platform: "tiktok",
@@ -119,13 +120,13 @@ function previewMessages(nowMs: number): ChatMessage[] {
       user: "tik.viewer",
       text: "!commands disappear if you hide them below",
       badges: [],
-      atMs: nowMs - 18_000,
+      atMs: nowMs - 16_000,
     },
     {
       platform: "twitch",
       id: "p5",
       user: "ModFriend",
-      text: "badges and long messages wrap without stretching the panel — resize the source in OBS and the text follows along.",
+      text: "Long messages wrap to fit your source.",
       color: "#1E90FF",
       badges: ["moderator"],
       atMs: nowMs - 4_000,
@@ -166,7 +167,7 @@ export function SettingsMultiChatAppearance({
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2" aria-label="Chat style presets">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Chat style presets">
         {CHAT_APPEARANCE_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -305,7 +306,7 @@ export function SettingsMultiChatAppearance({
             <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
               <ToggleField
                 label="Platform chips"
-                hint="the TW / KK / YT / TT tags"
+                hint={value.layout === "platform-cards" ? "show platform names on the cards" : "the TW / KK / YT / TT tags"}
                 checked={value.showPlatformChips}
                 onChange={(on) => set({ showPlatformChips: on })}
               />

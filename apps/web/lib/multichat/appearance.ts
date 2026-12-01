@@ -39,7 +39,7 @@ export type ChatFontWeight = (typeof FONT_WEIGHTS)[number];
 export const DENSITIES = ["compact", "cozy", "comfortable"] as const;
 export type ChatDensity = (typeof DENSITIES)[number];
 
-export const LAYOUTS = ["rows", "two-line", "bubbles", "framed"] as const;
+export const LAYOUTS = ["rows", "two-line", "bubbles", "framed", "platform-cards"] as const;
 export type ChatLayout = (typeof LAYOUTS)[number];
 
 export const NEWEST_AT = ["bottom", "top"] as const;
@@ -74,7 +74,7 @@ export interface ChatAppearance {
   textShadow: boolean;
   /** Row spacing + line-height preset. */
   density: ChatDensity;
-  /** rows = inline · two-line = stacked · bubbles / framed = message cards. */
+  /** Inline and stacked rows, or one of the individual message card layouts. */
   layout: ChatLayout;
   /** Where new messages appear. */
   newestAt: ChatNewestAt;
@@ -172,6 +172,20 @@ export const CHAT_APPEARANCE_PRESETS = [
       panelBorder: true, textShadow: false, showSessionScore: true,
       showPlatformChips: true, showBadges: false, showTimestamps: false,
       entryAnimation: "none",
+    },
+  },
+  {
+    id: "platform-cards",
+    label: "Platform cards",
+    description: "Each message pops up in a dark card with its platform label.",
+    appearance: {
+      fontSize: 20, fontFamily: "system", fontWeight: "medium",
+      messageColor: DEFAULT_APPEARANCE.messageColor, density: "cozy", layout: "platform-cards",
+      usernameStyle: "white", newestAt: "top", align: "left",
+      bgColor: DEFAULT_APPEARANCE.bgColor, bgOpacity: 0, cornerRadius: 0,
+      panelBorder: false, textShadow: false, showSessionScore: false,
+      showPlatformChips: true, showBadges: true, showTimestamps: false,
+      entryAnimation: "pop",
     },
   },
 ] as const satisfies ReadonlyArray<{

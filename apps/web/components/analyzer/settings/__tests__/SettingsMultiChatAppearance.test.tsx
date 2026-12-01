@@ -44,6 +44,33 @@ describe("SettingsMultiChatAppearance stream readability", () => {
     fireEvent.click(screen.getByRole("button", { name: "Large text · 24px" }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ layout: "framed", fontSize: 24 }));
   });
+
+  it("previews all four platforms when choosing the platform cards preset", () => {
+    const onChange = vi.fn();
+    function Editor() {
+      const [value, setValue] = useState<ChatAppearance>({
+        ...DEFAULT_APPEARANCE, maxVisible: 5, blockedUsers: "mybot",
+      });
+      return (
+        <SettingsMultiChatAppearance
+          value={value}
+          onChange={(next) => { onChange(next); setValue(next); }}
+        />
+      );
+    }
+    render(<Editor />);
+    fireEvent.click(screen.getByRole("button", { name: /Platform cards/ }));
+
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      layout: "platform-cards", newestAt: "top", entryAnimation: "pop",
+      bgOpacity: 0, panelBorder: false, showPlatformChips: true,
+      maxVisible: 5, messageTtlSec: 30, blockedUsers: "mybot",
+    }));
+    expect(screen.getByRole<HTMLOptionElement>("option", { name: "Platform cards" }).selected).toBe(true);
+    for (const user of ["KickFan", "YT Regular", "tik.viewer", "ModFriend"]) {
+      expect(screen.getByText(user)).toBeTruthy();
+    }
+  });
 });
 
 describe("SettingsMultiChatAppearance message lifetime", () => {

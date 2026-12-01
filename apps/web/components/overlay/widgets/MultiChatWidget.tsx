@@ -665,7 +665,7 @@ function ConnectedMultiChatWidget({
           appearance={effectiveAppearance}
           translations={translations}
           emptyText={
-            configuredPlatforms.length > 0
+            configuredPlatforms.length > 0 && effectiveAppearance.layout !== "platform-cards"
               ? "Connected — waiting for chat…"
               : undefined
           }

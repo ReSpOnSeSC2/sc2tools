@@ -13,6 +13,7 @@ const article: HelpArticle = {
     "multichat",
     "translate",
     "chat overlay",
+    "platform cards",
     "twitch",
     "kick",
     "youtube",
@@ -23,7 +24,7 @@ const article: HelpArticle = {
     "tts",
     "translation",
   ],
-  updated: "2026-11-05",
+  updated: "2026-12-01",
   body: [
     {
       type: "paragraph",
@@ -43,6 +44,10 @@ const article: HelpArticle = {
       text: "From the same page you control the full appearance studio (live preview), alert sounds (50+ bundled real recordings and synth effects, plus your own via link / upload / typed voice line — note that famous copyrighted clips can trigger VOD muting), text-to-speech chat readout, and free on-device translation.",
     },
     { type: "settingsLink", label: "Open Settings → Chat & alerts", href: "/settings?tab=chat" },
+    { type: "heading", text: "Show each message in its own card", anchor: "platform-cards" },
+    { type: "paragraph", text: "Under **Settings → Streaming → Chat & alerts → Appearance**, choose **Platform cards**. The live preview shows how each Twitch, Kick, YouTube and TikTok message looks in its own card. Choose **Save chat settings** to apply the style to your existing Multi-platform chat Browser Source in OBS." },
+    { type: "settingsLink", label: "Open chat appearance", href: "/settings?tab=chat#appearance" },
+    { type: "paragraph", text: "If you’re adding chat to OBS for the first time, copy the **Multi-platform chat** URL from **Overlay → Widgets**. Set the Browser Source size and move it to the corner where you want the cards to appear." },
     { type: "heading", text: "Send replies from the Dock", anchor: "send-replies" },
     { type: "paragraph", text: "Open the Stream Dock's **Chat** section and type below the feed. **All available** selects every platform ready to send; the platform checkboxes let you choose one or several destinations. Choose **Connect chat sending** under Connected accounts to authorize Twitch, Kick or YouTube. A connected Twitch bot for the same channel can send as its bot account. The Dock reports sent, queued or failed separately for each destination. TikTok remains receive-only here; use TikTok LIVE to reply." },
     { type: "heading", text: "Disconnect a connected account", anchor: "disconnect" },

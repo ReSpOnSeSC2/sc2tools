@@ -9,10 +9,11 @@
  * honest about what OBS will show.
  *
  * Layout modes:
- *   rows      — single line: chip · badges · name · text
- *   two-line  — name line above the message text (Twitch-app style)
- *   bubbles   — one rounded card per message
- *   framed    — full-width square cards for the classic broadcast look
+ *   rows           — single line: chip · badges · name · text
+ *   two-line       — name line above the message text (Twitch-app style)
+ *   bubbles        — one rounded card per message
+ *   framed         — full-width square cards for the classic broadcast look
+ *   platform-cards — individual dark cards with a platform accent and label
  *
  * All styling derives from the sanitized ChatAppearance; entry
  * animations are injected once per list (not per row) and respect
@@ -304,6 +305,7 @@ function MessageRow({
   translated?: string;
 }) {
   const meta = PLATFORM_META[message.platform];
+  const platformCard = appearance.layout === "platform-cards";
   const nameColor =
     appearance.usernameStyle === "white"
       ? "rgba(255,255,255,0.95)"
@@ -318,20 +320,23 @@ function MessageRow({
         alignItems: "center",
         justifyContent: "center",
         minWidth: Math.round(appearance.fontSize * 1.55),
-        height: Math.round(appearance.fontSize * 1.05),
+        height: platformCard ? undefined : Math.round(appearance.fontSize * 1.05),
+        padding: platformCard ? "2px 0.55em" : undefined,
         borderRadius: 4,
-        fontSize: Math.max(8, Math.round(appearance.fontSize * 0.62)),
+        fontSize: platformCard
+          ? Math.max(10, Math.round(appearance.fontSize * 0.6))
+          : Math.max(8, Math.round(appearance.fontSize * 0.62)),
         fontWeight: 800,
         letterSpacing: "0.04em",
         flexShrink: 0,
-        background: meta.color,
-        color: meta.fg,
+        background: platformCard ? `${meta.color}29` : meta.color,
+        color: platformCard ? "#f1f5fa" : meta.fg,
         transform: "translateY(-1px)",
       }}
       title={meta.label}
       aria-label={meta.label}
     >
-      {meta.short}
+      {platformCard ? meta.label : meta.short}
     </span>
   ) : null;
 
@@ -463,7 +468,7 @@ function MessageRow({
       </div>
       <div
         style={{
-          marginTop: 2,
+          marginTop: platformCard ? 4 : 2,
           textAlign: appearance.align === "right" ? "right" : "left",
         }}
       >
@@ -471,6 +476,29 @@ function MessageRow({
       </div>
     </div>
   );
+
+  if (platformCard) {
+    return (
+      <div
+        className="mc-msg"
+        data-testid="mc-message-card"
+        style={{
+          alignSelf,
+          flexShrink: 0,
+          width: "100%",
+          boxSizing: "border-box",
+          background: "linear-gradient(110deg, #141e29f7, #0b111bf7 76%)",
+          border: `1px solid ${meta.color}66`,
+          borderInlineStart: `3px solid ${meta.color}`,
+          borderRadius: 6,
+          boxShadow: "0 2px 6px #03060a80, inset 0 1px 0 #ffffff0d",
+          padding: "0.36em 0.58em 0.4em",
+        }}
+      >
+        {twoLine}
+      </div>
+    );
+  }
 
   if (appearance.layout === "framed") {
     return (
