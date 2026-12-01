@@ -3,6 +3,12 @@
 const { TwitchAutomationProviderError } = require("./twitchAutomationProvider");
 
 /** @typedef {import('./twitchAutomationProvider').Grant} Grant */
+/** @typedef {{id:string,user_id:string,type:string,started_at:string}} HelixStream */
+/** @typedef {{id:string,user_id:string,stream_id:string|null,type:string}} HelixVideo */
+/** @typedef {{id:string,broadcaster_id:string}} HelixClip */
+/** @typedef {{clip_id:string,landscape_download_url?:string|null,portrait_download_url?:string|null}} HelixClipDownloads */
+/** @template Row @typedef {{data?: Row[]}|null} HelixResponse */
+
 /** @param {unknown} id @returns {id is string} */
 const validId = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 
@@ -23,14 +29,16 @@ class TwitchClipProvider {
   /** @param {Grant} grant */
   async currentBroadcast(grant) {
     const id = encodeURIComponent(grant.platformUserId);
+    /** @type {HelixResponse<HelixStream>} */
     const streams = await this.transport.request(grant, `streams?user_id=${id}`, "GET");
-    const live = streams?.data?.find((/** @type {any} */ row) =>
+    const live = streams?.data?.find(row =>
       row.user_id === grant.platformUserId && row.type === "live" && validId(row.id));
     if (!live) return null;
     const started = Date.parse(live.started_at);
     if (!Number.isFinite(started)) return null;
+    /** @type {HelixResponse<HelixVideo>} */
     const videos = await this.transport.request(grant, `videos?user_id=${id}&type=archive&first=5`, "GET");
-    const vod = videos?.data?.find((/** @type {any} */ video) => video.user_id === grant.platformUserId
+    const vod = videos?.data?.find(video => video.user_id === grant.platformUserId
       && video.stream_id === live.id && video.type === "archive" && validId(video.id));
     return vod ? { started, vodId: vod.id } : null;
   }
@@ -46,15 +54,17 @@ class TwitchClipProvider {
 
   /** @param {Grant} grant @param {string} clipId */
   async confirmed(grant, clipId) {
+    /** @type {HelixResponse<HelixClip>} */
     const body = await this.transport.request(grant, `clips?id=${encodeURIComponent(clipId)}`, "GET");
-    return !!body?.data?.some((/** @type {any} */ row) => row.id === clipId && row.broadcaster_id === grant.platformUserId);
+    return !!body?.data?.some(row => row.id === clipId && row.broadcaster_id === grant.platformUserId);
   }
 
   /** @param {Grant} grant @param {string} clipId */
   async downloads(grant, clipId) {
     const query = new URLSearchParams({ broadcaster_id: grant.platformUserId, editor_id: grant.platformUserId, clip_id: clipId });
+    /** @type {HelixResponse<HelixClipDownloads>} */
     const body = await this.transport.request(grant, `clips/downloads?${query}`, "GET");
-    const row = body?.data?.find((/** @type {any} */ item) => item.clip_id === clipId);
+    const row = body?.data?.find(item => item.clip_id === clipId);
     return { landscape: downloadUrl(row?.landscape_download_url), portrait: downloadUrl(row?.portrait_download_url) };
   }
 }

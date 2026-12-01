@@ -56,7 +56,8 @@ async function* humdingersTapeRecords(db, userId, signal) {
 }
 
 /** Expose confirmed clips separately from the purge-only provider operation journal.
- * @param {any} db @param {string} userId @param {AbortSignal|undefined} signal
+ * @param {Partial<Pick<import('../db/connect').DbContext, 'twitchAutomationReceipts'>>} db
+ * @param {string} userId @param {AbortSignal|undefined} signal
  * @returns {AsyncGenerator<ExportRecord>}
  */
 async function* twitchGameClipRecords(db, userId, signal) {

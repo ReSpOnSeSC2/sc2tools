@@ -13,6 +13,16 @@ const ACK_CODES = new Set(["opened", "saved", "version_missing", "install_unknow
   "not_found", "invalid_original", "download_failed", "folder_unavailable", "owner_changed", "busy"]);
 
 /** @typedef {{deviceTokens: Pick<import('mongodb').Collection, 'findOne'|'updateOne'>}} QueueStore */
+/** @typedef {{kind?: string, userId?: string} & (
+ *   {replayWatchVersion: number, deviceId: string} | {replayWatchVersion?: 0, deviceId?: string}
+ * )} ReplayWatchSocketData */
+/** @typedef {{id: string, gameId: string, handle: string|null}} ReplayRequest */
+/** @typedef {{code: string, build?: number}} ReplayAck */
+/** @typedef {{
+ *   data: ReplayWatchSocketData,
+ *   timeout(milliseconds: number): {emitWithAck(event: 'replay-watch:open', replay: ReplayRequest): Promise<ReplayAck>},
+ * }} ReplayWatchSocket */
+/** @typedef {{in(room: Parameters<import('socket.io').Server['in']>[0]): {fetchSockets(): Promise<ReplayWatchSocket[]>}}} ReplayWatchServer */
 
 /** @param {number} status @param {string} code */
 function fail(status, code) {
@@ -35,9 +45,9 @@ function target(body) {
   return { gameId, deviceId, action, handle };
 }
 
-/** @param {any} io @param {string} userId */
+/** @param {ReplayWatchServer|undefined} io @param {string} userId */
 async function onlineDevices(io, userId) {
-  /** @type {Map<string, any>} */
+  /** @type {Map<string, ReplayWatchSocket>} */
   const devices = new Map();
   const sockets = await io?.in(`user:${userId}`).fetchSockets() ?? [];
   for (const socket of sockets) {
@@ -49,18 +59,20 @@ async function onlineDevices(io, userId) {
   return devices;
 }
 
-/** @param {any} socket @param {{ id: string, gameId: string, handle: string|null }} replay */
+/** @param {ReplayWatchSocket|undefined} socket @param {ReplayRequest} replay */
 async function openReplay(socket, replay) {
   if (!socket) throw fail(409, "agent_offline");
   let reply;
   try { reply = await socket.timeout(40000).emitWithAck("replay-watch:open", replay); }
   catch { throw fail(504, "agent_ack_unknown"); }
   if (!ACK_CODES.has(reply?.code)) throw fail(502, "invalid_agent_reply");
-  return { code: reply.code, ...(Number.isSafeInteger(reply.build) && reply.build > 0 ? { build: reply.build } : {}) };
+  return { code: reply.code,
+    ...((/** @type {(value: unknown) => value is number} */ (Number.isSafeInteger))(reply.build) && reply.build > 0
+      ? { build: reply.build } : {}) };
 }
 
 /** @param {QueueStore} deps @param {import('mongodb').Filter<import('mongodb').Document>} scope
- * @param {{ id: string, gameId: string, handle: string|null }} replay */
+ * @param {ReplayRequest} replay */
 async function queueReplay(deps, scope, replay) {
   const now = new Date();
   const queued = { ...replay, expiresAt: new Date(now.getTime() + WATCH_QUEUE_TTL_MS), readyAt: now };
@@ -76,7 +88,7 @@ async function queueReplay(deps, scope, replay) {
 }
 
 /** @param {QueueStore & {auth: import('express').RequestHandler,
- * pairings: Pick<import('../services/devicePairings').DevicePairingsService, 'listDevices'>, io?: any}} deps */
+ * pairings: Pick<import('../services/devicePairings').DevicePairingsService, 'listDevices'>, io?: ReplayWatchServer}} deps */
 function buildReplayWatchRouter(deps) {
   const router = express.Router();
   const limit = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false,

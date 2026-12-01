@@ -5,6 +5,16 @@ const { buildPushRouter } = require("./push");
 const { buildReportsRouter } = require("./reports");
 const { buildDiscordRouter } = require("./discord");
 
+/** @typedef {{
+ *   notifications: import('../services/notifications').NotificationsService,
+ *   pushNotifications: import('../services/pushNotifications').PushNotificationsService,
+ *   calendarFeed: import('../services/calendarFeed').CalendarFeedService,
+ *   weeklyReports: import('../services/weeklyReport').WeeklyReportService,
+ *   streamReports: import('../services/streamReports').StreamReportsService,
+ *   discordWebhooks: import('../services/discordWebhooks').DiscordWebhooksService,
+ *   twitchClips?: import('../services/twitchGameClips').TwitchGameClips|null,
+ * }} DeliveryServices */
+
 /**
  * The bell and its delivery channels (docs/notifications.md). Every router
  * here applies auth per route, so the two public endpoints (the calendar
@@ -13,7 +23,7 @@ const { buildDiscordRouter } = require("./discord");
  *
  * @param {import('express').Express} app
  * @param {string} prefix
- * @param {{notifications: any, pushNotifications: any, calendarFeed: any, weeklyReports: any, streamReports: any, discordWebhooks: any, twitchClips?: import('../services/twitchGameClips').TwitchGameClips|null}} services
+ * @param {DeliveryServices} services
  * @param {import('express').RequestHandler} auth
  */
 function mountNotificationRoutes(app, prefix, services, auth) {
