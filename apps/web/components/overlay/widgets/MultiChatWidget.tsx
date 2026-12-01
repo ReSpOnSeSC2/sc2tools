@@ -314,6 +314,8 @@ function ConnectedMultiChatWidget({
   session,
   studioEvent,
   rewardSocket,
+  onChatAppearance,
+  previewChatAppearance,
 }: {
   token: string;
   rewardSocket?: Socket | null;
@@ -323,9 +325,17 @@ function ConnectedMultiChatWidget({
   session?: SessionSummary | null;
   /** Shared Stream Dock state, including its moderation blocklist. */
   studioEvent?: unknown;
+  onChatAppearance?: (appearance: ChatAppearance) => void;
+  previewChatAppearance?: ChatAppearance;
 }) {
+  const preview = useOverlayPreview();
   const audioOwner = useWidgetAudioOwner();
-  const { platforms, appearance, tts, sound, loaded } = useMultichatConfig(token);
+  const { platforms, appearance: savedAppearance, tts, sound, loaded } = useMultichatConfig(token);
+  const appearance = preview && previewChatAppearance ? previewChatAppearance : savedAppearance;
+  useEffect(() => {
+    // The isolated Test layer can reuse the live widget's appearance without fetching its config.
+    if (loaded && !preview) onChatAppearance?.(savedAppearance);
+  }, [loaded, onChatAppearance, preview, savedAppearance]);
   const studio = useStudioState(token, studioEvent ?? null);
   const { messages, events: feedEvents, statuses, active } = useMultiChat({
     apiBase: API_BASE,

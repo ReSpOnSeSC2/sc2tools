@@ -15,6 +15,7 @@ import {
 import { OverlayLocalPreviewFrame, localPreviewRandomizer } from "@/components/overlay/OverlayLocalPreviewFrame";
 import { OverlayPreviewContext } from "@/lib/overlayPreviewContext";
 import { useGameWidgetsPaused, isGameWidget } from "@/components/overlay/useGameWidgetsPaused";
+import type { ChatAppearance } from "@/lib/multichat/appearance";
 import { newerSession } from "@/lib/multichat/sessionSnapshot";
 import { useOverlayTestLayer, type TestClear } from "@/components/overlay/useOverlayTestLayer";
 import type { Socket } from "socket.io-client";
@@ -169,6 +170,7 @@ function ConnectedOverlayWidgetClient({
   ghostParam?: string | null;
 }) {
   const [live, setLive] = useState<LiveGamePayload | null>(null);
+  const [chatAppearance, setChatAppearance] = useState<ChatAppearance>();
   const { themeVars, optionsRef, receiveProfile } = useOverlayProfile(token, themeParam);
   const testLayer = useOverlayTestLayer(token, optionsRef);
   const [liveGame, setLiveGame] = useState<LiveGameEnvelope | null>(null);
@@ -398,6 +400,7 @@ function ConnectedOverlayWidgetClient({
         series={series}
         momentEvent={momentEvent}
         voicePrefs={voicePrefs}
+        onChatAppearance={setChatAppearance}
       />
       </div>
       {showingTest ? <OverlayPreviewContext.Provider value={true}><div data-overlay-layer="test" className="absolute inset-0 z-10">
@@ -418,6 +421,7 @@ function ConnectedOverlayWidgetClient({
         series={series}
         momentEvent={momentEvent}
         voicePrefs={voicePrefs}
+        previewChatAppearance={chatAppearance}
       />
       </div></OverlayPreviewContext.Provider> : null}
       {/* Only mounted while widget content is on screen (this branch)
@@ -470,6 +474,8 @@ export function WidgetRenderer({
   voicePrefs,
   rewardSocket,
   series,
+  onChatAppearance,
+  previewChatAppearance,
 }: {
   widget: WidgetId;
   token: string;
@@ -491,6 +497,8 @@ export function WidgetRenderer({
    *  Windows). */
   voicePrefs: VoicePrefs | null;
   series?: unknown;
+  onChatAppearance?: (appearance: ChatAppearance) => void;
+  previewChatAppearance?: ChatAppearance;
 }) {
   const intel = liveIntelPayload(live, liveGame);
   switch (widget) {
@@ -565,6 +573,8 @@ export function WidgetRenderer({
           session={session}
           studioEvent={studioEvent}
           rewardSocket={rewardSocket}
+          onChatAppearance={onChatAppearance}
+          previewChatAppearance={previewChatAppearance}
         />
       );
     case "chat-highlight":

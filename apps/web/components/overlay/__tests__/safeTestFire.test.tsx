@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { OverlayClient } from "@/components/OverlayClient";
 import { OverlayWidgetClient } from "@/components/OverlayWidgetClient";
 import { localOverlaySample } from "@/lib/overlayDemo.server";
+import { TEST_MESSAGE_INTERVAL_MS } from "@/lib/multichat/testMessages";
 import { TEST_DURATION_MS } from "../widgetLifecycle";
 
 type Handler = (...args: unknown[]) => void;
@@ -79,6 +80,46 @@ describe.each(["all", "dedicated"])("safe samples on %s sources", (surface) => {
     advance(TEST_DURATION_MS);
     expect(layer(container)).toBe(""); expect(container.textContent).not.toContain("RealMap"); expect(container.textContent).not.toContain("SampleMap");
   });
+});
+
+it("uses the saved chat card appearance in the connected OBS Test layer without extra requests", async () => {
+  const configUrl = "http://fixture.invalid/v1/multichat/chat-token/config";
+  const fetch = vi.fn(async (url: string) => url === configUrl
+    ? {
+        ok: true,
+        json: async () => ({ config: { appearance: { layout: "platform-cards", fontSize: 30, newestAt: "top" } } }),
+      }
+    : { ok: false });
+  vi.stubGlobal("fetch", fetch);
+
+  const { container } = render(<OverlayWidgetClient token="chat-token" widget="multichat" />);
+  configure(["multichat"]);
+  await act(async () => {});
+  expect(fetch.mock.calls.filter(([url]) => url === configUrl)).toHaveLength(1);
+  const requestsBeforeTest = fetch.mock.calls.length;
+  const socketsBeforeTest = sockets.length;
+  const real = container.querySelector<HTMLElement>('[data-overlay-layer="real"]')!;
+
+  fire("overlay:live", { isTest: true, testNonce: "chat-cards", testWidget: "multichat" });
+  advance(3 * TEST_MESSAGE_INTERVAL_MS);
+  await act(async () => {});
+
+  const testLayer = container.querySelector<HTMLElement>('[data-overlay-layer="test"]')!;
+  const preview = within(testLayer);
+  const cards = preview.getAllByTestId("mc-message-card");
+  expect(cards).toHaveLength(4);
+  for (const [index, platform] of ["TikTok", "YouTube", "Kick", "Twitch"].entries()) {
+    expect(within(cards[index]).getByText(platform)).toBeTruthy();
+  }
+  expect(preview.getByTestId("mc-list").style.fontSize).toBe("30px");
+  expect(real.style.display).toBe("none");
+  expect(fetch).toHaveBeenCalledTimes(requestsBeforeTest);
+  expect(sockets).toHaveLength(socketsBeforeTest);
+
+  fire("overlay:clear", { scope: "test", widget: "multichat" });
+  expect(container.querySelector('[data-overlay-layer="test"]')).toBeNull();
+  expect(container.querySelector('[data-overlay-layer="real"]')).toBe(real);
+  expect(real.style.display).toBe("");
 });
 
 describe("local sample pages", () => {
