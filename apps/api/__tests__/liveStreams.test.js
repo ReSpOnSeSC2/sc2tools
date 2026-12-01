@@ -125,6 +125,56 @@ describe("LiveStreamsService", () => {
     expect(streams[0]).toMatchObject({ title: "A B", language: "other" });
   });
 
+  it("returns only approved provider thumbnail URLs and fills Twitch dimensions", async () => {
+    const { fetchImpl } = bothProviders({
+      [TWITCH]: () => json({ data: [
+        twitchRow(1, 100, { thumbnail_url: "https://static-cdn.jtvnw.net/previews-ttv/live_user_chan1-{width}x{height}.jpg" }),
+        twitchRow(2, 100, { thumbnail_url: "https://static-cdn.jtvnw.net.invalid/preview.jpg" }),
+        twitchRow(3, 100, { thumbnail_url: "https://test@static-cdn.jtvnw.net/preview.jpg" }),
+      ] }),
+      [KICK_LIVE]: () => json({ data: [
+        kickRow(1, 100, { thumbnail: "https://images.kick.com/video_thumbnails/current/480.webp" }),
+        kickRow(2, 100, { thumbnail: "http://images.kick.com/preview.jpg" }),
+        kickRow(3, 100, { thumbnail: "https://images.kick.com:8443/preview.jpg" }),
+      ] }),
+    });
+    const { streams } = await service(fetchImpl, clock).list();
+    expect(Object.fromEntries(streams.map(stream => [stream.id, stream.thumbnailUrl]))).toEqual({
+      "twitch:t1": "https://static-cdn.jtvnw.net/previews-ttv/live_user_chan1-640x360.jpg",
+      "twitch:t2": undefined,
+      "twitch:t3": undefined,
+      "kick:k1": "https://images.kick.com/video_thumbnails/current/480.webp",
+      "kick:k2": undefined,
+      "kick:k3": undefined,
+    });
+  });
+
+  it("adds public player names only from a linked channel or an explicit title matchup", async () => {
+    const { fetchImpl } = bothProviders({
+      [TWITCH]: () => json({ data: [
+        twitchRow(1, 100, { user_login: "heromarine", title: "Solid 4h Stream" }),
+        twitchRow(2, 100, { user_login: "liquidclem", title: "Cup Final [Serral vs. Reynor]" }),
+        twitchRow(3, 100, { user_login: "unlinked", user_name: "HeroMarine", title: "Spirit ladder games" }),
+        twitchRow(4, 100, { user_login: "sc2armani" }),
+        twitchRow(5, 100, { title: "Harstem vs unknown" }),
+        twitchRow(6, 100, { title: "Harstem vs Serral vs Reynor" }),
+        twitchRow(7, 100, { title: "Harstem vs harstem" }),
+      ] }),
+      [KICK_LIVE]: () => json({ data: [kickRow(1, 100, { title: "Nightly Cup: Dark versus Clem" })] }),
+    });
+    const { streams } = await service(fetchImpl, clock).list();
+    expect(Object.fromEntries(streams.map(stream => [stream.id, stream.players]))).toEqual({
+      "twitch:t1": { source: "channel", names: ["HeroMarine"] },
+      "twitch:t2": { source: "title", names: ["Serral", "Reynor"] },
+      "twitch:t3": undefined,
+      "twitch:t4": undefined,
+      "twitch:t5": undefined,
+      "twitch:t6": undefined,
+      "twitch:t7": undefined,
+      "kick:k1": { source: "title", names: ["Dark", "Clem"] },
+    });
+  });
+
   it("keeps the Twitch user id a raid needs, and only when Twitch sent a valid one", async () => {
     const { fetchImpl } = bothProviders({
       [TWITCH]: () => json({ data: [twitchRow(1, 5, { user_id: "9001" }), twitchRow(2, 4, { user_id: "../x" }), twitchRow(3, 3)] }),

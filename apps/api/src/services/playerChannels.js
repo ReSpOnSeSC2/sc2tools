@@ -513,4 +513,4 @@ function loadPulseSeeds() {
   try { return require("../../data/player-channel-pulse-seeds.json").entries || []; } catch (err) { if (/** @type {any} */ (err)?.code === "MODULE_NOT_FOUND") return []; throw err; }
 }
 
-module.exports = { PlayerChannelsService, normalizeChannelUrl, normalizeChannels, normalizeIdentity, pulseImportEntry, MAX_PLAYERS };
+module.exports = { PlayerChannelsService, normalizeChannelUrl, normalizeChannels, normalizeIdentity, pulseImportEntry, loadSeeds, loadPulseSeeds, MAX_PLAYERS };

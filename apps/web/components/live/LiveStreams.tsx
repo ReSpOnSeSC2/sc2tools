@@ -54,10 +54,13 @@ function LoadingStreams() {
       <div className="flex h-5 items-center"><SkeletonBar className="h-3 w-48" /></div>
       <div className={GRID}>
         {Array.from({ length: 6 }, (_, index) => (
-          <SkeletonCard key={index} className="space-y-2">
-            <SkeletonBar className="h-6 w-40" />
-            <SkeletonBar className="h-12 w-full" />
-            <SkeletonBar className="h-5 w-28" />
+          <SkeletonCard key={index} className="overflow-hidden !p-0">
+            <SkeletonBar className="aspect-video w-full !rounded-none" />
+            <div className="space-y-2 p-4">
+              <SkeletonBar className="h-6 w-40" />
+              <SkeletonBar className="h-5 w-full" />
+              <SkeletonBar className="h-5 w-28" />
+            </div>
           </SkeletonCard>
         ))}
       </div>

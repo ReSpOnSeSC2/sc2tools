@@ -12,6 +12,7 @@
 
 const { PlatformOauthError } = require("./platformOauthHttp");
 const { getTwitchAppToken } = require("./platformOauthClients");
+const { playersForStream } = require("./liveStreamPlayers");
 const {
   fetchTwitchStreams,
   findKickCategoryId,
@@ -121,7 +122,14 @@ class LiveStreamsService {
     });
     streams.sort((a, b) => b.viewers - a.viewers || a.id.localeCompare(b.id));
     const at = this.now();
-    this.snapshot = { streams, platforms, fetchedAt: new Date(at).toISOString() };
+    this.snapshot = {
+      streams: streams.map(stream => {
+        const players = playersForStream(stream);
+        return players ? { ...stream, players } : stream;
+      }),
+      platforms,
+      fetchedAt: new Date(at).toISOString(),
+    };
     this.snapshotAt = at;
     return this.snapshot;
   }

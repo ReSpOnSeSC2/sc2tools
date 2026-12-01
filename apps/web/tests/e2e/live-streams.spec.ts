@@ -13,6 +13,12 @@ const snapshot = (streams: ReturnType<typeof stream>[]) => ({
   streams, platforms: { twitch: "ok", kick: "ok" }, fetchedAt: new Date().toISOString(),
 });
 const LIST = [stream(1, "twitch", "en", 480), stream(2, "kick", "pt", 12), stream(3, "twitch", "ko", 150), stream(4, "twitch", "en", 3)];
+const TWITCH_THUMBNAIL = "https://static-cdn.jtvnw.net/previews-ttv/live_user_channel1-480x270.jpg";
+const KICK_THUMBNAIL = "https://images.kick.com/video_thumbnails/channel2.jpg";
+const PREVIEW_LIST = [
+  { ...LIST[0], title: "Serral vs Maru | Ladder replay", thumbnailUrl: TWITCH_THUMBNAIL, players: { source: "title", names: ["Serral", "Maru"] } },
+  { ...LIST[1], thumbnailUrl: KICK_THUMBNAIL },
+];
 
 const cardTitles = (page: Page) => page.getByRole("main").getByRole("heading", { level: 3 }).evaluateAll(nodes => nodes.map(node => node.textContent?.replace(/ \(opens.*$/, "")));
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -66,6 +72,82 @@ test("reaches a card with the keyboard", async ({ page }) => {
   await page.getByLabel("Order").focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByLabel("Order")).toHaveValue("small");
+});
+
+async function openPreviewList(page: Page) {
+  await page.route(API, route => route.fulfill({ json: snapshot(PREVIEW_LIST), headers }));
+  await page.route(`${TWITCH_THUMBNAIL}*`, route => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#173a49"/></svg>',
+  }));
+  await page.route(KICK_THUMBNAIL, route => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/live");
+}
+
+test("loads a stream preview and reveals its matchup by hover or keyboard", async ({ page }, info) => {
+  await openPreviewList(page);
+  const card = page.getByRole("listitem").filter({ hasText: PREVIEW_LIST[0].title });
+  const previewPosition = { x: 50, y: 50 };
+  const preview = card.locator("img");
+  const players = card.getByRole("button", { name: "Players on Channel1" });
+  const matchup = card.getByText("Matchup in stream title");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", /[?&]v=\d+/);
+  await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(480);
+  await expect(players).toHaveAttribute("aria-expanded", "false");
+
+  await card.hover({ position: previewPosition });
+  await expect(players).toHaveAttribute("aria-expanded", "true");
+  await expect(matchup).toBeVisible();
+  await expect(card.getByText("Serral vs Maru", { exact: true })).toBeVisible();
+  await matchup.hover();
+  await expect(matchup).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(matchup).toBeHidden();
+
+  await page.getByLabel("Order").hover();
+  await players.focus();
+  await page.keyboard.press("Enter");
+  await expect(matchup).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await checkAccessibility(page, info, "/live-players", theme);
+  }
+  await page.keyboard.press("Escape");
+  await expect(matchup).toBeHidden();
+  await expect(players).toBeFocused();
+
+  const otherCard = page.getByRole("listitem").filter({ hasText: "Ladder grind with channel 2" });
+  await otherCard.scrollIntoViewIfNeeded();
+  await expect(otherCard.getByText("Preview unavailable")).toBeVisible();
+  await expect(otherCard.getByRole("button", { name: "Players on Channel2" })).toHaveCount(0);
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  const channelUrl = PREVIEW_LIST[0].url;
+  await page.context().route(channelUrl, route => route.fulfill({ body: "Watch stream" }));
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    card.click({ position: previewPosition }),
+  ]);
+  await expect(popup).toHaveURL(channelUrl);
+});
+
+test.describe("touch controls", () => {
+  test.use({ hasTouch: true });
+
+  test("taps the Players button without following the stream link", async ({ page }) => {
+    await openPreviewList(page);
+    const players = page.getByRole("button", { name: "Players on Channel1" });
+    await players.tap();
+    await expect(players).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("Matchup in stream title")).toBeVisible();
+    expect(page.context().pages()).toHaveLength(1);
+
+    await players.tap();
+    await expect(players).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Matchup in stream title")).toBeHidden();
+    await expect(page.getByRole("link", { name: /Serral vs Maru/ })).toHaveAttribute("href", PREVIEW_LIST[0].url);
+  });
 });
 
 test("shows an empty state and an error that can be retried", async ({ page }, info) => {

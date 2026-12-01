@@ -5,6 +5,10 @@ export type LivePlatform = "twitch" | "kick";
 /** `off` is a platform the server has no credentials for; the rest describe the last refresh. */
 export type PlatformState = "ok" | "stale" | "error" | "off";
 
+export type StreamPlayers =
+  | { source: "channel"; names: [string] }
+  | { source: "title"; names: [string, string] };
+
 export type LiveStream = {
   id: string;
   platform: LivePlatform;
@@ -15,6 +19,8 @@ export type LiveStream = {
   viewers: number;
   startedAt: string;
   url: string;
+  thumbnailUrl?: string;
+  players?: StreamPlayers;
 };
 
 export type LiveStreamsSnapshot = {
@@ -31,6 +37,10 @@ export const DEFAULT_FILTERS: LiveFilters = { platform: "all", language: "all", 
 export const PLATFORM_NAMES: Record<LivePlatform, string> = { twitch: "Twitch", kick: "Kick" };
 
 const CHANNEL_HOSTS: Record<LivePlatform, string> = { twitch: "www.twitch.tv", kick: "kick.com" };
+const THUMBNAIL_HOSTS: Record<LivePlatform, readonly string[]> = {
+  twitch: ["static-cdn.jtvnw.net"],
+  kick: ["images.kick.com", "files.kick.com", "stream.kick.com"],
+};
 const STATES: readonly PlatformState[] = ["ok", "stale", "error", "off"];
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -50,6 +60,28 @@ function channelUrl(platform: LivePlatform, value: unknown): string | null {
   }
 }
 
+function thumbnailUrl(platform: LivePlatform, value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2_048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && THUMBNAIL_HOSTS[platform].includes(url.host) && !url.username && !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readPlayers(value: unknown): StreamPlayers | null {
+  if (!isRow(value) || !Array.isArray(value.names)) return null;
+  const [first, second] = value.names.slice(0, 2).map(name => typeof name === "string" ? name.trim().slice(0, 80) : "");
+  if (value.source === "channel" && value.names.length === 1 && first) return { source: "channel", names: [first] };
+  if (value.source === "title" && value.names.length === 2 && first && second && first.toLowerCase() !== second.toLowerCase()) {
+    return { source: "title", names: [first, second] };
+  }
+  return null;
+}
+
 /** The string at `key`, or `fallback` when it is missing, not a string or empty. */
 function textOr(row: Row, key: string, fallback: string): string {
   const value = row[key];
@@ -66,6 +98,8 @@ export function readStream(value: unknown): LiveStream | null {
   const id = textOr(value, "id", "");
   const channel = textOr(value, "channel", "");
   if (!url || !id || !channel) return null;
+  const preview = thumbnailUrl(value.platform, value.thumbnailUrl);
+  const players = readPlayers(value.players);
   return {
     id,
     platform: value.platform,
@@ -75,6 +109,8 @@ export function readStream(value: unknown): LiveStream | null {
     viewers: viewerCountOf(value.viewers),
     startedAt: textOr(value, "startedAt", ""),
     url,
+    ...(preview ? { thumbnailUrl: preview } : {}),
+    ...(players ? { players } : {}),
   };
 }
 

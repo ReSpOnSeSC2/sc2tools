@@ -3,9 +3,9 @@
 /**
  * Provider calls behind the public Live Streams list: every StarCraft II
  * broadcast that is live now on Twitch (`helix/streams`) and Kick
- * (`public/v2/livestreams`), read with the server's own app tokens so a
- * visitor's browser never reaches a provider. Each fetcher returns streams
- * in one normalized shape; the cache and failure handling live in
+ * (`public/v2/livestreams`), read with the server's own app tokens so visitors
+ * can load the listings without provider credentials. Each fetcher returns
+ * streams in one normalized shape. The cache and failure handling live in
  * `liveStreams.js`.
  */
 
@@ -17,6 +17,10 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 3;
 const TWITCH_STREAMS_URL = "https://api.twitch.tv/helix/streams";
 const KICK_API = "https://api.kick.com/public/v2";
+const THUMBNAIL_HOSTS = {
+  twitch: ["static-cdn.jtvnw.net"],
+  kick: ["images.kick.com", "files.kick.com", "stream.kick.com"],
+};
 
 /**
  * One live broadcast, identical for every platform. `broadcasterId` is the
@@ -31,6 +35,8 @@ const KICK_API = "https://api.kick.com/public/v2";
  *   viewers: number,
  *   startedAt: string,
  *   url: string,
+ *   thumbnailUrl?: string,
+ *   players?: import('./liveStreamPlayers').StreamPlayers,
  *   broadcasterId?: string,
  * }} LiveStream
  */
@@ -58,16 +64,32 @@ function cleanText(value, max) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+/** @param {LiveStream["platform"]} platform @param {unknown} value */
+function thumbnailUrlOf(platform, value) {
+  if (typeof value !== "string" || value.length > 2_048) return undefined;
+  const src = platform === "twitch"
+    ? value.replace("{width}x{height}", "640x360")
+    : value;
+  try {
+    const url = new URL(src);
+    if (url.protocol === "https:" && !url.username && !url.password && THUMBNAIL_HOSTS[platform].includes(url.host)) {
+      return url.href;
+    }
+  } catch { /* An unusable thumbnail can be omitted while keeping the listing. */ }
+  return undefined;
+}
+
 /**
  * @param {{
  *   id?: unknown, user_id?: unknown, user_login?: unknown, user_name?: unknown, title?: unknown,
- *   language?: unknown, viewer_count?: unknown, started_at?: unknown,
+ *   language?: unknown, viewer_count?: unknown, started_at?: unknown, thumbnail_url?: unknown,
  * }} row
  * @returns {LiveStream | null}
  */
 function normalizeTwitchStream(row) {
   const login = cleanText(row?.user_login, 40).toLowerCase();
   if (!row?.id || !/^[a-z0-9_]{1,40}$/.test(login)) return null;
+  const thumbnailUrl = thumbnailUrlOf("twitch", row.thumbnail_url);
   return {
     id: `twitch:${row.id}`,
     platform: "twitch",
@@ -77,6 +99,7 @@ function normalizeTwitchStream(row) {
     viewers: viewerCount(row.viewer_count),
     startedAt: cleanText(row.started_at, 40),
     url: `https://www.twitch.tv/${login}`,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(/^[1-9][0-9]{0,29}$/.test(String(row.user_id)) ? { broadcasterId: String(row.user_id) } : {}),
   };
 }
@@ -84,13 +107,14 @@ function normalizeTwitchStream(row) {
 /**
  * @param {{
  *   id?: unknown, broadcaster_user?: { username?: unknown }, channel?: { slug?: unknown },
- *   title?: unknown, language_code?: unknown, viewer_count?: unknown, started_at?: unknown,
+ *   title?: unknown, language_code?: unknown, viewer_count?: unknown, started_at?: unknown, thumbnail?: unknown,
  * }} row
  * @returns {LiveStream | null}
  */
 function normalizeKickStream(row) {
   const slug = cleanText(row?.channel?.slug, 60);
   if (!row?.id || !/^[A-Za-z0-9_-]{1,60}$/.test(slug)) return null;
+  const thumbnailUrl = thumbnailUrlOf("kick", row.thumbnail);
   return {
     id: `kick:${row.id}`,
     platform: "kick",
@@ -100,6 +124,7 @@ function normalizeKickStream(row) {
     viewers: viewerCount(row.viewer_count),
     startedAt: cleanText(row.started_at, 40),
     url: `https://kick.com/${slug}`,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
   };
 }
 

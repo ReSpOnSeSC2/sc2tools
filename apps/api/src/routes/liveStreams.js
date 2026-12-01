@@ -8,9 +8,9 @@ const LIVE_STREAMS_RATE_LIMIT_PER_MIN = 120;
 /**
  * GET /v1/live-streams: every StarCraft II stream that is live now on Twitch
  * and Kick, most viewers first. PUBLIC and read-only; the list is the
- * server's cached copy (about a minute old), so visitors never reach a
- * provider. Answers 503 only when every configured platform failed and no
- * earlier list is left to show.
+ * server's cached copy (about a minute old), including provider thumbnail
+ * URLs when available. Answers 503 only when every configured platform failed
+ * and no earlier list is left to show.
  *
  * @param {{
  *   liveStreams: Pick<import('../services/liveStreams').LiveStreamsService, 'list'>,

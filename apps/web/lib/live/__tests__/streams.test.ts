@@ -57,6 +57,27 @@ describe("readLiveStreams", () => {
     ]));
     expect(read?.streams).toEqual([stream(2, { title: "", language: "other", viewers: 0 })]);
   });
+
+  it("accepts provider previews and public player details without dropping streams with bad metadata", () => {
+    const twitch = "https://static-cdn.jtvnw.net/previews-ttv/live_user_chan1-640x360.jpg";
+    const kick = "https://stream.kick.com/thumbnails/livestream/42/thumbnail.webp";
+    const read = readLiveStreams(snapshot([
+      { ...stream(1), thumbnailUrl: twitch, players: { source: "title", names: ["Serral", "Maru"] } },
+      { ...stream(2, { platform: "kick", url: "https://kick.com/chan2" }), thumbnailUrl: kick, players: { source: "channel", names: [" HeroMarine "] } },
+      { ...stream(3), thumbnailUrl: kick, players: { source: "title", names: ["Serral", "serral"] } },
+      { ...stream(4), thumbnailUrl: "https://static-cdn.jtvnw.net:123/preview.jpg", players: { source: "channel", names: ["Serral", "Maru"] } },
+      { ...stream(5), thumbnailUrl: "https://user@static-cdn.jtvnw.net/preview.jpg", players: { source: "unknown", names: ["Maru"] } },
+      { ...stream(6), thumbnailUrl: "http://static-cdn.jtvnw.net/preview.jpg" },
+    ]));
+    expect(read?.streams).toEqual([
+      stream(1, { thumbnailUrl: twitch, players: { source: "title", names: ["Serral", "Maru"] } }),
+      stream(2, { platform: "kick", url: "https://kick.com/chan2", thumbnailUrl: kick, players: { source: "channel", names: ["HeroMarine"] } }),
+      stream(3),
+      stream(4),
+      stream(5),
+      stream(6),
+    ]);
+  });
 });
 
 describe("applyFilters", () => {

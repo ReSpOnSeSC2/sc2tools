@@ -7,8 +7,8 @@ const row = (n: number, extra: Record<string, unknown> = {}) => ({
   startedAt: "2026-11-27T10:00:00Z", url: `https://www.twitch.tv/chan${n}`, ...extra,
 });
 const kick = (n: number) => row(n, { id: `kick:${n}`, platform: "kick", language: "pt", url: `https://kick.com/chan${n}` });
-const answer = (streams: unknown[], platforms = { twitch: "ok", kick: "ok" }) =>
-  ({ ok: true, json: async () => ({ streams, platforms, fetchedAt: "2026-11-27T12:00:00.000Z" }) });
+const answer = (streams: unknown[], platforms = { twitch: "ok", kick: "ok" }, fetchedAt = "2026-11-27T12:00:00.000Z") =>
+  ({ ok: true, json: async () => ({ streams, platforms, fetchedAt }) });
 
 const fetchMock = vi.fn();
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -34,6 +34,56 @@ describe("LiveStreams", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByText("200 viewers")).toBeTruthy();
     expect(screen.getByText(/2 of 2 live streams/)).toBeTruthy();
+  });
+
+  it("keeps player details available when a preview fails", async () => {
+    const thumbnailUrl = "https://static-cdn.jtvnw.net/previews-ttv/live_user_chan1-640x360.jpg";
+    fetchMock.mockResolvedValue(answer([row(1, { thumbnailUrl, players: { source: "channel", names: ["HeroMarine"] } })]));
+    const { container } = render(<LiveStreams />);
+    await settle();
+
+    const image = container.querySelector("img")!;
+    expect(image.src).toMatch(`${thumbnailUrl}?v=`);
+    expect(image.getAttribute("loading")).toBe("lazy");
+    fireEvent.error(image);
+    expect(screen.getByText("Preview unavailable")).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+
+    const players = screen.getByRole("button", { name: "Players on Chan1" });
+    expect(players.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(players);
+    expect(players.getAttribute("aria-expanded")).toBe("true");
+    const details = document.getElementById(players.getAttribute("aria-controls")!);
+    expect(details?.hidden).toBe(false);
+    expect(within(details!).getByText("Channel player")).toBeTruthy();
+    expect(within(details!).getByText("HeroMarine")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(details?.hidden).toBe(true);
+    expect(screen.getByRole("link", { name: /Title 1/ }).getAttribute("href")).toBe("https://www.twitch.tv/chan1");
+  });
+
+  it("reloads Twitch previews at five-minute boundaries and preserves Kick URLs", async () => {
+    vi.useFakeTimers();
+    const kickUrl = "https://images.kick.com/channel2.webp?token=fixture";
+    const streams = [
+      row(1, { thumbnailUrl: "https://static-cdn.jtvnw.net/previews-ttv/live_user_chan1-640x360.jpg" }),
+      { ...kick(2), thumbnailUrl: kickUrl },
+    ];
+    const platforms = { twitch: "ok", kick: "ok" };
+    fetchMock.mockResolvedValueOnce(answer(streams, platforms, "2026-11-27T12:03:00Z"))
+      .mockResolvedValueOnce(answer(streams, platforms, "2026-11-27T12:04:00Z"))
+      .mockResolvedValueOnce(answer(streams, platforms, "2026-11-27T12:05:00Z"));
+    const { container } = render(<LiveStreams />);
+    await settle();
+    const [kickImage, twitchImage] = container.querySelectorAll("img");
+    const initial = twitchImage.src;
+    expect(kickImage.src).toBe(kickUrl);
+
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(twitchImage.src).toBe(initial);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(twitchImage.src).not.toBe(initial);
+    expect(kickImage.src).toBe(kickUrl);
   });
 
   it("filters by platform and by language, and puts small channels first on request", async () => {
