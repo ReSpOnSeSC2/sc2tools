@@ -1,25 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FightModel } from "@/lib/fights/model";
+import { MATCHUPS, type FightModel } from "@/lib/fights/model";
 
-export function useFightModel(path = "/data/fight-model.json") {
-  const [result, setResult] = useState<{ path: string; model: FightModel | null } | null>(null);
+export function useFightModel() {
+  const [result, setResult] = useState<FightModel | null>();
   useEffect(() => {
-    if (result?.path === path) return;
+    if (result !== undefined) return;
     const controller = new AbortController();
-    fetch(path, { signal: controller.signal })
+    fetch("/data/fight-model.json", { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Model unavailable");
         return response.json() as Promise<FightModel>;
       })
       .then((model) => {
-        if (model.version !== 2 || !model.fightCount || !model.trees?.length) throw new Error("Model unavailable");
-        if (!controller.signal.aborted) setResult({ path, model });
+        if (model.version !== 2 || !model.fightCount || typeof model.source !== "string" ||
+          !MATCHUPS.every(matchup => Array.isArray(model.tiers?.[matchup]))) throw new Error("Model unavailable");
+        if (!controller.signal.aborted) setResult(model);
       })
-      .catch(() => { if (!controller.signal.aborted) setResult({ path, model: null }); });
+      .catch(() => { if (!controller.signal.aborted) setResult(null); });
     return () => controller.abort();
-  }, [result?.path, path]);
-  const current = result?.path === path ? result : null;
-  return { data: current?.model ?? null, failed: current?.model === null, retry() { setResult(null); } };
+  }, [result]);
+  return { data: result ?? null, failed: result === null, retry() { setResult(undefined); } };
 }

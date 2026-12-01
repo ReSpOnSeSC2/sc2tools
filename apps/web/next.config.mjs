@@ -92,13 +92,18 @@ function metaMatchupRedirects() {
  * so the old URL passes its ranking there with a permanent redirect while
  * guides are on, and points home temporarily while they are off (same
  * reasoning as the /meta rules above).
+ * Old calculator URLs point to Tools and to the remaining tier-list help.
  *
  * @param {boolean} guidesOn
  * @returns {Array<{ source: string, destination: string, permanent: boolean }>}
  */
 function retiredToolRedirects(guidesOn) {
   const destination = guidesOn ? "/guides" : "/";
-  return ["/optimizer", "/optimizer/:path*"].map((source) => ({ source, destination, permanent: guidesOn }));
+  return [
+    ...["/optimizer", "/optimizer/:path*"].map((source) => ({ source, destination, permanent: guidesOn })),
+    { source: "/fight-calculator", destination: "/tools", permanent: true },
+    { source: "/help/fight-calculator", destination: "/help/unit-tier-lists", permanent: true },
+  ];
 }
 
 /** Marks visits that arrive from a share card, so they can be counted. */

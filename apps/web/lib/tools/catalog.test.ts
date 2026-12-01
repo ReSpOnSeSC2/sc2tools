@@ -8,7 +8,7 @@ describe("public tool directory", () => {
     const base = hrefs({ browser: false, guides: false, reviews: false });
     expect(base).toEqual(expect.arrayContaining([
       "/arcade", "/arcade/scout", "/match", "/balance", "/balance/claim", "/permit",
-      "/fight-calculator", "/unit-tier-lists", "/live", "/clip-wall",
+      "/unit-tier-lists", "/live", "/clip-wall",
     ]));
     for (const path of ["/try", "/try#balance-court", "/career", "/wrapped", "/guides", "/reviews"]) expect(base).not.toContain(path);
   });
@@ -29,5 +29,6 @@ describe("public tool directory", () => {
     expect(all).toEqual(expect.arrayContaining(["/try", "/try#balance-court", "/career", "/wrapped", "/guides", "/reviews"]));
     expect(new Set(all).size).toBe(all.length);
     expect(all).not.toContain("/balance/verdict");
+    expect(all).not.toContain("/fight-calculator");
   });
 });

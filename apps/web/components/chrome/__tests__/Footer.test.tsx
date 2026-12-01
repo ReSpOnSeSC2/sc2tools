@@ -23,9 +23,9 @@ afterEach(() => {
 });
 
 describe("Footer resources", () => {
-  it("links the fight tools, live directory and Clip Wall directly", () => {
+  it("links Unit Tier Lists, the live directory and Clip Wall directly", () => {
     render(<Footer />);
-    expect(screen.getByRole("link", { name: "Fight Calculator" }).getAttribute("href")).toBe("/fight-calculator");
+    expect(screen.queryByRole("link", { name: "Fight Calculator" })).toBeNull();
     expect(screen.getByRole("link", { name: "Unit Tier Lists" }).getAttribute("href")).toBe("/unit-tier-lists");
     expect(screen.getByRole("link", { name: "Live streams" }).getAttribute("href")).toBe("/live");
     expect(screen.getByRole("link", { name: "Clip Wall" }).getAttribute("href")).toBe("/clip-wall");

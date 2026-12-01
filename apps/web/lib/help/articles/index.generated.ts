@@ -25,7 +25,6 @@ import analyzer_analyzerFilters from "./analyzer/analyzer-filters";
 import analyzer_arcade from "./analyzer/arcade";
 import analyzer_builds from "./analyzer/builds";
 import analyzer_dashboardAndAnalyzer from "./analyzer/dashboard-and-analyzer";
-import analyzer_fightCalculator from "./analyzer/fight-calculator";
 import analyzer_filterByAccount from "./analyzer/filter-by-account";
 import analyzer_glossary from "./analyzer/glossary";
 import analyzer_goals from "./analyzer/goals";
@@ -44,6 +43,7 @@ import analyzer_stockMarketLeaderboard from "./analyzer/stock-market-leaderboard
 import analyzer_strategies from "./analyzer/strategies";
 import analyzer_today from "./analyzer/today";
 import analyzer_trends from "./analyzer/trends";
+import analyzer_unitTierLists from "./analyzer/unit-tier-lists";
 import analyzer_vsExpected from "./analyzer/vs-expected";
 import analyzer_weeklyReport from "./analyzer/weekly-report";
 import builds_buildCheckIn from "./builds/build-check-in";
@@ -170,7 +170,6 @@ export const ALL_HELP_ARTICLES: readonly HelpArticle[] = [
   analyzer_arcade,
   analyzer_builds,
   analyzer_dashboardAndAnalyzer,
-  analyzer_fightCalculator,
   analyzer_filterByAccount,
   analyzer_glossary,
   analyzer_goals,
@@ -189,6 +188,7 @@ export const ALL_HELP_ARTICLES: readonly HelpArticle[] = [
   analyzer_strategies,
   analyzer_today,
   analyzer_trends,
+  analyzer_unitTierLists,
   analyzer_vsExpected,
   analyzer_weeklyReport,
   builds_buildCheckIn,

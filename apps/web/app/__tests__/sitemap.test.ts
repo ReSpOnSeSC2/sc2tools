@@ -62,6 +62,14 @@ describe("sitemap", () => {
     expect(list).not.toContain(`${SITE}/career`);
   });
 
+  it("lists Unit Tier Lists and its help article without the retired calculator URLs", async () => {
+    const list = await urls();
+    expect(list).toContain(`${SITE}/unit-tier-lists`);
+    expect(list).toContain(`${SITE}/help/unit-tier-lists`);
+    expect(list).not.toContain(`${SITE}/fight-calculator`);
+    expect(list).not.toContain(`${SITE}/help/fight-calculator`);
+  });
+
   it("keeps the OBS watch source out of search", async () => {
     expect(await urls()).not.toContain(`${SITE}/overlay/match-room`);
   });
@@ -140,7 +148,7 @@ describe("sitemap", () => {
   it("dates static pages by their last content change, never the request time", async () => {
     const rows = await sitemap();
     const home = rows.find((row) => row.url === `${SITE}/`);
-    expect(home?.lastModified).toEqual(new Date("2026-09-29"));
+    expect(home?.lastModified).toEqual(new Date("2026-12-01"));
     expect(rows.find((row) => row.url === `${SITE}/stream-studio`)?.lastModified).toEqual(new Date("2026-10-16"));
     expect(rows.find((row) => row.url === `${SITE}/stream-studio/learn`)?.lastModified).toEqual(new Date("2026-10-25"));
     // A listing fed by the API carries no invented date.

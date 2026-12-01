@@ -24,7 +24,6 @@ const CATALOG: readonly ToolSection[] = [
     id: "ladder",
     title: "Study the ladder",
     tools: [
-      { href: "/fight-calculator", title: "Fight Calculator", description: "Compare two armies using outcomes from recorded StarCraft II fights." },
       { href: "/unit-tier-lists", title: "Unit Tier Lists", description: "Rank units for a matchup and compare your picks with the fight data." },
       { href: "/balance", title: "Ladder Balance", description: "Compare matchup win rates and sample sizes by league tier." },
       { href: "/balance/claim", title: "Claim Builder", description: "Check a matchup claim and share a Balance Receipt pinned to its source." },

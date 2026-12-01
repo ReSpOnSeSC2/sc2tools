@@ -163,7 +163,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(home).toHaveAttribute("href", "/");
       await expect(sheet.getByRole("link", { name: "Guides", exact: true })).toHaveAttribute("aria-current", "page");
       expect(await sheet.getByRole("navigation", { name: "Primary", exact: true }).locator("ul a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))))
-        .toEqual(["/try", "/tools", "/fight-calculator", "/unit-tier-lists", "/live", "/clip-wall",
+        .toEqual(["/try", "/tools", "/unit-tier-lists", "/live", "/clip-wall",
           "/stream-studio", "/guides", "/community", "/reviews", "/help", "/download"]);
       await expect(sheet.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?redirect_url=%2Fguides%2Fpvz");
       await expect(sheet.getByRole("link", { name: "Get started", exact: true })).toHaveAttribute("href", "/sign-up?redirect_url=%2Fguides%2Fpvz");

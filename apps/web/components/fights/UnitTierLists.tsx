@@ -8,12 +8,12 @@ import { Select } from "@/components/ui/Select";
 import { formatNumber } from "@/lib/i18n/format";
 import { MATCHUPS, matchupUnits, measuredTiers, THIN_SAMPLE, TIER_NAMES, unitLabel,
   type Matchup, type TierName } from "@/lib/fights/model";
-import { fightPanel } from "./FightToolShell";
 import { ShareFightTool } from "./ShareFightTool";
 import { useFightModel } from "./useFightModel";
 
 type Picks = Partial<Record<string, TierName>>;
 const DEFAULT_MATCHUP: Matchup = "TvZ";
+const PANEL = "rounded-xl border border-line bg-bg-surface p-4 sm:p-5";
 
 function decodePicks(matchup: Matchup, raw: string | null): Picks {
   if (!raw || raw.length > 1200) return {};
@@ -102,7 +102,7 @@ export function UnitTierLists() {
 
   return (
     <div className="space-y-4">
-      <div className={`${fightPanel} grid items-end gap-4 sm:grid-cols-[12rem_1fr]`}>
+      <div className={`${PANEL} grid items-end gap-4 sm:grid-cols-[12rem_1fr]`}>
         <Field label="Matchup" htmlFor="tier-matchup">
           <Select id="tier-matchup" selectSize="lg" value={matchup} onChange={(event) => {
             setMatchup(event.target.value as Matchup); setPicks({}); setNotice("");
@@ -116,7 +116,7 @@ export function UnitTierLists() {
         </p>
       </div>
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
-        <section className={`${fightPanel} min-w-0 space-y-3`} aria-labelledby="your-tiers">
+        <section className={`${PANEL} min-w-0 space-y-3`} aria-labelledby="your-tiers">
           <h2 id="your-tiers" className="text-lg font-semibold text-text">Your list</h2>
           <p className="text-caption text-text-muted">Drag a unit to a tier or move it from its menu.</p>
           {TIER_NAMES.map((tier) => (
@@ -142,7 +142,7 @@ export function UnitTierLists() {
           ))}
           <span role="status" className="sr-only">{notice}</span>
         </section>
-        <section className={`${fightPanel} min-w-0 space-y-3`} aria-labelledby="data-tiers" aria-busy={!data && !failed}>
+        <section className={`${PANEL} min-w-0 space-y-3`} aria-labelledby="data-tiers" aria-busy={!data && !failed}>
           <h2 id="data-tiers" className="text-lg font-semibold text-text">Data tiers</h2>
           <p className="text-caption text-text-muted">Sample counts are for {matchup} fights.</p>
           {failed && <div role="status"><p className="text-text-muted">The fight data could not be loaded.</p><Button variant="secondary" onClick={retry}>Retry</Button></div>}

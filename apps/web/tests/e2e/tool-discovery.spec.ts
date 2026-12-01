@@ -12,25 +12,27 @@ test("reaches the released tools from the site navigation and homepage", async (
   else await page.getByRole("banner").getByRole("button", { name: "Tools", exact: true }).click();
   const source = page.getByRole("dialog", { name: mobile ? "Site navigation" : "Tool shortcuts" });
   for (const [name, path] of [
-    ["Fight Calculator", "/fight-calculator"], ["Unit Tier Lists", "/unit-tier-lists"],
+    ["Unit Tier Lists", "/unit-tier-lists"],
     ["Live streams", "/live"], ["Clip Wall", "/clip-wall"],
   ]) {
     const link = source.getByRole("link", { name, exact: true });
     await expect(link).toHaveAttribute("href", path);
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  await expect(source.getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
   await source.getByRole("link", { name: mobile ? "Tools" : "All tools", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Explore SC2 Tools" })).toBeVisible();
   if (mobile) await expect(page.getByRole("dialog", { name: "Site navigation" })).toHaveCount(0);
 
   for (const [name, path] of [
-    ["Daily Scout", "/arcade/scout"], ["Match Rooms", "/match"], ["Ladder Balance", "/balance"],
+    ["Daily Scout", "/arcade/scout"], ["Match Rooms", "/match"], ["Ladder Balance", "/balance"], ["Unit Tier Lists", "/unit-tier-lists"],
     ["Claim Builder", "/balance/claim"], ["Whine Permit", "/permit"], ["Download the Windows Agent", "/download"],
   ]) {
     const link = page.getByRole("main").getByRole("link", { name, exact: true });
     await expect(link).toHaveAttribute("href", path);
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  await expect(page.getByRole("main").getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
   const court = page.getByRole("link", { name: "Replay verdict", exact: true });
   const career = page.getByRole("link", { name: "Replay Career", exact: true });
   if (process.env.NEXT_PUBLIC_INSTANT_IMPORT === "all") {
@@ -49,11 +51,12 @@ test("reaches the released tools from the site navigation and homepage", async (
   await expect(page.getByRole("heading", { level: 1, name: "Explore SC2 Tools" })).toBeVisible();
 });
 
-test("opens fight and streaming tools directly from the homepage and footer", async ({ page }) => {
+test("opens Unit Tier Lists and streaming tools directly from the homepage and footer", async ({ page }) => {
   await page.goto("/");
   const showcase = page.getByRole("region", { name: /^What.s new$/ });
   const footer = page.getByRole("contentinfo");
-  await expect(showcase.getByRole("link", { name: "Open Fight Calculator" })).toHaveAttribute("href", "/fight-calculator");
+  await expect(showcase.getByRole("link", { name: "Open Fight Calculator" })).toHaveCount(0);
+  await expect(footer.getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
   await expect(showcase.getByRole("link", { name: "Open Unit Tier Lists" })).toHaveAttribute("href", "/unit-tier-lists");
   await expect(showcase.getByRole("link", { name: "Browse live streams" })).toHaveAttribute("href", "/live");
   await footer.getByRole("link", { name: "Clip Wall", exact: true }).click();

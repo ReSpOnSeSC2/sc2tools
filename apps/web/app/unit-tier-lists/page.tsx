@@ -1,4 +1,4 @@
-import { FightToolShell } from "@/components/fights/FightToolShell";
+import Link from "next/link";
 import { UnitTierLists } from "@/components/fights/UnitTierLists";
 import { pageMetadata } from "@/lib/seo/pageMetadata";
 
@@ -6,7 +6,14 @@ const intro = "Rank StarCraft II units by matchup and compare your list with obs
 export const metadata = pageMetadata({ title: "Unit Tier Lists", description: intro, canonical: "/unit-tier-lists" });
 
 export default function UnitTierListsPage() {
-  return <FightToolShell title="Unit Tier Lists" intro={intro} relatedTool={{ href: "/fight-calculator", label: "Fight Calculator" }}>
-    <UnitTierLists />
-  </FightToolShell>;
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 pb-8">
+      <header className="space-y-2">
+        <Link href="/tools" className="inline-flex min-h-11 items-center rounded-sm text-accent underline focus-visible:ring-2 focus-visible:ring-accent">All tools</Link>
+        <h1 className="font-display text-3xl font-bold leading-tight text-text sm:text-display-lg">Unit Tier Lists</h1>
+        <p className="max-w-prose text-body text-text-muted">{intro}</p>
+      </header>
+      <UnitTierLists />
+    </div>
+  );
 }

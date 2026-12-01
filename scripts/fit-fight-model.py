@@ -296,9 +296,17 @@ def main():
                 sample["context"] = dict(zip(("elapsedSeconds", "aMmr", "bMmr", "aRace", "bRace"), context))
             samples.append(sample)
     suffix = "-context" if options.context else ""
-    output = options.output or ROOT / f"apps/web/public/data/fight-model{suffix}.json"
-    fixture = options.fixture or ROOT / f"apps/web/lib/fights/__fixtures__/predictions{suffix}.json"
-    for path, document in ((output, artifact), (fixture, samples)):
+    offline_outputs = ROOT / "tmp/fight-model"
+    default_output = (
+        offline_outputs / "fight-model-context.json" if options.context
+        else ROOT / "apps/web/public/data/fight-model.json"
+    )
+    output = options.output or default_output
+    fixture = options.fixture or offline_outputs / f"predictions{suffix}.json"
+    output_document = artifact
+    if not options.context and options.output is None:
+        output_document = {key: artifact[key] for key in ("version", "source", "fightCount", "tiers")}
+    for path, document in ((output, output_document), (fixture, samples)):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     metrics = {key: artifact[key] for key in ("sourceFightCount", "fightCount", "trainingFightCount",

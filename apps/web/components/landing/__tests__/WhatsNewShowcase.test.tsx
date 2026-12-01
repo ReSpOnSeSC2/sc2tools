@@ -12,14 +12,15 @@ afterEach(cleanup);
 const CARDS = NEW_FEATURE_GROUPS.flatMap((group) => group.cards);
 const PUBLIC_DIR = path.join(__dirname, "../../../public");
 
-it("groups the cards by task and leads with the Fight Calculator", () => {
+it("groups the cards by task and leads with Unit Tier Lists", () => {
   render(<WhatsNewShowcase />);
   expect(screen.getByRole("heading", { level: 2, name: /^What.s new$/ })).toBeTruthy();
   expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
     "Learn from fights", "Organize and watch replays", "Capture and share stream moments", "Randomizer", "Stream tools", "Live",
   ]);
   const first = screen.getAllByRole("article")[0];
-  expect(within(first).getByRole("heading", { level: 4 }).textContent).toBe("Compare two armies.");
+  expect(within(first).getByRole("heading", { level: 4 }).textContent).toBe("Make a tier list for your matchup.");
+  expect(screen.queryByRole("link", { name: "Open Fight Calculator" })).toBeNull();
 });
 
 it("gives every card one availability label, a picture with alt text and a help link", () => {
@@ -48,9 +49,7 @@ it("labels the live directory and distinguishes features that are still gated", 
   for (const id of ["twitch-game-clips", "clip-wall", "kick-reward-actions"]) {
     expect(CARDS.find((card) => card.id === id)?.availability).toBe("soon");
   }
-  for (const id of ["fight-calculator", "unit-tier-lists"]) {
-    expect(CARDS.find((card) => card.id === id)?.availability).toBe("live");
-  }
+  expect(CARDS.find((card) => card.id === "unit-tier-lists")?.availability).toBe("live");
 });
 
 it("marks every desktop-only card with the release that carries it", () => {

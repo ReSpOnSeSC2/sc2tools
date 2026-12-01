@@ -40,8 +40,8 @@ type Route = {
 // gets an empty client shell there.
 const ROUTES: Route[] = [
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly", lastModified: "2026-11-14" },
-  { path: "/", priority: 1.0, changeFrequency: "weekly", lastModified: "2026-09-29" },
-  { path: "/tools", priority: 0.8, changeFrequency: "weekly", lastModified: "2026-11-14" },
+  { path: "/", priority: 1.0, changeFrequency: "weekly", lastModified: "2026-12-01" },
+  { path: "/tools", priority: 0.8, changeFrequency: "weekly", lastModified: "2026-12-01" },
   { path: "/arcade", priority: 0.7, changeFrequency: "daily", lastModified: "2026-11-12" },
   { path: "/arcade/scout", priority: 0.7, changeFrequency: "daily", lastModified: "2026-11-13" },
   { path: "/balance", priority: 0.7, changeFrequency: "daily" },
@@ -51,7 +51,6 @@ const ROUTES: Route[] = [
   { path: "/clip-wall", priority: 0.6, changeFrequency: "hourly" },
   { path: "/ladder-vods", priority: 0.6, changeFrequency: "hourly" },
   { path: "/pros-on-ladder", priority: 0.6, changeFrequency: "hourly" },
-  { path: "/fight-calculator", priority: 0.7, changeFrequency: "monthly" },
   { path: "/unit-tier-lists", priority: 0.7, changeFrequency: "monthly" },
   ...BALANCE_MATCHUPS.map(matchup => ({ path: `/balance/${matchup.toLowerCase()}`, priority: 0.6, changeFrequency: "daily" as const })),
   ...BALANCE_LEAGUES.map(league => ({ path: `/balance/league/${league}`, priority: 0.6, changeFrequency: "daily" as const })),

@@ -44,12 +44,9 @@ corresponding GitHub Release.
 
 ### Replay and stream tools
 
-- Fight Calculator estimates which StarCraft II army is likely to lose a
-  smaller share of its starting value. Unit Tier Lists adds recorded matchup
-  rankings, shareable personal rankings and image export.
-- The optional high-confidence Fight Calculator mode uses the pre-fight time
-  and both ratings. It leaves fights without enough confidence unrated and
-  shows accuracy and coverage on a test set with duplicate replays removed.
+- Unit Tier Lists adds recorded matchup rankings, shareable personal rankings
+  and image export.
+- The Fight Calculator has been retired. Its old link opens the Tools directory.
 - Stream Dock can show and download automatic Twitch clips, and streamers can
   opt in to the public Clip Wall. Twitch authorization and server enablement
   are required.
@@ -58,8 +55,8 @@ corresponding GitHub Release.
 - The landing page marks the Twitch and Kick Live directory as available.
 - The Clip Wall can check availability while signed out, and the Stream Dock
   can list and download clips with its own token.
-- The Tools menu, mobile navigation, footer and search link to the fight
-  tools, Live streams and Clip Wall. The Tools directory guides players to
+- The Tools menu, mobile navigation, footer and search link to Unit Tier Lists,
+  Live streams and Clip Wall. The Tools directory guides players to
   the desktop replay tools, and Stream Dock links to the Clip Wall.
 
 ### Design

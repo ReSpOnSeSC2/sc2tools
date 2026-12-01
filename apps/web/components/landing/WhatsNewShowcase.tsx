@@ -57,7 +57,7 @@ export function WhatsNewShowcase() {
         What&rsquo;s new
       </h2>
       <p className="mt-3 max-w-prose text-body-lg text-text-muted">
-        Compare armies, organize your replay library, and see what’s coming for
+        Rank units by matchup, organize your replay library, and see what’s coming for
         your stream. Desktop cards show the Windows app version you’ll need.
       </p>
       {NEW_FEATURE_GROUPS.map((group) => <FeatureGroup key={group.id} group={group} />)}
