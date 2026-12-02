@@ -23,3 +23,22 @@ export const shareReportPalette = {
   replayBackgroundColor: "#06090e",
   replayBackgroundImage: "radial-gradient(ellipse 900px 520px at 100% 0%, #157d8c55 0%, #06090e 58%)",
 } as const;
+
+/** Shared by the unit tier board and its downloadable image. */
+export const unitTierBoardPalette = {
+  ranks: {
+    S: "#f48690",
+    A: "#f9ae74",
+    B: "#f5cf79",
+    C: "#b9d984",
+    D: "#78cfb4",
+    Unranked: "#8490a4",
+  },
+  rankInk: "#1a1720",
+  image: {
+    background: "#101620",
+    lane: "#191f2b",
+    tile: "#242f3d",
+    edge: "#354357",
+  },
+} as const;

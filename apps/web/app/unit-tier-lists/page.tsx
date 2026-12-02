@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { UnitTierLists } from "@/components/fights/UnitTierLists";
 import { pageMetadata } from "@/lib/seo/pageMetadata";
 
@@ -7,11 +8,13 @@ export const metadata = pageMetadata({ title: "Unit Tier Lists", description: in
 
 export default function UnitTierListsPage() {
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-8">
+    <div className="mx-auto max-w-7xl space-y-5 pb-8">
       <header className="space-y-2">
-        <Link href="/tools" className="inline-flex min-h-11 items-center rounded-sm text-accent underline focus-visible:ring-2 focus-visible:ring-accent">All tools</Link>
+        <Link href="/tools" className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-caption font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent">
+          <ArrowLeft aria-hidden className="size-4" />All tools
+        </Link>
         <h1 className="font-display text-3xl font-bold leading-tight text-text sm:text-display-lg">Unit Tier Lists</h1>
-        <p className="max-w-prose text-body text-text-muted">{intro}</p>
+        <p className="max-w-2xl text-body text-text-muted">{intro}</p>
       </header>
       <UnitTierLists />
     </div>
