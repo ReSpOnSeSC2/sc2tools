@@ -19,6 +19,16 @@ async function ready(page: Page) {
   })).toBe(true);
 }
 
+test("redirects the retired Daily Scout page to SC2 Daily", async ({ page }) => {
+  const retired = await page.request.get("/arcade/scout", { maxRedirects: 0 });
+  expect(retired.status()).toBe(308);
+  expect(retired.headers().location).toBe("/arcade");
+  await page.goto("/arcade/scout");
+  await expect(page).toHaveURL(/\/arcade$/);
+  await expect(page.getByRole("heading", { level: 1, name: "SC2 Daily" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Daily Scout/ })).toHaveCount(0);
+});
+
 test("plays a signed-out practice set with accessible, responsive controls", async ({ page }, info) => {
   const unexpected: string[] = [];
   page.on("request", request => {

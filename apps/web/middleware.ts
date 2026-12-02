@@ -9,7 +9,7 @@ import { isBalanceToolPath } from "./lib/balance/routes";
 import { HUMDINGERS_BUILDS, HUMDINGERS_FILE, HUMDINGERS_PATH, isHumdingersBuildFile } from "./lib/humdingers";
 
 const PERMANENT_REDIRECT = 308;
-const SESSIONLESS_PAGES = new Set(["/wrapped", "/wrapped/opengraph-image", "/career", "/arcade/scout"]);
+const SESSIONLESS_PAGES = new Set(["/wrapped", "/wrapped/opengraph-image", "/career"]);
 
 /**
  * A mixed-case guide URL ("/guides/PvZ/Stargate-into-Glaives") → 308 to

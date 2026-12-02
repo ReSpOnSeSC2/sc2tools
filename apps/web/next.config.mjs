@@ -93,6 +93,7 @@ function metaMatchupRedirects() {
  * guides are on, and points home temporarily while they are off (same
  * reasoning as the /meta rules above).
  * Old calculator URLs point to Tools and to the remaining tier-list help.
+ * Old Daily Scout links point to the Arcade.
  *
  * @param {boolean} guidesOn
  * @returns {Array<{ source: string, destination: string, permanent: boolean }>}
@@ -103,20 +104,20 @@ function retiredToolRedirects(guidesOn) {
     ...["/optimizer", "/optimizer/:path*"].map((source) => ({ source, destination, permanent: guidesOn })),
     { source: "/fight-calculator", destination: "/tools", permanent: true },
     { source: "/help/fight-calculator", destination: "/help/unit-tier-lists", permanent: true },
+    { source: "/arcade/scout", destination: "/arcade", permanent: true },
   ];
 }
 
-/** Marks visits that arrive from a share card, so they can be counted. */
-const dailyAssetHeaders = ["/daily/v1", "/daily/scout/v1"].flatMap(root => [
+const dailyAssetHeaders = [
   {
-    source: root + "/index.json",
+    source: "/daily/v1/index.json",
     headers: [{ key: "Cache-Control", value: "no-cache" }],
   },
   {
-    source: root + "/packs/:digest/:file*",
+    source: "/daily/v1/packs/:digest/:file*",
     headers: [{ key: "Cache-Control", value: IMMUTABLE_CACHE }],
   },
-]);
+];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

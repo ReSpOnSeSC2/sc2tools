@@ -138,8 +138,9 @@ corresponding GitHub Release.
 
 ### Website navigation
 
-- Find Daily Scout, Match Rooms, the balance tools, Wrapped, and Replay Career
+- Find SC2 Daily, Match Rooms, the balance tools, Wrapped, and Replay Career
   from Tools on the homepage and site menu, and Explore tools in the dashboard.
+- Daily Scout has been retired. Its old link opens the Arcade.
 
 ### Coaching Content Studio
 
@@ -5147,14 +5148,6 @@ release preparation, not a signed or published 0.24.9 installer.
 - After completing a recorded Daily, choose to send your five calls anonymously
   and see the crowd split once there are 20 votes. Share a link to any fight
   that opens before the result.
-
-### Daily Scout
-
-- Open **Daily Scout** from the public Arcade and identify five StarCraft II
-  openings from building positions and timings. Select a timeline row to
-  highlight its exact placement, including buildings that share a spot.
-  Play a rotating practice week, keep a streak in this browser, and copy
-  a score that hides the answers.
 
 ### Replay scoring in Match Rooms
 

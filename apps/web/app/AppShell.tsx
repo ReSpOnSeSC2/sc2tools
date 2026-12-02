@@ -30,7 +30,7 @@ import { HUMDINGERS_PATH } from "@/lib/humdingers";
 
 const MAIN_CLASS =
   "mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8";
-const STANDALONE_SURFACES = new Set(["/wrapped", "/career", "/arcade/scout"]);
+const STANDALONE_SURFACES = new Set(["/wrapped", "/career"]);
 /** Full-screen games: Clerk for account saves, nothing drawn over the game (ADR 0102). */
 const GAME_SURFACES = new Set([HUMDINGERS_PATH]);
 

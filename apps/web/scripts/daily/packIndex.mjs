@@ -15,13 +15,13 @@ export async function readIndex(path, parseIndex, parsePack) {
   for (const digest of new Set([...index.practice, ...Object.values(index.days)])) {
     const pack = join(dirname(path), "packs", digest, "pack.json");
     if (!parsePack(JSON.parse(await readFile(pack, "utf8")))) {
-      throw new Error("Existing index contains a different Daily pack type or an invalid pack.");
+      throw new Error("Existing index contains an invalid Daily pack.");
     }
   }
   return index;
 }
 
-export async function publishIndex(path, index, previousDays, utcDay, { futureOnly = false } = {}) {
+export async function publishIndex(path, index, previousDays, utcDay) {
   const temporary = path + "." + randomUUID() + ".tmp";
   try {
     await writeFile(temporary, JSON.stringify(index, null, 2) + "\n", { flag: "wx" });
@@ -31,9 +31,6 @@ export async function publishIndex(path, index, previousDays, utcDay, { futureOn
       if (Number(day) <= today && index.days[day] !== digest) {
         throw new Error("A recorded UTC day that has started must keep its published pack.");
       }
-    }
-    if (futureOnly && Object.keys(index.days).some(day => Number(day) <= today && !Object.hasOwn(previousDays, day))) {
-      throw new Error("The scheduled UTC day started while building the pack.");
     }
     await rename(temporary, path);
   } finally {

@@ -1,6 +1,9 @@
 # ADR 0092 — Daily Scout Tracker packs
 
-**Status** Accepted · 2026-11-13
+**Status** Retired · Accepted 2026-11-13
+
+Daily Scout and its authoring tools have been removed. This record describes
+the former publication process.
 
 **Builds on** [ADR 0083, SC2 Daily static packs](0083-sc2-daily-static-packs.md)
 
@@ -10,7 +13,7 @@ Each puzzle contains a detector strategy, crop dimensions and an ordered list of
 
 The allowlist is a subset of stable race and matchup detector labels with recognizable building clues. The builder uses the standard Python replay event extractors and strategy detectors with empty custom builds and released preset policy. It takes the label and initial Tracker positions directly from the same replay and player slot. Every published crop must retain the label's required placements and timing cues. Some detectors also use unit or upgrade evidence during classification. Each replay-content hash and player slot may appear once in a plan. The builder requires complete Tracker events, and neither StarCraft nor an engine observation recording is needed.
 
-## Publish a Tracker set
+## Former Tracker set publication process
 
 1. Obtain five distinct human 1v1 openings with consent to publish the selected building evidence. Keep the replays and plan outside the repository. Use the Python environment from `apps/replay-engine` with its installed dependencies. To verify the side and strategy, run `python apps/replay-engine/scripts/scout_source.py --replay <local.SC2Replay> --perspective <exact-in-replay-name> --side <me-or-opp>` from the repository root. Review its detector label and initial building placements against the replay and use those placements to choose the crop. Keep that output private.
 2. In the local plan, include one or more future UTC days. For each day include five sources. A single entry below illustrates the shape.

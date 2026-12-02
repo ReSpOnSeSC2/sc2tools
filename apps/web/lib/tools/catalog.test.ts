@@ -7,7 +7,7 @@ describe("public tool directory", () => {
   it("shows the released public tools regardless of optional rollouts", () => {
     const base = hrefs({ browser: false, guides: false, reviews: false });
     expect(base).toEqual(expect.arrayContaining([
-      "/arcade", "/arcade/scout", "/match", "/balance", "/balance/claim", "/permit",
+      "/arcade", "/match", "/balance", "/balance/claim", "/permit",
       "/unit-tier-lists", "/live", "/clip-wall",
     ]));
     for (const path of ["/try", "/try#balance-court", "/career", "/wrapped", "/guides", "/reviews"]) expect(base).not.toContain(path);
@@ -30,5 +30,6 @@ describe("public tool directory", () => {
     expect(new Set(all).size).toBe(all.length);
     expect(all).not.toContain("/balance/verdict");
     expect(all).not.toContain("/fight-calculator");
+    expect(all).not.toContain("/arcade/scout");
   });
 });

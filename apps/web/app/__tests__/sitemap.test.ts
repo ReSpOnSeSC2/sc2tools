@@ -42,9 +42,10 @@ afterEach(() => {
 });
 
 describe("sitemap", () => {
-  it("lists Daily Scout with a daily update frequency", async () => {
+  it("lists SC2 Daily without the retired Daily Scout route", async () => {
     const rows = await sitemap();
-    expect(rows.find(row => row.url === `${SITE}/arcade/scout`)?.changeFrequency).toBe("daily");
+    expect(rows.find(row => row.url === `${SITE}/arcade`)?.changeFrequency).toBe("daily");
+    expect(rows.find(row => row.url === `${SITE}/arcade/scout`)).toBeUndefined();
   });
 
   it("lists the public ladder balance page", async () => {

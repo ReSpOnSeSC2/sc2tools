@@ -25,7 +25,7 @@ test("reaches the released tools from the site navigation and homepage", async (
   if (mobile) await expect(page.getByRole("dialog", { name: "Site navigation" })).toHaveCount(0);
 
   for (const [name, path] of [
-    ["Daily Scout", "/arcade/scout"], ["Match Rooms", "/match"], ["Ladder Balance", "/balance"], ["Unit Tier Lists", "/unit-tier-lists"],
+    ["SC2 Daily", "/arcade"], ["Match Rooms", "/match"], ["Ladder Balance", "/balance"], ["Unit Tier Lists", "/unit-tier-lists"],
     ["Claim Builder", "/balance/claim"], ["Whine Permit", "/permit"], ["Download the Windows Agent", "/download"],
   ]) {
     const link = page.getByRole("main").getByRole("link", { name, exact: true });
@@ -33,6 +33,7 @@ test("reaches the released tools from the site navigation and homepage", async (
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await expect(page.getByRole("main").getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").locator('a[href^="/arcade/scout"]')).toHaveCount(0);
   const court = page.getByRole("link", { name: "Replay verdict", exact: true });
   const career = page.getByRole("link", { name: "Replay Career", exact: true });
   if (process.env.NEXT_PUBLIC_INSTANT_IMPORT === "all") {

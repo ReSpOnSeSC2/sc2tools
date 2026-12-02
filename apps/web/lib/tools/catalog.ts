@@ -16,7 +16,6 @@ const CATALOG: readonly ToolSection[] = [
     title: "Play and compete",
     tools: [
       { href: "/arcade", title: "SC2 Daily", description: "Pick the winner of five StarCraft II fights and compare your calls." },
-      { href: "/arcade/scout", title: "Daily Scout", description: "Identify five openings from building positions and timings." },
       { href: "/match", title: "Match Rooms", description: "Set up a series, veto maps, and keep score with an invite link." },
     ],
   },
