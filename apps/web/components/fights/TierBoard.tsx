@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes, ReactNode, DragEventHandler } from "react";
+import type { CSSProperties, PointerEventHandler, ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { formatNumber } from "@/lib/i18n/format";
@@ -6,20 +6,18 @@ import { TIER_NAMES, unitLabel, type TierName } from "@/lib/fights/model";
 import { unitTierBoardPalette } from "@/lib/shareReportPalette";
 import styles from "./TierBoard.module.css";
 
-type DropProps = Pick<HTMLAttributes<HTMLDivElement>, "onDragOver" | "onDragLeave" | "onDrop"> & {
-  "data-drop-active"?: boolean;
-};
-
-export function TierRow({ tier, children, emptyText, dropProps }: {
+export function TierRow({ tier, children, emptyText, editable, active }: {
   tier: TierName;
   children: ReactNode[];
   emptyText?: string;
-  dropProps?: DropProps;
+  editable?: boolean;
+  active?: boolean;
 }) {
   const unranked = tier === "Unranked";
   return (
     <div
-      {...dropProps}
+      data-tier-drop-target={editable ? tier : undefined}
+      data-drop-active={active || undefined}
       className={unranked ? styles.tray : styles.band}
       style={{ "--rank-color": unitTierBoardPalette.ranks[tier], "--rank-ink": unitTierBoardPalette.rankInk } as CSSProperties}
     >
@@ -35,8 +33,8 @@ export function TierRow({ tier, children, emptyText, dropProps }: {
 type TileEditor = {
   tier: TierName;
   onMove: (tier: TierName) => void;
-  onDragStart: DragEventHandler<HTMLDivElement>;
-  onDragEnd: DragEventHandler<HTMLDivElement>;
+  onPointerDown: PointerEventHandler<HTMLDivElement>;
+  dragging: boolean;
 };
 
 export function UnitTile({ unit, editor, count }: { unit: string; editor: TileEditor; count?: never } |
@@ -44,8 +42,8 @@ export function UnitTile({ unit, editor, count }: { unit: string; editor: TileEd
   const label = unitLabel(unit);
   return (
     <li className={styles.tile}>
-      <div className={styles.portrait} draggable={editor ? true : undefined}
-        onDragStart={editor?.onDragStart} onDragEnd={editor?.onDragEnd}>
+      <div className={styles.portrait} data-tier-drag-unit={editor ? unit : undefined}
+        data-tier-dragging={editor?.dragging || undefined} onPointerDown={editor?.onPointerDown}>
         <Icon name={label} kind="unit" size={48} className={styles.unitIcon} decorative />
       </div>
       <div className={styles.caption}>

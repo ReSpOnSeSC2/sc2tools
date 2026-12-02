@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import {
   MATCHUPS, matchupUnits, measuredTiers, THIN_SAMPLE, TIER_NAMES, unitLabel,
@@ -13,9 +15,9 @@ import { ShareFightTool } from "./ShareFightTool";
 import { TierRow, UnitTile } from "./TierBoard";
 import styles from "./TierBoard.module.css";
 import { useFightModel } from "./useFightModel";
+import { useTierDrag } from "./useTierDrag";
 
 type Picks = Partial<Record<string, TierName>>;
-type UnitDrag = { unit: string; over: TierName | null };
 const DEFAULT_MATCHUP: Matchup = "TvP";
 const MATCHUP_LABELS: Record<Matchup, string> = {
   TvT: "Terran vs Terran",
@@ -38,11 +40,11 @@ function decodePicks(matchup: Matchup, raw: string | null): Picks {
 export function UnitTierLists() {
   const [matchup, setMatchup] = useState(DEFAULT_MATCHUP);
   const [picks, setPicks] = useState<Picks>({});
-  const [drag, setDrag] = useState<UnitDrag | null>(null);
   const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const { data, failed, retry } = useFightModel();
+  const drag = useTierDrag(move);
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -62,28 +64,6 @@ export function UnitTierLists() {
     if (!units.includes(unit)) return;
     setPicks((current) => ({ ...current, [unit]: tier }));
     setNotice(`${unitLabel(unit)} moved to ${tier === "Unranked" ? "Unranked" : `tier ${tier}`}`);
-  }
-
-  function dropProps(tier: TierName) {
-    return {
-      "data-drop-active": drag?.over === tier || undefined,
-      onDragOver(event: DragEvent<HTMLDivElement>) {
-        if (!drag) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        if (drag.over !== tier) setDrag({ ...drag, over: tier });
-      },
-      onDragLeave(event: DragEvent<HTMLDivElement>) {
-        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-        if (drag?.over === tier) setDrag({ ...drag, over: null });
-      },
-      onDrop(event: DragEvent<HTMLDivElement>) {
-        if (!drag) return;
-        event.preventDefault();
-        move(drag.unit, tier);
-        setDrag(null);
-      },
-    };
   }
 
   async function exportImage() {
@@ -106,7 +86,7 @@ export function UnitTierLists() {
           <Select id="tier-matchup" selectSize="lg" value={matchup} onChange={(event) => {
             setMatchup(event.target.value as Matchup);
             setPicks({});
-            setDrag(null);
+            drag.cancel();
             setNotice("");
           }}>
             {MATCHUPS.map((key) => <option key={key} value={key}>{MATCHUP_LABELS[key]}</option>)}
@@ -121,7 +101,7 @@ export function UnitTierLists() {
         </div>
       </div>
       <div className={styles.comparison}>
-        <section className={styles.board} aria-labelledby="your-tiers">
+        <section className={styles.board} aria-labelledby="your-tiers" ref={drag.boardRef} {...drag.handlers}>
           <header className={styles.boardHeading}>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <h2 id="your-tiers" className="text-lg font-semibold text-text">Your list</h2>
@@ -130,21 +110,17 @@ export function UnitTierLists() {
             <p className="text-caption text-text-muted">Drag portraits into a tier or tap a unit’s name to move it.</p>
           </header>
           {TIER_NAMES.map((tier) => (
-            <TierRow key={tier} tier={tier} dropProps={dropProps(tier)}
+            <TierRow key={tier} tier={tier} editable active={drag.active?.over === tier}
               emptyText={tier === "Unranked" ? "All units ranked" : "Drop units here"}>
               {units.filter((unit) => (picks[unit] ?? "Unranked") === tier).map((unit) => (
                 <UnitTile key={unit} unit={unit} editor={{
                   tier,
+                  dragging: drag.active?.unit === unit,
                   onMove(nextTier) {
                     move(unit, nextTier);
                     window.requestAnimationFrame(() => document.getElementById(`tier-for-${unit}`)?.focus());
                   },
-                  onDragStart(event) {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", unit);
-                    setDrag({ unit, over: null });
-                  },
-                  onDragEnd() { setDrag(null); },
+                  onPointerDown(event) { drag.start(event, unit, tier); },
                 }} />
               ))}
             </TierRow>
@@ -172,6 +148,13 @@ export function UnitTierLists() {
       </div>
       {data && <p className="text-caption text-text-muted">{data.source}. Counts are for the selected matchup.</p>}
       <span role="status" className="sr-only">{notice}</span>
+      {drag.active && createPortal(
+        <div ref={drag.previewRef} className={`${styles.dragPreview} z-toast`} aria-hidden="true">
+          <Icon name={unitLabel(drag.active.unit)} kind="unit" size={32} className={styles.unitIcon} decorative />
+          <span className={styles.unitName}>{unitLabel(drag.active.unit)}</span>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

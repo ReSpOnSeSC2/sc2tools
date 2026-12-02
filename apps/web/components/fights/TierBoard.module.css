@@ -106,17 +106,39 @@
   background: rgb(var(--bg-elevated));
 }
 
-.portrait[draggable="true"] {
+.portrait[data-tier-drag-unit] {
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.portrait[draggable="true"]:active {
+.portrait[data-tier-dragging] {
   cursor: grabbing;
+  opacity: 0.45;
 }
 
 .unitIcon {
   pointer-events: none;
   object-fit: contain;
+}
+
+.dragPreview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgb(var(--accent));
+  border-radius: 0.4375rem;
+  background: rgb(var(--bg-elevated));
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+
+.dragPreview:not([style]) {
+  visibility: hidden;
 }
 
 .caption {
