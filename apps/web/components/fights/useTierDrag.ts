@@ -20,6 +20,8 @@ type Gesture = {
 
 export function useTierDrag(move: (unit: string, tier: TierName) => void) {
   const boardRef = useRef<HTMLElement>(null);
+  const ranksRef = useRef<HTMLDivElement>(null);
+  const rosterRef = useRef<HTMLElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const [active, setActive] = useState<{ unit: string; over: TierName | null } | null>(null);
@@ -73,14 +75,24 @@ export function useTierDrag(move: (unit: string, tier: TierName) => void) {
 
     const edge = Math.min(SCROLL_EDGE, window.innerHeight / 4);
     const bounds = board.getBoundingClientRect();
-    const bottomEdge = window.innerHeight - edge;
+    const roster = rosterRef.current?.getBoundingClientRect();
+    // A stacked roster sits over the bottom of the viewport while the ranks scroll.
+    const stackedRoster = roster && roster.width >= bounds.width - 1;
+    const visibleBottom = stackedRoster ? Math.min(window.innerHeight, roster.top) : window.innerHeight;
+    const bottomEdge = Math.max(edge, visibleBottom - edge);
     const distance = gesture.y < edge && bounds.top < edge ? gesture.y - edge :
-      gesture.y > bottomEdge && bounds.bottom > bottomEdge ? gesture.y - bottomEdge : 0;
+      gesture.y > bottomEdge && (!stackedRoster || gesture.y < visibleBottom) &&
+        bounds.bottom > window.innerHeight - edge ? gesture.y - bottomEdge : 0;
     if (distance) {
-      const previousY = window.scrollY;
       const speed = Math.max(-1, Math.min(1, distance / edge)) * SCROLL_STEP;
-      window.scrollBy({ top: speed, behavior: "instant" });
-      if (window.scrollY !== previousY) updateTarget(gesture);
+      // Stop when the last rank clears the dock so it stays under the pointer.
+      const rankedBottom = ranksRef.current?.getBoundingClientRect().bottom ?? visibleBottom;
+      const step = stackedRoster && speed > 0 ? Math.min(speed, Math.max(0, rankedBottom - visibleBottom)) : speed;
+      if (step) {
+        const previousY = window.scrollY;
+        window.scrollBy({ top: step, behavior: "instant" });
+        if (window.scrollY !== previousY) updateTarget(gesture);
+      }
     }
     positionPreview(gesture);
     gesture.frame = window.requestAnimationFrame(scrollAtEdge);
@@ -132,5 +144,5 @@ export function useTierDrag(move: (unit: string, tier: TierName) => void) {
     },
   };
 
-  return { active, boardRef, previewRef, start, cancel, handlers };
+  return { active, boardRef, ranksRef, rosterRef, previewRef, start, cancel, handlers };
 }

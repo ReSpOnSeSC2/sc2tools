@@ -14,6 +14,7 @@ import {
 import { ShareFightTool } from "./ShareFightTool";
 import { TierRow, UnitTile } from "./TierBoard";
 import styles from "./TierBoard.module.css";
+import { UnitRoster } from "./UnitRoster";
 import { useFightModel } from "./useFightModel";
 import { useTierDrag } from "./useTierDrag";
 
@@ -79,6 +80,20 @@ export function UnitTierLists() {
     }
   }
 
+  function editableTiles(tier: TierName) {
+    return units.filter((unit) => (picks[unit] ?? "Unranked") === tier).map((unit) => (
+      <UnitTile key={unit} unit={unit} editor={{
+        tier,
+        dragging: drag.active?.unit === unit,
+        onMove(nextTier) {
+          move(unit, nextTier);
+          window.requestAnimationFrame(() => document.getElementById(`tier-for-${unit}`)?.focus());
+        },
+        onPointerDown(event) { drag.start(event, unit, tier); },
+      }} />
+    ));
+  }
+
   return (
     <div className="space-y-4">
       <div className="grid gap-3 rounded-xl border border-line bg-bg-surface p-3 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-end sm:p-4">
@@ -100,8 +115,8 @@ export function UnitTierLists() {
           {exportError && <p className="mt-2 text-caption text-text-muted" role="status">{exportError}</p>}
         </div>
       </div>
-      <div className={styles.comparison}>
-        <section className={styles.board} aria-labelledby="your-tiers" ref={drag.boardRef} {...drag.handlers}>
+      <section className={styles.editor} aria-labelledby="your-tiers" ref={drag.boardRef} {...drag.handlers}>
+        <div className={styles.board} ref={drag.ranksRef}>
           <header className={styles.boardHeading}>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <h2 id="your-tiers" className="text-lg font-semibold text-text">Your list</h2>
@@ -109,44 +124,36 @@ export function UnitTierLists() {
             </div>
             <p className="text-caption text-text-muted">Drag portraits into a tier or tap a unit’s name to move it.</p>
           </header>
-          {TIER_NAMES.map((tier) => (
-            <TierRow key={tier} tier={tier} editable active={drag.active?.over === tier}
-              emptyText={tier === "Unranked" ? "All units ranked" : "Drop units here"}>
-              {units.filter((unit) => (picks[unit] ?? "Unranked") === tier).map((unit) => (
-                <UnitTile key={unit} unit={unit} editor={{
-                  tier,
-                  dragging: drag.active?.unit === unit,
-                  onMove(nextTier) {
-                    move(unit, nextTier);
-                    window.requestAnimationFrame(() => document.getElementById(`tier-for-${unit}`)?.focus());
-                  },
-                  onPointerDown(event) { drag.start(event, unit, tier); },
-                }} />
-              ))}
+          {TIER_NAMES.filter((tier) => tier !== "Unranked").map((tier) => (
+            <TierRow key={tier} tier={tier} editable active={drag.active?.over === tier} emptyText="Drop units here">
+              {editableTiles(tier)}
             </TierRow>
           ))}
-        </section>
-        <section className={styles.board} aria-labelledby="data-tiers" aria-busy={!data && !failed}>
-          <header className={styles.boardHeading}>
-            <h2 id="data-tiers" className="scroll-mt-20 text-lg font-semibold text-text">Data tiers</h2>
-            <p className="text-caption text-text-muted">
-              {data && !hasObservations ? "No recorded fights for this matchup." :
-                `Fight performance relative to unit cost. Units need ${THIN_SAMPLE} appearances to rank.`}
-            </p>
-          </header>
-          {failed ? (
-            <div className={`${styles.loadError} space-y-3 p-4`} role="status">
-              <p className="text-text-muted">The fight data could not be loaded.</p>
-              <Button variant="secondary" onClick={retry}>Retry</Button>
-            </div>
-          ) : TIER_NAMES.map((tier) => (
-              <TierRow key={tier} tier={tier} emptyText={data ? "No units" : tier === "S" ? "Loading fight data…" : undefined}>
-              {rows.filter((row) => row.tier === tier).map(({ unit, count }) => <UnitTile key={unit} unit={unit} count={count} />)}
-            </TierRow>
-          ))}
-        </section>
-      </div>
-      {data && <p className="text-caption text-text-muted">{data.source}. Counts are for the selected matchup.</p>}
+        </div>
+        <UnitRoster rosterRef={drag.rosterRef} active={drag.active?.over === "Unranked"}>
+          {editableTiles("Unranked")}
+        </UnitRoster>
+      </section>
+      <section className={styles.board} aria-labelledby="data-tiers" aria-busy={!data && !failed}>
+        <header className={styles.boardHeading}>
+          <h2 id="data-tiers" className="scroll-mt-20 text-lg font-semibold text-text">Data tiers</h2>
+          <p className="text-caption text-text-muted">
+            {data && !hasObservations ? "No recorded fights for this matchup." :
+              `Fight performance relative to unit cost. Units need ${THIN_SAMPLE} appearances to rank.`}
+          </p>
+        </header>
+        {failed ? (
+          <div className="space-y-3 p-4" role="status">
+            <p className="text-text-muted">The fight data could not be loaded.</p>
+            <Button variant="secondary" onClick={retry}>Retry</Button>
+          </div>
+        ) : TIER_NAMES.map((tier) => (
+          <TierRow key={tier} tier={tier} emptyText={data ? "No units" : tier === "S" ? "Loading fight data…" : undefined}>
+            {rows.filter((row) => row.tier === tier).map(({ unit, count }) => <UnitTile key={unit} unit={unit} count={count} />)}
+          </TierRow>
+        ))}
+        {data && <p className={`${styles.dataSource} text-caption text-text-muted`}>{data.source}. Counts are for the selected matchup.</p>}
+      </section>
       <span role="status" className="sr-only">{notice}</span>
       {drag.active && createPortal(
         <div ref={drag.previewRef} className={`${styles.dragPreview} z-toast`} aria-hidden="true">
