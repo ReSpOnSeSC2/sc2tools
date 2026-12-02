@@ -22,6 +22,7 @@ import type {
   DeviceRow,
   TimeseriesPoint,
   TopPage,
+  TrafficSourceRow,
 } from "./analyticsTypes";
 import { formatNumber } from "@/lib/i18n/format";
 
@@ -227,6 +228,44 @@ function TrafficTooltip({ active, label, payload }: TooltipProps) {
 }
 
 // ---- breakdown tables -----------------------------------------------
+
+export function TrafficSourcesTable({ rows }: { rows: TrafficSourceRow[] | null }) {
+  const empty = rows === null
+    ? "Traffic source data is unavailable."
+    : "No traffic sources for this date range.";
+
+  return (
+    <BreakdownCard title="Top traffic sources" empty={empty}>
+      {rows?.length ? (
+        <table className="w-full table-fixed text-sm">
+          <caption className="sr-only">Top traffic sources by sessions</caption>
+          <thead className="bg-bg-elevated/40 text-left text-caption uppercase tracking-wider text-text-dim">
+            <tr>
+              <th scope="col" className="w-1/2 px-3 py-2.5 font-semibold sm:px-4">Source</th>
+              <th scope="col" className="w-1/4 px-3 py-2.5 font-semibold sm:px-4">Medium</th>
+              <th scope="col" className="px-3 py-2.5 text-right font-semibold sm:px-4">Sessions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map(({ source, medium, sessions }) => (
+              <tr key={JSON.stringify([source, medium])}>
+                <th scope="row" className="px-3 py-2 text-left font-medium text-text [overflow-wrap:anywhere] sm:px-4">
+                  {source === "(direct)" ? "Direct" : source}
+                </th>
+                <td className="px-3 py-2 text-text-muted [overflow-wrap:anywhere] sm:px-4">
+                  {medium === "(none)" ? "None" : medium}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-text sm:px-4">
+                  {formatNumber(sessions)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </BreakdownCard>
+  );
+}
 
 export function TopPagesTable({ rows, total = rows.reduce((sum, row) => sum + row.views, 0) }: { rows: TopPage[]; total?: number }) {
   return (

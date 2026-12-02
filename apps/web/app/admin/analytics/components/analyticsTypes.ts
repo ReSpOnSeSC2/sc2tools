@@ -32,6 +32,12 @@ export type ChannelRow = {
   activeUsers: number;
 };
 
+export type TrafficSourceRow = {
+  source: string;
+  medium: string;
+  sessions: number;
+};
+
 export type DeviceRow = {
   device: string;
   activeUsers: number;
@@ -55,6 +61,7 @@ export type AnalyticsSummary = {
   timeseries: TimeseriesPoint[];
   topPages: TopPage[];
   channels: ChannelRow[];
+  trafficSources?: TrafficSourceRow[] | null;
   devices: DeviceRow[];
   countries: CountryRow[];
 };

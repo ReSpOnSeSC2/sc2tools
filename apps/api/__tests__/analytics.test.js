@@ -54,6 +54,14 @@ function fakeClient() {
       if (dimName === "sessionDefaultChannelGroup") {
         return report([[["Organic Search"], [20, 12]], [["Direct"], [10, 8]]]);
       }
+      if (dimName === "sessionSource") {
+        return report([
+          [["google", "organic"], [17]],
+          [["(direct)", "(none)"], [10]],
+          [["reddit.com", "referral"], [2]],
+          [["", ""], [1]],
+        ]);
+      }
       if (dimName === "deviceCategory") {
         return report([[["desktop"], [25, 22]], [["mobile"], [5, 8]]]);
       }
@@ -133,6 +141,49 @@ describe("AnalyticsService.summary", () => {
     expect(tiny.range.days).toBe(1);
     const huge = await svc.summary({ days: 9999 });
     expect(huge.range.days).toBe(365);
+  });
+});
+
+describe("AnalyticsService traffic sources", () => {
+  let svc;
+  let client;
+  beforeEach(() => {
+    client = fakeClient();
+    svc = new AnalyticsService({ config: ENABLED_CONFIG, clientFactory: () => client });
+  });
+
+  it("reports the top session sources and mediums for the selected window", async () => {
+    const out = await svc.summary({ days: 7 });
+
+    expect(client.runReport).toHaveBeenCalledWith({
+      property: "properties/123456789",
+      dateRanges: [{ startDate: "6daysAgo", endDate: "today" }],
+      dimensions: [{ name: "sessionSource" }, { name: "sessionMedium" }],
+      metrics: [{ name: "sessions" }],
+      orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+      limit: 10,
+    });
+    expect(out.trafficSources).toEqual([
+      { source: "google", medium: "organic", sessions: 17 },
+      { source: "(direct)", medium: "(none)", sessions: 10 },
+      { source: "reddit.com", medium: "referral", sessions: 2 },
+      { source: "(not set)", medium: "(not set)", sessions: 1 },
+    ]);
+  });
+
+  it("keeps the other breakdowns available if the traffic sources report fails", async () => {
+    const runReport = client.runReport.getMockImplementation();
+    client.runReport.mockImplementation(async (request) => {
+      if (request.dimensions?.[0].name === "sessionSource") {
+        throw new Error("Provider unavailable");
+      }
+      return runReport(request);
+    });
+
+    const out = await svc.summary();
+
+    expect(out.trafficSources).toBeNull();
+    expect(out.channels[0].channel).toBe("Organic Search");
   });
 });
 

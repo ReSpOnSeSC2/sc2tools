@@ -7,13 +7,14 @@ describe("GA4 custom date windows", () => {
     const service = new AnalyticsService({ config: { enabled: true, propertyId: "123", credentials: null, keyFile: null }, clientFactory: () => ({ runReport }) });
     const out = await service.summary({ from: "2026-01-10", to: "2026-01-12" });
     expect(out.range).toEqual({ days: 3, startDate: "2026-01-10", endDate: "2026-01-12" });
+    expect(out.trafficSources).toEqual([]);
     expect(runReport.mock.calls.map(([request]) => {
       if (!request) throw new Error("Provider request missing");
       return request.dateRanges[0];
     })).toEqual([
       { startDate: "2026-01-10", endDate: "2026-01-12" },
       { startDate: "2026-01-07", endDate: "2026-01-09" },
-      ...Array.from({ length: 4 }, () => ({ startDate: "2026-01-10", endDate: "2026-01-12" })),
+      ...Array.from({ length: 5 }, () => ({ startDate: "2026-01-10", endDate: "2026-01-12" })),
     ]);
   });
   test("uses inclusive dates and the equal-length previous window", () => {

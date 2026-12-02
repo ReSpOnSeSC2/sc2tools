@@ -49,6 +49,7 @@ class AnalyticsService {
    *     keyFile: string|null,
    *   },
    *   clientFactory?: () => any,
+   *   logger?: import("pino").Logger,
    * }} deps
    *
    * ``clientFactory`` is an injection seam for tests — it returns a
@@ -63,6 +64,7 @@ class AnalyticsService {
     this.config = deps.config;
     this._clientFactory = deps.clientFactory || null;
     this._client = null;
+    this.logger = deps.logger;
   }
 
   /** Whether GA is wired up enough to serve real data. */
@@ -100,15 +102,15 @@ class AnalyticsService {
 
   /**
    * One-shot dashboard payload: headline totals (with prior-period
-   * deltas), a daily timeseries, and the top pages / channels /
-   * devices / countries breakdowns. Fanned out in parallel.
+   * deltas), a daily timeseries, and breakdowns by page, channel,
+   * device, country, and traffic source. Fanned out in parallel.
    *
    * @param {{ days?: number, from?: unknown, to?: unknown }} [opts]
    */
   async summary(opts = {}) {
     const { days, cur, prev } = analyticsRange(opts);
 
-    const [series, prevTotals, pages, channels, devices, countries] =
+    const [series, prevTotals, pages, channels, devices, countries, trafficSources] =
       await Promise.all([
         this._timeseries(cur),
         this._totals(prev),
@@ -116,6 +118,10 @@ class AnalyticsService {
         this._channels(cur),
         this._devices(cur),
         this._countries(cur),
+        this._trafficSources(cur).catch((err) => {
+          this.logger?.warn({ code: err?.code }, "GA4 traffic sources report failed");
+          return null;
+        }),
       ]);
 
     const totals = sumSeries(series);
@@ -130,6 +136,7 @@ class AnalyticsService {
       channels,
       devices,
       countries,
+      trafficSources,
     };
   }
 
@@ -233,6 +240,26 @@ class AnalyticsService {
       channel: dim(r, 0) || "(other)",
       sessions: metric(r, 0),
       activeUsers: metric(r, 1),
+    }));
+  }
+
+  /**
+   * Top sources and mediums attributed to sessions in the selected range.
+   * @param {{ startDate: string, endDate: string }} range
+   */
+  async _trafficSources(range) {
+    const [resp] = await this._getClient().runReport({
+      property: this._property,
+      dateRanges: [range],
+      dimensions: [{ name: "sessionSource" }, { name: "sessionMedium" }],
+      metrics: [{ name: "sessions" }],
+      orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+      limit: 10,
+    });
+    return (resp.rows || []).map((/** @type {any} */ row) => ({
+      source: dim(row, 0) || "(not set)",
+      medium: dim(row, 1) || "(not set)",
+      sessions: metric(row, 0),
     }));
   }
 

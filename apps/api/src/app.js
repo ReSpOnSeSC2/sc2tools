@@ -1086,6 +1086,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   // false when GA isn't wired up, in which case the routes return a
   // "not configured" payload instead of calling Google.
   const analytics = new AnalyticsService({
+    logger: deps.logger,
     config: deps.config.analytics || {
       enabled: false,
       propertyId: null,

@@ -17,6 +17,7 @@ import {
   KpiGrid,
   TopPagesTable,
   TrafficChart,
+  TrafficSourcesTable,
   channelsToRows,
   countriesToRows,
   devicesToRows,
@@ -34,7 +35,7 @@ import type {
  * (the browser never touches Google directly, and no measurement
  * secrets ship to the client). Everything rendered here is the live GA
  * payload — KPI cards with prior-period deltas, a daily traffic chart,
- * and top pages / channels / devices / countries.
+ * and breakdowns by source, page, channel, device and country.
  *
  * Degrades gracefully:
  *   - 403 → the shared ForbiddenCard (non-admin hitting the URL).
@@ -66,7 +67,7 @@ function TrafficAnalytics() {
 
   return (
     <div className="space-y-6">
-      <PageHeader anchor="web-analytics-ga4-setup" eyebrow="Admin" title="Web analytics" description="Visitors, sessions, top pages and acquisition from Google Analytics 4." />
+      <PageHeader anchor="web-analytics-ga4-setup" eyebrow="Admin" title="Web analytics" description="Visitors, sessions, traffic sources and top pages from Google Analytics 4." />
       <AnalyticsRangePicker value={days} disabled={notConfigured}
         onPreset={(next) => { setDays(next); setRangeQuery("days=" + next); }}
         onCustom={(from, to) => { setDays("custom"); setRangeQuery("from=" + from + "&to=" + to); }} />
@@ -88,6 +89,7 @@ function TrafficAnalytics() {
           </div>
           <KpiGrid totals={data.totals} deltas={data.deltas} />
           <TrafficChart points={data.timeseries} />
+          <TrafficSourcesTable rows={data.trafficSources ?? null} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <TopPagesTable rows={data.topPages} total={data.totals.screenPageViews} />
             <BarBreakdown
