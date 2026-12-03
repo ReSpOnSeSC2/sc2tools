@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Tes
 import { captureAccessibility, checkAccessibility } from "./accessibility-check";
 import { contrastRatio } from "./contrast";
 import { FALLBACK_LATEST_AGENT_VERSION } from "../../lib/agentNotice";
+import { NEW_FEATURE_GROUPS } from "../../lib/landingNewFeatures";
 
 /**
  * Public-page responsive smoke, run at 360 / 768 / 1280 via the
@@ -228,7 +229,9 @@ test("landing What's new sits above Humdingers with sized pictures and no layout
   await expect(section.getByRole("heading", { level: 2, name: /^What.s new$/ })).toBeVisible();
   expect(await page.evaluate(() => document.querySelector("#whats-new")?.nextElementSibling?.id)).toBe("humdingers");
   const cards = section.locator("article");
-  await expect(cards).toHaveCount(14);
+  const titles = NEW_FEATURE_GROUPS.flatMap(group => group.cards.map(card => card.title));
+  await expect(cards).toHaveCount(titles.length);
+  await expect(cards.getByRole("heading", { level: 4 })).toHaveText(titles);
   for (const card of await cards.all()) await expect(card.locator("img:visible")).toHaveCount(1);
   for (const image of await section.locator("img:visible").all()) {
     await image.scrollIntoViewIfNeeded();
