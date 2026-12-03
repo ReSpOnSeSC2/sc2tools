@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import hashlib
 import os
+import stat
 from contextlib import contextmanager
 from ctypes import wintypes
 
@@ -22,6 +23,9 @@ _READ.restype = wintypes.BOOL
 _SET_FILE_INFO = _KERNEL.SetFileInformationByHandle
 _SET_FILE_INFO.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
 _SET_FILE_INFO.restype = wintypes.BOOL
+_GET_FILE_INFO = _KERNEL.GetFileInformationByHandleEx
+_GET_FILE_INFO.argtypes = _SET_FILE_INFO.argtypes
+_GET_FILE_INFO.restype = wintypes.BOOL
 _SET_FILE_TIME = _KERNEL.SetFileTime
 _SET_FILE_TIME.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
                            ctypes.POINTER(wintypes.FILETIME))
@@ -38,12 +42,20 @@ _BACKUP_SEMANTICS = 0x02000000  # Needed to open a directory handle.
 _SHARE_ALL = 0x7  # Read, write and delete sharing.
 _FILETIME_EPOCH_OFFSET = 116444736000000000  # 100 ns intervals between 1601 and 1970.
 _FILE_RENAME_INFO = 3
+_FILE_ATTRIBUTE_TAG_INFO = 9
+_FILE_DISPOSITION_INFO_EX = 21
+_DISPOSITION_DELETE = 0x1
+_DISPOSITION_IGNORE_READONLY = 0x10
 _HANDLE_EOF = 38
 
 
 class _RenameInfo(ctypes.Structure):
     _fields_ = [("flags", wintypes.DWORD), ("root", wintypes.HANDLE),
                 ("name_bytes", wintypes.DWORD), ("name", wintypes.WCHAR * 1)]
+
+
+class _AttributeTagInfo(ctypes.Structure):
+    _fields_ = [("attributes", wintypes.DWORD), ("reparse_tag", wintypes.DWORD)]
 
 
 @contextmanager
@@ -123,4 +135,18 @@ def set_folder_mtime(path, mtime_ns):
     timestamp = wintypes.FILETIME(ticks & 0xFFFFFFFF, ticks >> 32)
     with _open_handle(path, _WRITE_ATTRIBUTES, _BACKUP_SEMANTICS | _OPEN_REPARSE_POINT, share=_SHARE_ALL) as handle:
         if not _SET_FILE_TIME(handle, None, None, ctypes.byref(timestamp)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+def remove_empty_readonly_folder(path):
+    access = _DELETE | _READ_ATTRIBUTES
+    with _open_handle(path, access, _BACKUP_SEMANTICS | _OPEN_REPARSE_POINT, share=_SHARE_ALL) as handle:
+        info = _AttributeTagInfo()
+        if not _GET_FILE_INFO(handle, _FILE_ATTRIBUTE_TAG_INFO, ctypes.byref(info), ctypes.sizeof(info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not info.attributes & stat.FILE_ATTRIBUTE_DIRECTORY or info.attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise OSError("Not a regular folder")
+        # Windows rejects the request if the folder still contains any files.
+        flags = wintypes.DWORD(_DISPOSITION_DELETE | _DISPOSITION_IGNORE_READONLY)
+        if not _SET_FILE_INFO(handle, _FILE_DISPOSITION_INFO_EX, ctypes.byref(flags), ctypes.sizeof(flags)):
             raise ctypes.WinError(ctypes.get_last_error())

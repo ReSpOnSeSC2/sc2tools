@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import shutil
 import sqlite3
+import stat
 import sys
 import threading
 
@@ -110,6 +111,24 @@ def test_folder_order_migrates_previous_runs_and_keeps_other_files(tmp_path):
     assert engine.undo().changed == 3
     assert all(path.is_file() for path in details)
     assert all(not move.target.parent.exists() for move in plan.moves)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows read-only folder attribute")
+def test_apply_removes_only_empty_readonly_legacy_folders(tmp_path):
+    root = tmp_path / "replays"
+    obsolete = _replay(root / "Season 69", "Replay")
+    with_notes = _replay(root / "Season 68", "Another")
+    note = with_notes.parent / "notes.txt"
+    note.write_text("Keep these notes.", encoding="utf-8")
+    for folder in (obsolete.parent, with_notes.parent):
+        folder.chmod(stat.S_IREAD)
+
+    engine = ReplayLibrarian(tmp_path / "state", metadata=lambda _path: ReplayDetails(date=DATE, map="Map"))
+    plan = engine.preview(root, LibrarianOptions("{map}", by_season=True))
+    assert engine.apply(plan).changed == 2
+    assert not obsolete.parent.exists()
+    assert note.read_text(encoding="utf-8") == "Keep these notes."
+    assert with_notes.parent.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY
 
 
 def test_apply_and_undo_never_overwrite_and_do_not_replan(tmp_path):

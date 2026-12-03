@@ -447,7 +447,12 @@ class ReplayLibrarian:
                 continue
             try:
                 _check_path(root, folder / ("placeholder" + EXTENSION))
-                folder.rmdir()
+                if os.name == "nt" and folder.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY:
+                    from .replay_librarian_windows import remove_empty_readonly_folder
+
+                    remove_empty_readonly_folder(folder)
+                else:
+                    folder.rmdir()
             except OSError:
                 pass  # A skipped replay or other file can still be there.
 
