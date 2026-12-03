@@ -2,6 +2,16 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.1
+
+### Fixed
+
+- Windows upgrades now replace the bundled Qt runtime as a unit. This fixes
+  the Agent staying in the tray when an older Shiboken library prevented the
+  window from opening. If a file is locked, setup keeps the previous
+  installation and reports how to retry. Settings, pairing, and replays are
+  preserved.
+
 ## 0.27.0
 
 ### Added

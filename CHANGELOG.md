@@ -524,6 +524,12 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.1
+
+- Windows setup replaces the Agent's Qt runtime as a unit during upgrades,
+  so an older library cannot keep the main window from opening. Setup
+  preserves settings, pairing, and replays.
+
 ### Agent 0.27.0
 
 - Navigation is easier with nothing removed. Ctrl+K opens a search that
