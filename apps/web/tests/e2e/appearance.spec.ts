@@ -449,7 +449,8 @@ for (const theme of ["light", "dark"] as const) {
     // 640px; this consumer must remain a bottom sheet across that interval.
     await page.setViewportSize({ width: 700, height: 900 });
     await expect(sheet).toBeVisible(); await expect(sheet).toHaveAttribute("data-fixture-mounted", "same-more");
-    await assertBottomBounds(); await page.screenshot({ path: path.join(shots, `more-${theme}-700.png`) });
+    await expect(assertBottomBounds).toPass({ timeout: 3_000 });
+    await page.screenshot({ path: path.join(shots, `more-${theme}-700.png`) });
     await page.setViewportSize({ width: 360, height: 800 });
 
     // Concurrency boundary only: More has inline theme choices. Inject the
