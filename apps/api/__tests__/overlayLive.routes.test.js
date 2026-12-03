@@ -236,6 +236,8 @@ describe("POST /v1/games triggers overlay:live broadcast", () => {
   let app;
   let captured;
   let engagement;
+  // The fixture toon is used for replay-start MMR. Keep its live rank lookup offline.
+  const pulseMmr = { getCurrentMmrForAny: jest.fn(async () => null) };
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -277,6 +279,7 @@ describe("POST /v1/games triggers overlay:live broadcast", () => {
         adminUserIds: [],
       },
       io: fakeIo,
+      pulseMmr,
     });
     app = built.app;
     engagement = built.services.multichatEngagement;
@@ -388,6 +391,7 @@ describe("POST /v1/games triggers overlay:live broadcast", () => {
       expect(post.status).toBe(202);
       expect(post.body.accepted).toHaveLength(2);
       await waitFor(() => settle.mock.calls.length > 0);
+      expect(pulseMmr.getCurrentMmrForAny).toHaveBeenCalledWith([game.myToonHandle], { preferredRegion: "NA" });
       const payload = captured.liveEmits[0].payload;
       expect(payload).toMatchObject({ result: "win", myMmr: 4310, mmrChangeBetweenStarts: 40 });
       expect(payload).not.toHaveProperty("mmrDelta");
