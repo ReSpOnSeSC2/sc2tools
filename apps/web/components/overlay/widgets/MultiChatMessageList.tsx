@@ -45,7 +45,7 @@ export const PLATFORM_META: Record<
 > = {
   twitch: { label: "Twitch", short: "TW", color: "#9146FF", fg: "#fff" },
   kick: { label: "Kick", short: "KK", color: "#53FC18", fg: "#06230a" },
-  youtube: { label: "YouTube", short: "YT", color: "#FF0000", fg: "#fff" },
+  youtube: { label: "YouTube", short: "YT", color: "#FF0000", fg: "#180000" },
   tiktok: { label: "TikTok", short: "TT", color: "#25F4EE", fg: "#062a2e" },
 };
 

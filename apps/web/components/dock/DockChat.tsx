@@ -333,7 +333,7 @@ export function DockChat({
                   </span>
                   <span
                     className="mr-1.5 inline-flex h-4 shrink-0 items-center justify-center rounded px-1.5 align-middle text-micro font-extrabold leading-none tracking-wide"
-                    style={{ background: m.platform === "youtube" ? "#c92a2a" : meta.color, color: meta.fg }}
+                    style={{ background: m.platform === "youtube" ? "#c92a2a" : meta.color, color: m.platform === "youtube" ? "white" : meta.fg }}
                     title={`${meta.label} chat`}
                     aria-label={`${meta.label} chat`}
                   >
