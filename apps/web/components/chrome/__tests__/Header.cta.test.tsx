@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({ default: ({ children, ...props }: AnchorHTMLAttrib
 vi.mock("@clerk/nextjs", () => ({
   SignedIn: ({ children }: { children: ReactNode }) => state.audience === "in" ? children : null,
   SignedOut: ({ children }: { children: ReactNode }) => state.audience === "out" ? children : null,
-  UserButton: Object.assign(() => null, { MenuItems: () => null, Action: () => null }),
+  UserButton: Object.assign(() => null, { MenuItems: () => null, Link: () => null, Action: () => null }),
 }));
 vi.mock("@/lib/clientApi", () => ({ useApi: () => ({ data: undefined }) }));
 vi.mock("@/components/ui/ThemeToggle", () => ({ ThemeToggle: () => null }));

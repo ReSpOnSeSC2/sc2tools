@@ -202,7 +202,21 @@ function LandingCarousel() {
   return <HeroCarousel slides={slides} ariaLabel="SC2 Tools product highlights" />;
 }
 
-function HeroBannerSlide() { return <HeroPeekSlide id="opponent-dna" eyebrow="Opponent DNA" title="Every opponent's openings and timings before the game" body="Scouting built from your replay history." imageSrc="/landing/opponent-dna.png" imageAlt="Opponent DNA showing opening strategies and unit timings" />; }
+function HeroBannerSlide() {
+  return (
+    <HeroPeekSlide
+      id="opponent-dna"
+      eyebrow="Opponent DNA"
+      title="Every opponent's openings and timings before the game"
+      body="Scouting built from your replay history."
+      imageSrc="/landing/opponent-dna.png"
+      imageAlt="Opponent DNA showing opening strategies and unit timings"
+      imageWidth={3839}
+      imageHeight={1918}
+      imageCropTop={-25}
+    />
+  );
+}
 
 interface HeroPeek {
   id: string;
@@ -211,10 +225,24 @@ interface HeroPeek {
   body: string;
   imageSrc: string;
   imageAlt: string;
+  imageWidth: number;
+  imageHeight: number;
+  /** Vertical offset within the frame for wide dashboard captures with empty gutters. */
+  imageCropTop?: number;
 }
 
 const HERO_PEEK_SLIDES: ReadonlyArray<HeroPeek> = [
-  { id: "builds", eyebrow: "Your build library", title: "Build orders you can practice", body: "Keep your custom builds together and practice your next opening.", imageSrc: "/landing/builds.png", imageAlt: "Custom build library with matchup filters and saved build orders" },
+  {
+    id: "builds",
+    eyebrow: "Your build library",
+    title: "Build orders you can practice",
+    body: "Keep your custom builds together and practice your next opening.",
+    imageSrc: "/landing/builds.png",
+    imageAlt: "Custom build library with matchup filters and saved build orders",
+    imageWidth: 3825,
+    imageHeight: 2024,
+    imageCropTop: -33,
+  },
   {
     id: "peek-overlay-live",
     eyebrow: "Live in OBS",
@@ -223,6 +251,8 @@ const HERO_PEEK_SLIDES: ReadonlyArray<HeroPeek> = [
     imageSrc: "/landing/overlay-live.png",
     imageAlt:
       "StarCraft II gameplay with the SC2 Tools live OBS overlay showing opponent identity, session record, and rematch status",
+    imageWidth: 2000,
+    imageHeight: 1124,
   },
   {
     id: "peek-overlay-rematch",
@@ -232,6 +262,8 @@ const HERO_PEEK_SLIDES: ReadonlyArray<HeroPeek> = [
     imageSrc: "/landing/overlay-rematch.png",
     imageAlt:
       "SC2 Tools rematch overlay showing opponent MMR, familiar-opponent status, and recent games",
+    imageWidth: 2000,
+    imageHeight: 1114,
   },
   {
     id: "peek-build-editor",
@@ -241,6 +273,8 @@ const HERO_PEEK_SLIDES: ReadonlyArray<HeroPeek> = [
     imageSrc: "/landing/build-editor.png",
     imageAlt:
       "SC2 Tools custom build editor with a replay timeline and one-click rule controls",
+    imageWidth: 1848,
+    imageHeight: 952,
   },
 ];
 
@@ -250,27 +284,36 @@ function HeroPeekSlide({
   body,
   imageSrc,
   imageAlt,
+  imageWidth,
+  imageHeight,
+  imageCropTop,
 }: HeroPeek) {
+  const cropImage = imageCropTop !== undefined;
+  const imageSizes = cropImage
+    ? "(min-width: 1280px) 1110px, (min-width: 1024px) 99vw, 170vw"
+    : "(min-width: 1280px) 650px, (min-width: 1024px) 58vw, 100vw";
+
   return (
-    <div className="grid min-h-[260px] items-center gap-6 px-5 py-7 sm:min-h-[320px] sm:px-8 sm:py-9 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:gap-8">
-      <div className="space-y-3">
-        <p className="hud-label">{eyebrow}</p>
-        <h2 className="font-display text-h3 font-bold leading-tight tracking-tight text-text md:text-[1.9rem]">
-          {title}
-        </h2>
-        <p className="text-body-lg text-text-muted">{body}</p>
-      </div>
-      <div className="overflow-hidden rounded-xl border border-line bg-bg-elevated/40 shadow-card">
+    <figure>
+      <div className={cropImage ? "relative aspect-[3/2] overflow-hidden" : undefined}>
         <Image
           src={imageSrc}
           alt={imageAlt}
-          width={1600}
-          height={900}
-          sizes="(min-width: 1024px) 60vw, 100vw"
-          className="block h-auto w-full"
+          width={imageWidth}
+          height={imageHeight}
+          sizes={imageSizes}
+          className={cropImage ? "absolute left-1/2 block h-auto w-[170%] max-w-none -translate-x-1/2" : "block h-auto w-full"}
+          style={cropImage ? { top: `${imageCropTop}%` } : undefined}
         />
       </div>
-    </div>
+      <figcaption className="space-y-2 border-t border-border px-5 py-4 sm:px-6">
+        <p className="hud-label">{eyebrow}</p>
+        <h2 className="font-display text-h4 font-bold leading-tight tracking-tight text-text">
+          {title}
+        </h2>
+        <p className="text-body text-text-muted">{body}</p>
+      </figcaption>
+    </figure>
   );
 }
 

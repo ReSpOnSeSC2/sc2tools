@@ -10,8 +10,8 @@ import { PUBLIC_TOOL_SHORTCUTS, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/l
  * Signed out, the list leads with what a visitor can use without an
  * account: Analyze replays (/try, only while Instant Analysis is open to
  * everyone), Tools, Stream Studio, Guides, Community, Reviews, Help and
- * Download. Signed in, it is Tools, Build library, Guides, Community, Reviews,
- * Help, Settings, then Admin for admins. The app itself is reached from
+ * Download. Signed in, it is Tools, Build library, Guides, Community, Reviews
+ * and Help. Account links live in the avatar menu. The app is reached from
  * the header's "Open app" pill, so "Today" stays the only in-app name
  * for /app. Guides took the slot of the retired Meta radar.
  */
@@ -27,16 +27,12 @@ const REVIEWS_NAV_LINK: MobileNavLink = { href: "/reviews", label: "Reviews", au
 // (four flagged links plus Sign in and Get started) would not fit.
 export const HELP_NAV_LINK: MobileNavLink = { href: "/help", label: "Help", auth: "any", wideOnly: true };
 const DOWNLOAD_NAV_LINK: MobileNavLink = { href: "/download", label: "Download", auth: "out", wideOnly: true };
-const SETTINGS_LINK: MobileNavLink = { href: "/settings", label: "Settings", auth: "in" };
-const ADMIN_NAV_LINK: MobileNavLink = { href: "/admin", label: "Admin", auth: "admin" };
 
 export interface HeaderNavOptions {
   /** guidesEnabled() — the build guides flag. */
   guides: boolean;
   /** reviewsVisible(isAdmin) — the Replay Review Exchange rollout. */
   reviews: boolean;
-  /** /v1/me reports an admin. */
-  isAdmin: boolean;
   /** getInstantImportMode() === "all" — /try is open to everyone. */
   tryPage?: boolean;
 }
@@ -46,8 +42,8 @@ export interface HeaderNavOptions {
  * are both in the list; the header and drawer render each one inside
  * the matching Clerk gate.
  *
- * Example: `headerNavLinks({ guides: true, reviews: false, isAdmin: false })`
- * → Tools, Stream Studio, Build library, Guides, Community, Help, Download, Settings.
+ * Example: `headerNavLinks({ guides: true, reviews: false })`
+ * → Tools, Stream Studio, Build library, Guides, Community, Help, Download.
  */
 export function headerNavLinks(options: HeaderNavOptions): readonly MobileNavLink[] {
   return [
@@ -60,8 +56,6 @@ export function headerNavLinks(options: HeaderNavOptions): readonly MobileNavLin
     ...(options.reviews ? [REVIEWS_NAV_LINK] : []),
     HELP_NAV_LINK,
     DOWNLOAD_NAV_LINK,
-    SETTINGS_LINK,
-    ...(options.isAdmin ? [ADMIN_NAV_LINK] : []),
   ];
 }
 
@@ -73,12 +67,11 @@ const COMMAND_KEYS: Readonly<Record<string, string>> = { "/builds": "builds-libr
  * Quick-search destinations for the header links this viewer sees, keyed
  * like the app's NAV_ENTRIES so a key names the same page everywhere.
  *
- * Example: `headerLinkCommands(headerNavLinks(options), { signedIn: true, isAdmin: false })`
+ * Example: `headerLinkCommands(headerNavLinks(options), { signedIn: true })`
  * keys Build library as "builds-library".
  */
-export function headerLinkCommands(links: readonly MobileNavLink[], viewer: { signedIn: boolean; isAdmin: boolean }): CommandNavigation[] {
-  return links.filter((link) => link.auth === "any" || (link.auth === "in" && viewer.signedIn)
-    || (link.auth === "out" && !viewer.signedIn) || (link.auth === "admin" && viewer.signedIn && viewer.isAdmin))
+export function headerLinkCommands(links: readonly MobileNavLink[], viewer: { signedIn: boolean }): CommandNavigation[] {
+  return links.filter((link) => link.auth === "any" || link.auth === (viewer.signedIn ? "in" : "out"))
     .flatMap((link) => [{ key: COMMAND_KEYS[link.href] ?? link.href.slice(1), href: link.href, label: link.label,
       ...(link.href === TOOLS_PATH ? { description: TOOLS_SEARCH_DESCRIPTION } : {}),
     }, ...(link.href === TOOLS_PATH ? PUBLIC_TOOL_SHORTCUTS : [])]);

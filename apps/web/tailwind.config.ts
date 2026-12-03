@@ -225,10 +225,10 @@ const config: Config = {
         h4: ["1.125rem", { lineHeight: "1.5rem", letterSpacing: "-0.015em", fontWeight: "650" }],
         "body-lg": ["1.0625rem", { lineHeight: "1.625rem" }],
         body: ["0.9375rem", { lineHeight: "1.5rem" }],
-        caption: ["0.8125rem", { lineHeight: "1.25rem" }],
-        // Smallest token in the scale — for dense labels/overlines.
-        // Nothing should render below this (12px) floor.
-        micro: ["0.75rem", { lineHeight: "1rem", letterSpacing: "0.02em" }],
+        caption: ["0.875rem", { lineHeight: "1.25rem" }],
+        // Use the same size for legacy xs utilities and dense labels.
+        xs: ["0.8125rem", { lineHeight: "1rem" }],
+        micro: ["0.8125rem", { lineHeight: "1rem", letterSpacing: "0.02em" }],
         mono: ["0.875rem", { lineHeight: "1.375rem" }],
       },
     },

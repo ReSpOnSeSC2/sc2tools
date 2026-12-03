@@ -10,9 +10,9 @@ import {
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { AnalyzerProvider } from "@/components/AnalyzerProvider";
-import { ActiveFilterChips } from "@/components/analyzer/ActiveFilterChips";
 import { DoctorBanner } from "@/components/analyzer/DoctorBanner";
 import { NoGamesYet } from "@/components/analyzer/EmptyStates";
+import { AnalyzerFilterCard, TodayToolbar } from "@/components/dashboard/AnalyzerControls";
 import { Card } from "@/components/ui/Card";
 import { checklistVisible, type ChecklistMe } from "@/components/onboarding/checklistState";
 import { LazyImportProgressCard } from "@/components/imports/LazyImportProgressCard";
@@ -20,7 +20,6 @@ import { useImportStatus } from "@/components/imports/useImportStatus";
 import { markAppSession } from "@/lib/appSession";
 import { useInstantImport } from "@/lib/instant/useInstantImport";
 import { useUserSocket } from "@/lib/useUserSocket";
-import { useLocalStorageState } from "@/lib/useLocalStorageState";
 
 // Loaded only when browser import is enabled, so the flag-off /app bundle
 // does not carry the Folder Sync runner and the engine client.
@@ -34,12 +33,6 @@ const OnboardingChecklist = dynamic(
   () => import("@/components/onboarding/OnboardingChecklist").then(module => module.OnboardingChecklist),
   { loading: () => <Card><p role="status" className="text-caption text-text-muted">Loading setup checklist…</p></Card> },
 );
-
-// Today starts with its scope note. Load the complete editor when requested
-// or when visiting a filtered section, keeping the dashboard bundle small.
-const FilterBar = dynamic(() => import("@/components/analyzer/FilterBar").then((mod) => mod.FilterBar), {
-  loading: () => <div className="min-h-11" role="status">Loading filters…</div>,
-});
 
 /* ------------------------------------------------------------------
  * AnalyzerFrame — the concerns that belong to /app specifically, as
@@ -120,6 +113,7 @@ export function AnalyzerFrame({
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? "/app";
+  const isToday = pathname === "/app";
   const isGameRoute =
     pathname === "/app/game" || pathname.startsWith("/app/game/");
   const isArcade = pathname === "/app/arcade";
@@ -151,7 +145,8 @@ export function AnalyzerFrame({
 
             {browserImportEnabled ? <FolderSyncAutoRunner /> : null}
 
-            {!ownFilters ? <FrameFilters today={pathname === "/app"} /> : null}
+            {isToday && noGames ? <TodayToolbar /> : null}
+            {!isToday && !ownFilters ? <AnalyzerFilterCard /> : null}
 
             {view.checklist ? (
               <OnboardingChecklist
@@ -172,15 +167,6 @@ export function AnalyzerFrame({
       </AnalyzerProvider>
     </MeContext.Provider>
   );
-}
-
-function FrameFilters({ today }: { today: boolean }) {
-  const [show, setShow] = useLocalStorageState<boolean>("analyzer.today.showFilters", false, (value): value is boolean => typeof value === "boolean");
-  return <div className="rounded-2xl border border-line bg-bg-surface surface-sheen px-3 py-3 shadow-card sm:py-2">
-    {today ? <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 flex-1 text-caption text-text-muted">Filters shape the analysis sections. Today shows your live session.</p><button type="button" aria-expanded={show} onClick={() => setShow(!show)} className="min-h-11 rounded-full px-3 text-caption text-accent underline">{show ? "Hide filters" : "Show filters"}</button></div> : null}
-    {!today || show ? <FilterBar /> : null}
-    <ActiveFilterChips className="mt-3 border-t border-line pt-3 sm:mt-2 sm:pt-2" />
-  </div>;
 }
 
 /**

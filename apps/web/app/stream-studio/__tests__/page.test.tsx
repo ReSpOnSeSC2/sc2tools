@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 
 import StreamStudioRoute, { metadata } from "../page";
 import { StreamStudioPage } from "@/components/landing/StreamStudioPage";
@@ -24,9 +24,11 @@ describe("/stream-studio", () => {
     const h1s = screen.getAllByRole("heading", { level: 1 });
     expect(h1s).toHaveLength(1);
     expect(h1s[0].textContent).toContain("StarCraft II overlays for OBS");
-    const downloads = screen.getAllByRole("link", { name: /Download the free agent/ });
-    expect(downloads[0].getAttribute("href")).toBe("/download");
-    expect(screen.getByRole("link", { name: /New here\? Take the Stream Studio crash course/ }).getAttribute("href")).toBe("/stream-studio/learn");
+    const hero = within(h1s[0].closest("header")!);
+    expect(hero.getAllByRole("link")).toHaveLength(3);
+    expect(hero.getByRole("link", { name: "Download the free agent" }).getAttribute("href")).toBe("/download");
+    expect(hero.getByRole("link", { name: "Create a free account" }).getAttribute("href")).toBe("/sign-up");
+    expect(hero.getByRole("link", { name: "Take the crash course" }).getAttribute("href")).toBe("/stream-studio/learn#crash-course");
     expect(screen.getByRole("link", { name: /Learn the setup and explore every widget/ }).getAttribute("href")).toBe("/stream-studio/learn");
     expect(screen.queryByRole("link", { name: /analyze a replay in your browser/ })).toBeNull();
   });

@@ -73,20 +73,18 @@ const RACE_DOT: Record<ShowcasePlayer["race"], string> = {
 export function RealGameShowcase() {
   return (
     <section className="mt-24 md:mt-32">
-      <div className="grid gap-x-10 gap-y-4 lg:grid-cols-12">
-        <p className="hud-label lg:col-span-4">See exactly what you get</p>
-        <div className="lg:col-span-8">
-          <hr className="ed-rule mb-5" />
-          <h2 className="font-display text-h2 font-bold leading-tight tracking-tight text-text md:text-[2.5rem]">
-            One replay in. Your whole game, read back.
-          </h2>
-          <p className="mt-3 max-w-2xl text-body-lg text-text-muted">
-            Here&rsquo;s a real ladder game — Protoss vs Zerg on Tourmaline LE —
-            after the desktop app read the replay. Both build orders, both
-            strategies, and the result. None of it was typed in by hand.
-          </p>
-        </div>
-      </div>
+      <header>
+        <hr className="ed-rule mb-5" />
+        <p className="hud-label">See exactly what you get</p>
+        <h2 className="mt-3 font-display text-h2 font-bold leading-tight tracking-tight text-text md:text-[2.5rem]">
+          One replay in. Your whole game, read back.
+        </h2>
+        <p className="mt-3 max-w-2xl text-body-lg text-text-muted">
+          Here&rsquo;s a real ladder game — Protoss vs Zerg on Tourmaline LE —
+          after the desktop app read the replay. Both build orders, both
+          strategies, and the result. None of it was typed in by hand.
+        </p>
+      </header>
 
       {/* The parsed-game panel, styled like the product UI. */}
       <div className="mt-8 overflow-hidden rounded-2xl border border-line bg-bg-surface/70 surface-sheen shadow-pop">

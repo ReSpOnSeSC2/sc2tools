@@ -24,6 +24,10 @@ vi.mock("@/lib/instant/useInstantImport", () => ({
   useInstantImport: () => ({ enabled: false, mode: "off", loading: false }),
 }));
 
+vi.mock("@/components/dashboard/AnalyzerControls", () => ({
+  TodayToolbar: ({ suggestions }: { suggestions?: import("react").ReactNode }) => <div>{suggestions}</div>,
+}));
+
 vi.mock("@/components/dashboard/AnalyzerFrame", () => ({
   useDashboardMe: () => ({
     agentPaired: true,

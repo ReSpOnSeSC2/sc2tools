@@ -245,8 +245,9 @@ and `as="h2"` where the app context already supplies the page's `h1`.
 | `text-h4` | 18 / 24 px | Small heading |
 | `text-body-lg` | 17 / 26 px | Introductory copy |
 | `text-body` | 15 / 24 px | Body and regular UI |
-| `text-caption` | 13 / 20 px | Secondary labels |
-| `text-micro` | 12 / 16 px | Dense labels/overlines; smallest shared scale token |
+| `text-caption` | 14 / 20 px | Secondary labels |
+| `text-micro` | 13 / 16 px | Dense labels and overlines |
+| `text-xs` | 13 / 16 px | Legacy small text |
 | `text-mono` | 14 / 22 px | Numeric/technical readout |
 
 Use tabular numerals where values need comparison. A number inside a sentence

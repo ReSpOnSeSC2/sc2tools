@@ -18,7 +18,7 @@ export function CurrentSessionCard() {
   const tz = useMemo(() => clientTimezone(), []);
   const query = new URLSearchParams({ tz, sessionView: "current" });
   const q = useSessionRequest<SessionHistoryCurrent>(`${sessionCurrentApi(query)}#${dbRev}`);
-  return <div data-testid="kpi-today-session" className="col-span-2 min-w-0 lg:col-span-1">
+  return <div data-testid="kpi-today-session" className="min-w-0">
     <SessionRequestState q={q} restartHref="/app" restartSameRequest isEmpty={() => false} emptyTitle="No session in the current view">{data =>
       <CurrentSessionReady data={data} query={query} historyHref={sessionHistoryHref(filters, { tz })} />
     }</SessionRequestState>

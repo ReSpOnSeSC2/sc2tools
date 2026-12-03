@@ -19,8 +19,8 @@ let reads: string[];
 let writes: { owner: string; body: Record<string, unknown> }[];
 let get: (owner: string) => Promise<Response>;
 let put: (owner: string, body: Record<string, unknown>) => Promise<Response>;
-function Harness() { refresh = useSWRConfig().mutate; return <ToastProvider><LevelUpChecklist /></ToastProvider>; }
-function ui() { return <SWRConfig value={{ provider: () => cache, revalidateOnFocus: false, revalidateOnReconnect: false }}><Harness /></SWRConfig>; }
+function Harness({ compact }: { compact: boolean }) { refresh = useSWRConfig().mutate; return <ToastProvider><LevelUpChecklist compact={compact} /></ToastProvider>; }
+function ui(compact = false) { return <SWRConfig value={{ provider: () => cache, revalidateOnFocus: false, revalidateOnReconnect: false }}><Harness compact={compact} /></SWRConfig>; }
 const revalidate = () => act(async () => { await refresh(["authenticated-api", auth.owner, ACTIVATION_PATH]); });
 beforeEach(() => {
   auth.owner = "owner-a"; auth.loaded = true; auth.getToken.mockReset().mockImplementation(async () => `jwt-${auth.owner}`);
@@ -70,8 +70,14 @@ describe("Today feature suggestions", () => {
   });
   it("also lets the owner dismiss the completed compact card without a completion toast", async () => {
     values.set("owner-a", answer({ identity: true, firstGameViewed: true, customBuild: true, checkIn: true, overlayLive: true, chatOn: true }));
-    render(ui()); await screen.findByRole("link", { name: "see What's new" });
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss suggestions" }));
+    render(ui(true));
+    const button = await screen.findByRole("button", { name: "You're all set" });
+    expect(screen.queryByRole("link", { name: "see What's new" })).toBeNull();
+    fireEvent.click(button);
+    const panel = await screen.findByRole("dialog", { name: "Suggested steps" });
+    expect(within(panel).getByRole("link", { name: "see What's new" }).getAttribute("href")).toBe("/changelog");
+    expect(within(panel).getByRole("link", { name: "Take the Today tour" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Dismiss suggestions" }));
     await waitFor(() => expect(screen.queryByTestId("level-up-checklist")).toBeNull());
     expect(Object.keys(writes[0].body)).toEqual(["levelUpDismissedAt"]);
     expect(screen.queryByText("Your suggested SC2 Tools features are ready to use.")).toBeNull();

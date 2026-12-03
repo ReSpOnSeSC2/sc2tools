@@ -1,24 +1,26 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { Check, ChevronDown } from "lucide-react";
 import { ACTIVATION_PATH, activationProgress, validActivation, type ActivationResponse, type ActivationRow } from "@/lib/activation";
 import { apiCall, useApi, useOwnerRequestScope } from "@/lib/clientApi";
 import { Card } from "@/components/ui/Card";
 import { Button, LinkButton } from "@/components/ui/Button";
+import { Popover } from "@/components/ui/Popover";
 import { RequestError } from "@/components/ui/RequestError";
 import { useToastOptional } from "@/components/ui/Toast";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
 import { tourReplayHref } from "@/lib/tours";
 
 /** A fresh mounted lifetime for every account transition, including A→B→A. */
-export function LevelUpChecklist() {
+export function LevelUpChecklist({ compact = false }: { compact?: boolean } = {}) {
   const auth = useAuth();
   const owner = auth.isLoaded && auth.isSignedIn ? auth.userId : null;
-  return owner ? <OwnerChecklist key={owner} owner={owner} /> : null;
+  return owner ? <OwnerChecklist key={owner} owner={owner} compact={compact} /> : null;
 }
 
-function OwnerChecklist({ owner }: { owner: string }) {
+function OwnerChecklist({ owner, compact }: { owner: string; compact: boolean }) {
   const { getToken } = useAuth();
   const runOwned = useOwnerRequestScope(owner, getToken);
   const query = useApi<ActivationResponse>(ACTIVATION_PATH, {
@@ -66,20 +68,68 @@ function OwnerChecklist({ owner }: { owner: string }) {
   }
 
   if (hidden) return null;
-  if (query.error) return <RequestError title="Get more out of SC2 Tools" error={query.error} onRetry={() => query.mutate()} />;
-  if (query.data !== undefined && !validActivation(query.data)) return <RequestError title="Get more out of SC2 Tools" error={new Error("Your suggested steps could not be read. Please try again.")} onRetry={() => query.mutate()} />;
-  if (!data || !progress) return <Card data-testid="level-up-checklist"><p role="status">Loading your suggested next steps…</p></Card>;
-  if (progress.complete) return <Card data-tour="today-next-steps" data-testid="level-up-checklist"><div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">You&apos;re all set — <LinkButton href="/changelog" variant="ghost" size="sm">see What&apos;s new</LinkButton></p><LinkButton href={tourReplayHref("today")} variant="ghost" size="sm">Take the Today tour</LinkButton><Button variant="ghost" size="sm" aria-busy={pending || undefined} aria-disabled={pending || undefined} onClick={() => void dismiss()}>{pending ? "Dismissing…" : "Dismiss suggestions"}</Button></div>{dismissError ? <div className="mt-3"><RequestError error={dismissError} onRetry={dismiss} /></div> : null}</Card>;
-  return <Card data-tour="today-next-steps" data-testid="level-up-checklist">
+  const error = query.error || (query.data !== undefined && !validActivation(query.data)
+    ? new Error("Your suggested steps could not be read. Please try again.")
+    : null);
+  if (error) return <div className={compact ? "mb-2 basis-full" : undefined}>
+    <RequestError title="Get more out of SC2 Tools" error={error} onRetry={() => query.mutate()} />
+  </div>;
+  if (!data || !progress) return compact
+    ? <p role="status" className="sr-only">Loading your suggested next steps…</p>
+    : <Card data-testid="level-up-checklist"><p role="status">Loading your suggested next steps…</p></Card>;
+
+  const tour = (onClick?: () => void) => <LinkButton href={tourReplayHref("today")} variant="ghost" size="sm" onClick={onClick}>Take the Today tour</LinkButton>;
+  const dismissButton = <Button variant="ghost" size="sm" aria-busy={pending || undefined} aria-disabled={pending || undefined} onClick={() => void dismiss()}>{pending ? "Dismissing…" : "Dismiss suggestions"}</Button>;
+  const dismissFeedback = dismissError ? <div className="mt-3"><RequestError error={dismissError} onRetry={dismiss} /></div> : null;
+  if (progress.complete) {
+    const changelog = (onClick?: () => void) => <LinkButton href="/changelog" variant="ghost" size="sm" onClick={onClick}>see What&apos;s new</LinkButton>;
+    if (compact) return <CompletedChecklistControl>{close => <>
+      <div className="flex flex-col items-start">{changelog(close)}{tour(close)}{dismissButton}</div>
+      {dismissFeedback}
+    </>}</CompletedChecklistControl>;
+
+    return <Card data-tour="today-next-steps" data-testid="level-up-checklist">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-semibold">You&apos;re all set — {changelog()}</p>{tour()}{dismissButton}
+      </div>
+      {dismissFeedback}
+    </Card>;
+  }
+  return <Card data-tour="today-next-steps" data-testid="level-up-checklist" className={compact ? "mb-2 basis-full" : undefined}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 basis-48 flex-1"><h2 className="text-h3 font-bold">Get more out of SC2 Tools</h2><p className="mt-1 text-caption text-text-muted">{progress.done} of {progress.total} done · Try the features that fit your goals.</p><LazyHelpLink slug="your-first-week" className="mt-1 text-caption">Your first week</LazyHelpLink></div>
-      <LinkButton href={tourReplayHref("today")} variant="ghost" size="sm">Take the Today tour</LinkButton>
+      {tour()}
       <ProgressRing done={progress.done} total={progress.total} />
-      <Button variant="ghost" size="sm" aria-busy={pending || undefined} aria-disabled={pending || undefined} onClick={() => void dismiss()}>{pending ? "Dismissing…" : "Dismiss suggestions"}</Button>
+      {dismissButton}
     </div>
     <ol className="mt-4 space-y-3">{progress.rows.map(row => <FeatureRow key={row.id} row={row} done={data[row.id]} />)}</ol>
-    {dismissError ? <div className="mt-3"><RequestError error={dismissError} onRetry={dismiss} /></div> : null}
+    {dismissFeedback}
   </Card>;
+}
+
+function CompletedChecklistControl({ children }: { children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const close = () => setOpen(false);
+  return <section data-tour="today-next-steps" data-testid="level-up-checklist" className="shrink-0">
+    <button
+      ref={button}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls={open ? id : undefined}
+      onClick={() => setOpen(value => !value)}
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-caption font-semibold text-text-muted hover:bg-bg-elevated hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-2"
+    >
+      <Check className="h-3.5 w-3.5 text-success" aria-hidden />
+      You&apos;re all set
+      <ChevronDown className="hidden h-3 w-3 sm:block" aria-hidden />
+    </button>
+    <Popover id={id} open={open} onClose={close} anchorRef={button} label="Suggested steps" width={256}>
+      {children(close)}
+    </Popover>
+  </section>;
 }
 
 function ProgressRing({ done, total }: { done: number; total: number }) {

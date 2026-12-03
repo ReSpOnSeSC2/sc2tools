@@ -16,9 +16,9 @@ const SyncHealthSummary = lazy(() => import("./SyncHealthSummary").then((mod) =>
 
 type Me = { agentPaired?: boolean; agentLastSeenAt?: string | null; games?: { total: number; latest: string | null } };
 // Legacy props remain accepted by the SyncStatus alias. /v1/me is authoritative.
-type Props = { compact?: boolean; total?: number; latest?: string | null; userId?: string };
+type Props = { compact?: boolean; shortOnNarrow?: boolean; total?: number; latest?: string | null; userId?: string };
 const CONNECTION = { connected: "Connected", connecting: "Connecting…", reconnecting: "Reconnecting", offline: "Offline" };
-export function AgentSyncPill({ compact = false }: Props = {}) {
+export function AgentSyncPill({ compact = false, shortOnNarrow = false }: Props = {}) {
   const { data: me, error, mutate } = useApi<Me>("/v1/me", { refreshInterval: 60_000 });
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
@@ -35,20 +35,25 @@ export function AgentSyncPill({ compact = false }: Props = {}) {
   const coalesced = useMemo(() => ({ "games:changed": (payload: unknown) => { if (gamesChanged(payload).inserted > 0) void mutate(); }, connect: () => { void mutate(); } }), [mutate]);
   const realtime = useRealtimeState(immediate, true);
   useRealtimeEvents(coalesced);
-  if (!me) return error ? <p className="text-caption text-text-muted">Desktop app status unavailable <button type="button" className="underline" onClick={() => { void mutate(); }}>Retry</button></p> : <span role="status" aria-label="Loading desktop app status" className="inline-block h-5 w-40 rounded-full bg-bg-elevated motion-safe:animate-pulse" />;
+  if (!me) return error ? <p className="text-caption text-text-muted">Desktop app status unavailable <button type="button" className="underline" onClick={() => { void mutate(); }}>Retry</button></p> : <span role="status" aria-label="Loading desktop app status" className={`inline-block h-5 rounded-full bg-bg-elevated motion-safe:animate-pulse ${shortOnNarrow ? "w-16 lg:w-40" : "w-40"}`} />;
   const online = me.agentPaired && agentPresence(me.agentLastSeenAt, now) === "online";
   const total = typeof me.games?.total === "number" && Number.isFinite(me.games.total) ? new Intl.NumberFormat("en-US").format(me.games.total) : "—";
   const latestGame = me.games?.latest;
   const gameTimeText = latestGame ? formatRelative(latestGame, now) : me.games?.total === 0 ? "none yet" : "unavailable";
   const presence = !me.agentPaired ? "No desktop app linked" : online ? "Agent online" : "Agent offline";
-  const sentence = !me.agentPaired ? presence : online ? `${presence} · ${total} games · latest game ${gameTimeText}` : `${presence} · last seen ${me.agentLastSeenAt ? formatRelative(me.agentLastSeenAt, now) : "unavailable"}`;
+  const sentence = !me.agentPaired
+    ? shortOnNarrow ? "No agent linked" : presence
+    : online ? `${presence} · ${total} games · latest game ${gameTimeText}` : `${presence} · last seen ${me.agentLastSeenAt ? formatRelative(me.agentLastSeenAt, now) : "unavailable"}`;
   const tone = !me.agentPaired ? "text-text-muted" : online ? "text-success" : "text-warning";
+  const shortPresence = !me.agentPaired ? "No agent" : online ? "Online" : "Offline";
+  const narrowOnly = shortOnNarrow ? "lg:hidden" : "sm:hidden";
+  const wideOnly = shortOnNarrow ? "lg:inline" : "sm:inline";
   const close = () => setOpen(false);
   return <div className="relative flex min-w-0 flex-wrap items-center gap-2 text-caption">
-    <button ref={button} type="button" aria-label={sentence} aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)} className={`inline-flex min-h-9 max-w-full items-center gap-2 rounded-full px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${compact ? "text-caption" : "border border-border bg-bg-elevated"}`}>
+    <button ref={button} type="button" aria-label={sentence} aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)} className={`inline-flex max-w-full items-center gap-2 rounded-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${shortOnNarrow ? "min-h-11 px-1 sm:min-h-9 sm:px-2" : "min-h-9 px-2"} ${compact ? "text-caption" : "border border-border bg-bg-elevated"}`}>
       <span aria-hidden className={`inline-flex h-2 w-2 shrink-0 rounded-full ${!me.agentPaired ? "border border-text-dim" : online ? "bg-success" : "bg-warning"}`} />
-      <span aria-hidden className={`${tone} hidden sm:inline`} title={absoluteTime(latestGame)}>{sentence}</span>
-      <span aria-hidden className="font-mono text-text sm:hidden">{total} games</span><span className="sr-only sm:hidden">{sentence}</span>
+      <span aria-hidden className={`${tone} hidden ${wideOnly}`} title={absoluteTime(latestGame)}>{sentence}</span>
+      <span aria-hidden className={`${narrowOnly} ${shortOnNarrow ? tone : "font-mono text-text"}`}>{shortOnNarrow ? shortPresence : `${total} games`}</span><span className={`sr-only ${narrowOnly}`}>{sentence}</span>
     </button>
     {!me.agentPaired || !online ? <Link href="/devices" className="hidden min-h-9 items-center text-accent-cyan underline underline-offset-2 sm:inline-flex">{me.agentPaired ? "Open Devices" : "Link your PC"}</Link> : null}
     {/* The shared nonmodal Popover: Escape and outside clicks close it, and a help sheet opened inside stays on top of it. */}

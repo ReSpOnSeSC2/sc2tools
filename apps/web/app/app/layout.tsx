@@ -69,22 +69,18 @@ async function AnalyzerWithMe({ children }: { children: ReactNode }) {
 function AnalyzerSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Loading dashboard">
-      <div className="skeleton-shimmer h-14 rounded-2xl border border-line" />
-      {/* Same grid as DashboardKpiStrip: the lead card spans both
-          columns on phones, so nothing shifts when the cards arrive. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className={[
-              "rounded-2xl border border-line bg-bg-surface surface-sheen p-4 shadow-card",
-              i === 0 ? "col-span-2 lg:col-span-1" : "",
-            ].join(" ")}
-          >
-            <div className="skeleton-shimmer h-3 w-16 rounded-full" />
-            <div className="skeleton-shimmer mt-3 h-8 w-24 rounded-lg" />
-          </div>
-        ))}
+      <div className="skeleton-shimmer h-11 rounded-2xl border border-line" />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="skeleton-shimmer h-60 rounded-2xl border border-line shadow-card" />
+        <div className="grid grid-cols-2 gap-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="rounded-2xl border border-line bg-bg-surface surface-sheen p-4 shadow-card">
+              <div className="skeleton-shimmer h-3 w-16 rounded-full" />
+              <div className="skeleton-shimmer mt-3 h-8 w-24 max-w-full rounded-lg" />
+              <div className="skeleton-shimmer mt-2 h-3 w-24 max-w-full rounded-full" />
+            </div>
+          ))}
+        </div>
       </div>
       <div className="skeleton-shimmer h-32 rounded-2xl border border-line" />
       <div className="skeleton-shimmer h-40 rounded-2xl border border-line" />

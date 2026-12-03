@@ -151,6 +151,8 @@ for (const theme of ["light", "dark"] as const) {
     const sheet = page.getByRole("dialog", { name: "Site navigation", exact: true });
     const close = sheet.getByRole("button", { name: "Close", exact: true });
     const home = sheet.getByRole("link", { name: "SC2 Tools — home", exact: true });
+    const avatar = page.getByRole("button", { name: "Fixture account", exact: true });
+    const accountMenu = page.getByRole("group", { name: "Account menu", exact: true });
     const widthReceipts = [];
     for (const width of [320, 390, 768, 1023]) {
       await page.setViewportSize({ width, height: width < 400 ? 640 : 800 });
@@ -201,14 +203,19 @@ for (const theme of ["light", "dark"] as const) {
     await trigger.click(); await expect(close).toBeFocused();
     await expect(sheet.getByRole("link", { name: "Open app", exact: true })).toHaveAttribute("href", "/app");
     await expect(sheet.getByRole("link", { name: "Build library", exact: true })).toBeVisible();
-    await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
     await expect(sheet.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
     await expect(sheet.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await avatar.click();
+    await expect(accountMenu.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
+    await expect(accountMenu.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+    await avatar.click();
     await page.evaluate(() => (window as MobileFixtureWindow).fixtureMobileAuth("admin"));
     await expect.poll(() => evidence.apiGets.filter(row => row.audience === "admin").length).toBe(1);
     await trigger.click(); await expect(close).toBeFocused();
-    await expect(sheet.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+    await expect(sheet.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
     await checkAccessibility(page, info, "/mobile-nav-sheet/admin", theme);
 
     await page.evaluate(() => (window as MobileFixtureWindow).fixtureMobileOpenLater());
@@ -216,6 +223,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(later).toBeVisible();
     await page.keyboard.press("Escape"); await expect(later).toHaveCount(0); await expect(sheet).toBeVisible(); await expect(close).toBeFocused();
     await page.keyboard.press("Escape"); await expect(sheet).toHaveCount(0); await expect(trigger).toBeFocused();
+    await avatar.click();
+    await expect(accountMenu.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
+    await expect(accountMenu.getByRole("link", { name: "Admin", exact: true })).toHaveAttribute("href", "/admin");
+    await avatar.click();
     await page.evaluate(() => (window as MobileFixtureWindow).fixtureMobileAddLock());
     await trigger.click(); await close.click(); await expect(sheet).toHaveCount(0);
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");

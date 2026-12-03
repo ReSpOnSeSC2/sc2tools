@@ -47,14 +47,14 @@ export function HeroCarousel({ slides, intervalMs = 5500, ariaLabel = "Product h
       <div aria-hidden className="flex h-8 items-center gap-1.5 border-b border-border px-4">
         <span className="h-2 w-2 rounded-full bg-text-dim/40" /><span className="h-2 w-2 rounded-full bg-text-dim/40" /><span className="h-2 w-2 rounded-full bg-text-dim/40" />
       </div>
-      <ul ref={strip} role="group" aria-label="Product highlight slides" tabIndex={0} className="grid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent max-md:flex max-md:snap-x max-md:snap-mandatory max-md:gap-3 max-md:overflow-x-auto"
+      <ul ref={strip} role="group" aria-label="Product highlight slides" tabIndex={0} className="grid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent max-md:flex max-md:snap-x max-md:snap-mandatory max-md:gap-2 max-md:overflow-x-auto"
         style={{ touchAction: desktop ? "pan-y" : "auto" }}
         onScroll={() => { if (!desktop) setPaused(true); }}
         onPointerDown={(event) => { pointer.current = { x: event.clientX, y: event.clientY }; }}
         onPointerUp={(event) => { const from = pointer.current; pointer.current = null; if (!from || !desktop) return; const dx = event.clientX - from.x; const dy = event.clientY - from.y; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(current + (dx < 0 ? 1 : -1)); }}>
         {slides.map((slide, index) => <li key={slide.id} role="group" aria-roledescription="slide" aria-label={slide.label + " — " + (index + 1) + " of " + total}
           aria-hidden={desktop ? index !== current : undefined} inert={desktop && index !== current ? true : undefined}
-          className={["col-start-1 row-start-1 min-w-0 transition-opacity duration-500 motion-reduce:transition-none max-md:w-[85%] max-md:shrink-0 max-md:snap-center max-md:opacity-100", index === current ? "opacity-100" : "md:pointer-events-none opacity-0"].join(" ")}>{slide.content}</li>)}
+          className={["col-start-1 row-start-1 min-w-0 transition-opacity duration-500 motion-reduce:transition-none max-md:w-[92%] max-md:shrink-0 max-md:snap-center max-md:opacity-100", index === current ? "opacity-100" : "md:pointer-events-none opacity-0"].join(" ")}>{slide.content}</li>)}
       </ul>
       {total > 1 ? <><button type="button" aria-label="Previous slide" onClick={() => go(current - 1)} className={NAV + " left-2"}><ChevronLeft aria-hidden className="h-5 w-5" /></button>
         <button type="button" aria-label="Next slide" onClick={() => go(current + 1)} className={NAV + " right-2"}><ChevronRight aria-hidden className="h-5 w-5" /></button></> : null}

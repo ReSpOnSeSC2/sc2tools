@@ -15,7 +15,7 @@ let cache: Cache;
 beforeAll(async () => { await loadLazyHelpLink(); await import("../SyncHealthSummary"); }, 20_000);
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-23T12:00:00Z")); h.fetched.mockClear(); h.live.mockClear(); h.configs = {}; h.health = undefined; cache = new Map(); h.me = { agentPaired: true, agentLastSeenAt: new Date().toISOString(), games: { total: 12345, latest: "2026-10-23T11:58:00Z" } }; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-function mount() { return render(<AgentSyncPill />, { wrapper: ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig> }); }
+function mount(shortOnNarrow = false) { return render(<AgentSyncPill shortOnNarrow={shortOnNarrow} />, { wrapper: ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig> }); }
 it("uses heartbeat state and exposes connected transport only as secondary detail", () => {
   mount(); const pill = screen.getByRole("button", { name: /Agent online · 12,345 games · latest game 2 min ago/ });
   expect(h.live).not.toHaveBeenCalled(); expect(screen.queryByText("Polling")).toBeNull(); fireEvent.click(pill);
@@ -28,6 +28,8 @@ it("ticks relative time with no new event and eventually marks a stale heartbeat
 });
 it("distinguishes no linked app, stale app and a loading account", () => {
   h.me!.agentPaired = false; let view = mount(); expect(screen.getByRole("button", { name: "No desktop app linked" })).toBeTruthy(); expect(screen.getByRole("link", { name: "Link your PC" })).toBeTruthy();
+  view.unmount(); cache = new Map(); view = mount(true);
+  expect(within(screen.getByRole("button", { name: "No agent linked" })).getByText("No agent")).toBeTruthy();
   view.unmount(); cache = new Map(); h.me!.agentPaired = true; h.me!.agentLastSeenAt = "2026-10-23T10:00:00Z"; view = mount(); expect(screen.getByRole("button", { name: /Agent offline · last seen 2 h ago/ })).toBeTruthy();
   view.unmount(); cache = new Map(); h.me = undefined; mount(); expect(screen.getByRole("status", { name: "Loading desktop app status" })).toBeTruthy();
 });

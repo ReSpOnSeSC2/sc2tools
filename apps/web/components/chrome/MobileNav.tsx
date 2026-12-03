@@ -33,11 +33,8 @@ export type MobileNavLink = {
    * "in"    — visible when signed in.
    * "out"   — visible only to signed-out visitors.
    * "any"   — visible to everyone.
-   * "admin" — visible when signed in AND the caller is on the admin list
-   *           (the parent decides this from the /v1/me payload and only
-   *           passes admin links through when the user qualifies).
    */
-  auth: "in" | "out" | "any" | "admin";
+  auth: "in" | "out" | "any";
   /** The desktop header shows it from xl up; the drawer always lists it. */
   wideOnly?: boolean;
 };
