@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { DailyPulse } from "@/components/analyzer/DailyPulse";
+import { DailyPulseFrame } from "@/components/analyzer/DailyPulseFrame";
 import { DashboardKpiStrip } from "@/components/analyzer/DashboardKpiStrip";
 import { LadderPulseFrame } from "@/components/analyzer/LadderPulseFrame";
 import { dailyPulseHref } from "@/lib/dailyPulseNavigation";
@@ -16,6 +16,10 @@ import { LinkButton } from "@/components/ui/Button";
 import { useInstantImport } from "@/lib/instant/useInstantImport";
 import { GuidedTours } from "@/components/onboarding/GuidedTours";
 
+const DailyPulse = dynamic(
+  () => import("@/components/analyzer/DailyPulse").then((module) => module.DailyPulse),
+  { loading: () => <DailyPulseFrame pending /> },
+);
 const LadderPulse = dynamic(
   () => import("@/components/analyzer/LadderPulse").then((module) => module.LadderPulse),
   { loading: () => <LadderPulseFrame pending /> },
