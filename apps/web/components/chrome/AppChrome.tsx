@@ -359,7 +359,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
           <Suspense fallback={null}><NavProgress onPendingChange={setNavPending} /></Suspense>
         </header>
 
-        <SiteStats variant="app" wide analyzer={isAnalyzerPath(pathname)} signedIn={isSignedIn === true} syncStatus={<SignedIn><SyncStatus compact /></SignedIn>} />
+        {pathname !== "/app" ? <SiteStats variant="app" wide analyzer={isAnalyzerPath(pathname)} signedIn={isSignedIn === true} syncStatus={<SignedIn><SyncStatus compact /></SignedIn>} /> : null}
         <SignedIn><PracticeChip /></SignedIn>
 
         <main

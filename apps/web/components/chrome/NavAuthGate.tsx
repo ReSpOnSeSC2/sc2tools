@@ -13,7 +13,7 @@ import type { MobileNavLink } from "./MobileNav";
  * shows the link to signed-out visitors only.
  */
 export function NavAuthGate({ auth, children }: { auth: MobileNavLink["auth"]; children: ReactNode }) {
-  if (auth === "in" || auth === "admin") return <SignedIn>{children}</SignedIn>;
+  if (auth === "in") return <SignedIn>{children}</SignedIn>;
   if (auth === "out") return <SignedOut>{children}</SignedOut>;
   return <>{children}</>;
 }

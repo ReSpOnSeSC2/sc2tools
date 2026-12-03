@@ -17,6 +17,7 @@ vi.mock("@clerk/nextjs", () => ({
   SignedOut: ({ children }: { children: ReactNode }) => (harness.signedIn ? null : <>{children}</>),
   UserButton: Object.assign(({ children }: { children: ReactNode }) => <div><button aria-label="Account fixture" />{children}</div>, {
     MenuItems: ({ children }: { children: ReactNode }) => <ul aria-label="Header account menu">{children}</ul>,
+    Link: ({ label, href }: { label: string; href: string }) => <li><a href={href}>{label}</a></li>,
     Action: ({ label, onClick }: { label: string; onClick?: () => void }) => <li><button onClick={onClick}>{label}</button></li>,
   }),
 }));
@@ -56,20 +57,19 @@ function hrefsFor(options: Options, signedIn: boolean): string[] {
 
 describe("headerNavLinks", () => {
   it("gives signed-in players their own links and no Dashboard link", () => {
-    expect(hrefsFor({ guides: true, reviews: false, isAdmin: false }, true)).toEqual([
+    expect(hrefsFor({ guides: true, reviews: false }, true)).toEqual([
       "/tools",
       "/builds",
       "/live",
       "/guides",
       "/community",
       "/help",
-      "/settings",
     ]);
-    expect(hrefsFor({ guides: true, reviews: true, isAdmin: true }, true)).not.toContain("/app");
+    expect(hrefsFor({ guides: true, reviews: true }, true)).not.toContain("/app");
   });
 
   it("gives visitors Analyze replays, Stream Studio and Download, never an account page", () => {
-    expect(hrefsFor({ guides: true, reviews: true, isAdmin: false, tryPage: true }, false)).toEqual([
+    expect(hrefsFor({ guides: true, reviews: true, tryPage: true }, false)).toEqual([
       "/try",
       "/tools",
       "/stream-studio",
@@ -80,13 +80,13 @@ describe("headerNavLinks", () => {
       "/help",
       "/download",
     ]);
-    for (const href of hrefsFor({ guides: true, reviews: true, isAdmin: false, tryPage: true }, false)) {
+    for (const href of hrefsFor({ guides: true, reviews: true, tryPage: true }, false)) {
       expect(["/app", "/builds", "/settings", "/devices", "/welcome"]).not.toContain(href);
     }
   });
 
   it("lists /try only while Instant Analysis is open to everyone", () => {
-    expect(hrefsFor({ guides: false, reviews: false, isAdmin: false, tryPage: false }, false)).toEqual([
+    expect(hrefsFor({ guides: false, reviews: false, tryPage: false }, false)).toEqual([
       "/tools",
       "/stream-studio",
       "/live",
@@ -94,12 +94,12 @@ describe("headerNavLinks", () => {
       "/help",
       "/download",
     ]);
-    const tryLink = headerNavLinks({ guides: false, reviews: false, isAdmin: false, tryPage: true })[0];
+    const tryLink = headerNavLinks({ guides: false, reviews: false, tryPage: true })[0];
     expect(tryLink).toEqual({ href: "/try", label: "Analyze replays", auth: "out" });
   });
 
-  it("keeps Reviews after Community, Help before Settings and Admin last", () => {
-    expect(hrefsFor({ guides: true, reviews: true, isAdmin: true }, true)).toEqual([
+  it("keeps Reviews and Help after Community in the signed-in navigation", () => {
+    expect(hrefsFor({ guides: true, reviews: true }, true)).toEqual([
       "/tools",
       "/builds",
       "/live",
@@ -107,25 +107,23 @@ describe("headerNavLinks", () => {
       "/community",
       "/reviews",
       "/help",
-      "/settings",
-      "/admin",
     ]);
   });
 
   it("shows Help to everyone and holds Help and Download for the wide header", () => {
-    const links = headerNavLinks({ guides: false, reviews: false, isAdmin: false });
+    const links = headerNavLinks({ guides: false, reviews: false });
     expect(links.find((link) => link.href === "/help")).toEqual({ href: "/help", label: "Help", auth: "any", wideOnly: true });
     expect(links.filter((link) => link.wideOnly).map((link) => link.href)).toEqual(["/help", "/download"]);
   });
 
   it("never links the retired /meta radar", () => {
     for (const guides of [true, false]) {
-      expect(headerNavLinks({ guides, reviews: true, isAdmin: true, tryPage: true }).map((l) => l.href)).not.toContain("/meta");
+      expect(headerNavLinks({ guides, reviews: true, tryPage: true }).map((l) => l.href)).not.toContain("/meta");
     }
   });
 
   it("shows Guides to signed-out visitors", () => {
-    const guides = headerNavLinks({ guides: true, reviews: false, isAdmin: false }).find(
+    const guides = headerNavLinks({ guides: true, reviews: false }).find(
       (link) => link.href === "/guides",
     );
     expect(guides).toEqual({ href: "/guides", label: "Guides", auth: "any" });
@@ -208,24 +206,34 @@ describe("Header", () => {
     expect(screen.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe("/app");
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   });
+
+  it.each([false, true])("puts account links in the avatar menu (admin: %s)", (isAdmin) => {
+    harness.signedIn = true;
+    harness.me = { isAdmin };
+    render(<Header />);
+    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(nav.queryByRole("link", { name: "Admin" })).toBeNull();
+    const menu = within(screen.getByRole("list", { name: "Header account menu" }));
+    expect(menu.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+    expect(menu.queryByRole("link", { name: "Admin" })?.getAttribute("href")).toBe(isAdmin ? "/admin" : undefined);
+  });
 });
 
 describe("headerLinkCommands", () => {
-  const options = { guides: true, reviews: true, isAdmin: false, tryPage: true };
+  const options = { guides: true, reviews: true, tryPage: true };
   it("keys each header link like the app's NAV_ENTRY for the same page", () => {
-    const signedIn = headerLinkCommands(headerNavLinks(options), { signedIn: true, isAdmin: false });
+    const signedIn = headerLinkCommands(headerNavLinks(options), { signedIn: true });
     expect(signedIn.map((row) => [row.key, row.href])).toEqual([
       ["tools", "/tools"], ["unit-tier-lists", "/unit-tier-lists"],
       ["clip-wall", "/clip-wall"], ["builds-library", "/builds"], ["live", "/live"],
       ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
-      ["help", "/help"], ["settings", "/settings"],
+      ["help", "/help"],
     ]);
-    const visitor = headerLinkCommands(headerNavLinks(options), { signedIn: false, isAdmin: false });
+    const visitor = headerLinkCommands(headerNavLinks(options), { signedIn: false });
     expect(visitor.map((row) => row.key)).toEqual(["try", "tools", "unit-tier-lists", "clip-wall",
       "stream-studio-page", "live", "guides", "community", "reviews", "help", "download"]);
     expect(visitor.find((row) => row.key === "live")).toMatchObject({ label: "Streams", description: expect.stringContaining("Twitch and Kick") });
-    const admin = headerLinkCommands(headerNavLinks({ ...options, isAdmin: true }), { signedIn: true, isAdmin: true });
-    expect(admin.at(-1)).toEqual({ key: "admin", href: "/admin", label: "Admin" });
   });
 });
 

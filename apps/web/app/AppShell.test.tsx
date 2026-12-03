@@ -8,7 +8,6 @@ const route = vi.hoisted(() => ({
   getToken: async () => null,
   clerkRenders: vi.fn(),
   router: { push: vi.fn() },
-  syncAnalyticsPage: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -60,13 +59,10 @@ vi.mock("@/components/CookieBanner", () => ({
   CookieBanner: () => <div data-testid="cookie-banner" />,
 }));
 
-// Spy: the shell reports each navigation to analytics (lib/analytics/gtag).
-vi.mock("@/lib/analytics/gtag", () => ({
-  syncAnalyticsPage: route.syncAnalyticsPage,
-}));
-
 vi.mock("@/components/analytics/GoogleAnalytics", () => ({
-  GoogleAnalytics: () => <div data-testid="google-analytics" />,
+  GoogleAnalytics: ({ accountSignals = true }: { accountSignals?: boolean }) => (
+    <div data-testid="google-analytics" data-account-signals={String(accountSignals)} />
+  ),
 }));
 
 vi.mock("@/components/pwa/ServiceWorkerRegister", () => ({
@@ -99,7 +95,6 @@ afterEach(() => {
   route.pathname = "/app";
   route.signedIn = false;
   route.clerkRenders.mockClear();
-  route.syncAnalyticsPage.mockClear();
   window.history.pushState({}, "", "/");
   window.localStorage.removeItem("sc2tools.analyticsConsent.v1");
   delete window.gtag;
@@ -120,8 +115,6 @@ describe("isolated broadcast and local recap routes", () => {
     "/balance/claim",
     "/balance/verdict",
     "/permit",
-    "/card/report/summary",
-    "/card/r%65port/%73ummary",
   ])("renders %s without Clerk or normal site chrome", (pathname) => {
     renderAt(pathname);
 
@@ -142,6 +135,20 @@ describe("isolated broadcast and local recap routes", () => {
     expect(screen.getByTestId("route-content").closest("main")).toBeTruthy();
   });
 });
+
+it.each(["/card/report/summary", "/card/report/compare", "/card/r%65port/%73ummary"])(
+  "mounts consent-aware analytics without account signals or site chrome on %s",
+  (pathname) => {
+    renderAt(pathname);
+
+    expect(screen.getByTestId("route-content").closest("main")).toBeTruthy();
+    expect(screen.getByTestId("google-analytics").getAttribute("data-account-signals")).toBe("false");
+    expect(route.clerkRenders).not.toHaveBeenCalled();
+    for (const id of ["site-header", "site-footer", "cookie-banner", "service-worker", "realtime-provider", "site-stats", "site-presence"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+  },
+);
 
 it("runs Humdingers under Clerk for account saves with nothing drawn over the game", () => {
   renderAt("/play/humdingers");
@@ -360,26 +367,27 @@ describe("shared player replay routes", () => {
   );
 });
 
-describe("analytics page state", () => {
-  // gtag.js outlives the page that loaded it, so every surface reports its
-  // address: tracked ones to be normalized, untracked ones to be silenced.
+describe("analytics on excluded surfaces", () => {
   it.each([
-    "/",
-    "/app",
     "/status",
+    "/play/humdingers",
     "/admin/users",
+    "/wrapped",
+    "/career",
     "/overlay/secret-token",
     "/dock/secret-token",
     "/players/reaver-7a6b5c4d3e/replays",
-  ])("syncs analytics with %s whether or not it mounts the tracker", (pathname) => {
-    window.history.pushState({}, "", `${pathname}?tab=games`);
-    renderAt(pathname);
+  ])("silences a previously loaded Google tag on navigation to %s", (pathname) => {
+    const disableFlag = `ga-disable-${GA_MEASUREMENT_ID}` as const;
+    window.localStorage.setItem("sc2tools.analyticsConsent.v1", "granted");
+    window.history.pushState({}, "", "/app");
+    window[disableFlag] = false;
 
-    expect(route.syncAnalyticsPage.mock.calls).toEqual([[pathname, "?tab=games"]]);
-  });
-
-  it.each(["/admin/users", "/wrapped", "/career"])("follows a client-side move onto %s", (pathname) => {
     const view = renderAt("/app");
+    expect(screen.getByTestId("google-analytics").getAttribute("data-account-signals")).toBe("true");
+    expect(window[disableFlag]).toBe(false);
+
+    window.history.pushState({}, "", `${pathname}?tab=games`);
     route.pathname = pathname;
     view.rerender(
       <AppShell>
@@ -388,12 +396,6 @@ describe("analytics page state", () => {
     );
 
     expect(screen.queryByTestId("google-analytics")).toBeNull();
-    expect(route.syncAnalyticsPage.mock.calls.map(([path]) => path)).toEqual(["/app", pathname]);
-  });
-
-  it("waits until the router supplies a pathname", () => {
-    renderAt(null);
-
-    expect(route.syncAnalyticsPage).not.toHaveBeenCalled();
+    expect(window[disableFlag]).toBe(true);
   });
 });

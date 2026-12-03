@@ -42,7 +42,6 @@ vi.mock("@/app/admin/components/AdminFragments", () => ({ ForbiddenCard: () => n
 vi.mock("@/app/admin/components/AdminEventRow", () => ({ AdminEventRow: () => <li>Live durable event</li> }));
 
 import { RealtimeProvider } from "./RealtimeProvider";
-import { SyncStatus } from "@/components/SyncStatus";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CoachingBookingAlert } from "@/components/chrome/CoachingBookingAlert";
 import { BuildCheckInProvider, useBuildCheckInRevision } from "@/components/build-checkin/BuildCheckInProvider";
@@ -73,7 +72,6 @@ afterEach(() => { cleanup(); act(() => vi.runOnlyPendingTimers()); vi.useRealTim
 it("mounts every current user and admin consumer on one socket and fans out reconnects, live events and one shared chart refresh", async () => {
   const corpusCalls = () => h.apiCall.mock.calls.filter(([, path]) => String(path).startsWith("/v1/games/analysis-corpus?"));
   const view = render(<RealtimeProvider>
-    <SyncStatus total={5} latest={null} userId="admin" />
     <NotificationBell /><CoachingBookingAlert />
     <NotificationsCenter /><SiteIncidentBanner /><WhatsNewButton />
     <BuildCheckInProvider><CheckIn /></BuildCheckInProvider>

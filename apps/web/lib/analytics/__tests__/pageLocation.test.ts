@@ -16,11 +16,16 @@ describe("isUntrackedPath", () => {
     "/admin/users/346d2a86/opponents",
     "/overlay/tok123",
     "/overlay/tok123/scene/between-games",
-      "/overlay/match-room",
-      "/%6Fverlay/match%2Droom",
+    "/overlay/match-room",
+    "/%6Fverlay/match%2Droom",
     "/dock/tok123",
+    "/%64ock/tok123",
     "/wrapped",
     "/career",
+    "/status",
+    "/%73tatus",
+    "/play/humdingers",
+    "/play/humdingers.html",
     "/balance",
     "/balance/claim",
     "/balance/verdict",
@@ -28,6 +33,7 @@ describe("isUntrackedPath", () => {
     "/match/room",
     "/match/%72oom",
     "/players/reaver-7a6b/replays",
+    "/players/reaver-7a6b/%72eplays",
     "/players/reaver-7a6b/replays/01J",
     "/p/legacy-share/replays",
     "/p/synthetic-handle-0123456789/live",
@@ -35,7 +41,7 @@ describe("isUntrackedPath", () => {
     expect(isUntrackedPath(path)).toBe(true);
   });
 
-  it.each(["/", "/app", "/guides/pvz", "/match", "/administration", "/overlays", "/players/reaver/replays-archive"])(
+  it.each(["/", "/app", "/guides/pvz", "/match", "/administration", "/overlays", "/status-history", "/play/humdingers-guide", "/players/reaver/replays-archive"])(
     "reports %s",
     (path) => {
       expect(isUntrackedPath(path)).toBe(false);
@@ -51,10 +57,18 @@ describe("analyticsPageTitle", () => {
   it.each([
     ["/app/game/test-id", "/app/game/:gameId"],
     ["/app/sessions/test-id", "/app/sessions/:sessionId"],
+    ["/app/streams/test-id", "/app/streams/:id"],
+    ["/app/reports/weekly/2026-W45", "/app/reports/weekly/:week"],
     ["/app/opponents/test-id", "/app/opponents/:pulseId"],
     ["/builds/test-id", "/builds/:slug"],
     ["/community/opponents/test-id", "/community/opponents/:pulseId"],
     ["/community/authors/test-id", "/community/authors/:userId"],
+    ["/players/private-name", "/players/:player"],
+    ["/players/private-name/streams/private-stream", "/players/:player/streams/:id"],
+    ["/p/old-handle", "/p/:handle"],
+    ["/reviews/private-review", "/reviews/:id"],
+    ["/sign-in/factor-one", "/sign-in"],
+    ["/sign-up/verify-email-address", "/sign-up"],
     ["/card/report/summary", "/card/:type/:class"],
     ["/b/curated-opening", "/b/:alias"],
     ["/g/test-id", "/g/:token"],
@@ -66,7 +80,7 @@ describe("analyticsPageTitle", () => {
     expect(analyticsPageTitle("/builds/test-id/private-suffix")).toBe("/builds/:slug");
   });
 
-  it.each(["/pricing", "/players/private-name", "/community/builds/private-name"])(
+  it.each(["/pricing", "/builds/import", "/builds/learn", "/reviews/mine", "/community/builds/public-name"])(
     "uses the site name when %s has no route template",
     (path) => expect(analyticsPageTitle(path)).toBe("SC2 Tools"),
   );
@@ -89,19 +103,43 @@ describe("normalizePagePath", () => {
     expect(normalizePagePath("/app/opponents")).toBe("/app/opponents");
     expect(normalizePagePath("/guides/pvt/robo-first")).toBe("/guides/pvt/robo-first");
     expect(normalizePagePath("/community/builds/pvt-3-gate-e2d2dc")).toBe("/community/builds/pvt-3-gate-e2d2dc");
+    expect(normalizePagePath("/help/install-the-desktop-agent")).toBe("/help/install-the-desktop-agent");
+  });
+
+  it.each([
+    ["/app/%73treams/private-id", "/app/streams/:id"],
+    ["/app/reports/weekly/2026-W45", "/app/reports/weekly/:week"],
+    ["/players/private-name", "/players/:player"],
+    ["/players/private%2Fname/streams/private-stream", "/players/:player/streams/:id"],
+    ["/p/old-handle", "/p/:handle"],
+    ["/reviews/private-review", "/reviews/:id"],
+    ["/sign-in/factor-one/private-value", "/sign-in"],
+    ["/sign-up/verify-email-address", "/sign-up"],
+    ["/builds/private-id/private-suffix", "/builds/:slug"],
+    ["/builds/import", "/builds/import"],
+    ["/builds/learn", "/builds/learn"],
+    ["/reviews/mine", "/reviews/mine"],
+  ])("reports %s as %s", (path, expected) => {
+    expect(normalizePagePath(path)).toBe(expected);
   });
 });
 
 describe("analyticsSearch", () => {
   it("keeps attribution parameters and drops everything else", () => {
     expect(analyticsSearch("?tab=opponents&opponent=2-S2-1-1&utm_source=reddit&utm_medium=social")).toBe(
-      "?utm_source=reddit&utm_medium=social",
+      "?utm_medium=social&utm_source=reddit",
     );
     expect(analyticsSearch("?gclid=abc&opponentName=TcUltimate")).toBe("?gclid=abc");
   });
 
   it("keeps the PWA launch marker", () => {
     expect(analyticsSearch("?source=pwa")).toBe("?source=pwa");
+    expect(analyticsSearch("?source=private-channel&source=pwa")).toBe("?source=pwa");
+    expect(analyticsSearch("?source=private-channel")).toBe("");
+  });
+
+  it("serializes attribution keys in the same order across navigations", () => {
+    expect(analyticsSearch("?utm_source=reddit&gclid=one")).toBe(analyticsSearch("?gclid=one&utm_source=reddit"));
   });
 
   it("returns an empty string when nothing is left", () => {
@@ -151,7 +189,7 @@ describe("analyticsReferrer", () => {
     expect(analyticsReferrer(`${SITE}/guides`, SITE)).toBe(`${SITE}/guides`);
   });
 
-  it.each(["/admin/users/346d2a86", "/overlay/secret-token", "/dock/secret-token?mode=live", "/players/abc/replays"])(
+  it.each(["/admin/users/346d2a86", "/overlay/secret-token", "/dock/secret-token?mode=live", "/players/abc/replays", "/status", "/play/humdingers"])(
     "cuts an untracked page on this site down to the site root (%s)",
     (path) => {
       expect(analyticsReferrer(`${SITE}${path}`, SITE)).toBe(`${SITE}/`);

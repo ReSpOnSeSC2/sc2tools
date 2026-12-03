@@ -644,9 +644,8 @@ h4 {
   }
 
   .hud-label {
+    @apply text-micro;
     font-family: theme("fontFamily.sans");
-    font-size: 0.75rem;
-    line-height: 1rem;
     font-weight: 650;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -801,13 +800,10 @@ h4 {
   line-height: 1.5rem;
 }
 .t-caption {
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  @apply text-caption;
 }
 .t-micro {
-  font-size: 0.75rem;
-  line-height: 1rem;
-  letter-spacing: 0.02em;
+  @apply text-micro;
 }
 .t-mono {
   font-family: theme("fontFamily.mono");
@@ -826,9 +822,8 @@ h4 {
 
 /* Uppercase label in the body face — the HUD eyebrow. */
 .overline {
+  @apply text-micro;
   font-family: theme("fontFamily.sans");
-  font-size: 0.75rem;
-  line-height: 1rem;
   font-weight: 650;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -869,9 +864,8 @@ h4 {
  * Command Glass system; the class names stay so markup keeps working.)
  * ============================================================ */
 .kicker {
+  @apply text-micro;
   font-family: theme("fontFamily.sans");
-  font-size: 0.75rem;
-  line-height: 1rem;
   font-weight: 650;
   letter-spacing: 0.16em;
   text-transform: uppercase;

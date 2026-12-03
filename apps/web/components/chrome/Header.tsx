@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AuthContextLink } from "@/components/auth/AuthContextLink";
 import { usePathname } from "next/navigation";
 import { SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
-import { Menu, Monitor } from "lucide-react";
+import { Menu, Monitor, Settings, Shield } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { LinkButton, buttonClasses } from "@/components/ui/Button";
 import { ThemeDialog } from "@/components/ui/ThemeChoice";
@@ -35,9 +35,8 @@ import { TOOLS_PATH } from "@/lib/tools/navigation";
  *     header is sticky regardless).
  *   - The hamburger opens MobileNav (also includes a ThemeToggle so
  *     touch users keep parity with desktop).
- *   - The "Admin" link is appended only when /v1/me reports the
- *     signed-in user is on SC2TOOLS_ADMIN_USER_IDS. SWR dedupes the
- *     /me call against the rest of the SPA so this costs nothing.
+ *   - The avatar menu includes Settings and, when /v1/me reports
+ *     admin access, Admin.
  *   - Signed-out visitors get the public pages plus Sign in / Get
  *     started; signed-in players get their own links plus an
  *     "Open app" pill to /app.
@@ -63,7 +62,6 @@ export function Header() {
   const navLinks = useMemo(() => headerNavLinks({
     guides: guidesEnabled(),
     reviews: reviewsVisible(isAdmin),
-    isAdmin: isAdmin === true,
     tryPage: getInstantImportMode() === "all",
   }), [isAdmin]);
   const commandSearch = useCommandSearch(), commandOwner = commandSearch?.ownerKey ?? null, signedIn = Boolean(commandOwner);
@@ -73,7 +71,7 @@ export function Header() {
   const commandChrome = useMemo(() => ({ ownerKey: commandOwner, defaultSettingsAvailable: signedIn,
     navigation: commandOwner
       ? signedInCommandNavigation({ isAdmin: isAdmin === true, reviews: reviewsVisible(isAdmin), guides: guidesEnabled() })
-      : headerLinkCommands(navLinks, { signedIn: false, isAdmin: false }) }),
+      : headerLinkCommands(navLinks, { signedIn: false }) }),
   [commandOwner, signedIn, isAdmin, navLinks]);
   useCommandChrome(commandChrome);
 
@@ -153,6 +151,10 @@ export function Header() {
                   },
                 }}
               ><UserButton.MenuItems>
+                <UserButton.Link label="Settings" labelIcon={<Settings className="h-4 w-4" aria-hidden />} href="/settings" />
+                {isAdmin === true && (
+                  <UserButton.Link label="Admin" labelIcon={<Shield className="h-4 w-4" aria-hidden />} href="/admin" />
+                )}
                 <UserButton.Action label="Appearance" labelIcon={<Monitor className="h-4 w-4" aria-hidden />} onClick={() => setAppearanceOpen(true)} />
                 <UserButton.Action label="manageAccount" />
                 <UserButton.Action label="signOut" />

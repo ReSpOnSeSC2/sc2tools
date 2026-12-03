@@ -35,7 +35,7 @@ import { formatNumber } from "@/lib/i18n/format";
 // Keep the live session in its first-render slot while its real request/UI module loads.
 const CurrentSessionCard = dynamic(
   () => import("@/components/sessions/CurrentSessionCard").then(module => module.CurrentSessionCard),
-  { loading: () => <div data-testid="kpi-today-session" className="col-span-2 min-w-0 lg:col-span-1"><Card><p role="status">Loading session view…</p><Skeleton rows={4} /></Card></div> },
+  { loading: () => <div data-testid="kpi-today-session" className="min-w-0"><Card><p role="status">Loading session view…</p><Skeleton rows={4} /></Card></div> },
 );
 
 /** Hero tier: the KPI cards sit one step above the quiet cards below. */
@@ -195,115 +195,115 @@ export function DashboardKpiStrip() {
   const streakStatus = kpiStatus(streakResp);
   const rangeStatus = kpiStatus(selectedRangeSeries);
 
-  // The full-width session must not set the height of both mobile stat rows.
   return (
     <div
-      className="grid auto-rows-auto grid-cols-2 gap-3 lg:auto-rows-fr lg:grid-cols-5 [&_.font-display]:tracking-tight"
+      className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] [&_.font-display]:tracking-tight"
       data-testid="dashboard-kpi-strip"
     >
       <CurrentSessionCard />
-
-      <StatCard
-        label={
-          <WinRateLabel
-            currentPreset={wrPreset}
-            onPick={onPickWrPreset}
-            seasons={seasons}
-          />
-        }
-        value={
-          wrStatus !== "ready" ? (
-            "—"
-          ) : wrStats.totalGames > 0 ? (
-            <span style={{ color: wrColor(wrStats.winRate, wrStats.totalGames) }}>
-              {pct1(wrStats.winRate)}
-            </span>
-          ) : (
-            "0"
-          )
-        }
-        hint={
-          <>
-            {wrStatus !== "ready" ? (
-              <KpiPendingHint status={wrStatus} what="your win rate" q={wrSeries} />
-            ) : wrStats.totalGames > 0 ? (
-              `${wrStats.wins}–${wrStats.losses} over ${wrStats.totalGames} games`
-            ) : (
-              "No games in this window"
-            )}
-            {/* This card keeps its own timeframe (the menu by its label),
-                so a date range picked in the filter bar leaves it as is. */}
-            <span className="mt-0.5 block text-micro text-text-dim">
-              Own timeframe · ignores date, matchup, region and Strategies filters
-            </span>
-          </>
-        }
-        size="md"
-        className={`${HERO_CARD} aurora-ring !border-transparent`}
-      />
-
-      <StatCard
-        label="Active streak"
-        value={
-          streakStatus !== "ready" ? (
-            "—"
-          ) : streak.count > 0 && streak.kind ? (
-            <span
-              className={
-                streak.kind === "win" ? "text-success" : "text-danger"
-              }
-            >
-              {streak.kind === "win" ? "W" : "L"}
-              <span className="ml-0.5 tabular-nums">{streak.count}</span>
-            </span>
-          ) : (
-            "0"
-          )
-        }
-        hint={
-          streakStatus !== "ready" ? (
-            <KpiPendingHint status={streakStatus} what="your streak" q={streakResp} />
-          ) : streak.count > 0 && streak.kind ? (
-            streak.kind === "win" ? (
-              "Riding a win streak"
-            ) : (
-              "Reset, review, re-queue"
-            )
-          ) : (
-            "Tied or no recent games"
-          )
-        }
-        size="md"
-        className={HERO_CARD}
-      />
-      <MmrPerRegionStat />
-      <StatCard
-        label="Games in range"
-        value={
-          rangeStatus === "ready" ? (
-            <span className="tabular-nums">
-              {formatNumber(selectedRangeTotal)}
-            </span>
-          ) : (
-            "—"
-          )
-        }
-        hint={
-          // The label names the filters, not the answer, so it stays up
-          // while the count loads.
-          rangeStatus === "failed" ? (
-            <KpiPendingHint
-              status={rangeStatus}
-              what="games in range"
-              q={selectedRangeSeries}
+      <div className="grid min-w-0 grid-cols-2 gap-3" data-testid="dashboard-kpi-stats">
+        <StatCard
+          label={
+            <WinRateLabel
+              currentPreset={wrPreset}
+              onPick={onPickWrPreset}
+              seasons={seasons}
             />
-          ) : (
-            <span>Uses filters · {selectedRangeLabel}</span>
-          )
-        }
-        size="md"
-        className={HERO_CARD}
-      />
+          }
+          value={
+            wrStatus !== "ready" ? (
+              "—"
+            ) : wrStats.totalGames > 0 ? (
+              <span style={{ color: wrColor(wrStats.winRate, wrStats.totalGames) }}>
+                {pct1(wrStats.winRate)}
+              </span>
+            ) : (
+              "0"
+            )
+          }
+          hint={
+            <>
+              {wrStatus !== "ready" ? (
+                <KpiPendingHint status={wrStatus} what="your win rate" q={wrSeries} />
+              ) : wrStats.totalGames > 0 ? (
+                `${wrStats.wins}–${wrStats.losses} over ${wrStats.totalGames} games`
+              ) : (
+                "No games in this window"
+              )}
+              {/* This card keeps its own timeframe (the menu by its label),
+                  so a date range picked in the filter bar leaves it as is. */}
+              <span className="mt-0.5 block text-micro text-text-dim">
+                Own timeframe · ignores date, matchup, region and Strategies filters
+              </span>
+            </>
+          }
+          size="md"
+          className={`${HERO_CARD} aurora-ring !border-transparent`}
+        />
+
+        <StatCard
+          label="Active streak"
+          value={
+            streakStatus !== "ready" ? (
+              "—"
+            ) : streak.count > 0 && streak.kind ? (
+              <span
+                className={
+                  streak.kind === "win" ? "text-success" : "text-danger"
+                }
+              >
+                {streak.kind === "win" ? "W" : "L"}
+                <span className="ml-0.5 tabular-nums">{streak.count}</span>
+              </span>
+            ) : (
+              "0"
+            )
+          }
+          hint={
+            streakStatus !== "ready" ? (
+              <KpiPendingHint status={streakStatus} what="your streak" q={streakResp} />
+            ) : streak.count > 0 && streak.kind ? (
+              streak.kind === "win" ? (
+                "Riding a win streak"
+              ) : (
+                "Reset, review, re-queue"
+              )
+            ) : (
+              "Tied or no recent games"
+            )
+          }
+          size="md"
+          className={HERO_CARD}
+        />
+        <MmrPerRegionStat />
+        <StatCard
+          label="Games in range"
+          value={
+            rangeStatus === "ready" ? (
+              <span className="tabular-nums">
+                {formatNumber(selectedRangeTotal)}
+              </span>
+            ) : (
+              "—"
+            )
+          }
+          hint={
+            // The label names the filters, not the answer, so it stays up
+            // while the count loads.
+            rangeStatus === "failed" ? (
+              <KpiPendingHint
+                status={rangeStatus}
+                what="games in range"
+                q={selectedRangeSeries}
+              />
+            ) : (
+              <span>Uses filters · {selectedRangeLabel}</span>
+            )
+          }
+          size="md"
+          className={HERO_CARD}
+        />
+      </div>
     </div>
   );
 }

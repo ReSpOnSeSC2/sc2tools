@@ -18,39 +18,43 @@ async function fetchActivity(url: string) {
 }
 
 /** Public aggregates, shared by the marketing site and the app shell. */
-export function SiteStats({ wide = false, syncStatus, variant = "marketing", signedIn = false, analyzer = false, sameOrigin = false }: {
-  variant?: "marketing" | "app";
+export function SiteStats({ wide = false, syncStatus, variant = "marketing", signedIn = false, analyzer = false, sameOrigin = false, controls, children }: {
+  variant?: "marketing" | "app" | "toolbar";
   signedIn?: boolean;
   analyzer?: boolean;
   wide?: boolean;
   syncStatus?: ReactNode;
+  controls?: ReactNode;
+  children?: ReactNode;
   /** Local replay demos keep aggregate reads on the website origin too. */
   sameOrigin?: boolean;
 }) {
+  const app = variant !== "marketing";
+  const toolbar = variant === "toolbar";
   const detailsId = useId();
   const [appStatsVisible, setAppStatsVisible] = useState(false);
   useEffect(() => {
-    if (variant !== "app") return;
+    if (!app) return;
     // App community counts are hidden below Tailwind's xl breakpoint.
     const media = window.matchMedia?.("(min-width:1280px)");
     const update = () => setAppStatsVisible(media?.matches === true);
     update();
     media?.addEventListener("change", update);
     return () => media?.removeEventListener("change", update);
-  }, [variant]);
+  }, [app]);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
-    if (variant !== "app") return;
+    if (!app) return;
     try { setExpanded(localStorage.getItem("sc2tools:activity-details:v1") === "expanded"); } catch { /* Default collapsed. */ }
-  }, [variant]);
+  }, [app]);
   const toggle = () => setExpanded((current) => {
     const next = !current;
-    if (variant === "app") try { localStorage.setItem("sc2tools:activity-details:v1", next ? "expanded" : "collapsed"); } catch { /* Keep the view. */ }
+    if (app) try { localStorage.setItem("sc2tools:activity-details:v1", next ? "expanded" : "collapsed"); } catch { /* Keep the view. */ }
     return next;
   });
   const [now, setNow] = useState(() => Date.now());
   const statsUrl = sameOrigin ? "/api/site/stats" : siteStatsUrl();
-  const { data, error, isLoading } = useSWR(variant === "app" && !appStatsVisible ? null : statsUrl, fetchActivity, {
+  const { data, error, isLoading } = useSWR(app && !appStatsVisible ? null : statsUrl, fetchActivity, {
     refreshInterval: REFRESH_MS,
     dedupingInterval: 10_000,
     refreshWhenHidden: false,
@@ -83,10 +87,24 @@ export function SiteStats({ wide = false, syncStatus, variant = "marketing", sig
         ? "Some counts unavailable"
         : "Updates every 30 seconds";
 
-  if (variant === "app") return <section aria-label="App activity" className={`border-b border-border bg-bg-surface/30 ${signedIn ? analyzer ? "block" : "hidden md:block" : "hidden xl:block"}`}>
-    <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-6 lg:px-8"><div className="flex min-h-9 items-center justify-between gap-2">{signedIn ? <div className="min-w-0">{syncStatus}</div> : <span />}
-      <button type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={toggle} className="ml-auto hidden min-h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-caption text-text-muted hover:bg-bg-subtle/70 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent xl:inline-flex">Community · {unavailable || data?.activeUsers == null ? "unavailable" : `${COMPACT_NUMBER_FORMAT.format(data.activeUsers)} online`}<ChevronDown className={`h-3 w-3 ${expanded ? "rotate-180" : ""}`} aria-hidden /></button>
-    </div><div id={detailsId} hidden={!expanded} className="border-t border-border py-3"><div className="hidden xl:block"><p className="mb-2 text-caption text-text-muted">{status}</p><dl className="flex flex-wrap gap-6">{values.map(({ label, value }) => <div key={label}><dt className="text-caption text-text-muted">{label}</dt><dd className="font-mono text-caption text-text">{value == null || unavailable ? "—" : NUMBER_FORMAT.format(value)}</dd></div>)}</dl></div></div></div>
+  if (app) return <section aria-label={toolbar ? "Today controls" : "App activity"} className={toolbar
+    ? "min-w-0 rounded-xl border border-line bg-bg-surface/30 px-2 sm:px-3"
+    : `border-b border-border bg-bg-surface/30 ${signedIn ? analyzer ? "block" : "hidden md:block" : "hidden xl:block"}`}
+  >
+    <div className={toolbar ? undefined : "mx-auto w-full max-w-[1680px] px-4 sm:px-6 lg:px-8"}>
+      <div className={toolbar ? "flex min-h-11 flex-wrap items-center gap-x-2" : "flex min-h-9 items-center justify-between gap-2"}>
+        {signedIn ? <div className={toolbar ? "mr-auto min-w-0" : "min-w-0"}>{syncStatus}</div> : <span />}
+        <button type="button" aria-expanded={expanded} aria-controls={detailsId} onClick={toggle} className="ml-auto hidden min-h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-caption text-text-muted hover:bg-bg-subtle/70 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent xl:inline-flex">Community · {unavailable || data?.activeUsers == null ? "unavailable" : `${COMPACT_NUMBER_FORMAT.format(data.activeUsers)} online`}<ChevronDown className={`h-3 w-3 ${expanded ? "rotate-180" : ""}`} aria-hidden /></button>
+        {controls}
+      </div>
+      <div id={detailsId} hidden={!expanded}>
+        <div className="hidden border-t border-border py-3 xl:block">
+          <p className="mb-2 text-caption text-text-muted">{status}</p>
+          <dl className="flex flex-wrap gap-6">{values.map(({ label, value }) => <div key={label}><dt className="text-caption text-text-muted">{label}</dt><dd className="font-mono text-caption text-text">{value == null || unavailable ? "—" : NUMBER_FORMAT.format(value)}</dd></div>)}</dl>
+        </div>
+      </div>
+      {children}
+    </div>
   </section>;
 
   const marketingValues = values.filter(({ value, floor }) => value == null || value >= floor);

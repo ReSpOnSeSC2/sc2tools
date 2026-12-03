@@ -8,7 +8,7 @@
  * fake client (``clientFactory``) that returns canned ``runReport`` /
  * ``runRealtimeReport`` payloads shaped exactly like the real API
  * (``rows[].dimensionValues[].value`` / ``metricValues[].value``). That
- * lets us pin the row-shaping, totals roll-up, and delta math without
+ * lets us pin the row-shaping, headline totals, and delta math without
  * any network or credentials.
  */
 
@@ -68,12 +68,18 @@ function fakeClient() {
       if (dimName === "country") {
         return report([[["United States"], [18]], [["Germany"], [9]]]);
       }
-      // No dimensions → the prior-period totals report.
+      // Reports without dimensions return the provider's period totals.
+      if (req.dateRanges[0].endDate === "today") {
+        return report([[[], [24, 10, 30, 80, 0.62, 72]]]);
+      }
       return report([[[], [12, 3, 14, 28, 0.4, 55]]]);
     }),
-    runRealtimeReport: jest.fn(async () =>
-      report([[["United States"], [3]], [["Canada"], [2]]]),
-    ),
+    runRealtimeReport: jest.fn(async (req) => {
+      if (req.dimensions?.[0].name === "country") {
+        return report([[["United States"], [3]], [["Canada"], [2]]]);
+      }
+      return report([[[], [7]]]);
+    }),
   };
 }
 
@@ -93,24 +99,24 @@ describe("AnalyticsService.summary", () => {
     });
   });
 
-  it("rolls the daily series up into headline totals", async () => {
+  it("uses provider totals for unique users and session-weighted rates", async () => {
     const out = await svc.summary({ days: 28 });
     expect(out.configured).toBe(true);
     expect(out.range.days).toBe(28);
-    // 10+20 active users, 4+6 new, 12+18 sessions, 30+50 views.
-    expect(out.totals.activeUsers).toBe(30);
-    expect(out.totals.newUsers).toBe(10);
-    expect(out.totals.sessions).toBe(30);
-    expect(out.totals.screenPageViews).toBe(80);
-    // Rates are averaged across the two days.
-    expect(out.totals.engagementRate).toBeCloseTo(0.6, 5);
-    expect(out.totals.averageSessionDuration).toBeCloseTo(70, 5);
+    expect(out.timeseries.map(({ activeUsers }) => activeUsers)).toEqual([10, 20]);
+    expect(out.totals).toEqual({
+      activeUsers: 24,
+      newUsers: 10,
+      sessions: 30,
+      screenPageViews: 80,
+      engagementRate: 0.62,
+      averageSessionDuration: 72,
+    });
   });
 
   it("computes prior-period deltas as percentages", async () => {
     const out = await svc.summary({ days: 28 });
-    // activeUsers 30 vs prior 12 → +150%.
-    expect(out.deltas.activeUsers).toBeCloseTo(150, 1);
+    expect(out.deltas.activeUsers).toBe(100);
     expect(out.previous.activeUsers).toBe(12);
   });
 
@@ -188,15 +194,27 @@ describe("AnalyticsService traffic sources", () => {
 });
 
 describe("AnalyticsService.realtime", () => {
-  it("sums active users across the per-country rows", async () => {
+  it("uses the global total and returns the top country rows separately", async () => {
+    const client = fakeClient();
     const svc = new AnalyticsService({
       config: ENABLED_CONFIG,
-      clientFactory: fakeClient,
+      clientFactory: () => client,
     });
-    const out = await svc.realtime();
-    expect(out.configured).toBe(true);
-    expect(out.activeUsers).toBe(5);
-    expect(out.byCountry).toHaveLength(2);
+    expect(await svc.realtime()).toEqual({
+      configured: true,
+      activeUsers: 7,
+      byCountry: [
+        { country: "United States", activeUsers: 3 },
+        { country: "Canada", activeUsers: 2 },
+      ],
+    });
+    expect(client.runRealtimeReport).toHaveBeenCalledWith({
+      property: "properties/123456789",
+      metrics: [{ name: "activeUsers" }],
+      dimensions: [{ name: "country" }],
+      orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+      limit: 8,
+    });
   });
 });
 

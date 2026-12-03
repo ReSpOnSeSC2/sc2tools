@@ -5,7 +5,6 @@ import {
   gaEvent,
   isGtagReady,
   pageview,
-  syncAnalyticsPage,
   tagSessionAsInternal,
 } from "@/lib/analytics/gtag";
 import { GA_MEASUREMENT_ID, setConsent } from "@/lib/analytics/consent";
@@ -63,7 +62,6 @@ describe("gtag wrappers", () => {
     delete window.gtag;
     expect(isGtagReady()).toBe(false);
     pageview("/");
-    syncAnalyticsPage("/");
     gaEvent("agent_download");
     expect(gtag).not.toHaveBeenCalled();
   });
@@ -85,7 +83,6 @@ describe("gtag wrappers", () => {
     expect(isGtagReady()).toBe(false);
     gaEvent("overlay_url_copied");
     pageview("/welcome");
-    syncAnalyticsPage("/welcome");
     tagSessionAsInternal();
     expect(gtag).not.toHaveBeenCalled();
     expect(optedOut()).toBe(true);
@@ -106,7 +103,7 @@ describe("gtag wrappers", () => {
   it("skips untracked surfaces", () => {
     pageview("/admin/users");
     pageview("/overlay/secret-token");
-    syncAnalyticsPage("/dock/secret-token");
+    pageview("/dock/secret-token");
     expect(gtag).not.toHaveBeenCalled();
   });
 
@@ -174,16 +171,14 @@ describe("gtag wrappers", () => {
       ]);
     });
 
-    it("resets the page title on a navigation without a page view while old metadata remains", () => {
+    it("resets the page title on a navigation while old metadata remains", () => {
       visit("/builds/test-build");
       document.title = "Private build name";
-      syncAnalyticsPage("/builds/test-build");
-      visit("/status");
-      syncAnalyticsPage("/status");
-      expect(gtag.mock.calls).toEqual([
-        ["set", { page_location: `${ORIGIN}/builds/:slug`, page_title: "/builds/:slug" }],
-        ["set", { page_location: `${ORIGIN}/status`, page_title: "SC2 Tools" }],
-      ]);
+      pageview("/builds/test-build");
+      visit("/guides");
+      pageview("/guides");
+      expect(gtag).toHaveBeenNthCalledWith(1, "set", { page_location: `${ORIGIN}/builds/:slug`, page_title: "/builds/:slug" });
+      expect(gtag).toHaveBeenNthCalledWith(3, "set", { page_location: `${ORIGIN}/guides`, page_title: "SC2 Tools" });
     });
 
     it("describes the browser's own address by default", () => {
@@ -201,7 +196,6 @@ describe("gtag wrappers", () => {
     it("send nothing and raise Google's opt-out flag", () => {
       visit("/admin/users?q=someone");
       gaEvent("agent_download");
-      syncAnalyticsPage("/admin/users", "?q=someone");
       pageview("/admin/users", "?q=someone");
       tagSessionAsInternal();
       expect(isGtagReady()).toBe(false);
@@ -218,13 +212,13 @@ describe("gtag wrappers", () => {
 
     it("hand analytics back on the next tracked page", () => {
       visit("/overlay/secret-token");
-      syncAnalyticsPage("/overlay/secret-token");
+      pageview("/overlay/secret-token");
       expect(optedOut()).toBe(true);
 
       visit("/guides");
-      syncAnalyticsPage("/guides");
+      pageview("/guides");
       expect(optedOut()).toBe(false);
-      expect(gtag.mock.calls).toEqual([["set", { page_location: `${ORIGIN}/guides`, page_title: "SC2 Tools" }]]);
+      expect(gtag).toHaveBeenCalledWith("set", { page_location: `${ORIGIN}/guides`, page_title: "SC2 Tools" });
     });
 
     it("are cut down to the site root when they are the referrer", () => {
@@ -259,15 +253,13 @@ describe("gtag wrappers", () => {
       arriveFrom(`${ORIGIN}/app/opponents/1-S2-1-5544332?q=OtherFoe`);
       visit(`${path}${search}`);
 
-      // Everything the app does on such a page: the shell syncs the page,
-      // the tracker reports it, components fire events.
-      syncAnalyticsPage(path, search);
+      // The tracker reports the page, then components fire events.
       pageview(path, search);
       gaEvent("card_shared", { content_type: "battle_card", method: "web_share" });
       gaEvent("review_requested");
       tagSessionAsInternal();
 
-      expect(gtag).toHaveBeenCalledTimes(6);
+      expect(gtag).toHaveBeenCalledTimes(5);
       const sent = JSON.stringify(gtag.mock.calls);
       for (const secret of ["SecretFoe", "OtherFoe", "9988776", "5544332", "Alcyone", "2026-11-01"]) {
         expect(sent).not.toContain(secret);

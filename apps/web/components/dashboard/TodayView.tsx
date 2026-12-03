@@ -10,6 +10,7 @@ import { viewFiltersQuery } from "@/lib/analyzerViews";
 import { AgentUpgradeNotice } from "@/components/dashboard/AgentUpgradeNotice";
 import { LiveScoutingBrief } from "@/components/scouting/LiveScoutingBrief";
 import { onboardingView, useDashboardMe } from "@/components/dashboard/AnalyzerFrame";
+import { TodayToolbar } from "@/components/dashboard/AnalyzerControls";
 import { SectionBoundary } from "@/components/ui/SectionBoundary";
 import { Card } from "@/components/ui/Card";
 import { LinkButton } from "@/components/ui/Button";
@@ -45,10 +46,9 @@ export function TodayView() {
 
   return (
     <GuidedTours id="today" ready={showChecklist} className="space-y-6 lg:space-y-8">
-      {/* Notices band: onboarding and agent upgrade sit above the fold
-          only while they have something to say (each renders nothing
-          otherwise), so a settled account opens straight on its numbers. */}
-      {showChecklist ? <SectionBoundary label="your suggested next steps"><LevelUpChecklist /></SectionBoundary> : null}
+      <TodayToolbar suggestions={showChecklist ? (
+        <SectionBoundary label="your suggested next steps"><LevelUpChecklist compact /></SectionBoundary>
+      ) : null} />
       <AgentUpgradeNotice
         initialAgent={{
           paired: me.agentPaired,

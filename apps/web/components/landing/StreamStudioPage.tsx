@@ -13,7 +13,7 @@
  */
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BookOpen, MessagesSquare, MonitorPlay, Swords, Trophy } from "lucide-react";
+import { ArrowRight, MessagesSquare, MonitorPlay, Swords, Trophy } from "lucide-react";
 import { PRODUCT_FACTS } from "@/lib/productFacts";
 import { POLL_VOTE_HINT } from "@/lib/multichat/poll";
 import { OVERLAY_CREDIT_TEXT } from "@/lib/overlayCredit";
@@ -148,15 +148,13 @@ function Hero() {
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <StreamStudioCtas />
         </div>
-        <p className="mt-4 text-caption text-text-dim">Free forever · OBS Studio and Streamlabs · The agent runs on Windows</p>
         <Link
-          href="/stream-studio/learn"
-          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-sm text-body font-semibold text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          href="/stream-studio/learn#crash-course"
+          className="mt-2 inline-flex min-h-11 items-center rounded-sm text-body font-semibold text-accent underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <BookOpen className="h-5 w-5 shrink-0" aria-hidden />
-          New here? Take the Stream Studio crash course
-          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+          Take the crash course
         </Link>
+        <p className="mt-1 text-caption text-text-dim">Free forever · OBS Studio and Streamlabs · The agent runs on Windows</p>
       </div>
       <figure className="min-w-0 lg:col-span-7">
         <Image
@@ -269,7 +267,7 @@ function FinalCta({ tryEnabled }: { tryEnabled: boolean }) {
         Put your opponent on screen before the game starts.
       </h2>
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <StreamStudioCtas />
+        <StreamStudioCtas showCourseShortcut />
         {tryEnabled ? (
           <Link
             href="/try"

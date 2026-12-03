@@ -17,14 +17,16 @@ vi.mock("@clerk/nextjs", () => ({ useAuth: () => auth,
 }));
 beforeEach(() => { auth.isLoaded = false; auth.isSignedIn = false; localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-it("preserves useful signed-out SSR while Clerk loads and shows all signed-in shortcuts", () => {
+it("renders the account actions before and after Clerk resolves", () => {
   expect(renderToString(<StreamStudioCtas />)).toContain("Download the free agent");
   const view = render(<StreamStudioCtas />); expect(screen.getByRole("link", { name: "Create a free account" })).toBeTruthy();
   auth.isLoaded = true; auth.isSignedIn = true; view.rerender(<StreamStudioCtas />);
+  expect(screen.getAllByRole("link")).toHaveLength(2);
   expect(screen.getByRole("link", { name: "Open Overlay settings" }).getAttribute("href")).toBe("/settings?tab=overlay");
   expect(screen.getByRole("link", { name: "Set up my Stream Dock" }).getAttribute("href")).toBe("/settings?tab=chat#stream-dock");
-  expect(screen.getByRole("link", { name: "Continue the crash course" }).getAttribute("href")).toBe("/stream-studio/learn#crash-course");
   expect(screen.queryByRole("link", { name: "Create a free account" })).toBeNull();
+  view.rerender(<StreamStudioCtas showCourseShortcut />);
+  expect(screen.getByRole("link", { name: "Continue the crash course" }).getAttribute("href")).toBe("/stream-studio/learn#crash-course");
 });
 it("shows shipped desktop copy and every linked feature has a real guide", () => {
   render(<StreamManagerShowcase />);

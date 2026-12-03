@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 // This boundary supplies no target ids. Every registered target comes from its actual owner below.
 vi.mock("./GuidedTours", () => ({ GuidedTours: ({ children, className, ...admission }: { children: ReactNode; className?: string; id: string; ready: boolean; recordKey?: string }) => { fixture.admissions.push(admission); return <div className={className}>{children}</div>; } }));
 vi.mock("@/components/dashboard/AnalyzerFrame", () => ({ useDashboardMe: () => ({ agentPaired: true, games: { total: fixture.games, latest: null } }), onboardingView: () => ({ checklist: fixture.firstRun }) }));
+vi.mock("@/components/SyncStatus", () => ({ SyncStatus: () => null }));
 vi.mock("@/lib/instant/useInstantImport", () => ({ useInstantImport: () => ({ enabled: false, mode: "off", loading: false }) }));
 vi.mock("@/components/dashboard/AgentUpgradeNotice", () => ({ AgentUpgradeNotice: () => null }));
 vi.mock("@/components/scouting/LiveScoutingBrief", () => ({ LiveScoutingBrief: () => null }));
@@ -77,10 +78,10 @@ describe("each tour's real target owners", () => {
     expect(screen.getByRole("link", { name: "Take the Today tour" }).getAttribute("href")).toBe("/app?tour=today");
   });
   it("uses the real compact card when complete and has no invented target when dismissed", async () => {
-    fixture.complete = true; const view = mount(<LevelUpChecklist />);
-    await screen.findByRole("link", { name: "see What's new" });
+    fixture.complete = true; const view = mount(<LevelUpChecklist compact />);
+    await screen.findByRole("button", { name: "You're all set" });
     expect(document.querySelector('[data-tour="today-next-steps"]')?.textContent).toContain("You're all set");
-    view.unmount(); fixture.dismissed = true; mount(<LevelUpChecklist />);
+    view.unmount(); fixture.dismissed = true; mount(<LevelUpChecklist compact />);
     await waitFor(() => expect(document.querySelector('[data-tour="today-next-steps"]')).toBeNull());
   });
   it("renders the game's four actual visible section/navigation targets without opening a pane", async () => {

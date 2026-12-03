@@ -31,6 +31,7 @@ vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ getToken: async () => "token
 vi.mock("@/lib/clientApi", () => ({ apiCall: vi.fn() }));
 vi.mock("@/components/AnalyzerProvider", () => ({ AnalyzerProvider: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/components/analyzer/DoctorBanner", () => ({ DoctorBanner: () => null }));
+vi.mock("@/components/SyncStatus", () => ({ SyncStatus: () => <div data-testid="sync-status" /> }));
 vi.mock("@/components/analyzer/FilterBar", () => ({ FilterBar: () => <div data-testid="filter-editor" /> }));
 vi.mock("@/components/analyzer/ActiveFilterChips", () => ({
   ActiveFilterChips: () => <div data-testid="active-filter-chips" />,
@@ -44,6 +45,7 @@ vi.mock("@/lib/instant/useInstantImport", () => ({
 vi.mock("@/lib/useUserSocket", () => ({ useUserSocket: vi.fn() }));
 
 import { AnalyzerFrame, onboardingView, type DashboardMe } from "../AnalyzerFrame";
+import { TodayToolbar } from "../AnalyzerControls";
 
 const NEW_USER: DashboardMe = { userId: "u1", source: "cloud", games: { total: 0, latest: null }, agentPaired: false };
 
@@ -74,15 +76,18 @@ describe("onboardingView", () => {
 });
 
 describe("AnalyzerFrame", () => {
-  it("keeps Today scope clear, remembers its editor toggle and retains active chips", () => {
+  it("groups Today controls and remembers whether the filter editor is open", () => {
     const me = { ...NEW_USER, games: { total: 3, latest: null } };
-    const view = render(<AnalyzerFrame me={me}>PAGE</AnalyzerFrame>);
-    expect(screen.getByText("Filters shape the analysis sections. Today shows your live session.")).toBeTruthy();
+    const view = render(<AnalyzerFrame me={me}><TodayToolbar suggestions={<button>You&apos;re all set</button>} /></AnalyzerFrame>);
+    const toolbar = screen.getByRole("region", { name: "Today controls" });
+    expect(toolbar.contains(screen.getByTestId("sync-status"))).toBe(true);
+    expect(toolbar.contains(screen.getByRole("button", { name: "You're all set" }))).toBe(true);
     expect(screen.queryByTestId("filter-editor")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    expect(screen.getByText("Filters shape the analysis sections. Today shows your live session.")).toBeTruthy();
     expect(screen.getByTestId("active-filter-chips")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
     expect(screen.getByTestId("filter-editor")).toBeTruthy();
-    view.unmount(); render(<AnalyzerFrame me={me}>PAGE</AnalyzerFrame>);
+    view.unmount(); render(<AnalyzerFrame me={me}><TodayToolbar /></AnalyzerFrame>);
     expect(screen.getByTestId("filter-editor")).toBeTruthy();
   });
   it("does not show filter controls or scope chips on Arcade", () => {
@@ -115,7 +120,7 @@ describe("AnalyzerFrame", () => {
 
   it("shows the Active filters row under the filter bar on every analyzer route", () => {
     const me = { ...NEW_USER, agentPaired: true, games: { total: 5, latest: null } };
-    for (const pathname of ["/app", "/app/opponents", "/app/opponents/123", "/app/strategies"]) {
+    for (const pathname of ["/app/opponents", "/app/opponents/123", "/app/strategies"]) {
       mocks.pathname = pathname;
       render(<AnalyzerFrame me={me}>PAGE</AnalyzerFrame>);
       expect(screen.getByTestId("active-filter-chips"), pathname).toBeTruthy();

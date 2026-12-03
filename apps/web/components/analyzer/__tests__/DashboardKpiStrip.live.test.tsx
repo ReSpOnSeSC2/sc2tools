@@ -189,13 +189,12 @@ describe("Current or last session card", () => {
     expect(within(sessionCard()).getByText("0 W · 1 L · 0 unknown")).toBeTruthy();
   });
 
-  it("spans both columns on phones so five cards stack 1, 2, 2", async () => {
+  it("gives the four stat tiles their own grid beside the session", async () => {
     await renderStrip();
-    expect(sessionCard().className).toContain("col-span-2");
-    expect(sessionCard().className).toContain("lg:col-span-1");
-    const grid = screen.getByTestId("dashboard-kpi-strip");
-    expect(grid.className).toContain("grid-cols-2");
-    expect(grid.className).not.toContain("sm:grid-cols-2");
+    const strip = screen.getByTestId("dashboard-kpi-strip");
+    const stats = screen.getByTestId("dashboard-kpi-stats");
+    expect(Array.from(strip.children)).toEqual([sessionCard(), stats]);
+    expect(stats.children).toHaveLength(4);
   });
 });
 

@@ -6,16 +6,19 @@ type TodayWindow = typeof window & { todayFixtureRequests: string[]; todayFixtur
 
 async function geometry(page: Page) {
   return page.getByTestId("dashboard-kpi-strip").evaluate(grid => {
-    const cards = Array.from(grid.children) as HTMLElement[];
+    const session = grid.querySelector<HTMLElement>('[data-testid="kpi-today-session"]')!;
+    const statGrid = grid.querySelector<HTMLElement>('[data-testid="dashboard-kpi-stats"]')!;
+    const statCards = Array.from(statGrid.children) as HTMLElement[];
+    const cards = [session, ...statCards];
     const rects = cards.map(card => card.getBoundingClientRect());
-    const stats = cards.slice(1).map(card => {
+    const stats = statCards.map(card => {
       const box = card.getBoundingClientRect(), style = getComputedStyle(card);
       const children = Array.from(card.children).map(child => child.getBoundingClientRect());
       return { height: box.height, top: box.top, bottom: box.bottom,
         contentHeight: Math.max(...children.map(child => child.bottom)) - box.top + parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth) };
     });
     const overflow: string[] = [];
-    for (const card of cards.slice(1)) {
+    for (const card of statCards) {
       const border = card.getBoundingClientRect();
       if (card.scrollWidth > card.clientWidth + 1) overflow.push(card.textContent ?? "");
       const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
@@ -27,13 +30,13 @@ async function geometry(page: Page) {
       }
     }
     return { cards: rects.map(box => ({ top: box.top, bottom: box.bottom, left: box.left, right: box.right, width: box.width, height: box.height })),
-      stats, overflow, columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+      stats, overflow, columns: getComputedStyle(statGrid).gridTemplateColumns.split(" ").length,
       horizontalOverflow: document.documentElement.scrollWidth > innerWidth };
   });
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Today ${theme}: mobile statistics fit their content across card states`, async ({ page }, info) => {
+  test(`Today ${theme}: statistic tiles fit their content across widths and card states`, async ({ page }, info) => {
     test.setTimeout(120_000);
     const evidence = await openTodayStatHeightFixture(page, { theme });
     const widths = info.project.name === "mobile-360" ? [320, 390] : [info.project.name === "tablet-768" ? 768 : 1280];
@@ -71,22 +74,21 @@ for (const theme of ["light", "dark"] as const) {
         }
         const layout = await geometry(page);
         expect(layout.cards).toHaveLength(5); expect(layout.overflow).toEqual([]); expect(layout.horizontalOverflow).toBe(false);
+        expect(layout.columns).toBe(2);
+        expect(layout.cards[1].top).toBe(layout.cards[2].top);
+        expect(layout.cards[3].top).toBe(layout.cards[4].top);
+        expect(layout.cards[3].top).toBeGreaterThan(layout.cards[1].bottom);
+        for (const row of [layout.stats.slice(0, 2), layout.stats.slice(2)]) {
+          expect(Math.max(...row.map(card => card.height)) - Math.max(...row.map(card => card.contentHeight))).toBeLessThanOrEqual(1.5);
+        }
         if (width < 1024) {
-          expect(layout.columns).toBe(2);
           expect(layout.cards[0].width).toBeGreaterThan(layout.cards[1].width * 1.9);
-          expect(layout.cards[1].top).toBe(layout.cards[2].top);
-          expect(layout.cards[3].top).toBe(layout.cards[4].top);
           expect(layout.cards[1].top).toBeGreaterThan(layout.cards[0].bottom);
-          expect(layout.cards[3].top).toBeGreaterThan(layout.cards[1].bottom);
-          for (const row of [layout.stats.slice(0, 2), layout.stats.slice(2)]) {
-            // Each pair may align; spare height must come only from its own
-            // tallest content, never from the full-width session above it.
-            expect(Math.max(...row.map(card => card.height)) - Math.max(...row.map(card => card.contentHeight))).toBeLessThanOrEqual(1.5);
-          }
         } else {
-          expect(layout.columns).toBe(5);
-          expect(Math.max(...layout.cards.map(card => card.top)) - Math.min(...layout.cards.map(card => card.top))).toBeLessThanOrEqual(1);
-          expect(Math.max(...layout.cards.map(card => card.height)) - Math.min(...layout.cards.map(card => card.height))).toBeLessThanOrEqual(1);
+          expect(layout.cards[1].top).toBe(layout.cards[0].top);
+          expect(layout.cards[1].left).toBeGreaterThan(layout.cards[0].right);
+          expect(layout.cards[3].left).toBe(layout.cards[1].left);
+          if (state !== "loading") expect(layout.cards[0].height).toBeGreaterThan(Math.max(...layout.stats.map(card => card.height)));
         }
         observations.push({ width, state, ...layout });
         await checkAccessibility(page, info, `/today-stat-height-${width}-${state}`, theme);
