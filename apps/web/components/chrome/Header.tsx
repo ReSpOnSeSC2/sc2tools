@@ -218,7 +218,7 @@ function NavLink({ href, label, active, wideOnly = false }: NavLinkProps) {
       href={href}
       aria-current={active ? "page" : undefined}
       className={[
-        "relative h-9 items-center whitespace-nowrap rounded-full px-3 text-caption font-medium",
+        "relative h-9 items-center whitespace-nowrap rounded-full px-2 text-caption font-medium xl:px-3",
         wideOnly ? "hidden xl:inline-flex" : "inline-flex",
         "motion-safe:transition-colors motion-safe:duration-150",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",

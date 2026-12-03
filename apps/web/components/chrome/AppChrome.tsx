@@ -46,7 +46,7 @@ import { WhatsNewButton } from "@/components/announcements/WhatsNewButton";
 import { useCommandChrome, useCommandSearch } from "./CommandSearchContext";
 import { CommandSearchButton } from "./CommandSearchButton";
 import { SiteIncidentBanner } from "@/components/announcements/SiteIncidentBanner";
-import { PUBLIC_TOOL_SHORTCUTS } from "@/lib/tools/navigation";
+import { PUBLIC_TOOL_SHORTCUTS, STREAMS_NAV_LINK } from "@/lib/tools/navigation";
 const PracticeChip = dynamic(() => import("@/components/practice/PracticeChip").then(module => module.PracticeChip), { ssr: false });
 
 /* ------------------------------------------------------------------
@@ -60,8 +60,8 @@ const PracticeChip = dynamic(() => import("@/components/practice/PracticeChip").
  *   - Desktop (md+): a 64px icon rail that expands to a labelled
  *     overlay on hover / keyboard focus. One navigation system for the
  *     whole product — the marketing header's links live here now.
- *   - Mobile: a bottom tab bar with the four highest-traffic
- *     destinations and a More sheet for the rest. No hamburger.
+ *   - Mobile: a bottom tab bar with quick destinations and a More sheet
+ *     for the full list of utilities.
  *   - Both: a slim sticky context bar carrying the section name, a
  *     back control on detail pages, theme, Help & support and account.
  *     The activity bar immediately below groups live sync state with the
@@ -186,8 +186,8 @@ function AppChromeShell({ children }: { children: ReactNode }) {
     navigation: [...(commandOwner ? entries : publicEntries), ...PUBLIC_TOOL_SHORTCUTS],
     defaultSettingsAvailable: Boolean(commandOwner) }), [commandOwner, entries, publicEntries]);
   useCommandChrome(commandChrome);
-  const mobileTabs = sections.filter((e) => MOBILE_TAB_KEYS.includes(e.key));
-  const sheetEntries = entries.filter((e) => !MOBILE_TAB_KEYS.includes(e.key));
+  const mobileTabs = entries.filter((e) => MOBILE_TAB_KEYS.includes(e.key));
+  const sheetEntries = entries.filter((e) => e.key === STREAMS_NAV_LINK.key || !MOBILE_TAB_KEYS.includes(e.key));
   const inTabBar = activeKey != null && MOBILE_TAB_KEYS.includes(activeKey);
 
   // Close the More sheet on navigation.
@@ -380,8 +380,8 @@ function AppChromeShell({ children }: { children: ReactNode }) {
         aria-label="Quick sections"
         className="glass fixed inset-x-0 bottom-0 z-nav border-t border-border pb-[env(safe-area-inset-bottom,0px)] md:hidden"
       >
-        <div className="mx-auto flex max-w-lg items-stretch px-2 py-1.5">
-          <ClerkLoading>{Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden className="flex flex-1 flex-col items-center gap-1 py-1.5"><span className="h-5 w-5 rounded bg-bg-elevated motion-safe:animate-pulse" /><span className="h-2 w-7 rounded bg-bg-elevated" /></div>)}</ClerkLoading>
+        <div className="mx-auto flex max-w-lg items-stretch px-1 py-1.5 min-[375px]:px-2">
+          <ClerkLoading>{Array.from({ length: MOBILE_TAB_KEYS.length + 1 }, (_, index) => <div key={index} aria-hidden className="flex flex-1 flex-col items-center gap-1 py-1.5"><span className="h-5 w-5 rounded bg-bg-elevated motion-safe:animate-pulse" /><span className="h-2 w-7 rounded bg-bg-elevated" /></div>)}</ClerkLoading>
           <SignedIn>
             {mobileTabs.map((entry) => (
               <TabBarLink
@@ -480,7 +480,7 @@ function TitleTag({
   );
 }
 
-const TAB_BASE = "relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 pb-1 pt-1.5 text-micro font-semibold motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const TAB_BASE = "relative flex min-h-11 min-w-11 flex-auto flex-col items-center gap-0.5 rounded-xl pb-1 pt-1.5 text-micro font-semibold tracking-tight motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-[400px]:px-1";
 const TAB_PILL = "grid h-7 w-12 place-items-center rounded-full motion-safe:transition-colors";
 
 function TabBeam() {
@@ -498,7 +498,7 @@ function TabBarLink({ entry, active }: { entry: NavEntry; active: boolean }) {
     >
       {active ? <TabBeam /> : null}
       <span className={[TAB_PILL, active ? "bg-accent-cyan/15" : ""].join(" ")}><Icon className="h-5 w-5" aria-hidden /></span>
-      {entry.shortLabel ?? entry.label}
+      <span className="w-full truncate text-center">{entry.shortLabel ?? entry.label}</span>
     </Link>
   );
 }
