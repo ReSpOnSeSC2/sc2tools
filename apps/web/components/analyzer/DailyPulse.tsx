@@ -20,10 +20,10 @@
  * state so the loaded corpus can still be collapsed and released.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ChevronDown, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { useApi } from "@/lib/clientApi";
 import type { PulseCard, PulseTone } from "@/lib/dailyPulse";
 import {
@@ -33,6 +33,7 @@ import { useAnalysisGames, type AnalysisGamesResult } from "@/components/analyze
 import { useDailySeed } from "@/components/analyzer/arcade/hooks/useDailySeed";
 import type { TabId } from "@/components/analyzer/tabs";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
+import { DailyPulseFrame } from "./DailyPulseFrame";
 
 // The footer loads on demand, outside the dashboard's first load. If its chunk cannot load, FooterFallback still offers
 // Try again after a failed update, since the cards stay on screen after one.
@@ -281,75 +282,6 @@ function usePulseSelector(needed: boolean): {
   }, [needed, select, attempt]);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   return { select, failed, reloadNeeded: failed && attempt > 0, retry };
-}
-
-function DailyPulseFrame({
-  collapsed = false,
-  onToggle,
-  children,
-  pending = false,
-}: {
-  collapsed?: boolean;
-  onToggle?: () => void;
-  children?: ReactNode;
-  pending?: boolean;
-}) {
-  const headerContent = (
-    <>
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span aria-hidden className="relative flex h-2 w-2 flex-shrink-0">
-          <span className="absolute inline-flex h-full w-full rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-        </span>
-        <span className="text-caption font-semibold text-text">
-          Daily Pulse
-        </span>
-        <span className="hidden truncate text-micro text-text-dim sm:inline">
-          fresh from your replays · rotates daily
-        </span>
-      </span>
-      {!pending ? (
-        <ChevronDown
-          aria-hidden
-          className={`h-4 w-4 flex-shrink-0 text-text-dim transition-transform ${
-            collapsed ? "-rotate-90" : ""
-          }`}
-        />
-      ) : null}
-    </>
-  );
-  return (
-    <section
-      aria-label="Daily Pulse"
-      className="overflow-hidden rounded-xl border border-line bg-bg-surface shadow-hard"
-    >
-      {pending ? (
-        <div className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3">
-          {headerContent}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-controls="daily-pulse-content"
-          aria-expanded={!collapsed}
-          aria-label={`${collapsed ? "Open" : "Close"} Daily Pulse`}
-          className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-        >
-          {headerContent}
-        </button>
-      )}
-      {!pending ? (
-        <div
-          id="daily-pulse-content"
-          hidden={collapsed}
-          className="border-t border-border p-3"
-        >
-          {children}
-        </div>
-      ) : null}
-    </section>
-  );
 }
 
 function DailyPulseGate({ onLoad }: { onLoad: () => void }) {
