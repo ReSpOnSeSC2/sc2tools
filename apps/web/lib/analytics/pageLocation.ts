@@ -30,27 +30,44 @@ import { SITE_NAME } from "../siteTitle";
 import { isBalanceToolPath } from "../balance/routes";
 
 /** Paths that are never sent to Google Analytics. */
-const UNTRACKED_ROUTE = /^\/(?:admin|overlay|dock|wrapped|career|(?:p|players)\/[^/]+\/(?:replays|live))(?:\/|$)/;
+const UNTRACKED_ROUTE = /^\/(?:admin|overlay|dock|wrapped|career|status|play\/humdingers(?:\.html)?|(?:p|players)\/[^/]+\/(?:replays|live))(?:\/|$)/;
 
 /** Per-record screens, collapsed to their route pattern. */
 const DYNAMIC_ROUTES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^\/app\/game\/[^/]+/, "/app/game/:gameId"],
   [/^\/app\/sessions\/[^/]+/, "/app/sessions/:sessionId"],
+  [/^\/app\/streams\/[^/]+/, "/app/streams/:id"],
+  [/^\/app\/reports\/weekly\/[^/]+/, "/app/reports/weekly/:week"],
   [/^\/app\/opponents\/[^/]+/, "/app/opponents/:pulseId"],
-  [/^\/builds\/[^/]+/, "/builds/:slug"],
+  [/^\/builds\/(?!(?:import|learn)(?:\/|$))[^/]+/, "/builds/:slug"],
   [/^\/community\/opponents\/[^/]+/, "/community/opponents/:pulseId"],
   [/^\/community\/authors\/[^/]+/, "/community/authors/:userId"],
+  [/^\/players\/[^/]+\/streams\/[^/]+/, "/players/:player/streams/:id"],
+  [/^\/players\/[^/]+/, "/players/:player"],
+  [/^\/p\/[^/]+/, "/p/:handle"],
+  [/^\/reviews\/(?!mine(?:\/|$))[^/]+/, "/reviews/:id"],
+  [/^\/sign-in(?:\/|$)/, "/sign-in"],
+  [/^\/sign-up(?:\/|$)/, "/sign-up"],
   [/^\/card(?:\/.*)?$/, "/card/:type/:class"],
   [PRACTICE_LINK_ROUTE, PRACTICE_LINK_PATTERN],
   // A share link's token is the page's credential.
   [/^\/g\/[^/]+/, "/g/:token"],
 ];
 
-function dynamicRoute(pathname: string): (typeof DYNAMIC_ROUTES)[number] | undefined {
-  return DYNAMIC_ROUTES.find(([pattern]) => pattern.test(pathname));
+/** Decode unreserved characters for matching while keeping slashes within their segment. */
+function pathnameForRouteMatch(pathname: string): string {
+  return pathname.replace(/%[\da-f]{2}/gi, (encoded) => {
+    const char = String.fromCharCode(Number.parseInt(encoded.slice(1), 16));
+    return /[a-z\d._~-]/i.test(char) ? char : encoded;
+  });
 }
 
-/** Query parameters GA4 needs for traffic attribution, plus the PWA launch marker. */
+function routeTemplate(pathname: string): string | undefined {
+  const routePath = pathnameForRouteMatch(pathname);
+  return DYNAMIC_ROUTES.find(([pattern]) => pattern.test(routePath))?.[1];
+}
+
+/** Query parameters GA4 needs for traffic attribution. */
 const ATTRIBUTION_PARAMS: ReadonlySet<string> = new Set([
   "utm_source",
   "utm_medium",
@@ -65,7 +82,6 @@ const ATTRIBUTION_PARAMS: ReadonlySet<string> = new Set([
   "gbraid",
   "wbraid",
   "dclid",
-  "source",
 ]);
 
 /**
@@ -75,7 +91,8 @@ const ATTRIBUTION_PARAMS: ReadonlySet<string> = new Set([
  */
 export function isUntrackedPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return isBalanceToolPath(pathname) || UNTRACKED_ROUTE.test(pathname) || ROOM_ROUTE.test(pathname) || isRoomObsPath(pathname);
+  const routePath = pathnameForRouteMatch(pathname);
+  return isBalanceToolPath(routePath) || UNTRACKED_ROUTE.test(routePath) || ROOM_ROUTE.test(routePath) || isRoomObsPath(routePath);
 }
 
 /**
@@ -84,8 +101,7 @@ export function isUntrackedPath(pathname: string | null | undefined): boolean {
  * Example: `normalizePagePath("/app/opponents/1-S2-1-123")` → "/app/opponents/:pulseId".
  */
 export function normalizePagePath(pathname: string): string {
-  const route = dynamicRoute(pathname);
-  return route ? pathname.replace(...route) : pathname;
+  return routeTemplate(pathname) ?? pathname;
 }
 
 /**
@@ -93,11 +109,11 @@ export function normalizePagePath(pathname: string): string {
  * gtag, and clearing it can expose the browser title during a navigation.
  */
 export function analyticsPageTitle(pathname: string): string {
-  return dynamicRoute(pathname)?.[1] ?? SITE_NAME;
+  return routeTemplate(pathname) ?? SITE_NAME;
 }
 
 /**
- * Keep only the attribution parameters of a query string ("" when none are left).
+ * Keep attribution and the PWA launch marker in a stable order.
  *
  * Example: `analyticsSearch("?tab=opponents&utm_source=reddit")` → "?utm_source=reddit".
  */
@@ -105,8 +121,9 @@ export function analyticsSearch(search: string | null | undefined): string {
   if (!search) return "";
   const kept = new URLSearchParams();
   new URLSearchParams(search).forEach((value, key) => {
-    if (ATTRIBUTION_PARAMS.has(key)) kept.append(key, value);
+    if (ATTRIBUTION_PARAMS.has(key) || (key === "source" && value === "pwa")) kept.append(key, value);
   });
+  kept.sort();
   const query = kept.toString();
   return query ? `?${query}` : "";
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ClerkProvider, SignedIn } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 import { CookieBanner } from "@/components/CookieBanner";
-import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
+import { GoogleAnalytics, type AnalyticsPageVisit } from "@/components/analytics/GoogleAnalytics";
 import { Header } from "@/components/chrome/Header";
 import { Footer } from "@/components/chrome/Footer";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
@@ -13,9 +13,8 @@ import { clerkAppearanceBase } from "@/lib/clerk-appearance";
 import { isTokenAuthRoute } from "@/lib/tokenAuthRoutes";
 import { isPublicStatusRoute } from "@/lib/publicStatusRoute";
 import { isReportCardPath } from "@/lib/instant/reportCardRoute";
-import { subscribeConsent } from "@/lib/analytics/consent";
+import { readConsent, subscribeConsent, syncAnalyticsOptOut } from "@/lib/analytics/consent";
 import { isUntrackedPath } from "@/lib/analytics/pageLocation";
-import { syncAnalyticsPage } from "@/lib/analytics/gtag";
 import { AppChrome } from "@/components/chrome/AppChrome";
 import { isAppSurfacePath } from "@/components/chrome/appNav";
 import { SiteStats } from "@/components/chrome/SiteStats";
@@ -61,6 +60,8 @@ const GAME_SURFACES = new Set([HUMDINGERS_PATH]);
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isTokenSurface = isTokenAuthRoute(pathname);
+  const reportCard = isReportCardPath(pathname);
+  const lastAnalyticsVisit = useRef<AnalyticsPageVisit | null>(null);
   // Local replay demos keep browser traffic on the website until Save.
   // Be conservative while the router has not supplied a pathname yet.
   const sameOriginStats = pathname === null || pathname === "/" || pathname === "/try" || pathname.startsWith("/try/");
@@ -69,15 +70,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   // provider; the /p form remains during the legacy-link redirect window)
   // and the operator-only /admin screens. See lib/analytics/pageLocation.
   const analyticsAllowed = !isUntrackedPath(pathname);
-  // The tag can stay loaded on routes without a consent UI, including /status.
-  useEffect(subscribeConsent, []);
-  // gtag.js outlives the page that loaded it. After a client-side move it
-  // must report the new page in its normalized form, and go silent on an
-  // untracked surface, where <GoogleAnalytics> is no longer mounted to say
-  // so. A no-op until analytics is running (lib/analytics/gtag).
+  // Keep consent updates active even after the tag's component unmounts.
+  useEffect(() => subscribeConsent(() => {
+    if (readConsent() !== "granted") lastAnalyticsVisit.current = null;
+  }), []);
+  // Google keeps its tag loaded across navigation. Silence it on excluded
+  // surfaces and use only the site origin as the referrer when leaving one.
   useEffect(() => {
-    if (pathname) syncAnalyticsPage(pathname, window.location.search);
-  }, [pathname]);
+    if (!pathname || analyticsAllowed) return;
+    syncAnalyticsOptOut();
+    lastAnalyticsVisit.current = { key: null, location: `${window.location.origin}/` };
+  }, [pathname, analyticsAllowed]);
   // Text size and density never apply to OBS sources, even after a
   // client-side move onto one (the head script covers the first load).
   useEffect(() => {
@@ -95,12 +98,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isTokenSurface || isBalanceToolPath(pathname) || (pathname && STANDALONE_SURFACES.has(pathname)) || isReportCardPath(pathname)) {
+  if (isTokenSurface || isBalanceToolPath(pathname) || (pathname && STANDALONE_SURFACES.has(pathname)) || reportCard) {
     return (
       <ToastProvider>
         <main id="main-content" className={MAIN_CLASS}>
           {children}
         </main>
+        {reportCard ? <GoogleAnalytics lastVisit={lastAnalyticsVisit} accountSignals={false} /> : null}
       </ToastProvider>
     );
   }
@@ -122,7 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <DeviceHistoryGuard />
           <AppChrome>{children}</AppChrome>
           <CookieBanner />
-          {analyticsAllowed ? <GoogleAnalytics /> : null}
+          {analyticsAllowed ? <GoogleAnalytics lastVisit={lastAnalyticsVisit} /> : null}
           <ServiceWorkerRegister />
         </CommandSearchProvider>
         </ToastProvider>
@@ -154,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         <Footer />
         <CookieBanner />
-        {analyticsAllowed ? <GoogleAnalytics /> : null}
+        {analyticsAllowed ? <GoogleAnalytics lastVisit={lastAnalyticsVisit} /> : null}
         <ServiceWorkerRegister />
       </CommandSearchProvider>
       </ToastProvider>

@@ -283,6 +283,19 @@ the Google Analytics Data API in its Google Cloud project. In GA4 Property acces
 management, add the service account email with Viewer access, then redeploy the
 API. Keep the key on the API; never put it in a public web environment variable.
 
+The production web stream is `SC2 Tools` for `https://sc2tools.com`
+(`G-Y90FRFK3D7`). The site sends page views after analytics opt-in. In the
+stream's Enhanced Measurement settings, keep browser-history page changes,
+Site search, and Form interactions off. The site reports its own navigation
+and filters the URLs it sends. The active Internal Traffic filter excludes
+events tagged with `traffic_type=internal`.
+
+In Pages and screens, use **Page path and screen class** to see individual
+pages. Record views are grouped by route template. When testing in DebugView,
+check for one `page_view` on arrival and after each client-side navigation,
+including its location and preceding page referrer. Changing a filter or tab
+on the same page should leave the count unchanged.
+
 Choose a preset or a Custom inclusive date range of at most 365 days. The previous
 comparison window has the same length and ends the day before the chosen range.
 GA4 metrics may take 24–48 hours to settle. Realtime is separate and can be retried

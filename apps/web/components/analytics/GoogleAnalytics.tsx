@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -11,11 +11,16 @@ import {
   subscribeConsent,
 } from "@/lib/analytics/consent";
 import { analyticsPageState, pageview } from "@/lib/analytics/gtag";
+import { analyticsSearch } from "@/lib/analytics/pageLocation";
 import {
   INTERNAL_TRAFFIC_STORAGE_KEY,
   INTERNAL_TRAFFIC_TYPE,
 } from "@/lib/analytics/internalTraffic";
 import { InternalTrafficMarker, SignUpTracker } from "./AnalyticsSignals";
+
+export type AnalyticsPageVisit = { key: string | null; location: string };
+
+type VisitRef = RefObject<AnalyticsPageVisit | null>;
 
 /**
  * Google Analytics 4 loader — GDPR opt-in.
@@ -36,7 +41,7 @@ import { InternalTrafficMarker, SignUpTracker } from "./AnalyticsSignals";
  * local flag on admin browsers (no Google request), so the init script
  * can tag that browser's events as internal from the first one.
  */
-export function GoogleAnalytics() {
+export function GoogleAnalytics({ lastVisit, accountSignals = true }: { lastVisit: VisitRef; accountSignals?: boolean }) {
   const consent = useSyncExternalStore(
     subscribeConsent,
     readConsent,
@@ -46,28 +51,12 @@ export function GoogleAnalytics() {
 
   return (
     <>
-      <InternalTrafficMarker />
-      {consent === "granted" ? <GaScripts /> : null}
-    </>
-  );
-}
-
-/**
- * gtag.js, then the init script and the trackers. The trackers' effects
- * run after the init script's, so ``window.gtag`` exists by then.
- * AppShell does not mount this component on untracked surfaces.
- */
-function GaScripts() {
-  return (
-    <>
-      <Script
-        src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-        strategy="afterInteractive"
-      />
-      <Suspense fallback={null}>
-        <PageViewTracker />
-      </Suspense>
-      <SignUpTracker />
+      {accountSignals ? <InternalTrafficMarker /> : null}
+      {consent === "granted" ? (
+        <Suspense fallback={null}>
+          <GaRoute lastVisit={lastVisit} accountSignals={accountSignals} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
@@ -120,39 +109,39 @@ function GaInit({ pathname, search }: { pathname: string; search: string }) {
           // disable gtag's automatic page_view to avoid double counting.
           gtag('config', '${GA_MEASUREMENT_ID}', Object.assign({
             send_page_view: false,
-            anonymize_ip: true
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false
           }, sc2toolsInternal ? { traffic_type: '${INTERNAL_TRAFFIC_TYPE}' } : {}));
       `}
     </Script>
   );
 }
 
-/** A query string as ``pageview`` and the init script take it: "?a=b" or "". */
-function toSearch(searchParams: { toString(): string } | null): string {
-  const query = searchParams?.toString();
-  return query ? `?${query}` : "";
+/** Initialize the queue before the external script and the trackers run. */
+function GaRoute({ lastVisit, accountSignals }: { lastVisit: VisitRef; accountSignals: boolean }) {
+  const pathname = usePathname();
+  const search = analyticsSearch(useSearchParams()?.toString());
+  if (!pathname) return null;
+  return (
+    <>
+      <GaInit pathname={pathname} search={search} />
+      <Script
+        src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+        strategy="afterInteractive"
+      />
+      <PageViewTracker pathname={pathname} search={search} lastVisit={lastVisit} />
+      {accountSignals ? <SignUpTracker /> : null}
+    </>
+  );
 }
 
-/**
- * Configures gtag for the page the router is showing (``GaInit``), then
- * fires a ``page_view`` on every App Router navigation. Split out (and
- * Suspense-wrapped) because ``useSearchParams`` opts the subtree into
- * client-side rendering; keeping it isolated avoids forcing the whole
- * layout to do so. ``pageview`` normalizes the location, keeps gtag's
- * page state on it for the automatic events that follow, and skips
- * untracked surfaces (lib/analytics/pageLocation).
- *
- * The init script is a child, so its effect (which defines
- * ``window.gtag``) runs before the first ``pageview`` here.
- */
-function PageViewTracker() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
+function PageViewTracker({ pathname, search, lastVisit }: { pathname: string; search: string; lastVisit: VisitRef }) {
   useEffect(() => {
-    if (!pathname) return;
-    pageview(pathname, toSearch(searchParams));
-  }, [pathname, searchParams]);
-
-  return pathname ? <GaInit pathname={pathname} search={toSearch(searchParams)} /> : null;
+    // Separate records count as separate visits even when they share a template.
+    const key = `${pathname}${search}`;
+    if (key === lastVisit.current?.key) return;
+    const location = pageview(pathname, search, lastVisit.current?.location);
+    if (location) lastVisit.current = { key, location };
+  }, [pathname, search, lastVisit]);
+  return null;
 }

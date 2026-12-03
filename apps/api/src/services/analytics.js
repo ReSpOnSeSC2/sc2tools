@@ -24,7 +24,7 @@
  * ------------
  * Admin traffic is tiny, so ``summary()`` fans out a handful of
  * ``runReport`` calls in parallel rather than micro-optimising into a
- * single batch. ``realtime()`` is a separate, cheaper call meant to be
+ * single batch. ``realtime()`` is a separate, cheaper query meant to be
  * polled on a short interval by the UI.
  */
 
@@ -110,9 +110,10 @@ class AnalyticsService {
   async summary(opts = {}) {
     const { days, cur, prev } = analyticsRange(opts);
 
-    const [series, prevTotals, pages, channels, devices, countries, trafficSources] =
+    const [series, totals, prevTotals, pages, channels, devices, countries, trafficSources] =
       await Promise.all([
         this._timeseries(cur),
+        this._totals(cur),
         this._totals(prev),
         this._topPages(cur),
         this._channels(cur),
@@ -124,7 +125,6 @@ class AnalyticsService {
         }),
       ]);
 
-    const totals = sumSeries(series);
     return {
       configured: true,
       range: { days, startDate: cur.startDate, endDate: cur.endDate },
@@ -146,18 +146,27 @@ class AnalyticsService {
    * interval by the UI.
    */
   async realtime() {
-    const [resp] = await this._getClient().runRealtimeReport({
+    const client = this._getClient();
+    const request = {
       property: this._property,
-      dimensions: [{ name: "country" }],
       metrics: [{ name: "activeUsers" }],
-      limit: 8,
-    });
-    const rows = (resp.rows || []).map((/** @type {any} */ r) => ({
+    };
+    // An ungrouped report counts all unique users, including those outside
+    // the top countries and anyone reported in more than one country.
+    const [[total], [countries]] = await Promise.all([
+      client.runRealtimeReport(request),
+      client.runRealtimeReport({
+        ...request,
+        dimensions: [{ name: "country" }],
+        orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
+        limit: 8,
+      }),
+    ]);
+    const byCountry = (countries.rows || []).map((/** @type {any} */ r) => ({
       country: dim(r, 0) || "(unknown)",
       activeUsers: metric(r, 0),
     }));
-    const activeUsers = rows.reduce((/** @type {number} */ acc, /** @type {any} */ r) => acc + r.activeUsers, 0);
-    return { configured: true, activeUsers, byCountry: rows };
+    return { configured: true, activeUsers: metric(total.rows?.[0], 0), byCountry };
   }
 
   // ---- individual reports -------------------------------------------
@@ -374,39 +383,6 @@ function shapeTotals(row) {
     engagementRate: round(metricFloat(row, 4), 4),
     averageSessionDuration: round(metricFloat(row, 5), 1),
   };
-}
-
-/**
- * Sum a daily series into headline totals. Rates are re-derived.
- * @param {Array<Record<string, number>>} series
- */
-function sumSeries(series) {
-  const out = {
-    activeUsers: 0,
-    newUsers: 0,
-    sessions: 0,
-    screenPageViews: 0,
-    engagementRate: 0,
-    averageSessionDuration: 0,
-  };
-  if (series.length === 0) return out;
-  let engagementAcc = 0;
-  let durationAcc = 0;
-  for (const d of series) {
-    out.activeUsers += d.activeUsers;
-    out.newUsers += d.newUsers;
-    out.sessions += d.sessions;
-    out.screenPageViews += d.screenPageViews;
-    engagementAcc += d.engagementRate;
-    durationAcc += d.averageSessionDuration;
-  }
-  // engagementRate / avg session duration are per-day rates; a simple
-  // mean across days is a faithful headline (GA's own period rollup
-  // weights by sessions, but the daily mean is close enough for an
-  // at-a-glance KPI and avoids a second totals round-trip).
-  out.engagementRate = round(engagementAcc / series.length, 4);
-  out.averageSessionDuration = round(durationAcc / series.length, 1);
-  return out;
 }
 
 /**
