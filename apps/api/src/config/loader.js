@@ -86,7 +86,7 @@ const VALID_REPLAY_FILES_STORES = new Set(["disabled", "r2"]);
  *   platformIntegrations: ReturnType<typeof parsePlatformIntegrationsConfig>,
  *   delivery: ReturnType<typeof parseDeliveryConfig>,
  *   discordInteractions?: ReturnType<typeof parseDiscordInteractions>,
- *   twitchAutomationEnabled: boolean, twitchRaidsEnabled: boolean, twitchClipsEnabled: boolean,
+ *   twitchAutomationEnabled: boolean, twitchRaidsEnabled: boolean, twitchClipsEnabled: boolean, twitchAdsEnabled: boolean,
  *   youtubeChaptersEnabled: boolean,
  *   reviewsEnabled: "off" | "admins" | "on",
  *   guidesEnabled: boolean,
@@ -165,7 +165,7 @@ function loadConfig(env = process.env) {
     discordInteractions: parseDiscordInteractions(env),
     // Provider switches require separate credentials and user opt-ins.
     twitchAutomationEnabled: env.TWITCH_AUTOMATION_ENABLED === "true", twitchRaidsEnabled: env.TWITCH_RAIDS_ENABLED === "true",
-    twitchClipsEnabled: env.TWITCH_CLIPS_ENABLED === "true",
+    twitchClipsEnabled: env.TWITCH_CLIPS_ENABLED === "true", twitchAdsEnabled: env.TWITCH_ADS_ENABLED === "true",
     // Separate server gate for writing game chapters into YouTube archives.
     youtubeChaptersEnabled: env.YOUTUBE_CHAPTERS_ENABLED === "true",
     reviewsEnabled: parseReviewsRollout(env.REVIEWS_ENABLED),

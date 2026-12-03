@@ -146,6 +146,7 @@ async function verifySessionJwt(token, opts) {
  *   resolveStudioState?: (token: string) => Promise<Record<string, unknown> | null>,
  *   resolveSeries?: (token: string, owner: string) => Promise<Record<string, unknown> | null>,
  *   resolveGuardian?: (userId: string) => Record<string, unknown> | null,
+ *   resolveAdBreak?: (userId: string) => Record<string, unknown> | null,
  *   resolvePlatformEvents?: (userId: string) => Promise<Array<Record<string, unknown>>>,
  *   resolveLiveSnapshot?: (userId: string) => {
  *     prelude?: object|null,
@@ -352,7 +353,7 @@ function attachSocketAuth(io, opts) {
         replayOverlayStudioState(socket, opts.resolveStudioState, t);
       }
       if (t && u && opts.resolveSeries) replayOverlaySeries(socket, opts.resolveSeries, t, u);
-      if (u && opts.resolveGuardian) replayOverlayGuardian(socket, opts.resolveGuardian, u);
+      if (u) replayOwnerNotices(socket, opts, u);
       if (u && opts.resolvePlatformEvents) {
         replayOverlayPlatformEvents(socket, opts.resolvePlatformEvents, u);
       }
@@ -452,7 +453,7 @@ function attachSocketAuth(io, opts) {
           replayOverlayStudioState(socket, opts.resolveStudioState, t);
         }
         if (t && opts.resolveSeries) replayOverlaySeries(socket, opts.resolveSeries, t, userId);
-        if (opts.resolveGuardian) replayOverlayGuardian(socket, opts.resolveGuardian, userId);
+        replayOwnerNotices(socket, opts, userId);
         if (opts.resolvePlatformEvents) {
           replayOverlayPlatformEvents(socket, opts.resolvePlatformEvents, userId);
         }
@@ -693,14 +694,23 @@ function replayOverlaySeries(socket, resolve, token, owner) {
 /** A Dock that connects while a Stream Guardian warning is active shows it at once.
  * @param {{emit:(event:string,payload:unknown)=>unknown}} socket
  * @param {(userId:string)=>Record<string,unknown>|null} resolve
- * @param {string} userId */
-function replayOverlayGuardian(socket, resolve, userId) {
+ * @param {string} userId @param {string} [event] */
+function replayOverlayGuardian(socket, resolve, userId, event = "overlay:guardian") {
   try {
     const held = resolve(userId);
-    if (held) socket.emit("overlay:guardian", held);
+    if (held) socket.emit(event, held);
   } catch {
     // A warning is advisory; its replay never decides whether the socket connects.
   }
+}
+
+/** What the streamer's own Dock is shown the moment it connects: an active Stream Guardian warning and a running ad break.
+ * @param {{emit:(event:string,payload:unknown)=>unknown}} socket
+ * @param {{resolveGuardian?:(userId:string)=>Record<string,unknown>|null,resolveAdBreak?:(userId:string)=>Record<string,unknown>|null}} opts
+ * @param {string} userId */
+function replayOwnerNotices(socket, opts, userId) {
+  if (opts.resolveGuardian) replayOverlayGuardian(socket, opts.resolveGuardian, userId);
+  if (opts.resolveAdBreak) replayOverlayGuardian(socket, opts.resolveAdBreak, userId, "overlay:adBreak");
 }
 
 /**

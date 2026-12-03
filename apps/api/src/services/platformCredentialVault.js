@@ -227,10 +227,10 @@ class PlatformCredentialVault {
   async getStreamingLeaseInfo(userId, platform) {
     assertPlatform(platform);
     const row = await this.connections.findOne({ userId, platform, connected: true },
-      { projection: { connectionRevision: 1, "metadata.streamingConsent": 1, "metadata.predictionsConsent": 1, "metadata.rewardsConsent": 1, "metadata.raidsConsent": 1, "metadata.clipsConsent": 1, "metadata.chatConsent": 1 } });
+      { projection: { connectionRevision: 1, "metadata.streamingConsent": 1, "metadata.predictionsConsent": 1, "metadata.rewardsConsent": 1, "metadata.raidsConsent": 1, "metadata.clipsConsent": 1, "metadata.adsConsent": 1, "metadata.chatConsent": 1 } });
     return row ? { revision: String(row.connectionRevision || ""),
       streamingConsent: row.metadata?.streamingConsent === true, predictionsConsent: row.metadata?.predictionsConsent === true,
-      rewardsConsent: row.metadata?.rewardsConsent === true, raidsConsent: row.metadata?.raidsConsent === true, clipsConsent: row.metadata?.clipsConsent === true,
+      rewardsConsent: row.metadata?.rewardsConsent === true, raidsConsent: row.metadata?.raidsConsent === true, clipsConsent: row.metadata?.clipsConsent === true, adsConsent: row.metadata?.adsConsent === true,
       chatConsent: row.metadata?.chatConsent === true } : null;
   }
 
@@ -307,7 +307,7 @@ class PlatformCredentialVault {
       scopes: Array.isArray(row.scopes) ? row.scopes.map(String) : [],
       streamingConsent: row.metadata?.streamingConsent === true,
       predictionsConsent: row.metadata?.predictionsConsent === true,
-      rewardsConsent: row.metadata?.rewardsConsent === true, raidsConsent: row.metadata?.raidsConsent === true, clipsConsent: row.metadata?.clipsConsent === true,
+      rewardsConsent: row.metadata?.rewardsConsent === true, raidsConsent: row.metadata?.raidsConsent === true, clipsConsent: row.metadata?.clipsConsent === true, adsConsent: row.metadata?.adsConsent === true,
       chatConsent: row.metadata?.chatConsent === true,
       expiresAt: row.expiresAt instanceof Date ? row.expiresAt : null,
       connectedAt: row.connectedAt instanceof Date ? row.connectedAt : null,
@@ -421,7 +421,7 @@ class PlatformCredentialVault {
       // streaming grant's rotating refresh token, even after lease expiry.
       filter["metadata.streamingConsent"] = { $ne: true };
       filter["metadata.predictionsConsent"] = { $ne: true };
-      filter["metadata.clipsConsent"] = filter["metadata.rewardsConsent"] = filter["metadata.raidsConsent"] = { $ne: true };
+      filter["metadata.clipsConsent"] = filter["metadata.adsConsent"] = filter["metadata.rewardsConsent"] = filter["metadata.raidsConsent"] = { $ne: true };
       filter["metadata.chatConsent"] = { $ne: true };
     }
     const out = await this.connections.updateOne(
@@ -479,7 +479,7 @@ class PlatformCredentialVault {
    *   userId: string,
    *   platform: 'twitch'|'kick'|'youtube',
    *   redirectUri: string,
-   *   purpose?: 'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips',
+   *   purpose?: 'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads',
    *   requiredScopes?: string[],
    *   codeVerifier?: string|null,
    * }} input
@@ -495,7 +495,7 @@ class PlatformCredentialVault {
       userId: input.userId,
       platform: input.platform,
       redirectUri: input.redirectUri,
-      purpose: ["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(input.purpose || "") ? input.purpose : "alerts",
+      purpose: ["streaming", "predictions", "chat", "rewards", "raids", "clips", "ads"].includes(input.purpose || "") ? input.purpose : "alerts",
       requiredScopes: Array.isArray(input.requiredScopes)
         ? input.requiredScopes.filter((scope) => typeof scope === "string").slice(0, 32) : [],
       codeVerifier: input.codeVerifier
@@ -536,7 +536,7 @@ class PlatformCredentialVault {
     return {
       userId: String(row.userId),
       redirectUri: String(row.redirectUri || ""),
-      purpose: /** @type {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'} */ (["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(row.purpose) ? row.purpose : "alerts"),
+      purpose: /** @type {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'} */ (["streaming", "predictions", "chat", "rewards", "raids", "clips", "ads"].includes(row.purpose) ? row.purpose : "alerts"),
       requiredScopes: Array.isArray(row.requiredScopes) ? row.requiredScopes.map(String) : [],
       codeVerifier: row.codeVerifier
         ? decryptSecret(

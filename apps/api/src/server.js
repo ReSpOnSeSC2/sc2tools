@@ -223,7 +223,7 @@ async function main() {
     // the manual Starting Soon / BRB cover.
     resolveStudioState: (token) =>
       /** @type {any} */ (services).multichatStudio.get(token),
-    resolveSeries: (token, owner) => /** @type {any} */ (services).streamSeries.get(token, owner),
+    resolveSeries: (token, owner) => /** @type {any} */ (services).streamSeries.get(token, owner), resolveAdBreak: (userId) => /** @type {import('./services/twitchAdBreaks').TwitchAdBreaksService|undefined} */ (services.twitchAdBreaks)?.notices?.latest(userId) ?? null,
     resolveGuardian: (userId) =>
       /** @type {import("./services/streamGuardian").StreamGuardianService} */ (
         services.streamGuardian

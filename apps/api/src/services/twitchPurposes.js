@@ -11,6 +11,7 @@ const TWITCH_PURPOSE_SCOPE = Object.freeze({
   rewards: "channel:manage:redemptions",
   raids: "channel:manage:raids",
   clips: "channel:manage:clips",
+  ads: "channel:edit:commercial",
 });
 
 /** The stored consent flag a completed connect sets, by purpose. */
@@ -19,7 +20,7 @@ const TWITCH_PURPOSE_CONSENT = Object.freeze({
   predictions: "predictionsConsent",
   rewards: "rewardsConsent",
   raids: "raidsConsent",
-  clips: "clipsConsent",
+  clips: "clipsConsent", ads: "adsConsent",
 });
 
 module.exports = { TWITCH_PURPOSE_SCOPE, TWITCH_PURPOSE_CONSENT };
