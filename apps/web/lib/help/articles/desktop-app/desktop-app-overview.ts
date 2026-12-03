@@ -31,7 +31,7 @@ const article: HelpArticle = {
     "sync date range",
     "settings",
   ],
-  updated: "2026-10-23",
+  updated: "2026-12-03",
   body: [
     {
       type: "paragraph",
@@ -43,10 +43,11 @@ const article: HelpArticle = {
       head: ["Page", "What it's for"],
       rows: [
         ["Dashboard", "Shared status and recovery, Last game, locally tracked Today record, upload totals and history-import progress. Re-sync is in Settings Maintenance; Updates is beside the sidebar version. While unlinked, it shows your pairing code."],
-        ["Recent games", "Up to 200 local outcomes across restarts, with status/date filters and collapsed history imports. Double-click a game for website analysis; right-click for its exact replay file, Retry or Copy error. See [Your recent games](/help/desktop-app-recent-games)."],
-        ["Activity log", "What the app is doing right now, with complete tracebacks, level filters, search, follow controls, copy actions and **Open log folder**. See [Find and copy an error](/help/desktop-app-activity-log)."],
+        ["Replays", "The **Recent games** tab keeps up to 200 local outcomes across restarts, with status/date filters and collapsed history imports. Double-click a game for website analysis; right-click for its exact replay file, Retry or Copy error. See [Your recent games](/help/desktop-app-recent-games). **Replay Librarian** and **Pro replays** are the other two tabs."],
+        ["Help → Activity log", "What the app is doing right now, with complete tracebacks, level filters, search, follow controls, copy actions and **Open log folder**. See [Find and copy an error](/help/desktop-app-activity-log)."],
         ["Settings", "Replay folders, what to sync, start-up and updates, map replay capture, build check-in and OBS scene switching."],
         ["Streams", "Set one stream title for your connected YouTube, Twitch and Kick accounts."],
+        ["Search (Ctrl+K)", "Type part of a page, tab or setting name to go straight to it. The sidebar also lists each page's tabs under it, and the arrow beside Search collapses the sidebar to icons."],
       ],
     },
     { type: "heading", text: "Window and tray", anchor: "tray" },

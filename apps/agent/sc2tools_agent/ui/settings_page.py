@@ -720,6 +720,9 @@ def build_settings_page(
         section_select.setCurrentIndex(0)
 
     section_select.activated.connect(lambda row: open_section(section_select.itemData(row)))
+    # The sidebar and quick jump open the same sections.
+    window._settings_open_section = open_section
+    window._settings_sections = tuple(anchors)
 
     window._settings_status = QtWidgets.QLabel("")
     window._settings_status.setObjectName("muted")

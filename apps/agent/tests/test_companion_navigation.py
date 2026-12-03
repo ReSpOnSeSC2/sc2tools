@@ -255,3 +255,27 @@ def test_history_poll_keeps_current_row_identity_and_scroll_and_refresh_restores
     assert history.verticalScrollBar().value() == vertical_position
     assert page.game_select.currentData() == "history-0"
     assert page.console.current_route() == "history"
+
+
+def test_game_strip_opens_any_previous_game_in_one_click_and_follows_the_arrows(navigation):
+    page, state, app = navigation
+    console = page.console
+    chips = console.game_chips
+    assert console.game_strip.isVisible()
+    assert [chip.text().split("\n")[1] for chip in chips] == ["Bio timing", "Mech opening", "Fast third"]
+    assert [chip.isChecked() for chip in chips] == [True, False, False]
+    assert "last game" in chips[0].text() and "last game" not in chips[1].text()
+    chips[2].click()
+    _assert_replay(page, "one-third", "Robo pressure", "Robotics Facility")
+    assert [chip.isChecked() for chip in console.game_chips] == [False, False, True]
+    console.previous_game.click()
+    _assert_replay(page, "one-second", "Stargate expand", "Stargate")
+    assert [chip.isChecked() for chip in console.game_chips] == [False, True, False]
+    assert console.game_chips == chips                      # same games: the chips are reused, not rebuilt
+    console.back_button.click()                             # Back retraces chip jumps like arrow steps
+    _assert_replay(page, "one-third", "Robo pressure", "Robotics Facility")
+    console.next_player.click()
+    app.processEvents()
+    assert [chip.text().split("\n")[1] for chip in console.game_chips] == ["Roach opening", "Fast lair"]
+    console.navigate("builds")
+    assert not console.game_strip.isVisible()               # only where a game is on screen

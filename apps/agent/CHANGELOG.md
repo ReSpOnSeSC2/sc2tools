@@ -2,6 +2,34 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.0
+
+### Added
+
+- Search: press Ctrl+K, or click Search in the sidebar or the Agent menu,
+  type part of a page, tab or setting name, and press Enter to go there.
+- The sidebar lists each page's tabs under it: Companion's Scouting, Build
+  selectors, Randomizer and Build Order Ghost, and the Replays tabs. The
+  arrow beside a page shows or hides its list.
+- The arrow beside Search collapses the sidebar to a rail of icons. Updates
+  and Quit stay on the rail as two icon buttons.
+- Companion shows a row of chips above the build orders, one for each
+  previous game against the selected opponent, with the result, the date
+  and the opponent's opening. Click a chip to open that game. Alt+Left and
+  Alt+Right step through the games; Alt+PgUp and Alt+PgDn change opponent.
+  With more games than fit, the mouse wheel moves the row.
+- Dashboard has shortcuts to Scouting, Build Order Ghost, Replay Librarian,
+  Pro replays, Streams and Activity log.
+
+### Changed
+
+- The Recent games page is now named Replays, because it also holds Replay
+  Librarian and Pro replays. It reopens on the tab you used last.
+- Activity log sits under Help in the sidebar. Ctrl+5, Ctrl+F and the Agent
+  menu still open it.
+- Help is in the sidebar's page list only; the separate "Help and support"
+  link below it is gone.
+
 ## 0.26.6
 
 ### Added

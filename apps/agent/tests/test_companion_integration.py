@@ -104,7 +104,7 @@ def test_companion_extends_the_existing_agent_and_preserves_navigation(tmp_path:
         pending_ui, pending_signals, pending = window(False, window_page='settings')
         pending._on_paired('new-user')
         assert pending._stack.currentIndex() == 3
-        assert paired._nav_group.button(1).text() == 'Recent games'
+        assert paired._nav_group.button(1).text() == 'Replays'
         assert paired._checkin_host is not None
         paired._checkin_host._window_factory = lambda kind, owner: FakeWindow(kind)
         companion = paired._companion_page

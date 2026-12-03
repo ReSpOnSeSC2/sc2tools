@@ -985,6 +985,8 @@ def _run_with_gui(
         companion_panel_positions=dict(state.companion_panel_positions),
         on_companion_panel_positions=lambda positions: _remember_companion_panel_positions(cfg.state_dir, state, positions),
         window_page=state.window_page,
+        window_navigation=dict(state.window_navigation),
+        on_window_navigation=lambda navigation: _remember_window_navigation(cfg.state_dir, state, navigation),
         on_window_state=lambda geometry, page: _remember_window_state(
             cfg.state_dir, state, geometry, page,
         ),
@@ -2062,6 +2064,22 @@ def _remember_window_appearance(state_dir, state, skin, animations):
             save_state(state_dir, state)
         except Exception:
             state.companion_skin, state.companion_animations = previous
+            raise
+
+
+def _remember_window_navigation(state_dir, state, navigation):
+    from .window_navigation import normalize_navigation
+
+    normalized = normalize_navigation(navigation)
+    with _STATE_SAVE_LOCK:
+        if state.window_navigation == normalized:
+            return
+        previous = state.window_navigation
+        state.window_navigation = normalized
+        try:
+            save_state(state_dir, state)
+        except OSError:
+            state.window_navigation = previous
             raise
 
 

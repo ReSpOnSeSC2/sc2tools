@@ -370,3 +370,66 @@ def test_real_standard_profile_scroll_reveals_portrait_identity_record_and_all_t
         page.shutdown()
         window.hide()
     ''')
+
+
+def test_game_strip_needs_two_games_room_and_a_game_route_and_keys_step_games(console):
+    shell, *_rest = console
+    from PySide6 import QtWidgets
+    from sc2tools_agent.ui.companion_game_strip import game_chips
+    app = QtWidgets.QApplication.instance()
+    shell.resize(1000, 700)
+    shell.show()
+    shell.navigate("scouting")
+    chosen, games, players = [], [], []
+    shell.gameSelectRequested.connect(chosen.append)
+    shell.gameStepRequested.connect(games.append)
+    shell.playerStepRequested.connect(players.append)
+    two = game_chips([{"gameId": "a", "result": "Win", "date": "2026-02-02"}, {"gameId": "b", "result": "Loss", "date": "2026-01-01"}])
+    shell.set_game_strip(two[:1], 0)
+    assert not shell.game_strip.isVisible()                 # one game is not a pattern
+    shell.set_game_strip(two, 0)
+    app.processEvents()
+    assert shell.game_strip.isVisible()
+    assert [(chip.property("tone"), chip.isChecked()) for chip in shell.game_chips] == [("win", True), ("loss", False)]
+    assert shell.game_chips[1].accessibleName().startswith("Game 2 of 2 · LOSS")
+    shell.game_chips[1].click()
+    assert chosen == ["b"]
+    # A click only asks; the mark stays on the game that is open, also when that game is clicked again.
+    assert [chip.isChecked() for chip in shell.game_chips] == [True, False]
+    shell.game_chips[0].click()
+    assert chosen == ["b", "a"] and [chip.isChecked() for chip in shell.game_chips] == [True, False]
+    shell.resize(1000, 380)
+    app.processEvents()
+    assert not shell.game_strip.isVisible() and shell.game_controls.isVisible()   # short window: arrows only
+    shell.resize(1000, 700)
+    app.processEvents()
+    assert shell.game_strip.isVisible()
+    shell.set_game_navigation(0, 2, "Win")
+    shell.set_player_navigation(0, 2)
+    assert shell.next_game.toolTip() == "Next game (Alt+Right)" and shell.previous_player.toolTip() == "Previous opponent (Alt+PgUp)"
+    shell._step_by_key(shell.next_game, True)
+    shell._step_by_key(shell.next_player, False)
+    # More games than fit: a rebuilt row scrolls to the open game, and the mouse wheel moves it (it has no scroll bar).
+    from PySide6 import QtCore, QtGui
+    many = game_chips([{"gameId": str(n), "result": "Win", "date": f"2026-01-{n + 1:02d}", "oppStrategy": "Proxy gateway rush"}
+                       for n in range(28)])
+    shell.set_game_strip(many, 20)
+    for _ in range(5):
+        app.processEvents()
+    strip, chip = shell.game_strip, shell.game_chips[20]
+    bar = strip.horizontalScrollBar()
+    assert 0 <= chip.mapTo(strip.viewport(), QtCore.QPoint(0, 0)).x() <= strip.viewport().width() - chip.width()
+    before = bar.value()
+    assert 120 < before < bar.maximum()
+    point = QtCore.QPointF(5, 5)
+    strip.wheelEvent(QtGui.QWheelEvent(point, point, QtCore.QPoint(0, 0), QtCore.QPoint(0, 120), QtCore.Qt.NoButton,
+                                       QtCore.Qt.NoModifier, QtCore.Qt.NoScrollPhase, False))
+    assert bar.value() == before - 120
+    assert (games, players) == ([1], [1])
+    shell.navigate("builds")
+    assert not shell.game_strip.isVisible()
+    shell._step_by_key(shell.next_game, True)               # no game on screen: the key does nothing
+    shell._step_by_key(shell.next_player, False)
+    assert (games, players) == ([1], [1, 1])
+    shell.set_game_strip([], -1)
+    assert shell.game_chips == []

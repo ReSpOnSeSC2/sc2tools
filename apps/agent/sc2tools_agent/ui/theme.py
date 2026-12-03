@@ -50,6 +50,7 @@ PAGE_MARGIN_Y = 24
 PAGE_LIST_MIN_HEIGHT = 160
 # The navigation rail beside agent pages, and the page widths where the Dashboard reflows.
 SIDEBAR_WIDTH = 240
+SIDEBAR_RAIL_WIDTH = 64
 SIDEBAR_STATUS_HEIGHT = 56
 # The inset of a card's content.
 CARD_PADDING_X = 20
@@ -279,6 +280,35 @@ QLabel#navCaption {{
     color: {TEXT_DIM}; font-size: {TYPE_CAPTION}px; font-weight: {WEIGHT_SEMIBOLD}; letter-spacing: 1px;
     padding: {SPACE_M}px {SPACE_M}px {SPACE_2XS}px {SPACE_M}px;
 }}
+QScrollArea#navScroll, QScrollArea#navScroll > QWidget > QWidget {{ background: transparent; border: none; }}
+QPushButton#navSearch {{
+    background: {SURFACE}; border: 1px solid {BORDER}; border-radius: {RADIUS_M}px;
+    padding: 0; min-height: 32px; text-align: left;
+}}
+QPushButton#navSearch:hover {{ background: {ROW_HOVER}; border-color: {BORDER_CONTROL}; }}
+QPushButton#navSearch:focus {{ border-color: {skin.focus}; }}
+QLabel#navSearchText {{ color: {TEXT_MUTED}; }}
+QLabel#navSearchHint {{ color: {TEXT_DIM}; font-size: {TYPE_CAPTION}px; }}
+QToolButton#navRailToggle, QToolButton#navRailAction, QToolButton#navChevron {{
+    background: transparent; border: 1px solid transparent; border-radius: {RADIUS_S}px; color: {TEXT_DIM}; padding: 0;
+}}
+QToolButton#navRailToggle, QToolButton#navRailAction {{ min-width: 32px; min-height: 32px; }}
+QToolButton#navChevron {{ min-width: 24px; min-height: 32px; font-size: {TYPE_SMALL}px; }}
+QToolButton#navRailToggle:hover, QToolButton#navRailAction:hover, QToolButton#navChevron:hover {{ background: {ROW_HOVER}; color: {TEXT}; }}
+QToolButton#navRailToggle:focus, QToolButton#navRailAction:focus, QToolButton#navChevron:focus {{ border-color: {skin.focus}; }}
+QPushButton#navChild {{
+    background: transparent; color: {TEXT_MUTED}; font-weight: {WEIGHT_REGULAR}; font-size: {TYPE_SMALL}px;
+    border: 1px solid transparent; border-radius: {RADIUS_S}px; padding: 4px 10px; min-height: 16px; text-align: left;
+}}
+QPushButton#navChild:hover {{ background: {ROW_HOVER}; color: {TEXT}; }}
+QPushButton#navChild:checked {{
+    background: {skin.selected}; border-color: transparent; color: {TEXT}; font-weight: {WEIGHT_SEMIBOLD};
+}}
+QPushButton#navChild:focus {{ border-color: {skin.focus}; }}
+QPushButton#navItem[rail="true"] {{ padding: 9px 0; text-align: center; }}
+QFrame#quickJump {{ background: {ELEVATED}; border: 1px solid {BORDER_CONTROL}; border-radius: {RADIUS_L}px; }}
+QLabel#quickJumpHint {{ color: {TEXT_DIM}; font-size: {TYPE_CAPTION}px; padding: {SPACE_2XS}px {SPACE_XS}px; }}
+QLabel#dashboardShortcutsCaption {{ color: {TEXT_DIM}; font-size: {TYPE_SMALL}px; padding: 0 {SPACE_XS}px 0 0; }}
 QPushButton#sidebarStatus {{
     background: {CARD_FILL}; border: 1px solid {BORDER}; border-top-color: {HAIRLINE_TOP};
     border-radius: {RADIUS_M}px; padding: 0; min-height: {SIDEBAR_STATUS_HEIGHT}px; text-align: left; font-weight: {WEIGHT_REGULAR};
@@ -372,7 +402,7 @@ QPushButton#navItem {{
     border-radius: {RADIUS_M}px; padding: 9px 14px 9px 12px; text-align: left;
 }}
 QPushButton#navItem:hover {{ background: {ROW_HOVER}; color: {TEXT}; }}
-QPushButton#navItem:checked {{
+QPushButton#navItem:checked, QPushButton#navItem[holdsCurrent="true"] {{
     background: {skin.selected}; color: {TEXT}; font-weight: {WEIGHT_SEMIBOLD}; border-left-color: {skin.accent};
 }}
 QPushButton#navItem:focus, QPushButton#navItem:checked:focus {{ border-color: {skin.focus}; }}
@@ -653,6 +683,18 @@ QPushButton#consoleHomeAction:hover {{ background: {BUTTON_HOVER}; }}
 QPushButton#consoleHomeAction:focus {{ border-color: {skin.focus}; }}
 QFrame#companionConsole QPushButton:disabled, QFrame#companionConsole QToolButton:disabled {{ color: {TEXT_DIM}; }}
 QFrame#consoleDivider {{ background: {BORDER}; border: none; max-height: 1px; }}
+QScrollArea#consoleGameStrip, QWidget#consoleGameStripBody {{ background: transparent; border: none; }}
+QPushButton#consoleGameChip {{
+    background: {ELEVATED}; color: {TEXT_MUTED}; border: 1px solid {BORDER}; border-left: 3px solid {BORDER_CONTROL};
+    border-radius: {RADIUS_S}px; padding: 3px {SPACE_M}px 3px {SPACE_S}px; text-align: left; font-size: {TYPE_CAPTION}px;
+}}
+QPushButton#consoleGameChip[tone="win"] {{ border-left-color: {SUCCESS}; }}
+QPushButton#consoleGameChip[tone="loss"] {{ border-left-color: {DANGER}; }}
+QPushButton#consoleGameChip:hover {{ background: {BUTTON_HOVER}; color: {TEXT}; }}
+QPushButton#consoleGameChip:checked {{ background: {skin.selected}; color: {TEXT}; border-color: {skin.accent}; }}
+QPushButton#consoleGameChip[tone="win"]:checked {{ border-left-color: {SUCCESS}; }}
+QPushButton#consoleGameChip[tone="loss"]:checked {{ border-left-color: {DANGER}; }}
+QPushButton#consoleGameChip:focus {{ border-color: {skin.focus}; }}
 """
 
 

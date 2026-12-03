@@ -11,7 +11,7 @@ win._set_window_size("Standard")
 win.show()
 app.processEvents()
 page = win._companion_page
-expected = ["Companion", "Dashboard", "Recent games", "Streams", "Activity log", "Settings", "Help",
+expected = ["Search…\tCtrl+K", "Companion", "Dashboard", "Replays", "Streams", "Activity log", "Settings", "Help",
             "Border and animations…", "Help and troubleshooting", "Check for updates", "Quit SC2 Tools"]
 for route in ("companion", "dashboard", "recent", "streams", "log", "settings", "help", "companion"):
     win._go_to_page(route)
