@@ -524,6 +524,12 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.2
+
+- Replay Librarian keeps the newest season first and Short Games last in the
+  StarCraft II Replay Browser. It retries temporary Windows sharing errors
+  and logs why replays were skipped.
+
 ### Agent 0.27.1
 
 - Windows setup replaces the Agent's Qt runtime as a unit during upgrades,

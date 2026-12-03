@@ -2,6 +2,16 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.2
+
+### Fixed
+
+- Replay Librarian sorts season folders newest first in StarCraft II's Replay
+  Browser and keeps Short Games below them. It removes old folders after their
+  contents move, including empty read-only folders on Windows.
+- Replay Librarian retries temporary Windows sharing errors during preview and
+  apply. If a replay is still skipped, the Activity log records the reason.
+
 ## 0.27.1
 
 ### Fixed
