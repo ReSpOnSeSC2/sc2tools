@@ -7,9 +7,9 @@ const article: HelpArticle = {
   category: "desktop-app",
   audience: "all",
   keywords: ["recent games", "recent uploads", "last game", "today", "MMR", "failed", "retry", "copy error", "Explorer"],
-  updated: "2026-10-23",
+  updated: "2026-12-03",
   body: [
-    { type: "paragraph", text: "The desktop Dashboard shows your last synced game and the record of games tracked locally today. Open **Recent games** in the sidebar for the latest 200 local outcomes, kept across app restarts and shown only for the currently linked account." },
+    { type: "paragraph", text: "The desktop Dashboard shows your last synced game and the record of games tracked locally today. Open **Replays** in the sidebar and stay on the **Recent games** tab for the latest 200 local outcomes, kept across app restarts and shown only for the currently linked account." },
     { type: "heading", text: "What the Dashboard counts", anchor: "dashboard" },
     { type: "table", head: ["Tile", "How to read it"], rows: [
       ["Last game", "The newest locally tracked game with a recorded result. Open analysis takes you to that game on the website."],

@@ -7,7 +7,7 @@ const article: HelpArticle = {
   category: "desktop-app",
   audience: "all",
   keywords: ["import", "history", "backfill", "waiting", "ETA", "skipped", "player unresolved", "filtered", "re-sync"],
-  updated: "2026-10-23",
+  updated: "2026-12-03",
   body: [
     { type: "paragraph", text: "After linking your PC, the app scans watched replay folders and imports eligible files in the background. **Importing your replay history** on the Dashboard shows counts and phase. Live games keep their existing priority while history waits during play according to your background-sync settings." },
     { type: "heading", text: "Read the progress card", anchor: "progress" },
@@ -16,7 +16,7 @@ const article: HelpArticle = {
       ["Importing", "The counts show completed outcomes against the current inventory. New files can increase that inventory. Throughput uses a five-minute moving average; ETA appears only after enough measured samples."],
       ["Paused", "You paused syncing. The rate and ETA are hidden until syncing resumes."],
       ["Waiting for connection", "Replays remain queued while the connection recovers. Rate and ETA are hidden. Retry now is available on the status card."],
-      ["Done", "The latest inventory confirms nothing eligible remains. Skipped or rejected outcomes can still need attention in Recent games."],
+      ["Done", "The latest inventory confirms nothing eligible remains. Skipped or rejected outcomes can still need attention in Replays → Recent games."],
     ] },
     { type: "steps", items: [
       "Use **Pause** or **Resume** on the card to control syncing.",
@@ -24,7 +24,7 @@ const article: HelpArticle = {
       "Choose **View on website** to open your dashboard. If you need a full Re-sync, use **Settings → Maintenance → Re-sync replay library…** and confirm. Its progress uses this same card, including when cloud progress reporting is offline.",
     ] },
     { type: "heading", text: "Skipped replay reasons", anchor: "skipped" },
-    { type: "paragraph", text: "Open **Recent games → Skipped**. New local outcomes have a timestamp; older stored markers have an unknown date and appear only under **All dates**. Those markers are grouped by cause and do not count as games played today." },
+    { type: "paragraph", text: "Open **Replays → Recent games → Skipped**. New local outcomes have a timestamp; older stored markers have an unknown date and appear only under **All dates**. Those markers are grouped by cause and do not count as games played today." },
     { type: "table", head: ["Reason", "What to do", "Retry these?"], rows: [
       ["We couldn't tell which player was you (player_unresolved)", "Set your player name in Settings, save it, then retry.", "Yes"],
       ["This replay could not be analyzed (parse_failed)", "Check that it is a readable SC2Replay file and check for an agent update.", "Yes"],

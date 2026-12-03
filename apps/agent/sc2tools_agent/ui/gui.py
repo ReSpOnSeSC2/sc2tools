@@ -353,6 +353,8 @@ class GuiUI:
         on_window_state: Optional[Callable[[str, str], None]] = None,
         window_information_layout: str = "standard",
         on_window_information_layout: Optional[Callable[[str], None]] = None,
+        window_navigation: Optional[dict] = None,
+        on_window_navigation: Optional[Callable[[dict], None]] = None,
         window_skin: str = "default",
         window_animations: bool = True,
         on_window_appearance: Optional[Callable[[str, bool], None]] = None,
@@ -410,6 +412,9 @@ class GuiUI:
         from .window_sizes import normalize_information_layout
         self._window_information_layout = normalize_information_layout(window_information_layout)
         self._on_window_information_layout = on_window_information_layout
+        from ..window_navigation import normalize_navigation
+        self._window_navigation = normalize_navigation(window_navigation)
+        self._on_window_navigation = on_window_navigation
         from .race_visuals import normalize_skin
         self._window_skin = normalize_skin(window_skin)
         self._window_animations = window_animations if type(window_animations) is bool else True
@@ -1138,6 +1143,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._paired = ui._initial_paired
             self._visible_auth_epoch = ui._initial_auth_epoch
             self._window_information_layout = ui._window_information_layout
+            self._window_navigation = ui._window_navigation
             self._user_id = ui._initial_user_id
             self._uploaded_count = 0 if ui._recent_games_enabled else self._query_synced_count(default=0)
             self._history_facts = None
@@ -1186,7 +1192,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._page_shortcuts = install_page_shortcuts(
                 self, QtCore=QtCore, QtGui=QtGui, go_to=self._go_to_page,
                 refresh=self._refresh_open_page, save=self._save_settings_shortcut,
-                nav_buttons=self._nav_focus_order,
+                nav_buttons=self._nav_focus_order, search=self._open_quick_jump,
             )
             self._stack.currentChanged.connect(lambda _index: self._schedule_window_state())
             guard_value_widgets(self._stack.widget(3), QtCore, QtWidgets)
@@ -1297,8 +1303,11 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._agent_menu_button.setPopupMode(QtWidgets.QToolButton.InstantPopup)
             self._agent_menu = QtWidgets.QMenu(self)
             menu = self._agent_menu
-            for title, route in (("Companion", "companion"), ("Dashboard", "dashboard"), ("Recent games", "recent"), ("Streams", "streams"), ("Activity log", "log"), ("Settings", "settings"), ("Help", "help")):
-                menu.addAction(title, lambda _checked=False, destination=route: self._go_to_page(destination))
+            from ..window_navigation import PAGE_TITLES
+            menu.addAction("Search…\tCtrl+K", self._open_quick_jump)
+            menu.addSeparator()
+            for route in ("companion", "dashboard", "recent", "streams", "log", "settings", "help"):
+                menu.addAction(PAGE_TITLES[route], lambda _checked=False, destination=route: self._go_to_page(destination))
             menu.addSeparator()
             menu.addAction("Border and animations…", self._open_companion_appearance)
             menu.addAction("Help and troubleshooting", lambda: self._go_to_page("help", keep_settings_draft=True))
@@ -1345,6 +1354,11 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._agent_section_label.setMinimumWidth(0)
             self._agent_section_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
             toolbar.addWidget(self._agent_section_label, 1)
+            toolbar_search = QtWidgets.QPushButton("Search")
+            toolbar_search.setAccessibleName("Search pages, tabs and settings")
+            toolbar_search.setToolTip("Jump to any page, tab or setting (Ctrl+K)")
+            toolbar_search.clicked.connect(self._open_quick_jump)
+            toolbar.addWidget(toolbar_search)
             display_layout.addWidget(self._agent_toolbar)
             self._stack = QtWidgets.QStackedWidget()
             self._stack.setObjectName("agentPageStack")
@@ -1379,6 +1393,8 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 clipboard=self._support_clipboard,
                 busy_changed=self._support_busy_changed)
             self._stack.addWidget(self._help_page)
+            from .window_nav import install_window_navigation
+            install_window_navigation(self, QtCore=QtCore, QtWidgets=QtWidgets, on_changed=self._save_window_navigation)
             for index in range(self._stack.count()):
                 page = self._stack.widget(index)
                 page.setProperty("agentPage", page is not self._companion_page)
@@ -1439,7 +1455,10 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._sidebar_status_dot = QtWidgets.QLabel("●")
             self._sidebar_status_dot.setStyleSheet("color: " + palette.GREY)
             status_row.addWidget(self._sidebar_status_dot, 0, QtCore.Qt.AlignVCenter)
-            status_text = QtWidgets.QVBoxLayout()
+            self._sidebar_status_text = QtWidgets.QWidget()
+            self._sidebar_status_text.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+            status_text = QtWidgets.QVBoxLayout(self._sidebar_status_text)
+            status_text.setContentsMargins(0, 0, 0, 0)
             status_text.setSpacing(0)
             self._sidebar_status = QtWidgets.QLabel()
             self._sidebar_status.setObjectName("sidebarStatusTitle")
@@ -1452,49 +1471,30 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 label.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
                 status_text.addWidget(label)
             self._sidebar_status_dot.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
-            status_row.addLayout(status_text, 1)
+            status_row.addWidget(self._sidebar_status_text, 1)
+            self._sidebar_status_row = status_row
             layout.addWidget(status)
             self._sidebar_status_button = status
 
+            # Search, pages and their sub-items; Activity log sits under Help (see window_navigation).
+            from .sidebar_nav import build_sidebar_nav
+            self._sidebar_nav = build_sidebar_nav(
+                frame, QtCore=QtCore, QtGui=QtGui, QtWidgets=QtWidgets, navigation=ui._window_navigation,
+                go_to_page=self._go_to_page, open_destination=lambda item: self._open_destination(item),
+                open_search=self._open_quick_jump, on_changed=self._save_window_navigation)
+            self._sidebar_nav.railChanged.connect(self._apply_sidebar_rail)
             self._nav_group = QtWidgets.QButtonGroup(self)
             self._nav_group.setExclusive(True)
-            self._nav_focus_order = []
-
-            for caption, items in (
-                ("Play", [(5, "Companion")]),
-                ("Sync and stream", [(0, "Dashboard"), (1, "Recent games"), (4, "Streams"), (2, "Activity log")]),
-                ("Setup", [(3, "Settings"), (6, "Help")]),
-            ):
-                heading = QtWidgets.QLabel(caption.upper())
-                heading.setObjectName("navCaption")
-                heading.setAccessibleName(caption)
-                layout.addWidget(heading)
-                for index, label in items:
-                    btn = QtWidgets.QPushButton(label)
-                    btn.setObjectName("navItem")
-                    btn.setCheckable(True)
-                    btn.setCursor(QtCore.Qt.PointingHandCursor)
-                    if index == 0:
-                        btn.setChecked(True)
-                    btn.clicked.connect(
-                        lambda _checked=False, key=self._PAGE_KEYS[index]: self._go_to_page(key),
-                    )
-                    self._nav_group.addButton(btn, index)
-                    self._nav_focus_order.append(btn)
-                    layout.addWidget(btn)
-
-            layout.addStretch(1)
+            for page, btn in self._sidebar_nav.page_buttons.items():
+                self._nav_group.addButton(btn, self._PAGE_KEYS.index(page))
+            self._nav_group.button(0).setChecked(True)
+            self._nav_focus_order = self._sidebar_nav.focus_order
+            layout.addWidget(self._sidebar_nav, 1)
 
             rule = QtWidgets.QFrame()
             rule.setObjectName("sidebarRule")
             rule.setFixedHeight(1)
             layout.addWidget(rule)
-
-            help_btn = QtWidgets.QPushButton("Help and support")
-            help_btn.setObjectName("sidebarLink")
-            help_btn.setCursor(QtCore.Qt.PointingHandCursor)
-            help_btn.clicked.connect(lambda: self._go_to_page("help"))
-            layout.addWidget(help_btn)
 
             quit_btn = QtWidgets.QPushButton("Quit SC2 Tools")
             quit_btn.setObjectName("sidebarLink")
@@ -1522,8 +1522,57 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._updates_btn.clicked.connect(self._click_check_updates)
             footer.addWidget(self._updates_btn)
             layout.addLayout(footer)
+            # The icon rail keeps Updates and Quit within reach as two icon buttons.
+            from .sidebar_nav import glyph_icon
+            self._rail_footer = QtWidgets.QWidget()
+            rail_column = QtWidgets.QVBoxLayout(self._rail_footer)
+            rail_column.setContentsMargins(0, 0, 0, 0)
+            rail_column.setSpacing(theme.SPACE_XS)
+            self._rail_actions = {}
+            for name, label, initial, action in (("updates", "Check for updates", "U", self._click_check_updates),
+                                                 ("quit", "Quit SC2 Tools", "Q", ui._on_quit)):
+                rail_action = QtWidgets.QToolButton()
+                rail_action.setObjectName("navRailAction")
+                rail_action.setCursor(QtCore.Qt.PointingHandCursor)
+                rail_action.setAccessibleName(label)
+                rail_action.setToolTip(label)
+                icon = glyph_icon(name, QtCore=QtCore, QtGui=QtGui)
+                if icon is not None:
+                    rail_action.setIcon(icon)
+                    rail_action.setIconSize(QtCore.QSize(18, 18))
+                else:
+                    rail_action.setText(initial)
+                rail_action.clicked.connect(lambda _checked=False, run=action: run())
+                rail_column.addWidget(rail_action, 0, QtCore.Qt.AlignHCenter)
+                self._rail_actions[name] = rail_action
+            layout.addWidget(self._rail_footer)
+            self._sidebar_frame = frame
+            self._sidebar_footer = [quit_btn, quit_row.itemAt(2).widget(), version_lbl, self._updates_btn]
+            self._apply_sidebar_rail(ui._window_navigation["rail"])
 
             return frame
+
+        def _apply_sidebar_rail(self, rail):
+            """Icon rail: a narrow sidebar that keeps the status dot, search and page icons."""
+            self._sidebar_frame.setFixedWidth(theme.SIDEBAR_RAIL_WIDTH if rail else theme.SIDEBAR_WIDTH)
+            self._sidebar_status_text.setVisible(not rail)
+            margin = 0 if rail else theme.SPACE_M
+            self._sidebar_status_row.setContentsMargins(margin, theme.SPACE_S, margin, theme.SPACE_S)
+            self._sidebar_status_row.setAlignment(self._sidebar_status_dot, QtCore.Qt.AlignCenter if rail else QtCore.Qt.AlignVCenter)
+            for widget in self._sidebar_footer:
+                widget.setVisible(not rail)
+            self._rail_footer.setVisible(rail)
+
+        def _open_quick_jump(self):
+            self._quick_jump.open()
+
+        def _save_window_navigation(self):
+            if not ui._on_window_navigation:
+                return
+            try:
+                ui._on_window_navigation(ui._window_navigation)
+            except Exception:
+                log.exception("gui_window_navigation_save_failed")
 
         # ---- Dashboard tab ----
 
@@ -1540,6 +1589,9 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             header.addWidget(title)
             header.addWidget(page_description("Sync status, recent uploads and quick actions", QtWidgets))
             v.addLayout(header)
+            from .window_nav import build_dashboard_shortcuts
+            self._dashboard_shortcuts = build_dashboard_shortcuts(self, QtCore=QtCore, QtWidgets=QtWidgets)
+            v.addWidget(self._dashboard_shortcuts)
 
             # Notices come first and only take room while they apply.
             from .service_notice import build_service_notice
@@ -1870,9 +1922,11 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 open_game=self._open_recent_game, reveal=self._show_recent_file,
                 retry=self._retry_recent, open_help=self._open_help, watch_later_library=ui._pro_replays)
             self._recent_table, self._recent_empty = self._recent_widget.table, self._recent_widget.empty
-            return build_replay_tabs(self, self._recent_widget, QtCore=QtCore, QtWidgets=QtWidgets,
+            page = build_replay_tabs(self, self._recent_widget, QtCore=QtCore, QtWidgets=QtWidgets,
                 librarian=ui._replay_librarian, library=ui._pro_replays,
                 folders=lambda: ui._replay_folders, open_help=self._open_help)
+            self._page_tabs = {"recent": page if isinstance(page, QtWidgets.QTabWidget) else None}
+            return page
 
         def _build_logs_tab(self) -> QtWidgets.QWidget:
             from .activity_log import build_activity_log
@@ -3144,8 +3198,9 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             button = self._nav_group.button(index)
             if button is not None:
                 button.setChecked(True)
-            titles = {"companion": "Companion", "dashboard": "Dashboard", "recent": "Recent games", "log": "Activity log", "settings": "Settings", "streams": "Streams", "help": "Help and troubleshooting"}
-            self._agent_section_label.setText("Agent  /  " + titles.get(key, "Dashboard"))
+            from .window_nav import breadcrumb
+            self._agent_section_label.setText(breadcrumb(self._PAGE_KEYS[index]))
+            self._sidebar_nav.set_current(self._PAGE_KEYS[index])
             self._companion_page.set_active(key == "companion")
             self._apply_window_chrome()
             self._schedule_window_state()

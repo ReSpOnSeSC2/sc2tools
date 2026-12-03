@@ -16,7 +16,7 @@ def test_all_agent_pages_share_console_bezel_and_keep_existing_page_ownership(tm
         assert win._agent_display.objectName() == "agentDisplay"
         assert win._sidebar.objectName() == "agentSidebar"
         assert win._sidebar.width() == 240
-        for key, label in [("dashboard", "Dashboard"), ("recent", "Recent games"),
+        for key, label in [("dashboard", "Dashboard"), ("recent", "Replays"),
                            ("log", "Activity log"), ("settings", "Settings"), ("streams", "Streams"), ("help", "Help")]:
             win._go_to_page(key)
             app.processEvents()
@@ -82,7 +82,7 @@ def test_agent_menu_and_companion_button_keep_geometry_and_guard_unsaved_setting
         assert win._PAGE_KEYS[win._stack.currentIndex()] == "dashboard"
         assert (win._api_input.text(), win._handle_input.text()) == saved_values
         assert win._settings_draft.count() == 0
-        for title, key in [("Recent games", "recent"), ("Streams", "streams"), ("Settings", "settings")]:
+        for title, key in [("Replays", "recent"), ("Streams", "streams"), ("Settings", "settings")]:
             menu[title].trigger()
             app.processEvents()
             assert win._PAGE_KEYS[win._stack.currentIndex()] == key

@@ -524,6 +524,18 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.0
+
+- Navigation is easier with nothing removed. Ctrl+K opens a search that
+  jumps to any page, tab or settings section; the sidebar lists each page's
+  tabs under it and collapses to a rail of icons; Dashboard has shortcuts to
+  the deeper pages. Recent games is now named Replays and reopens on the tab
+  used last, and Activity log sits under Help. See ADR 0120.
+- Companion shows a row of chips, one for each previous game against the
+  selected opponent, with the result, date and the opponent's opening, so a
+  player can open any earlier game in one click. Alt+Left and Alt+Right step
+  through the games; Alt+PgUp and Alt+PgDn change opponent.
+
 ### Agent 0.26.6
 
 - Recent games opens the Watch later folder directly so players can find

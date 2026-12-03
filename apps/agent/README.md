@@ -241,7 +241,7 @@ when the screen has enough room; Full workspace exposes full replay
 timelines and notes. Home, Back, opponent arrows, game arrows, and Previous
 encounters let you browse without losing selected replays or unsaved notes.
 Manual size and information layout are retained. The **Agent** menu opens the
-existing Dashboard, Settings, Streams, Recent games, and Logs.
+existing Dashboard, Settings, Streams, Replays, and Logs.
 
 Cloud replay targets, references and late replies are fenced to the current
 account. Unpairing or switching accounts clears private cloud-derived Ghost data;
@@ -268,7 +268,8 @@ instead of silently claiming playback.
 | --- | -------- |
 | Companion | Searchable opponent directory, meetings, build comparisons, recorded tech timings, notes, and independent game panel switches. |
 | Dashboard | Shared status and recovery; Last game and locally tracked Today W–L/MMR; Synced with today's uploads, Waiting, persistent relative Last upload, Failed (24 h), and history-import progress. Pause and Open dashboard remain here; Re-sync is in Settings → Maintenance and Updates is beside the sidebar version. |
-| Recent games | Latest 200 local outcomes, kept across restarts. When, result, matchup, opponent, map, length, own MMR and status; status/date filters and collapsed history imports. Double-click opens game analysis. Right-click selects the exact replay in Explorer, copies its path/error, retries or re-analyzes; select failed rows for Retry failed. |
+| Replays | Tabs: Recent games, Replay Librarian and Pro replays. Recent games: latest 200 local outcomes, kept across restarts. When, result, matchup, opponent, map, length, own MMR and status; status/date filters and collapsed history imports. Double-click opens game analysis. Right-click selects the exact replay in Explorer, copies its path/error, retries or re-analyzes; select failed rows for Retry failed. |
+| Search (Ctrl+K) | Jumps to any page, tab or settings section. The sidebar lists each page's tabs under it, puts Activity log under Help, and collapses to a rail of icons. |
 | Activity log | Incremental tail of `%LOCALAPPDATA%\sc2tools\logs\agent.log`, with complete tracebacks, readable level filters, Ctrl+F search, follow/pause, copy selection or last 200 lines, and Open log folder. Native crashes are written to `logs\crash.log`. |
 | Settings | Replay folders and sync date range (including Last 30 days), start-up, updates, capture, build check-in and OBS. Use the section index or Jump menu to find a setting. Timing labels identify what applies instantly, what needs Save, and what takes effect after restart. The API field supports Reset to default and Test. |
 | Streams | Shared stream title and YouTube description, connected channels, and verified or accepted per-platform save results. |
@@ -296,7 +297,7 @@ import this season** applies just that saved filter. **View on website** opens
 your dashboard. Manual **Settings → Maintenance → Re-sync replay library…**
   uses the same progress card, including when cloud progress reporting is offline.
 
-In **Recent games → Skipped**, older markers have an unknown date and appear
+In **Replays → Recent games → Skipped**, older markers have an unknown date and appear
 only under All dates. **Retry these** for an unresolved player, unreadable replay,
 unfinished file or date-filtered replay clears only that reason. Fix the cause
 first; the saved date filter still applies. AI games, incomplete matches and

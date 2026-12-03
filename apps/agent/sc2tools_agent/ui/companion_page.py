@@ -14,6 +14,7 @@ from ..opponent_identity import is_barcode_like_name
 from ..team_roster import TeamRoster, TEAM_FEATURES, roster_candidate
 from .opponent_card import opponent_record
 from .companion_build_chain import TIME_RANGES
+from .companion_game_strip import game_chips
 from .sc2_icons import icon_root as _icon_root, icon_token as _icon_token, load_icon
 from . import theme
 
@@ -1184,6 +1185,8 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
             self.overview_recent.itemActivated.connect(lambda item, _column: self.console.navigate("scouting", opponent_id=self._selected_id, game_id=item.data(0, QtCore.Qt.UserRole)))
             self.overview_recent.itemClicked.connect(lambda item, _column: self.console.navigate("scouting", opponent_id=self._selected_id, game_id=item.data(0, QtCore.Qt.UserRole)))
             self.console.gameStepRequested.connect(self._step_game)
+            self.console.gameSelectRequested.connect(
+                lambda game_id: self.console.navigate("scouting", opponent_id=self._selected_id, game_id=game_id))
             self.console.playerStepRequested.connect(self._step_opponent)
             self.console.navigationChanged.connect(self._console_navigation_changed)
             self.opponent_list.itemClicked.connect(lambda item: self.console.navigate("scouting", opponent_id=item.data(QtCore.Qt.UserRole)))
@@ -1204,7 +1207,7 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
             menu = agent_menu
             if menu is None:
                 menu = QtWidgets.QMenu(self.agent_menu_button)
-                for title, route in (("Dashboard", "dashboard"), ("Recent games", "recent"), ("Settings", "settings"), ("Streams", "streams"), ("Logs", "log")):
+                for title, route in (("Dashboard", "dashboard"), ("Replays", "recent"), ("Settings", "settings"), ("Streams", "streams"), ("Logs", "log")):
                     menu.addAction(title, lambda _checked=False, destination=route: self.agentPageRequested.emit(destination))
                 menu.addSeparator()
                 menu.addAction("Border and animations…", self.show_appearance_settings)
@@ -1770,6 +1773,7 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
             self.overview_ghost.setToolTip(ghost_summary)
             if hasattr(self, "console"):
                 self.console.set_game_navigation(self.game_select.currentIndex(), len(self._games), self.game_select.currentText())
+                self.console.set_game_strip(game_chips(self._games), self.game_select.currentIndex())
                 self.console.set_player_navigation(self.opponent_list.currentRow(), self.opponent_list.count())
                 self.console.set_breadcrumb(opponent_name=_name(self._detail) if self._detail else "", game_title=str(game.get("map") or ""))
 

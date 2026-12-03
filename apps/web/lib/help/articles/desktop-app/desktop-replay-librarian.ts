@@ -8,9 +8,9 @@ const article: HelpArticle = {
   audience: "all",
   order: 16,
   keywords: ["replay organizer", "rename replays", "replay folders", "season folders", "undo", "short games"],
-  updated: "2026-11-30",
+  updated: "2026-12-03",
   body: [
-    { type: "paragraph", text: "Open **Recent games** in the desktop app and choose **Replay Librarian**. Pick the replay folder you want to organize. Start with a small folder to see how the names work for you." },
+    { type: "paragraph", text: "Open **Replays** in the desktop app and choose **Replay Librarian**. Pick the replay folder you want to organize. Start with a small folder to see how the names work for you." },
     { type: "heading", text: "Preview and apply changes", anchor: "preview-and-apply" },
     { type: "steps", items: [
       "Choose a filename preset or write your own template. The example updates as you type. Templates use the same fields as replay packs: date, matchup, result, opponent, map, and game ID.",

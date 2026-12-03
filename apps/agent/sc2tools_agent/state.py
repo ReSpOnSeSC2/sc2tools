@@ -115,6 +115,8 @@ class AgentState:
     window_geometry: Optional[str] = None
     window_information_layout: str = "standard"
     window_page: Optional[str] = None
+    # Sidebar preferences: icon rail, expanded groups, last tab per page.
+    window_navigation: Dict[str, object] = field(default_factory=dict)
     companion_skin: str = "default"
     companion_animations: bool = True
     companion_session_enabled: bool = False
@@ -576,6 +578,7 @@ def _state_from_raw(raw):
         window_geometry=_coerce_geometry(raw.get("window_geometry")),
         window_information_layout=_coerce_information_layout(raw.get("window_information_layout")),
         window_page=_coerce_window_page(raw.get("window_page")),
+        window_navigation=_coerce_window_navigation(raw.get("window_navigation")),
         companion_skin=_coerce_companion_skin(raw.get("companion_skin")),
         companion_animations=raw.get("companion_animations") if type(raw.get("companion_animations")) is bool else True,
         companion_session_enabled=raw.get("companion_session_enabled") is True,
@@ -1010,6 +1013,7 @@ def _snapshot(state: AgentState) -> dict:
         window_geometry=_coerce_geometry(state.window_geometry),
         window_information_layout=_coerce_information_layout(state.window_information_layout),
         window_page=_coerce_window_page(state.window_page),
+        window_navigation=_coerce_window_navigation(state.window_navigation),
         companion_skin=_coerce_companion_skin(state.companion_skin),
         companion_animations=state.companion_animations if type(state.companion_animations) is bool else True,
         companion_session_enabled=state.companion_session_enabled is True,
@@ -1059,6 +1063,12 @@ def _coerce_window_page(value: object) -> Optional[str]:
     return value if isinstance(value, str) and value in {
         "dashboard", "recent", "log", "settings", "streams", "companion", "help",
     } else None
+
+
+def _coerce_window_navigation(value: object) -> dict:
+    from .window_navigation import normalize_navigation
+
+    return normalize_navigation(value)
 
 
 def _coerce_mmr(value: object) -> Optional[int]:

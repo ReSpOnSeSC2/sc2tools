@@ -9,6 +9,8 @@ from .opponent_card import opponent_identity, opponent_record
 
 
 _UNSET = object()
+_GAME_STRIP_HEIGHT = 46
+_GAME_STRIP_MIN_HEIGHT = 420
 _DESTINATIONS = (
     ("scouting", "Scouting"),
     ("builds", "Build selectors"),
@@ -161,6 +163,7 @@ def build_companion_console(parent, *, profile_widget, scouting_widget=None, too
         navigationChanged = QtCore.Signal(dict)
         gameStepRequested = QtCore.Signal(int)
         playerStepRequested = QtCore.Signal(int)
+        gameSelectRequested = QtCore.Signal(object)
 
         def __init__(self):
             super().__init__(parent)
@@ -343,6 +346,45 @@ def build_companion_console(parent, *, profile_widget, scouting_widget=None, too
             game_row.addWidget(self.game_title, 1)
             game_row.addWidget(self.next_game)
             display_layout.addWidget(self.game_controls)
+            # One chip per previous game: result, date and the opponent's opening, one click each.
+            class GameStrip(QtWidgets.QScrollArea):
+                def wheelEvent(self, event):  # no scroll bar: the mouse wheel moves the row sideways
+                    delta = event.angleDelta()
+                    bar = self.horizontalScrollBar()
+                    step = delta.x() or delta.y()
+                    if step and bar.maximum() > bar.minimum():
+                        bar.setValue(bar.value() - step)
+                        event.accept()
+                    else:
+                        super().wheelEvent(event)
+
+            self.game_strip = GameStrip()
+            self.game_strip.setObjectName("consoleGameStrip")
+            self.game_strip.setAccessibleName("Previous games against this opponent")
+            self.game_strip.setFrameShape(QtWidgets.QFrame.NoFrame)
+            self.game_strip.setWidgetResizable(True)
+            self.game_strip.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            self.game_strip.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            self.game_strip.setFixedHeight(_GAME_STRIP_HEIGHT)
+            strip_body = QtWidgets.QWidget()
+            strip_body.setObjectName("consoleGameStripBody")
+            self._strip_row = QtWidgets.QHBoxLayout(strip_body)
+            self._strip_row.setContentsMargins(0, 0, 0, 0)
+            self._strip_row.setSpacing(theme.SPACE_XS)
+            self._strip_row.addStretch(1)
+            self.game_strip.setWidget(strip_body)
+            self.game_chips = []
+            self._strip_signature = None
+            self._strip_index = -1
+            self.game_strip.hide()
+            display_layout.addWidget(self.game_strip)
+            # Alt+Up and Alt+Down stay free: Windows uses Alt+Down to open a dropdown.
+            for sequence, button, needs_games in (("Alt+Left", self.previous_game, True), ("Alt+Right", self.next_game, True),
+                                                  ("Alt+PgUp", self.previous_player, False), ("Alt+PgDown", self.next_player, False)):
+                shortcut = QtGui.QShortcut(QtGui.QKeySequence(sequence), self)
+                shortcut.setContext(QtCore.Qt.WidgetWithChildrenShortcut)
+                shortcut.activated.connect(lambda target=button, games=needs_games: self._step_by_key(target, games))
+                button.setToolTip(f"{button.accessibleName()} ({sequence})")
             self.content_stack = QtWidgets.QStackedWidget()
             self.content_stack.setObjectName("consolePages")
             self.content_stack.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Ignored)
@@ -463,6 +505,55 @@ def build_companion_console(parent, *, profile_widget, scouting_widget=None, too
             self.game_title.setText(f"GAME {index + 1} / {total}" + ("  ·  " + str(title) if title else "") if valid else "No replay selected")
             self.game_title.setToolTip(str(title or ""))
 
+        def _step_by_key(self, button, needs_games):
+            if not needs_games or self.game_controls.isVisible():
+                button.click()
+
+        def set_game_strip(self, chips, index):
+            """Show ``chips`` (see companion_game_strip.game_chips) and mark the one at ``index``."""
+            chips = list(chips or [])
+            signature = tuple((chip["id"], chip["title"], chip["detail"], chip["tooltip"]) for chip in chips)
+            if signature != self._strip_signature:
+                self._strip_signature = signature
+                for button in self.game_chips:
+                    self._strip_row.removeWidget(button)
+                    button.deleteLater()
+                self.game_chips = []
+                for position, chip in enumerate(chips):
+                    button = QtWidgets.QPushButton(chip["title"] + "\n" + chip["detail"])
+                    button.setObjectName("consoleGameChip")
+                    button.setProperty("tone", chip["tone"])
+                    button.setCheckable(True)
+                    button.setCursor(QtCore.Qt.PointingHandCursor)
+                    button.setToolTip(chip["tooltip"])
+                    button.setAccessibleName(chip["tooltip"].replace("\n", ". "))
+                    button.clicked.connect(lambda _checked=False, game_id=chip["id"]: self._chip_clicked(game_id))
+                    self._strip_row.insertWidget(position, button)
+                    self.game_chips.append(button)
+            self._strip_index = index
+            self._mark_game_chip()
+            self._update_game_strip()
+            QtCore.QTimer.singleShot(0, self, self._reveal_game_chip)
+
+        def _chip_clicked(self, game_id):
+            self.gameSelectRequested.emit(game_id)
+            self._mark_game_chip()  # the click toggled the chip; mark the game that is really open
+
+        def _reveal_game_chip(self):
+            if 0 <= self._strip_index < len(self.game_chips):
+                # New chips have no place until the row is laid out; scrolling before that goes nowhere.
+                QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.LayoutRequest)
+                self.game_strip.ensureWidgetVisible(self.game_chips[self._strip_index])
+
+        def _mark_game_chip(self):
+            for position, button in enumerate(self.game_chips):
+                button.setChecked(position == self._strip_index)
+
+        def _update_game_strip(self):
+            # Two or more games make a pattern worth showing; a short window keeps the room for the build orders.
+            self.game_strip.setVisible(self.game_controls.isVisibleTo(self) and len(self.game_chips) >= 2
+                                       and self.height() >= _GAME_STRIP_MIN_HEIGHT)
+
         def set_player_navigation(self, index, total):
             valid = isinstance(index, int) and not isinstance(index, bool) and isinstance(total, int) and not isinstance(total, bool) and 0 <= index < total
             self.previous_player.setEnabled(valid and index > 0)
@@ -480,6 +571,7 @@ def build_companion_console(parent, *, profile_widget, scouting_widget=None, too
         def resizeEvent(self, event):
             super().resizeEvent(event)
             self._update_responsive()
+            self._update_game_strip()
 
         def _update_responsive(self):
             narrow = self.width() < 800
@@ -534,6 +626,7 @@ def build_companion_console(parent, *, profile_widget, scouting_widget=None, too
             self.back_button.setEnabled(len(self._navigation.history()) > 1)
             self.home_button.setEnabled(route != "home")
             self.game_controls.setVisible(route in {"scouting", "history", "game"})
+            self._update_game_strip()
             for destination in self._pages:
                 if destination not in self.browse_actions:
                     action = self.browse_menu.addAction(self._titles[destination])

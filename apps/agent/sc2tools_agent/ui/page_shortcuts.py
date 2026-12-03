@@ -3,7 +3,7 @@
 PAGE_SHORTCUTS = ("companion", "dashboard", "recent", "streams", "log", "settings")
 
 
-def install_page_shortcuts(window, *, QtCore, QtGui, go_to, refresh, save, nav_buttons):
+def install_page_shortcuts(window, *, QtCore, QtGui, go_to, refresh, save, nav_buttons, search=None):
     """Bind page actions and arrow navigation without changing focus policy."""
     shortcuts = []
 
@@ -18,6 +18,8 @@ def install_page_shortcuts(window, *, QtCore, QtGui, go_to, refresh, save, nav_b
     add(window, "Ctrl+,", QtCore.Qt.WindowShortcut, lambda: go_to("settings"))
     add(window, "Ctrl+S", QtCore.Qt.WindowShortcut, save)
     add(window, "F5", QtCore.Qt.WindowShortcut, refresh)
+    if search is not None:
+        add(window, "Ctrl+K", QtCore.Qt.WindowShortcut, search)
 
     def focus_neighbor(index, direction):
         for offset in range(1, len(nav_buttons)):
