@@ -1,4 +1,5 @@
-"""Compile NSIS without executing an installer or touching user settings."""
+"""Verify the installer contract and exercise its payload swap in isolation."""
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,12 @@ def test_options_silent_upgrade_and_opt_in_data_removal_contract():
     assert 'ReadRegStr $1 HKCU "${APP_RUN_KEY}" "${APP_RUN_VALUE}"' in init
     assert 'StrCpy $StartOnLogin ${BST_UNCHECKED}' in init
     install=source.split('Section "Install"',1)[1].split('SectionEnd',1)[0]
+    upgrade_steps = (
+        'Call LockAgentInstaller', 'Call StageAgentPayload', 'taskkill', 'Call CommitAgentPayload',
+        'WriteRegStr HKCU "${APP_REG_KEY}"', 'IfSilent 0 silent_relaunch_done',
+    )
+    positions = [install.index(step) for step in upgrade_steps]
+    assert positions == sorted(positions)
     assert install.index('WriteRegStr HKCU "${APP_RUN_KEY}"')<install.index('Delete "${APP_STARTUP_LINK}"')
     assert 'IfSilent 0 silent_relaunch_done' in install
     assert "--start-minimized'" in install
@@ -40,20 +47,182 @@ def test_options_silent_upgrade_and_opt_in_data_removal_contract():
     assert not any('replay_folders' in line or 'Documents' in line for line in commands)
 
 
+def _makensis():
+    tool = shutil.which("makensis")
+    if tool is None and os.name == "nt":
+        for directory in ("C:/Program Files (x86)/NSIS", "C:/Program Files/NSIS"):
+            candidate = Path(directory) / "makensis.exe"
+            if candidate.is_file():
+                return str(candidate)
+    if tool is None:
+        pytest.skip("NSIS is not installed on this runner")
+    return tool
+
+
+_AGENT_EXE = "sc2tools-agent.exe"
+_QT_PAYLOAD = (
+    "_internal/PySide6/QtCore.pyd",
+    "_internal/PySide6/QtWidgets.pyd",
+    "_internal/shiboken6/Shiboken.pyd",
+    "_internal/shiboken6/shiboken6.abi3.dll",
+)
+_OBSOLETE_DLL = "_internal/PySide6/obsolete.dll"
+_SETUP_ERROR = "SC2ToolsAgent-setup-error.log"
+_USER_FILES = {
+    "agent.json": b"fixture user settings",
+    "data/dedupe.json": b"fixture sync cursor",
+    "logs/agent.log": b"fixture log",
+}
+
+
+def _write_files(root, files):
+    for relative_path, contents in files.items():
+        target = root / relative_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(contents)
+
+
+def _fixture_packaging(tmp_path):
+    packaging = tmp_path / "packaging"
+    packaging.mkdir()
+    shutil.copy2(ROOT / "packaging/installer-payload.nsh", packaging)
+    payload = {
+        _AGENT_EXE: b"new fixture executable, never launched",
+        **{name: f"new fixture {name}".encode() for name in _QT_PAYLOAD},
+    }
+    _write_files(tmp_path / "dist/sc2tools-agent", payload)
+    return packaging, payload
+
+
+def _compile_nsis(tool, source, *options):
+    option_prefix = "/" if os.name == "nt" else "-"
+    result = subprocess.run(
+        [tool, f"{option_prefix}V2", *(option_prefix + value for value in options), str(source)],
+        cwd=source.parent,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_nsis_compiles_options_and_uninstall_pages_in_fixture_bundle(tmp_path):
-    tool=shutil.which('makensis')
-    if tool is None and os.name=='nt':
-        candidate=Path('C:/Program Files (x86)/NSIS/makensis.exe')
-        tool=str(candidate) if candidate.exists() else None
-    if tool is None:pytest.skip('NSIS is not installed on this runner')
-    packaging=tmp_path/'packaging';packaging.mkdir()
-    shutil.copy2(ROOT/'packaging/installer.nsi',packaging/'installer.nsi')
-    bundle=tmp_path/'dist/sc2tools-agent';bundle.mkdir(parents=True)
-    (bundle/'sc2tools-agent.exe').write_bytes(b'fixture, never executed')
-    result=subprocess.run([tool,'/V2','/DAGENT_VERSION=0.19.0',str(packaging/'installer.nsi')],cwd=tmp_path,capture_output=True,text=True,timeout=30)
-    assert result.returncode==0,result.stdout+result.stderr
-    output=tmp_path/'dist/SC2ToolsAgent-Setup-0.19.0.exe'
-    assert output.read_bytes().startswith(b'MZ') and output.stat().st_size>10000
+    tool = _makensis()
+    packaging, _ = _fixture_packaging(tmp_path)
+    source = packaging / "installer.nsi"
+    shutil.copy2(ROOT / "packaging/installer.nsi", source)
+    _compile_nsis(tool, source, "DAGENT_VERSION=0.19.0")
+    output = tmp_path / "dist/SC2ToolsAgent-Setup-0.19.0.exe"
+    assert output.read_bytes().startswith(b"MZ") and output.stat().st_size > 10000
+
+
+@contextmanager
+def _hold_without_delete_sharing(path):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    create_file.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+
+    generic_read = 0x80000000
+    share_read_and_write = 0x00000003
+    open_existing = 3
+    backup_semantics = 0x02000000  # Required when opening a directory.
+    handle = create_file(str(path), generic_read, share_read_and_write, None, open_existing, backup_semantics, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        close_handle(handle)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Executing the isolated NSIS fixture requires Windows")
+@pytest.mark.parametrize("previous_payload, locked_path", [
+    pytest.param(False, None, id="fresh-install"),
+    pytest.param(True, None, id="upgrade"),
+    pytest.param(True, _AGENT_EXE, id="locked-executable"),
+    pytest.param(True, "_internal", id="locked-runtime"),
+    pytest.param(True, _QT_PAYLOAD[-1], id="locked-shiboken"),
+])
+def test_nsis_payload_upgrade_isolates_user_files_and_restores_locked_installs(tmp_path, previous_payload, locked_path):
+    tool = _makensis()
+    packaging, payload = _fixture_packaging(tmp_path)
+    install_dir = tmp_path / "installed"
+    setup = tmp_path / "fixture-setup.exe"
+    source = packaging / "fixture.nsi"
+    # Execute the release's payload functions without invoking the release's shell integration.
+    source.write_text(f'''Unicode True
+Name "SC2 Tools payload fixture"
+RequestExecutionLevel user
+SilentInstall silent
+OutFile "{setup}"
+InstallDir "{install_dir}"
+!include "installer-payload.nsh"
+Section
+    Call StageAgentPayload
+    Call CommitAgentPayload
+SectionEnd
+''', encoding="utf-8")
+    _compile_nsis(tool, source)
+    assert setup.read_bytes().startswith(b"MZ")
+
+    user_files = _USER_FILES if previous_payload else {}
+    before = user_files.copy()
+    if previous_payload:
+        before.update({name: f"old fixture {name}".encode() for name in payload})
+        before[_OBSOLETE_DLL] = b"left behind by the old runtime"
+        _write_files(install_dir, before)
+        # In-place timestamp checks can retain these stale binaries.
+        for name in _QT_PAYLOAD:
+            os.utime(install_dir / name, (2000000000, 2000000000))
+
+    outside_runtime = None
+    if previous_payload and locked_path is None:
+        import _winapi
+
+        outside_runtime = tmp_path / "outside-runtime/replay.SC2Replay"
+        outside_runtime.parent.mkdir()
+        outside_runtime.write_bytes(b"fixture replay outside the installer-managed paths")
+        _winapi.CreateJunction(str(outside_runtime.parent), str(install_dir / "_internal/linked-folder"))
+
+    lock = _hold_without_delete_sharing(install_dir / locked_path) if locked_path else nullcontext()
+    with lock:
+        result = subprocess.run([str(setup)], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+
+    if locked_path:
+        assert result.returncode != 0, result.stdout + result.stderr
+        expected = before
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
+        expected = {**user_files, **payload}
+    installed = {
+        file.relative_to(install_dir).as_posix(): file.read_bytes()
+        for file in install_dir.rglob("*") if file.is_file()
+    }
+    if locked_path:
+        error = installed.pop(_SETUP_ERROR).decode("ascii")
+        assert "could not replace its runtime files" in error
+    assert installed == expected
+    installed_directories = {
+        folder.relative_to(install_dir).as_posix()
+        for folder in install_dir.rglob("*") if folder.is_dir()
+    }
+    expected_directories = {
+        parent.as_posix() for file in expected for parent in Path(file).parents
+        if parent != Path(".")
+    }
+    assert installed_directories == expected_directories
+    if outside_runtime is not None:
+        assert outside_runtime.read_bytes() == b"fixture replay outside the installer-managed paths"
 
 
 @pytest.mark.parametrize('status,signer,timestamp,ok',[

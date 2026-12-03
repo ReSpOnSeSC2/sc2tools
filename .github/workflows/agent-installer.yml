@@ -132,6 +132,13 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
           Write-Host "Added $nsisDir to PATH"
 
+      - name: Test installer upgrade and rollback
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.1.1
+          if ($LASTEXITCODE -ne 0) { throw 'pytest installation failed.' }
+          python -m pytest tests/test_installer_contract.py -k test_nsis -q
+
       - name: Check signing configuration
         shell: pwsh
         env:

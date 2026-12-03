@@ -49,6 +49,7 @@ VIAddVersionKey "LegalCopyright" "(c) SC2 Tools contributors"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "installer-payload.nsh"
 
 !define MUI_ABORTWARNING
 ; Custom installer/uninstaller icons are optional. We only define
@@ -138,18 +139,13 @@ Function un.DataOptionsLeave
 FunctionEnd
 
 Section "Install"
+    Call LockAgentInstaller
+    Call StageAgentPayload
+    ; Stop the old process only after all replacement files are ready. A
+    ; missing process is harmless; a file still in use makes the swap fail.
     nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE}" /T'
-
-    SetOutPath "$INSTDIR"
-    ; v0.5.8: switched the PyInstaller spec to one-folder mode so
-    ; multiprocessing children don't re-extract a 319 MB onefile bundle
-    ; per spawn (which was causing every parse worker to die with
-    ; BrokenProcessPool when parse_concurrency was high). The build now
-    ; emits dist\sc2tools-agent\<everything>; we copy the folder
-    ; contents recursively into $INSTDIR. The /r flag walks
-    ; subdirectories (including _internal\ which holds the bundled
-    ; Python runtime, Qt plugins, sc2reader data, analyzer source, etc.)
-    File /r "..\dist\sc2tools-agent\*.*"
+    Pop $0
+    Call CommitAgentPayload
 
     WriteRegStr HKCU "${APP_REG_KEY}" "InstallDir"     "$INSTDIR"
     WriteRegStr HKCU "${APP_REG_KEY}" "Version"         "${AGENT_VERSION}"

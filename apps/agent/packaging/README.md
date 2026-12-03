@@ -95,12 +95,19 @@ the website download card
 and installed agent's `/v1/agent/version` feed resolve that stable release; no separate CDN upload or manual
 release-feed POST is required.
 
+Setup stages the executable and bundled runtime before replacing them.
+An upgrade leaves pairing, settings, logs and replay data in place. If files
+remain locked after the agent closes, setup stops without launching the new
+version. For silent updates, `SC2ToolsAgent-setup-error.log` in the installation
+folder explains how to retry.
+
 ## Layout
 
 | File | Purpose |
 | ---- | ------- |
 | `sc2tools_agent.spec` | PyInstaller spec (one-folder by default). Bundles the agent + `apps/replay-engine/` so sc2reader-based parsing works without a separate Python install. |
 | `installer.nsi` | NSIS script — installs to `%LOCALAPPDATA%\sc2tools`, shares the per-user Run startup switch, offers shortcut options and opt-in local-data removal, and writes an Add/Remove Programs entry. |
+| `installer-payload.nsh` | Stages and replaces the agent executable and `_internal` runtime together. |
 | `build-installer.ps1` | End-to-end pipeline. Use this from CI; never run pyinstaller / makensis by hand for releases. |
 | `icon.ico` *(optional)* | 256×256 .ico for the .exe + installer. PyInstaller and NSIS both pick it up automatically when present. |
 
