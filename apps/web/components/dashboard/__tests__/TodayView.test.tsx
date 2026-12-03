@@ -86,9 +86,10 @@ describe("TodayView", () => {
     mocks.firstRunVisible = false; mocks.totalGames = 0; view.rerender(<TodayView />);
     expect(screen.queryByTestId("level-up-checklist")).toBeNull();
   });
-  it("passes contextual Pulse hrefs with the complete current global filter snapshot", () => {
+  it("passes contextual Pulse hrefs with the complete current global filter snapshot", async () => {
     render(<FiltersContext.Provider value={{ filters: { race: "P", map: "Global map", accounts: "1-S2-1-42" }, setFilters: vi.fn(), dbRev: 0, bumpRev: vi.fn(), seasons: [] }}><TodayView /></FiltersContext.Provider>);
-    const url = new URL(screen.getByRole("link", { name: "Rising build" }).getAttribute("href")!, "http://fixture.invalid");
+    const pulseLink = await screen.findByRole("link", { name: "Rising build" });
+    const url = new URL(pulseLink.getAttribute("href")!, "http://fixture.invalid");
     expect(url.pathname).toBe("/app/builds");
     expect(url.searchParams.get("q")).toBe("Forge expand");
     expect(url.searchParams.get("map")).toBe("Global map");
@@ -106,7 +107,7 @@ describe("TodayView", () => {
   it("places Daily Pulse above Ladder Pulse", async () => {
     render(<TodayView />);
 
-    const daily = screen.getByTestId("daily-pulse");
+    const daily = await screen.findByTestId("daily-pulse");
     const ladder = await screen.findByTestId("ladder-pulse");
     expect(
       daily.compareDocumentPosition(ladder) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -117,7 +118,7 @@ describe("TodayView", () => {
     render(<TodayView />);
     const goals = await screen.findByTestId("today-goals");
     const targets = await screen.findByTestId("today-targets");
-    const kpi = screen.getByTestId("kpi-strip"), daily = screen.getByTestId("daily-pulse");
+    const kpi = screen.getByTestId("kpi-strip"), daily = await screen.findByTestId("daily-pulse");
     expect(kpi.compareDocumentPosition(daily) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(daily.compareDocumentPosition(goals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(goals.compareDocumentPosition(targets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -128,21 +129,22 @@ describe("TodayView", () => {
 describe("TodayView default tab", () => {
   // Settings → "Default tab" moved to the /app page on the server
   // (app/app/page.tsx), so Today itself never bounces you away.
-  it("never redirects, whatever the saved default tab", () => {
+  it("never redirects, whatever the saved default tab", async () => {
     render(<TodayView />);
+    expect(await screen.findByTestId("daily-pulse")).toBeTruthy();
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect(screen.getByTestId("daily-pulse")).toBeTruthy();
   });
 
-  it("keeps the Today launcher shortcut on Today despite a saved default section", () => {
+  it("keeps the Today launcher shortcut on Today despite a saved default section", async () => {
     window.history.replaceState(null, "", "/app?view=today");
     render(<TodayView />);
+    expect(await screen.findByTestId("daily-pulse")).toBeTruthy();
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect(screen.getByTestId("daily-pulse")).toBeTruthy();
     // Once Today was chosen explicitly, returning to it stays there this session.
     cleanup();
     window.history.replaceState(null, "", "/app");
     render(<TodayView />);
+    await screen.findByTestId("daily-pulse");
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
