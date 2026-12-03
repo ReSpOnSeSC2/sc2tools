@@ -20,7 +20,7 @@
  * events included (engagement time, outbound clicks, file downloads,
  * form use) — and repeats the browser's referrer on all of them. Either
  * can hold a game id, an opponent id or a player's name. So these
- * wrappers keep gtag's page state normalized (``syncAnalyticsPage``),
+ * wrappers keep gtag's page state normalized on each page view,
  * attach the location to custom events themselves, and send nothing at
  * all from an untracked surface (Google's opt-out flag, see
  * ``syncAnalyticsOptOut``). Measured in docs/handoff/growth/X1.md;
@@ -78,50 +78,31 @@ function withTrafficType(
 }
 
 /**
- * Keep gtag.js pointed at the page the visitor is on. Called on every
- * navigation, whether or not a page view is sent for it.
- *
- * On a tracked page this replaces gtag's page state, which its automatic
- * events inherit. On an untracked one it only raises Google's opt-out
- * flag (through the accessor), so an already loaded gtag.js stays quiet
- * until the visitor is back on a tracked page.
- *
- * Example:
- *   syncAnalyticsPage("/app/opponents/1-S2-1-123", "?tab=games");
- *   // gtag("set", { page_location: ".../app/opponents/:pulseId" })
- */
-export function syncAnalyticsPage(pathname: string, search = ""): void {
-  const fn = gtag();
-  if (!fn || isUntrackedPath(pathname)) return;
-  fn("set", analyticsPageState(pathname, search));
-}
-
-/**
  * Record a SPA page view. The App Router does client-side navigation,
  * so we send these manually on route change (the stream's "page changes
  * based on browser history events" option is off, so this is the only
  * page_view source after the first load).
  *
  * The page state is replaced first, so the automatic events that follow
- * on this page inherit the same normalized location. Only
- * ``page_location`` is sent with the event itself: GA4 derives the page
- * path and query from it. (Sending ``page_path`` with a query string as
- * well made GA report "/?source=pwa?source=pwa"-style duplicated
- * queries.) Untracked surfaces are skipped entirely.
+ * on this page inherit its normalized location and referrer. GA4 derives
+ * the path and query from ``page_location``. For client navigation, the
+ * caller supplies the preceding normalized location as the referrer.
  *
  * Example:
  *   pageview("/app/game/abc", "?tab=macro"); // page_location ".../app/game/:gameId"
  */
-export function pageview(pathname: string, search = ""): void {
+export function pageview(pathname: string, search = "", previousLocation?: string): string | undefined {
   const fn = gtag();
   if (!fn || isUntrackedPath(pathname)) return;
   const state = analyticsPageState(pathname, search);
+  if (previousLocation) state.page_referrer = previousLocation;
   fn("set", state);
   fn(
     "event",
     "page_view",
     withTrafficType({ page_location: state.page_location }),
   );
+  return state.page_location;
 }
 
 /**

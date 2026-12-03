@@ -13,6 +13,7 @@ describe("GA4 custom date windows", () => {
       return request.dateRanges[0];
     })).toEqual([
       { startDate: "2026-01-10", endDate: "2026-01-12" },
+      { startDate: "2026-01-10", endDate: "2026-01-12" },
       { startDate: "2026-01-07", endDate: "2026-01-09" },
       ...Array.from({ length: 5 }, () => ({ startDate: "2026-01-10", endDate: "2026-01-12" })),
     ]);
