@@ -582,7 +582,8 @@ function makeServices(deps, clerk, adminClerkIds) {
   // served PUBLICLY by routes/ladderMeta.js for the analyzer's Ladder
   // Pulse (the old /meta page now redirects to the /guides pages).
   const ladderMeta = new LadderMetaService(deps.db, { logger: deps.logger });
-  const liveStreams = new LiveStreamsService({ config: deps.config.platformIntegrations, log: deps.logger });
+  const liveStreams = new LiveStreamsService({ config: deps.config.platformIntegrations, db: deps.db,
+    clipWallEnabled: deps.config.twitchClipsEnabled === true, log: deps.logger });
   const proBoard = proBoardFromDeps(deps, liveStreams);
   const scoutingIdentities = new ScoutingIdentitiesService(deps.db);
   const scoutingForecast = new ScoutingForecastService(ladderMeta);

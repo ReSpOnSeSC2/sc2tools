@@ -21,6 +21,7 @@ export type LiveStream = {
   url: string;
   thumbnailUrl?: string;
   players?: StreamPlayers;
+  sc2ToolsPlayer?: true;
 };
 
 export type LiveStreamsSnapshot = {
@@ -111,6 +112,7 @@ export function readStream(value: unknown): LiveStream | null {
     url,
     ...(preview ? { thumbnailUrl: preview } : {}),
     ...(players ? { players } : {}),
+    ...(value.sc2ToolsPlayer === true ? { sc2ToolsPlayer: true } : {}),
   };
 }
 
