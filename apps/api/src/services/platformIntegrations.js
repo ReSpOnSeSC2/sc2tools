@@ -132,7 +132,7 @@ class PlatformIntegrationsService {
         scopes: [],
         streamingConsent: false,
         predictionsConsent: false,
-        rewardsConsent: false, raidsConsent: false, clipsConsent: false,
+        rewardsConsent: false, raidsConsent: false, clipsConsent: false, adsConsent: false,
         chatConsent: false,
         expiresAt: null,
         connectedAt: null,
@@ -175,16 +175,16 @@ class PlatformIntegrationsService {
    * request no new consent; prediction and marker writes require their own
    * completed grant. A callback is never retried after it starts.
    * @template T
-   * @param {string} userId @param {{predictions?:boolean,markers?:boolean,rewards?:boolean,raids?:boolean,clips?:boolean}} permissions
+   * @param {string} userId @param {{predictions?:boolean,markers?:boolean,rewards?:boolean,raids?:boolean,clips?:boolean,ads?:boolean}} permissions
    * @param {(grant:{accessToken:string,platformUserId:string,platformUserName:string,connectionRevision:string,fetchImpl:typeof fetch,boundedFetch:typeof fetch,assertCurrent:()=>Promise<void>})=>Promise<T>} callback */
   async withTwitchAutomationGrant(userId, permissions, callback) {
-    if (!permissions || Object.keys(permissions).some(key => !["predictions", "markers", "rewards", "raids", "clips"].includes(key))
+    if (!permissions || Object.keys(permissions).some(key => !["predictions", "markers", "rewards", "raids", "clips", "ads"].includes(key))
       || Object.values(permissions).some(value => typeof value !== "boolean")) {
       throw integrationError(400, "twitch_automation_permission_invalid", "Use supported Twitch automation permissions.");
     }
     return this._withProviderGrant(userId, "twitch", callback, {
-      required: [...oauthDefault.TWITCH_SCOPES, ...(permissions.predictions ? ["channel:manage:predictions"] : []), ...(permissions.markers ? ["channel:manage:broadcast"] : []), ...(permissions.rewards ? [oauthDefault.TWITCH_REWARD_SCOPE] : []), ...(permissions.raids ? [TWITCH_PURPOSE_SCOPE.raids] : []), ...(permissions.clips ? [TWITCH_PURPOSE_SCOPE.clips] : [])],
-      consents: [...(permissions.predictions ? ["predictionsConsent"] : []), ...(permissions.markers ? ["streamingConsent"] : []), ...(permissions.rewards ? ["rewardsConsent"] : []), ...(permissions.raids ? ["raidsConsent"] : []), ...(permissions.clips ? ["clipsConsent"] : [])],
+      required: [...oauthDefault.TWITCH_SCOPES, ...(permissions.predictions ? ["channel:manage:predictions"] : []), ...(permissions.markers ? ["channel:manage:broadcast"] : []), ...(permissions.rewards ? [oauthDefault.TWITCH_REWARD_SCOPE] : []), ...(permissions.raids ? [TWITCH_PURPOSE_SCOPE.raids] : []), ...(permissions.clips ? [TWITCH_PURPOSE_SCOPE.clips] : []), ...(permissions.ads ? [TWITCH_PURPOSE_SCOPE.ads] : [])],
+      consents: [...(permissions.predictions ? ["predictionsConsent"] : []), ...(permissions.markers ? ["streamingConsent"] : []), ...(permissions.rewards ? ["rewardsConsent"] : []), ...(permissions.raids ? ["raidsConsent"] : []), ...(permissions.clips ? ["clipsConsent"] : []), ...(permissions.ads ? ["adsConsent"] : [])],
     });
   }
 
@@ -570,7 +570,7 @@ class PlatformIntegrationsService {
     return updated ? { accessToken: refreshed.accessToken } : null;
   }
 
-  /** @param {string} userId @param {Platform} platform @param {{purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'}} [options] */
+  /** @param {string} userId @param {Platform} platform @param {{purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'}} [options] */
   async begin(userId, platform, options = {}) {
     this._requireConfigured(platform);
     const vault = this._vault();
@@ -586,7 +586,7 @@ class PlatformIntegrationsService {
       && (!["user:write:chat", "chat:write"].includes(scope) || existing?.chatConsent === true)
       && (scope !== "https://www.googleapis.com/auth/youtube.force-ssl" || existing?.streamingConsent === true || existing?.chatConsent === true));
     const requiredScopes = oauthDefault.scopesForPurpose(platform, purpose, existingScopes);
-    if (["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(purpose) && !vault.supportsStreamingLeases()) {
+    if (["streaming", "predictions", "chat", "rewards", "raids", "clips", "ads"].includes(purpose) && !vault.supportsStreamingLeases()) {
       throw integrationError(503, "streaming_coordination_unavailable", "Stream control is unavailable until server coordination is ready.");
     }
     const provider = this.config[platform];
@@ -672,7 +672,7 @@ class PlatformIntegrationsService {
       if (!token.scopes.length && pending.purpose === "alerts") token.scopes = [...this.oauth.YOUTUBE_SCOPES];
     }
 
-    if (["streaming", "predictions", "chat", "rewards", "raids", "clips"].includes(pending.purpose)) {
+    if (["streaming", "predictions", "chat", "rewards", "raids", "clips", "ads"].includes(pending.purpose)) {
       const required = oauthDefault.scopesForPurpose(platform, pending.purpose);
       if (platform === "kick") {
         // Verify the active user grant and actual scopes even when the token
@@ -717,7 +717,7 @@ class PlatformIntegrationsService {
    *   provider:{clientId:string,clientSecret:string,redirectUri:string,callbackUrl?:string,webhookSecret?:string},
    *   token:{accessToken:string,refreshToken?:string|null,expiresAt?:Date|null,scopes?:string[]},
    *   identity:{userId:string,userName?:string},
-   *   purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips',
+   *   purpose?:'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads',
    * }} input
    */
   async _installConnection(input) {
@@ -1374,7 +1374,7 @@ class PlatformIntegrationsService {
       const vault = this.vault;
       const info = vault?.getStreamingLeaseInfo
         ? await vault.getStreamingLeaseInfo(userId, platform) : null;
-      if (!info || !info.streamingConsent && !info.predictionsConsent && !info.rewardsConsent && !info.raidsConsent && !info.clipsConsent && !info.chatConsent && !forceLease) return task();
+      if (!info || !info.streamingConsent && !info.predictionsConsent && !info.rewardsConsent && !info.raidsConsent && !info.clipsConsent && !info.adsConsent && !info.chatConsent && !forceLease) return task();
       if (!vault || !vault.supportsStreamingLeases()) {
         throw integrationError(503, "streaming_coordination_unavailable", "Stream control coordination is unavailable.");
       }

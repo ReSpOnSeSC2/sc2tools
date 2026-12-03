@@ -7,6 +7,8 @@ import { STUDIO_SCENE_LABELS } from "@/lib/multichat/sceneModes";
 import type { StudioState } from "@/lib/multichat/useStudioState";
 import type { GuardianState } from "@/lib/multichat/streamGuardian";
 import { DockGuardianBanner } from "./DockGuardianBanner";
+import { DockAdBreakBanner } from "./DockAdBreakBanner";
+import type { AdBreakNotice } from "@/lib/multichat/adBreakNotice";
 import { DockPresenceStrip } from "./DockPresenceStrip";
 
 export function sessionRecord(session: LiveGamePayload["session"] | null) {
@@ -17,9 +19,9 @@ export function sessionRecord(session: LiveGamePayload["session"] | null) {
 
 /** Sticky at every scroll position. Opponent data uses the same public allowlist
  * as Scout; counts have no connection identities or private diagnostic details. */
-export function DockStatusHeader({ token, studio, ready, live, lastLiveAt, session, status, guardian, onHeight, children }: {
+export function DockStatusHeader({ token, studio, ready, live, lastLiveAt, session, status, guardian, adBreak = null, onHeight, children }: {
   token: string; studio: StudioState; ready: boolean; live: LiveGameEnvelope | null;
-  lastLiveAt: number | null; session: LiveGamePayload["session"] | null; status: string; guardian: GuardianState | null;
+  lastLiveAt: number | null; session: LiveGamePayload["session"] | null; status: string; guardian: GuardianState | null; adBreak?: AdBreakNotice | null;
   onHeight: (height: number) => void; children: ReactNode;
 }) {
   const host = useRef<HTMLElement>(null), [now, setNow] = useState(() => Date.now());
@@ -37,6 +39,7 @@ export function DockStatusHeader({ token, studio, ready, live, lastLiveAt, sessi
   const race = ({ P: "protoss", T: "terran", Z: "zerg", R: "random" } as Record<string, string>)[opponent?.race?.[0]?.toUpperCase() ?? ""] ?? "random";
   return <header ref={host} data-dock-status-header className="sticky top-0 z-20 -mx-2 mb-2 space-y-1 border-b border-border bg-bg px-2 pt-1">
     <h1 className="sr-only">Stream Dock</h1>
+    <DockAdBreakBanner adBreak={adBreak} now={now} />
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption">
       <span className="rounded border border-border px-1.5 py-0.5 font-semibold">{scene}</span>
       <span>{sessionRecord(session)}</span>

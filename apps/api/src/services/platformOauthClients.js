@@ -45,7 +45,7 @@ const CHAT_SCOPES = Object.freeze({
 
 /** Explicit streaming consent; notification defaults remain unchanged.
  * @param {'twitch'|'kick'|'youtube'} platform
- * @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'} [purpose]
+ * @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'} [purpose]
  * @param {readonly string[]} [existingScopes]
  */
 function scopesForPurpose(platform, purpose = "alerts", existingScopes = []) {
@@ -97,7 +97,7 @@ function setQuery(url, params) {
   return url;
 }
 
-/** @param {ProviderConfig} config @param {string} state @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'} [purpose] @param {readonly string[]} [existingScopes] */
+/** @param {ProviderConfig} config @param {string} state @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'} [purpose] @param {readonly string[]} [existingScopes] */
 function buildTwitchAuthorizeUrl(config, state, purpose = "alerts", existingScopes = []) {
   return setQuery(new URL("https://id.twitch.tv/oauth2/authorize"), {
     response_type: "code",
@@ -108,7 +108,7 @@ function buildTwitchAuthorizeUrl(config, state, purpose = "alerts", existingScop
   }).toString();
 }
 
-/** @param {ProviderConfig} config @param {string} state @param {string} challenge @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'} [purpose] @param {readonly string[]} [existingScopes] */
+/** @param {ProviderConfig} config @param {string} state @param {string} challenge @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'} [purpose] @param {readonly string[]} [existingScopes] */
 function buildKickAuthorizeUrl(config, state, challenge, purpose = "alerts", existingScopes = []) {
   return setQuery(new URL("https://id.kick.com/oauth/authorize"), {
     response_type: "code",
@@ -121,7 +121,7 @@ function buildKickAuthorizeUrl(config, state, challenge, purpose = "alerts", exi
   }).toString();
 }
 
-/** @param {ProviderConfig} config @param {string} state @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'} [purpose] @param {readonly string[]} [existingScopes] */
+/** @param {ProviderConfig} config @param {string} state @param {'alerts'|'streaming'|'predictions'|'chat'|'rewards'|'raids'|'clips'|'ads'} [purpose] @param {readonly string[]} [existingScopes] */
 function buildYoutubeAuthorizeUrl(config, state, purpose = "alerts", existingScopes = []) {
   return setQuery(new URL("https://accounts.google.com/o/oauth2/v2/auth"), {
     response_type: "code",

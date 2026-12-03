@@ -7,6 +7,7 @@ import type { LiveGameEnvelope, LiveGamePayload } from "@/components/overlay/typ
 import { mergeLiveGameStreamerHistory, type StickyStreamerHistory } from "@/components/overlay/mergeLiveGameStreamerHistory";
 import { newerSession } from "./sessionSnapshot";
 import { readAgeMs, readGuardian, type GuardianState } from "./streamGuardian";
+import { readAdBreak, type AdBreakNotice } from "./adBreakNotice";
 export type DockGameStatus = { gameKey: string | null; phase: LiveGameEnvelope["phase"]; isReplay: boolean; verified: boolean; endedGameKey?: string | null; endedAt?: number };
 type StudioLiveFacts = { gameStatus: DockGameStatus | null; engagementEvent: unknown; token: string; liveGame: LiveGameEnvelope | null; lastLiveAt: number | null; session: LiveGamePayload["session"] | null };
 
@@ -25,11 +26,12 @@ export function newestStudioSnapshot(current: StudioState | null, next: StudioSt
  * their existing GET fallback; this connection supplies immediate saved-state
  * updates without reconnecting when drafts or callback identities change.
  */
-export function useStudioUpdates(token: string, onUpdate: (state: StudioState) => void, enabled = true, controlOnly = false): { status: OverlayConnectionStatus; liveGame: LiveGameEnvelope | null; lastLiveAt: number | null; session: LiveGamePayload["session"] | null; gameStatus: DockGameStatus | null; engagementEvent: unknown; seriesEvent: unknown; lastOpponent: string | null; guardian: GuardianState | null } {
+export function useStudioUpdates(token: string, onUpdate: (state: StudioState) => void, enabled = true, controlOnly = false): { status: OverlayConnectionStatus; liveGame: LiveGameEnvelope | null; lastLiveAt: number | null; session: LiveGamePayload["session"] | null; gameStatus: DockGameStatus | null; engagementEvent: unknown; seriesEvent: unknown; lastOpponent: string | null; guardian: GuardianState | null; adBreak: AdBreakNotice | null } {
   const [connection, setConnection] = useState<{ token: string; status: OverlayConnectionStatus }>({ token, status: "connecting" });
   const [facts, setFacts] = useState<StudioLiveFacts>({ token, liveGame: null, lastLiveAt: null, session: null, gameStatus: null, engagementEvent: null });
   const [series, setSeries] = useState<{ token: string; value: unknown }>({ token, value: undefined });
   const [guardian, setGuardian] = useState<{ token: string; value: GuardianState | null }>({ token, value: null });
+  const [adBreak, setAdBreak] = useState<{ token: string; value: AdBreakNotice | null }>({ token, value: null });
   const [lastOpponent, setLastOpponent] = useState<{ token: string; name: string } | null>(null);
   const callbackRef = useRef({ token, onUpdate });
   callbackRef.current = { token, onUpdate };
@@ -94,6 +96,9 @@ export function useStudioUpdates(token: string, onUpdate: (state: StudioState) =
     socket.on("overlay:series", receiveSeries);
     const receiveGuardian = (raw: unknown) => { if (current()) setGuardian({ token, value: { warnings: readGuardian(raw), receivedAt: Date.now() - readAgeMs(raw) } }); };
     socket.on("overlay:guardian", receiveGuardian);
+    // Kept across a reconnect: the countdown runs on this clock, and the server replays a break that is still running.
+    const receiveAdBreak = (raw: unknown) => { if (current()) setAdBreak({ token, value: readAdBreak(raw, Date.now()) }); };
+    socket.on("overlay:adBreak", receiveAdBreak);
     const outgoing = (event: string) => { if (event === "overlay:resync") clearFacts(); };
     socket.on("overlay:liveGame", receiveLive);
     socket.on("overlay:session", receiveSession);
@@ -104,7 +109,7 @@ export function useStudioUpdates(token: string, onUpdate: (state: StudioState) =
       cancelled = true;
       socket.off("overlay:multichat", receive);
       socket.off("overlay:live", receiveVerified); socket.off("overlay:engagement", receiveEngagement);
-      socket.off("overlay:series", receiveSeries); socket.off("overlay:guardian", receiveGuardian);
+      socket.off("overlay:series", receiveSeries); socket.off("overlay:guardian", receiveGuardian); socket.off("overlay:adBreak", receiveAdBreak);
       socket.off("overlay:liveGame", receiveLive); socket.off("overlay:session", receiveSession);
       socket.off("connect", clearFacts); socket.off("disconnect", clearFacts);
       socket.offAnyOutgoing?.(outgoing);
@@ -119,5 +124,6 @@ export function useStudioUpdates(token: string, onUpdate: (state: StudioState) =
     engagementEvent: enabled && facts.token === token ? facts.engagementEvent : null,
     seriesEvent: enabled && series.token === token ? series.value : undefined,
     lastOpponent: enabled && lastOpponent?.token === token ? lastOpponent.name : null,
-    guardian: enabled && guardian.token === token ? guardian.value : null };
+    guardian: enabled && guardian.token === token ? guardian.value : null,
+    adBreak: enabled && adBreak.token === token ? adBreak.value : null };
 }

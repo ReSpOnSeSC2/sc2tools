@@ -44,6 +44,13 @@ corresponding GitHub Release.
 
 ### Replay and stream tools
 
+- Between-game ad breaks: after a game you played is uploaded, SC2 Tools can
+  ask Twitch to run one ad break, so ads land between games instead of in the
+  middle of one. The Stream Dock shows a countdown while a break is starting
+  or running, then says when you are clear to queue. You choose the length,
+  the wait after the game and the shortest gap between breaks in Settings.
+  Twitch authorization and server enablement (`TWITCH_ADS_ENABLED`) are
+  required, and Twitch runs ad breaks only for Affiliate and Partner channels.
 - Unit Tier Lists adds recorded matchup rankings, shareable personal rankings
   and image export.
 - The Fight Calculator has been retired. Its old link opens the Tools directory.

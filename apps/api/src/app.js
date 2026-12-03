@@ -97,6 +97,7 @@ const { TwitchAutomationReceipts } = require("./services/twitchAutomationReceipt
 const { TwitchAutomationStatus } = require("./services/twitchAutomationStatus");
 const { buildTwitchAutomationRouter } = require("./routes/twitchAutomation");
 const { createTwitchRaids } = require("./services/twitchRaids");
+const { createTwitchAdBreaks } = require("./services/twitchAdBreaks");
 const { createTwitchGameClips } = require("./services/twitchGameClips");
 const { buildTwitchGameClipsRouter } = require("./routes/twitchGameClips");
 const { buildAgentStreamingRouter } = require("./routes/agentStreaming");
@@ -887,7 +888,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     provider: new TwitchRewardProvider(new TwitchAutomationProvider({ clientId: deps.config.platformIntegrations?.twitch?.clientId || "" })),
     actions: new TwitchRewardActions({ users, tokens: overlayTokens, studio: multichatStudio, customBuilds, buildIntents, broker: liveGameBroker, io: deps.io }),
   }) : null;
-  const twitchRaids = createTwitchRaids({ db: deps.db, config: deps.config, integrations: platformIntegrations, liveStreams });
+  const twitchRaids = createTwitchRaids({ db: deps.db, config: deps.config, integrations: platformIntegrations, liveStreams }), twitchAdBreaks = createTwitchAdBreaks({ db: deps.db, config: deps.config, integrations: platformIntegrations, io: deps.io, broker: liveGameBroker });
   const twitchClips = createTwitchGameClips({ ...deps, integrations: platformIntegrations });
   // A changed build needs fresh options for the next check-in.
   customBuilds.onDefinitionsChanged = (userId) => {
@@ -1126,7 +1127,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   } });
   return withOwnerDataServices({
     gameStatsWrites: games.gameStatsWrites,
-    userRevision, userCache, sessionPolicy, sessionHistory, jobLedger, adminAudit, gameControls, gameMoments, twitchAutomation, twitchRewards, twitchRaids, twitchClips, chatStats, chatCommands,
+    userRevision, userCache, sessionPolicy, sessionHistory, jobLedger, adminAudit, gameControls, gameMoments, twitchAutomation, twitchRewards, twitchRaids, twitchAdBreaks, twitchClips, chatStats, chatCommands,
     privateSearch,
     users,
     activation, notes: /** @type {import('./services/notes').NotesService} */ (opponents.notes),
@@ -1662,7 +1663,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   }));
   if (services.twitchRewards) app.use(SERVICE.ROUTE_PREFIX, buildTwitchRewardsRouter({ auth, rewards: services.twitchRewards }));
   if (services.twitchAutomation) app.use(SERVICE.ROUTE_PREFIX, buildTwitchAutomationRouter({
-    auth, automation: services.twitchAutomation, tokens: services.overlayTokens, raids: services.twitchRaids,
+    auth, automation: services.twitchAutomation, tokens: services.overlayTokens, raids: services.twitchRaids, ads: services.twitchAdBreaks,
     status: new TwitchAutomationStatus({ automation: services.twitchAutomation, broker: services.liveGameBroker }),
   }));
   if (services.twitchClips) app.use(SERVICE.ROUTE_PREFIX, buildTwitchGameClipsRouter({ auth, clips: services.twitchClips, tokens: services.overlayTokens }));
@@ -1930,7 +1931,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
       ladderMapPool: services.seasons ? services.seasons.ladderMapPool : undefined,
       series: services.streamSeries,
       gameMoments: services.gameMoments,
-      twitchAutomation: services.twitchAutomation || undefined, twitchClips: services.twitchClips, discord: services.discordWebhooks,
+      twitchAutomation: services.twitchAutomation || undefined, twitchAdBreaks: services.twitchAdBreaks, twitchClips: services.twitchClips, discord: services.discordWebhooks,
       replayFiles: services.replayFiles || undefined,
       io: deps.io,
       guideSamples: services.guideSamples,

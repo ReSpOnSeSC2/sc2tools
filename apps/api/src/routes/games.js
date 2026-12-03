@@ -230,6 +230,7 @@ function analysisCorpusPage(analysisCorpusAdmission, prepare, load) {
  *   series?: import('../services/streamSeries').StreamSeriesService,
  *   gameMoments?: import('../services/gameMoments').GameMomentsService,
  *   twitchAutomation?: import('../services/twitchAutomation').TwitchAutomationService,
+ *   twitchAdBreaks?: import('../services/twitchAdBreaks').TwitchAdBreaksService,
  *   discord?: {onFreshGame: (userId: string, game: Record<string, any>) => Promise<void>},
  *   twitchClips?: import('../services/twitchGameClips').TwitchGameClips,
  *   gameVods?: {
@@ -1037,7 +1038,7 @@ function buildGamesRouter(deps) {
         }
       }
       // The outbox delivers opt-in Discord result and peak posts after ingest.
-      const freshGame = accepted.length > 0 ? pickFreshOverlayGame(competitiveIncoming, competitiveAccepted) : null; queueDiscordPosts(deps.discord, userId, freshGame, req.log);
+      const freshGame = accepted.length > 0 ? pickFreshOverlayGame(competitiveIncoming, competitiveAccepted) : null; queueDiscordPosts(deps.discord, userId, freshGame, req.log); void deps.twitchAdBreaks?.onGameIngested(userId, freshGame).catch(() => {});
       if (freshGame && deps.twitchAutomation?.deps.enabled === true && deps.liveGameBroker) {
         const key = pickGameKey(deps.liveGameBroker, userId, freshGame, { oppName: freshGame.opponent?.displayName });
         // Dormant under the default-off server gate. Independent from overlay

@@ -84,6 +84,18 @@ it("header shows Stream Guardian warnings above the jump tabs and drops them whe
   expect(screen.getByRole("status", { name: "Stream Guardian warnings" }).textContent).toContain("OBS is dropping frames or reconnecting.");
   act(() => vi.advanceTimersByTime(181_000)); expect(screen.queryByRole("status", { name: "Stream Guardian warnings" })).toBeNull();
 });
+it("header puts a running ad break first, counts it down each second and clears the streamer to queue when it ends", () => {
+  const p = props(); const adBreak = { phase: "running" as const, endsAt: NOW + 30_000, lengthSec: 30, confirmed: true, reason: null };
+  const view = render(<DockStatusHeader token={p.token} studio={DEFAULT_STUDIO_STATE} ready live={null} lastLiveAt={null} session={p.session} status="connected" guardian={null} adBreak={adBreak} onHeight={vi.fn()}><nav>Jump tabs</nav></DockStatusHeader>);
+  const header = view.container.querySelector("header"), spoken = view.container.querySelector("[data-ad-break='spoken']");
+  const card = () => view.container.querySelector("[data-ad-break]:not([data-ad-break='spoken'])");
+  expect(spoken?.textContent).toBe("Ad break running. Hold your next game until it ends.");
+  expect(header?.children[1]).toBe(spoken); expect(header?.children[2]).toBe(card());
+  expect(card()?.textContent).toContain("Hold your next game until it ends.00:30");
+  act(() => vi.advanceTimersByTime(10_000)); expect(card()?.textContent).toContain("00:20");
+  act(() => vi.advanceTimersByTime(21_000)); expect(spoken?.textContent).toBe("Ad break over. You are clear to queue.");
+  act(() => vi.advanceTimersByTime(20_000)); expect(spoken?.textContent).toBe(""); expect(card()).toBeNull(); expect(screen.queryByRole("alert")).toBeNull();
+});
 it("End stream waits for confirmation, then reports the saved stream or that nothing was saved", async () => {
   const p = props();
   p.onPost = vi.fn(async () => ({ ...DEFAULT_STUDIO_STATE, streamEnd: { id: "abc123", games: 14, wins: 9, losses: 5 } }));

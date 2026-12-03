@@ -129,3 +129,40 @@ describe("useStudioUpdates guardian warnings", () => {
     expect(seen).toEqual({ warnings: [], receivedAt: expect.any(Number) });
   });
 });
+
+describe("useStudioUpdates ad break notice", () => {
+  const handlers = new Map<string, (value: unknown) => void>();
+  let seen: unknown;
+  function AdBreakProbe({ token }: { token: string }) {
+    seen = useStudioUpdates(token, () => {}).adBreak;
+    return null;
+  }
+  beforeEach(() => {
+    handlers.clear();
+    seen = undefined;
+    socketFactory.mockReset().mockImplementation(() => ({ on: (event: string, callback: (value: unknown) => void) => handlers.set(event, callback),
+      off: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }));
+  });
+
+  it("counts the break down on this clock and keeps it through a reconnect", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    render(<AdBreakProbe token="t" />);
+    expect(seen).toBeNull();
+    act(() => handlers.get("overlay:adBreak")?.({ phase: "running", remainingMs: 60_000, lengthSec: 60, confirmed: true, reason: null }));
+    expect(seen).toEqual({ phase: "running", endsAt: 1_060_000, lengthSec: 60, confirmed: true, reason: null });
+    act(() => handlers.get("disconnect")?.(undefined));
+    act(() => handlers.get("connect")?.(undefined));
+    expect(seen).toMatchObject({ phase: "running", endsAt: 1_060_000 });
+    act(() => handlers.get("overlay:adBreak")?.({ phase: "bogus" }));
+    expect(seen).toBeNull();
+    now.mockRestore();
+  });
+
+  it("ignores a late notice from the previous token", () => {
+    const view = render(<AdBreakProbe token="old" />);
+    const late = handlers.get("overlay:adBreak");
+    view.rerender(<AdBreakProbe token="new" />);
+    act(() => late?.({ phase: "running", remainingMs: 60_000, lengthSec: 60 }));
+    expect(seen).toBeNull();
+  });
+});
