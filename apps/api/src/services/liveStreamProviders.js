@@ -38,6 +38,7 @@ const THUMBNAIL_HOSTS = {
  *   thumbnailUrl?: string,
  *   players?: import('./liveStreamPlayers').StreamPlayers,
  *   broadcasterId?: string,
+ *   sc2ToolsPlayer?: true,
  * }} LiveStream
  */
 /** @typedef {{ clientId: string, clientSecret: string, redirectUri: string }} ProviderCredentials */
