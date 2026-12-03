@@ -22,13 +22,21 @@ _READ.restype = wintypes.BOOL
 _SET_FILE_INFO = _KERNEL.SetFileInformationByHandle
 _SET_FILE_INFO.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
 _SET_FILE_INFO.restype = wintypes.BOOL
+_SET_FILE_TIME = _KERNEL.SetFileTime
+_SET_FILE_TIME.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
+                           ctypes.POINTER(wintypes.FILETIME))
+_SET_FILE_TIME.restype = wintypes.BOOL
 
 _INVALID_HANDLE = wintypes.HANDLE(-1).value
 _READ_ATTRIBUTES = 0x80
+_WRITE_ATTRIBUTES = 0x100
 _GENERIC_READ = 0x80000000
 _DELETE = 0x10000
 _OPEN_EXISTING = 3
 _OPEN_REPARSE_POINT = 0x00200000
+_BACKUP_SEMANTICS = 0x02000000  # Needed to open a directory handle.
+_SHARE_ALL = 0x7  # Read, write and delete sharing.
+_FILETIME_EPOCH_OFFSET = 116444736000000000  # 100 ns intervals between 1601 and 1970.
 _FILE_RENAME_INFO = 3
 _HANDLE_EOF = 38
 
@@ -39,8 +47,8 @@ class _RenameInfo(ctypes.Structure):
 
 
 @contextmanager
-def _exclusive(path, access, flags=0):
-    handle = _CREATE_FILE(os.fspath(path), access, 0, None, _OPEN_EXISTING, flags, None)
+def _open_handle(path, access, flags=0, *, share=0):
+    handle = _CREATE_FILE(os.fspath(path), access, share, None, _OPEN_EXISTING, flags, None)
     if handle == _INVALID_HANDLE:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -49,12 +57,9 @@ def _exclusive(path, access, flags=0):
         _CLOSE(handle)
 
 
-def is_open(path):
-    try:
-        with _exclusive(path, _GENERIC_READ):
-            return False
-    except OSError:
-        return True
+def check_readable(path):
+    with _open_handle(path, _GENERIC_READ, _OPEN_REPARSE_POINT):
+        pass
 
 
 def _check_identity(path, expected):
@@ -91,14 +96,14 @@ def _handle_sha256(handle, expected_size):
 
 
 def file_sha256(path, expected):
-    with _exclusive(path, _GENERIC_READ, _OPEN_REPARSE_POINT) as handle:
+    with _open_handle(path, _GENERIC_READ, _OPEN_REPARSE_POINT) as handle:
         _check_identity(path, expected)
         return _handle_sha256(handle, expected[2])
 
 
 def rename(source, target, expected, sha256):
     access = _GENERIC_READ if sha256 is not None else _READ_ATTRIBUTES
-    with _exclusive(source, _DELETE | access, _OPEN_REPARSE_POINT) as handle:
+    with _open_handle(source, _DELETE | access, _OPEN_REPARSE_POINT) as handle:
         _check_identity(source, expected)
         if sha256 is not None and _handle_sha256(handle, expected[2]) != sha256:
             raise OSError("Source content changed since preview")
@@ -110,4 +115,12 @@ def rename(source, target, expected, sha256):
         # Zeroed flags leave ReplaceIfExists unset, so a late collision fails.
         ctypes.memmove(ctypes.addressof(memory) + _RenameInfo.name.offset, encoded, len(encoded))
         if not _SET_FILE_INFO(handle, _FILE_RENAME_INFO, memory, size):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+def set_folder_mtime(path, mtime_ns):
+    ticks = _FILETIME_EPOCH_OFFSET + mtime_ns // 100
+    timestamp = wintypes.FILETIME(ticks & 0xFFFFFFFF, ticks >> 32)
+    with _open_handle(path, _WRITE_ATTRIBUTES, _BACKUP_SEMANTICS | _OPEN_REPARSE_POINT, share=_SHARE_ALL) as handle:
+        if not _SET_FILE_TIME(handle, None, None, ctypes.byref(timestamp)):
             raise ctypes.WinError(ctypes.get_last_error())

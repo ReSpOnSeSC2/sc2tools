@@ -15,7 +15,6 @@ from sc2tools_agent import replay_librarian as librarian
 from sc2tools_agent.replay_librarian import LibrarianOptions, ReplayLibrarian
 from sc2tools_agent.replay_librarian_names import ReplayDetails, file_stem, filename
 from sc2tools_agent.replay_librarian_runtime import LibrarianRuntime, _replay_details
-from sc2tools_agent.sync_filter import current_season
 
 
 DATE = datetime(2026, 10, 23, tzinfo=timezone.utc)
@@ -43,7 +42,7 @@ def test_preview_matches_apply_and_undo_across_restart(tmp_path):
     second = _replay(root, "Original B", b"short")
     third = _replay(root, "Original C", b"duplicate")
     locker = _replay(root, "Locked")
-    season = root / f"Season {current_season(now=DATE)}"
+    season = root / "930 - Season 69"
     occupied = _replay(season, "Map", b"untouched")
 
     @contextmanager
@@ -56,7 +55,7 @@ def test_preview_matches_apply_and_undo_across_restart(tmp_path):
     engine = ReplayLibrarian(state_dir, metadata=metadata, guard=guard)
     plan = engine.preview(root, LibrarianOptions("{map}", by_season=True, short_games=True))
     assert [(move.source, move.target) for move in plan.moves] == [
-        (first, season / "Map (2).SC2Replay"), (second, root / "Short games" / "Map.SC2Replay"),
+        (first, season / "Map (2).SC2Replay"), (second, root / "ZZZ - Short Games" / "Map.SC2Replay"),
         (third, season / "Map (3).SC2Replay"),
     ]
     assert plan.skipped[0][0] == locker
@@ -70,6 +69,47 @@ def test_preview_matches_apply_and_undo_across_restart(tmp_path):
     assert first.read_bytes() == b"long" and second.read_bytes() == b"short" and third.read_bytes() == b"duplicate"
     assert occupied.read_bytes() == b"untouched"
     assert not restarted.can_undo()
+
+
+def test_folder_order_migrates_previous_runs_and_keeps_other_files(tmp_path):
+    root = tmp_path / "replays"
+    newest = _replay(root / "Season 69", "Newest")
+    older = _replay(root / "Season 68", "Older")
+    short = _replay(root / "Short games", "Short")
+    note = older.parent / "notes.txt"
+    note.write_text("Keep these notes.", encoding="utf-8")
+    details = {
+        newest: ReplayDetails(date=DATE, map="Newest", duration=60),
+        older: ReplayDetails(date=datetime(2026, 8, 1, tzinfo=timezone.utc), map="Older", duration=120),
+        short: ReplayDetails(date=DATE, map="Short", duration=59),
+    }
+    engine = ReplayLibrarian(tmp_path / "state", metadata=details.__getitem__)
+    options = LibrarianOptions("{map}", by_season=True, short_games=True)
+    plan = engine.preview(root, options)
+    expected_order = ["930 - Season 69", "931 - Season 68", "ZZZ - Short Games"]
+    assert sorted(move.target.parent.name for move in plan.moves) == expected_order
+    source_mtimes = {path: path.stat().st_mtime_ns for path in details}
+    assert engine.apply(plan).changed == 3
+    planned_folders = {move.target.parent for move in plan.moves}
+    assert [folder.name for folder in sorted(planned_folders, key=lambda path: -path.stat().st_mtime_ns)] == expected_order
+    assert all(move.target.stat().st_mtime_ns == source_mtimes[move.source] for move in plan.moves)
+    assert not newest.parent.exists()
+    assert not short.parent.exists()
+    assert note.read_text(encoding="utf-8") == "Keep these notes."
+
+    # Adding and removing another short replay must not move the folder to the top by Date.
+    short_folder = root / "ZZZ - Short Games"
+    short_mtime = short_folder.stat().st_mtime_ns
+    later = _replay(root, "Later")
+    added = engine.preview(root, options, only=later, details=ReplayDetails(date=DATE, map="Later", duration=10))
+    assert engine.apply(added).changed == 1
+    assert short_folder.stat().st_mtime_ns == short_mtime
+    assert engine.undo().changed == 1
+    assert short_folder.stat().st_mtime_ns == short_mtime
+
+    assert engine.undo().changed == 3
+    assert all(path.is_file() for path in details)
+    assert all(not move.target.parent.exists() for move in plan.moves)
 
 
 def test_apply_and_undo_never_overwrite_and_do_not_replan(tmp_path):
@@ -140,7 +180,12 @@ def test_reads_legacy_integer_device_and_decimal_inode():
 def test_locked_and_changed_files_are_skipped(tmp_path, monkeypatch):
     root = tmp_path / "replays"
     source, locked = _replay(root, "Original"), _replay(root, "Locked")
-    monkeypatch.setattr(librarian, "_file_is_open", lambda path: path == locked)
+
+    def check_readable(path):
+        if path == locked:
+            raise OSError("Open, locked or unavailable")
+
+    monkeypatch.setattr(librarian, "_check_readable", check_readable)
     engine = ReplayLibrarian(tmp_path / "state", metadata=lambda _path: ReplayDetails(map="Map"))
     plan = engine.preview(root, LibrarianOptions("{map}"))
     assert [path for path, _ in plan.skipped] == [locked]
@@ -176,9 +221,46 @@ def test_windows_open_handle_blocks_preview_and_apply(tmp_path):
     plan = engine.preview(source.parent, options)
     assert len(plan.moves) == 1
     with source.open("rb"):
-        assert len(engine.preview(source.parent, options).skipped) == 1
-        assert len(engine.apply(plan).skipped) == 1
+        for result in (engine.preview(source.parent, options), engine.apply(plan)):
+            [(skipped, error)] = result.skipped
+            assert skipped == source
+            assert "WinError 32" in error
     assert engine.apply(plan).changed == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing modes")
+def test_windows_sharing_retries_after_processing_other_replays(tmp_path, monkeypatch):
+    root = tmp_path / "replays"
+    locked = _replay(root, "A")
+    other = _replay(root, "B")
+    processed = []
+
+    def metadata(path):
+        processed.append(path)
+        return ReplayDetails(map=f"{path.stem} moved")
+
+    engine = ReplayLibrarian(tmp_path / "state", metadata=metadata)
+    with locked.open("rb") as handle:
+        def release_for_preview(_delay):
+            assert processed == [other]
+            handle.close()
+
+        monkeypatch.setattr(librarian, "time", SimpleNamespace(sleep=release_for_preview))
+        plan = engine.preview(root, LibrarianOptions("{map}"))
+
+    assert [move.source for move in plan.moves] == [other, locked]
+    plan = engine.preview(root, LibrarianOptions("{map}"))
+    assert [move.source for move in plan.moves] == [locked, other]
+    with locked.open("rb") as handle:
+        def release_for_apply(_delay):
+            assert plan.moves[1].target.is_file()
+            handle.close()
+
+        monkeypatch.setattr(librarian, "time", SimpleNamespace(sleep=release_for_apply))
+        result = engine.apply(plan)
+
+    assert result.changed == 2 and not result.skipped
+    assert engine.undo().changed == 2
 
 
 def test_cursor_commit_failure_rolls_back_disk_and_state(tmp_path):
@@ -272,7 +354,7 @@ def test_automatic_tidy_waits_for_private_backup(tmp_path, monkeypatch):
     assert source.is_file()
     archive._pending.clear()
     assert service._tidy_one(watcher, source, summary)
-    target = root / "Short games" / "Map.SC2Replay"
+    target = root / "ZZZ - Short Games" / "Map.SC2Replay"
     assert target.is_file() and not source.exists()
     assert state.uploaded == {str(target): "uploaded"}
 

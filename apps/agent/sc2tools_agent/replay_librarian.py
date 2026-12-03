@@ -2,21 +2,31 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
+import re
 import sqlite3
 import stat
 import threading
+import time
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .replay_files import CLOUD_PLACEHOLDER_ATTRIBUTES, temporarily_unreadable
 from .replay_librarian_names import (
     DEFAULT_TEMPLATE, EXTENSION, ReplayDetails, file_stem, filename, name_key, validate_template,
 )
-from .sync_filter import current_season
+from .sync_filter import ANCHOR_SEASON, ANCHOR_START, SEASON_LENGTH, current_season
 
-SHORT_FOLDER = "Short games"
+log = logging.getLogger(__name__)
+SHORT_FOLDER = "ZZZ - Short Games"
+_LEGACY_SHORT_FOLDER = "Short games"
+_SEASON_FOLDER = re.compile(r"(?:\d{3} - )?Season (-?\d+)", re.IGNORECASE)
+_SHORT_FOLDER_DATE = datetime(2000, 1, 1, tzinfo=timezone.utc)
+_WINDOWS_LOCK_ERRORS = (32, 33)
+_MOVE_RETRY_DELAYS = (0.2, 0.5)
 _NAME_SURROGATE = 0x20000000  # A Windows reparse tag that redirects the path.
 
 
@@ -86,12 +96,47 @@ def _check_path(root: Path, path: Path):
             raise OSError("Linked folders are skipped")
 
 
-def _file_is_open(path: Path):
+def _check_readable(path: Path):
     if os.name == "nt":
-        from .replay_librarian_windows import is_open
+        from .replay_librarian_windows import check_readable
 
-        return is_open(path)
-    return temporarily_unreadable(path)
+        check_readable(path)
+    elif temporarily_unreadable(path):
+        raise OSError("Open, locked or unavailable")
+
+
+def _retry_sharing_errors(items, attempt, on_error):
+    # Wait once per pass so even a large batch of locked files has a bounded delay.
+    for delay in (*_MOVE_RETRY_DELAYS, None):
+        retry = []
+        for item in items:
+            try:
+                attempt(item)
+            except (OSError, ValueError) as exc:
+                if delay is not None and getattr(exc, "winerror", None) in _WINDOWS_LOCK_ERRORS:
+                    retry.append(item)
+                else:
+                    on_error(item, str(exc))
+        if not retry:
+            return
+        time.sleep(delay)
+        items = retry
+
+
+def _season_folder_name(season):
+    # A stable reverse key puts newer seasons first when sorting by name.
+    return f"{999 - season:03d} - Season {season}"
+
+
+def _sort_folder_date(name):
+    if name_key(name) == name_key(SHORT_FOLDER):
+        return _SHORT_FOLDER_DATE
+    match = _SEASON_FOLDER.fullmatch(name)
+    if match:
+        season = int(match[1])
+        if name_key(name) == name_key(_season_folder_name(season)):
+            return ANCHOR_START + (season - ANCHOR_SEASON) * SEASON_LENGTH
+    return None
 
 
 def _safe_rename(source: Path, target: Path, identity, sha256):
@@ -184,33 +229,33 @@ class ReplayLibrarian:
         with self.guard() as is_busy:
             busy = is_busy
         paths = [Path(only)] if only is not None else self._replays(root, skipped)
-        for source in paths:
-            try:
-                _check_path(root, source)
-                if busy((source,)):
-                    raise OSError("Replay is still being processed or backed up")
-                identity = _file_info(source)
-                if _file_is_open(source):
-                    raise OSError("Open, locked or unavailable")
-                item = details if details is not None else self.metadata(source)
-                if not _matching_file(source, identity):
-                    raise OSError("File changed while reading")
-                folder = self._folder(root, source, item, options)
-                _check_path(root, folder / source.name)
-                if folder not in directory_names:
-                    directory_names[folder] = {name_key(p.name) for p in folder.iterdir()} if folder.exists() else set()
-                stem = file_stem(options.template, item)
-                target = self._target(source, folder, stem, directory_names[folder])
-                if target == source:
-                    unchanged += 1
-                elif busy((source, target)):
-                    skipped.append((source, "Replay is still being processed or backed up"))
-                else:
-                    digest = _file_sha256(source, identity)
-                    directory_names[folder].add(name_key(target.name))
-                    moves.append(Move(source, target, identity, digest))
-            except (OSError, ValueError) as exc:
-                skipped.append((source, str(exc)))
+
+        def preview_file(source):
+            nonlocal unchanged
+            _check_path(root, source)
+            if busy((source,)):
+                raise OSError("Replay is still being processed or backed up")
+            identity = _file_info(source)
+            _check_readable(source)
+            item = details if details is not None else self.metadata(source)
+            if not _matching_file(source, identity):
+                raise OSError("File changed while reading")
+            folder = self._folder(root, source, item, options)
+            _check_path(root, folder / source.name)
+            if folder not in directory_names:
+                directory_names[folder] = {name_key(p.name) for p in folder.iterdir()} if folder.exists() else set()
+            stem = file_stem(options.template, item)
+            target = self._target(source, folder, stem, directory_names[folder])
+            if target == source:
+                unchanged += 1
+            elif busy((source, target)):
+                skipped.append((source, "Replay is still being processed or backed up"))
+            else:
+                digest = _file_sha256(source, identity)
+                directory_names[folder].add(name_key(target.name))
+                moves.append(Move(source, target, identity, digest))
+
+        _retry_sharing_errors(paths, preview_file, lambda source, error: skipped.append((source, error)))
         return Plan(root, tuple(moves), tuple(skipped), unchanged)
 
     @staticmethod
@@ -237,7 +282,7 @@ class ReplayLibrarian:
         if options.short_games and details.duration is not None and 0 <= details.duration < 60:
             return root / SHORT_FOLDER
         if options.by_season and details.date is not None:
-            return root / f"Season {current_season(now=details.date)}"
+            return root / _season_folder_name(current_season(now=details.date))
         return source.parent
 
     @staticmethod
@@ -322,7 +367,7 @@ class ReplayLibrarian:
                 _check_path(root, move.target)
                 if busy((move.source, move.target)):
                     raise OSError("Replay is still being processed or backed up")
-                if not _matching_file(move.source, move.identity):
+                if _file_info(move.source) != move.identity:
                     raise OSError("Source changed since preview")
                 parent = move.target.parent
                 if parent not in directory_names:
@@ -336,13 +381,17 @@ class ReplayLibrarian:
 
     def _run(self, root, prepared, skipped, *, undo):
         moves, failed = [], []
-        for row_id, move in prepared:
-            try:
-                self._perform(root, move)
-                moves.append((row_id, move))
-            except (OSError, ValueError) as exc:
-                skipped.append((move.source, str(exc)))
-                failed.append((row_id, str(exc)))
+
+        def perform(entry):
+            self._perform(root, entry[1])
+            moves.append(entry)
+
+        def record_failure(entry, error):
+            row_id, move = entry
+            skipped.append((move.source, error))
+            failed.append((row_id, error))
+
+        _retry_sharing_errors(prepared, perform, record_failure)
         reverted_phase = "applied" if undo else "failed"
         self._set_phase(failed, reverted_phase)
         if moves:
@@ -357,14 +406,60 @@ class ReplayLibrarian:
                     self._set_phase([(row_id, "Replay cursor could not be saved")], reverted_phase)
                 raise
             self._set_phase(((row_id, None) for row_id, _ in moves), "undone" if undo else "applied")
+            self._finish_sort_folders(root, (move for _, move in moves))
         return MoveResult(len(moves), tuple(skipped))
+
+    def _finish_sort_folders(self, root, moves):
+        sources, targets = set(), set()
+        for move in moves:
+            sources.add(move.source.parent)
+            targets.add(move.target.parent)
+        self._remove_empty_sort_folders(root, sources)
+        # SC2's default Date view uses the directory's last modified timestamp.
+        # Moving a replay into or out of it updates that timestamp on disk.
+        for folder in sources | targets:
+            if folder.parent != root:
+                continue
+            date = _sort_folder_date(folder.name)
+            if date is None:
+                continue
+            try:
+                _check_path(root, folder / ("placeholder" + EXTENSION))
+                info = folder.lstat()
+                mtime_ns = int(date.timestamp()) * 1_000_000_000
+                if info.st_mtime_ns != mtime_ns:
+                    if os.name == "nt":
+                        from .replay_librarian_windows import set_folder_mtime
+
+                        set_folder_mtime(folder, mtime_ns)
+                    else:
+                        os.utime(folder, ns=(info.st_atime_ns, mtime_ns), follow_symlinks=False)
+            except FileNotFoundError:
+                pass  # The folder was empty and removed.
+            except OSError as exc:
+                log.warning("replay_librarian_folder_date_failed folder=%s error=%s", folder, exc)
+
+    @staticmethod
+    def _remove_empty_sort_folders(root, folders):
+        short_names = {name_key(SHORT_FOLDER), name_key(_LEGACY_SHORT_FOLDER)}
+        for folder in set(folders):
+            if folder.parent != root or not (_SEASON_FOLDER.fullmatch(folder.name) or name_key(folder.name) in short_names):
+                continue
+            try:
+                _check_path(root, folder / ("placeholder" + EXTENSION))
+                folder.rmdir()
+            except OSError:
+                pass  # A skipped replay or other file can still be there.
 
     @staticmethod
     def _perform(root, move):
         _check_path(root, move.source)
         _check_path(root, move.target)
-        if not _matching_file(move.source, move.identity) or _file_is_open(move.source):
-            raise OSError("Source changed, is open, or is no longer available")
+        if _file_info(move.source) != move.identity:
+            raise OSError("Source changed since preview")
+        # On Windows the rename opens the source exclusively and reports the OS error.
+        if os.name != "nt":
+            _check_readable(move.source)
         move.target.parent.mkdir(parents=True, exist_ok=True)
         _check_path(root, move.target)
         _safe_rename(move.source, move.target, move.identity, move.sha256)
@@ -385,7 +480,7 @@ class ReplayLibrarian:
                 "SELECT rowid, root, source, target, device, inode, size, mtime, sha256, phase "
                 "FROM moves WHERE phase IN ('moving', 'undoing')"
             ).fetchall()
-        migrated, settled = [], []
+        migrated, settled, folders_by_root = [], [], {}
         for row in rows:
             row_id, root = row[0], Path(row[1])
             undo = row[-1] == "undoing"
@@ -402,6 +497,7 @@ class ReplayLibrarian:
                     move.source.unlink()
                 if completed:
                     migrated.append(move)
+                    folders_by_root.setdefault(root, []).append(move)
                 phase = ("undone" if undo else "applied") if completed else ("applied" if undo else "failed")
                 settled.append((phase, row_id))
             except (OSError, ValueError):
@@ -411,3 +507,5 @@ class ReplayLibrarian:
         if settled:
             with self._db() as db:
                 db.executemany("UPDATE moves SET phase=? WHERE rowid=?", settled)
+        for root, moves in folders_by_root.items():
+            self._finish_sort_folders(root, moves)

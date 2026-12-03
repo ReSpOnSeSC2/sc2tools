@@ -43,6 +43,8 @@ def _replay_details(path, state_dir):
 
     try:
         replay = sc2reader.load_replay(str(path), load_level=2, load_map=False)
+    except OSError:
+        raise
     except Exception as exc:
         raise ValueError("Replay metadata cannot be read") from exc
     players = [player for player in replay.players

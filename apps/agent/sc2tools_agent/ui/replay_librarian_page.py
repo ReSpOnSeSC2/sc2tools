@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -242,6 +243,9 @@ def build_replay_librarian_page(parent, *, QtCore, QtWidgets, service, folders, 
 
         def _make_preview(self, root, options):
             plan = service.engine.preview(root, options)
+            reasons = Counter(reason for _, reason in plan.skipped)
+            log.info("replay_librarian_preview root=%s planned=%d unchanged=%d skipped=%d reasons=%s",
+                     root, len(plan.moves), plan.unchanged, len(plan.skipped), reasons.most_common(5))
             service.save_options(options)
             return plan
 
@@ -249,8 +253,16 @@ def build_replay_librarian_page(parent, *, QtCore, QtWidgets, service, folders, 
             if self.plan is None:
                 return
             plan = self.plan
-            self._start("apply", lambda: (service.engine.apply(plan), service.engine.can_undo()))
+            self._start("apply", lambda: self._apply_preview(plan))
             self.status.setText("Applying the preview…")
+
+        def _apply_preview(self, plan):
+            outcome = service.engine.apply(plan)
+            skipped = outcome.skipped[len(plan.skipped):]
+            reasons = Counter(reason for _, reason in skipped)
+            log.info("replay_librarian_apply root=%s planned=%d moved=%d skipped=%d reasons=%s",
+                     plan.root, len(plan.moves), outcome.changed, len(skipped), reasons.most_common(5))
+            return outcome, service.engine.can_undo()
 
         def _undo(self):
             self._start("undo", lambda: (service.engine.undo(), service.engine.can_undo()))

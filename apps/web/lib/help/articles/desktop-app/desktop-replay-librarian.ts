@@ -14,7 +14,7 @@ const article: HelpArticle = {
     { type: "heading", text: "Preview and apply changes", anchor: "preview-and-apply" },
     { type: "steps", items: [
       "Choose a filename preset or write your own template. The example updates as you type. Templates use the same fields as replay packs: date, matchup, result, opponent, map, and game ID.",
-      "Turn on season folders to group games by season. Turn on **Put games under one minute in Short games** to put those replays in a separate folder.",
+      "Turn on season folders to list the newest season first in StarCraft II’s default Date view and when sorting by name. Turn on **Put games under one minute in Short games** to put those replays in the **ZZZ - Short Games** folder below the season folders.",
       "Press **Preview changes** and review the before and after paths and the skipped files. **Apply preview** moves the files you reviewed. Editing the template or changing folders requires a new preview.",
       "Choose **Undo last run** to restore the prior names and folders. If a file is unavailable or the original name has been taken, the app leaves the replay where it is and reports the conflict.",
     ] },
