@@ -74,6 +74,27 @@ test("reaches a card with the keyboard", async ({ page }) => {
   await expect(page.getByLabel("Order")).toHaveValue("small");
 });
 
+test("puts SC2 Tools players first only while a live channel matches", async ({ page }, info) => {
+  let rows = [LIST[0], { ...LIST[1], sc2ToolsPlayer: true }, LIST[2]];
+  await page.route(API, route => route.fulfill({ json: snapshot(rows), headers }));
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/live");
+
+  const heading = page.getByRole("heading", { name: "SC2 Tools players", exact: true });
+  await expect(heading).toBeVisible();
+  expect(await cardTitles(page)).toEqual([LIST[1].title, LIST[0].title, LIST[2].title]);
+  await checkAccessibility(page, info, "/live-sc2-tools-players", "light");
+
+  await page.getByLabel("Platform").selectOption("twitch");
+  await expect(heading).toHaveCount(0);
+  expect(await cardTitles(page)).toEqual([LIST[0].title, LIST[2].title]);
+
+  rows = [LIST[0], LIST[2]];
+  await page.reload();
+  await expect(page.getByText("2 of 2 live streams")).toBeVisible();
+  await expect(heading).toHaveCount(0);
+});
+
 async function openPreviewList(page: Page) {
   await page.route(API, route => route.fulfill({ json: snapshot(PREVIEW_LIST), headers }));
   await page.route(`${TWITCH_THUMBNAIL}*`, route => route.fulfill({

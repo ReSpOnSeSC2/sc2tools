@@ -31,6 +31,17 @@ describe("readLiveStreams", () => {
     expect(read?.platforms).toEqual({ twitch: "ok", kick: "ok" });
   });
 
+  it("features a stream only when the server sends the boolean marker", () => {
+    const read = readLiveStreams(snapshot([
+      stream(1, { sc2ToolsPlayer: true }),
+      { ...stream(2), sc2ToolsPlayer: false },
+      { ...stream(3), sc2ToolsPlayer: "true" },
+      stream(4),
+    ]));
+
+    expect(read?.streams).toEqual([stream(1, { sc2ToolsPlayer: true }), stream(2), stream(3), stream(4)]);
+  });
+
   it("rejects an answer of the wrong shape", () => {
     expect(readLiveStreams(null)).toBeNull();
     expect(readLiveStreams({ streams: [] })).toBeNull();

@@ -92,6 +92,33 @@ describe("LiveStreamsService", () => {
     expect(snapshot.streams[0].url).toBe("https://www.twitch.tv/chan2");
   });
 
+  it("marks qualifying streams without changing provider order or returning account metadata", async () => {
+    const { fetchImpl } = bothProviders({ [TWITCH]: () => json({ data: [twitchRow(1, 40, { user_id: "101" }), twitchRow(2, 900)] }) });
+    const live = new LiveStreamsService({ config: { twitch: CREDENTIALS }, fetchImpl, now: () => clock.t, db: {
+      platformConnections: { find: () => ({ limit: () => ({ toArray: async () => [{ userId: "private-owner", platformUserId: "101" }] }) }) },
+      users: { aggregate: jest.fn().mockReturnValueOnce({ toArray: async () => [{ userId: "private-owner", publicClip: true, publicClipBroadcaster: "101" }] })
+        .mockReturnValueOnce({ toArray: async () => [{ userId: "private-owner" }] }) },
+      playerChannels: { collectionName: "playerChannels" }, games: { collectionName: "games" },
+    }, clipWallEnabled: true });
+    const snapshot = await live.list();
+    expect(snapshot.streams.map(stream => stream.id)).toEqual(["twitch:t2", "twitch:t1"]);
+    expect(snapshot.streams[0]).not.toHaveProperty("sc2ToolsPlayer");
+    expect(snapshot.streams[1].sc2ToolsPlayer).toBe(true);
+    expect(JSON.stringify(snapshot)).not.toContain("private-owner");
+  });
+
+  it("serves an ordinary provider list when the player lookup fails", async () => {
+    const { fetchImpl } = bothProviders({ [TWITCH]: () => json({ data: [twitchRow(1, 40, { user_id: "101" })] }) });
+    const log = { warn: jest.fn() };
+    const live = new LiveStreamsService({ config: { twitch: CREDENTIALS }, fetchImpl, now: () => clock.t, log, db: {
+      platformConnections: { find: () => { throw new Error("database unavailable"); } },
+    } });
+    const snapshot = await live.list();
+    expect(snapshot.platforms.twitch).toBe("ok");
+    expect(snapshot.streams[0]).not.toHaveProperty("sc2ToolsPlayer");
+    expect(log.warn).toHaveBeenCalledWith({}, "live streams player lookup unavailable");
+  });
+
   it("asks Twitch for live StarCraft II streams and Kick for that category's id", async () => {
     const { fetchImpl, calls } = bothProviders();
     await service(fetchImpl, clock).list();

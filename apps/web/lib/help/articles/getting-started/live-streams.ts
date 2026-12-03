@@ -9,11 +9,12 @@ const article: HelpArticle = {
   signedInOnly: false,
   order: 33,
   keywords: ["live streams", "twitch", "kick", "watch", "streamers", "viewers", "language", "small channels"],
-  updated: "2026-12-01",
+  updated: "2026-12-03",
   related: ["getting-started"],
   body: [
     { type: "heading", text: "Open the list", anchor: "open" },
-    { type: "paragraph", text: "Open [Live streams](/live) from the Tools page. You don't need an account. Each card shows the stream title, channel, platform, language and viewer count, with a preview image when available. Select the preview or title to watch on Twitch or Kick in a new tab." },
+    { type: "paragraph", text: "Open [Streams](/live) in the main navigation. You don't need an account. Each card shows the stream title, channel, platform, language and viewer count, with a preview image when available. Select the preview or title to watch on Twitch or Kick in a new tab." },
+    { type: "paragraph", text: "When a live channel belongs to a publicly listed SC2 Tools player with desktop-agent replays, it appears in **SC2 Tools players** above the other streams. Your platform, language and sort choices apply to both groups." },
     { type: "paragraph", text: "When player information is available, hover over the stream card or select **Players**. The card identifies the player associated with the channel or shows the matchup named in the stream title." },
     { type: "heading", text: "Filter and order", anchor: "filter" },
     { type: "steps", items: [

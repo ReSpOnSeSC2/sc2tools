@@ -15,6 +15,7 @@ import {
   platformList,
   reconcileFilters,
   type LiveFilters,
+  type LiveStream,
   type LiveStreamsSnapshot,
 } from "@/lib/live/streams";
 import { LiveStreamCard } from "./LiveStreamCard";
@@ -25,7 +26,10 @@ const REFRESH_MS = 60_000;
 const GRID = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const PANEL = "space-y-3 rounded-xl border border-line bg-bg-surface p-4";
 const NO_FILTER = () => undefined;
-type State = { kind: "loading" } | { kind: "ready"; snapshot: LiveStreamsSnapshot } | { kind: "unavailable" };
+type State =
+  | { kind: "loading" }
+  | { kind: "ready"; snapshot: LiveStreamsSnapshot; refreshFailed: boolean }
+  | { kind: "unavailable" };
 
 /** Loads the list, then reloads it each minute while the tab is visible; a failed reload keeps the last list. */
 function useLiveStreams() {
@@ -34,8 +38,12 @@ function useLiveStreams() {
   useEffect(() => {
     const request = new AbortController();
     const load = () => loadLiveStreams(request.signal).then(
-      snapshot => { if (!request.signal.aborted) setState({ kind: "ready", snapshot }); },
-      () => { if (!request.signal.aborted) setState(previous => (previous.kind === "ready" ? previous : { kind: "unavailable" })); },
+      snapshot => { if (!request.signal.aborted) setState({ kind: "ready", snapshot, refreshFailed: false }); },
+      () => {
+        if (!request.signal.aborted) setState(previous => previous.kind === "ready"
+          ? { ...previous, refreshFailed: true }
+          : { kind: "unavailable" });
+      },
     );
     void load();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
@@ -103,12 +111,42 @@ function DegradedNotice({ platforms }: { platforms: LiveStreamsSnapshot["platfor
   );
 }
 
-function ReadyStreams({ snapshot }: { snapshot: LiveStreamsSnapshot }) {
+function StreamsGrid({ streams, now }: { streams: readonly LiveStream[]; now: number }) {
+  return (
+    <ul className={GRID}>
+      {streams.map(stream => <LiveStreamCard key={stream.id} stream={stream} now={now} />)}
+    </ul>
+  );
+}
+
+function StreamSection({ id, title, streams, now }: {
+  id: string;
+  title: string;
+  streams: readonly LiveStream[];
+  now: number;
+}) {
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="font-display text-h2 font-bold text-text">{title}</h2>
+      <StreamsGrid streams={streams} now={now} />
+    </section>
+  );
+}
+
+function ReadyStreams({ snapshot, refreshFailed }: { snapshot: LiveStreamsSnapshot; refreshFailed: boolean }) {
   const [chosen, setChosen] = useState<LiveFilters>(DEFAULT_FILTERS);
   const summary = useRef<HTMLParagraphElement>(null);
   const languages = languagesIn(snapshot.streams);
   const filters = reconcileFilters(chosen, languages);
   const shown = applyFilters(snapshot.streams, filters);
+  const featured: LiveStream[] = [];
+  const others: LiveStream[] = [];
+  for (const stream of shown) {
+    // A provider may retain last-known channels when it cannot verify who is live.
+    const confirmed = !refreshFailed && snapshot.platforms[stream.platform] === "ok";
+    const group = confirmed && stream.sc2ToolsPlayer ? featured : others;
+    group.push(stream);
+  }
   /** The pressed button leaves the page, so focus moves to the count line instead of falling to the page top. */
   const reset = () => { setChosen(DEFAULT_FILTERS); summary.current?.focus(); };
   const now = Date.parse(snapshot.fetchedAt);
@@ -122,10 +160,13 @@ function ReadyStreams({ snapshot }: { snapshot: LiveStreamsSnapshot }) {
       </p>
       {shown.length === 0 ? (
         <EmptyStreams snapshot={snapshot} filtered={snapshot.streams.length > 0} onReset={reset} />
+      ) : featured.length > 0 ? (
+        <div className="space-y-6">
+          <StreamSection id="live-sc2-tools-players" title="SC2 Tools players" streams={featured} now={now} />
+          {others.length > 0 && <StreamSection id="live-other-streams" title="Other live streams" streams={others} now={now} />}
+        </div>
       ) : (
-        <ul className={GRID}>
-          {shown.map(stream => <LiveStreamCard key={stream.id} stream={stream} now={now} />)}
-        </ul>
+        <StreamsGrid streams={shown} now={now} />
       )}
     </div>
   );
@@ -140,7 +181,7 @@ export function LiveStreams() {
     <div ref={region} tabIndex={-1} className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
       {state.kind === "loading" && <LoadingStreams />}
       {state.kind === "unavailable" && <UnavailableStreams onRetry={onRetry} />}
-      {state.kind === "ready" && <ReadyStreams snapshot={state.snapshot} />}
+      {state.kind === "ready" && <ReadyStreams snapshot={state.snapshot} refreshFailed={state.refreshFailed} />}
     </div>
   );
 }

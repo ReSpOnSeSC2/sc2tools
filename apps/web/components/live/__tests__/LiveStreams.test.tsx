@@ -28,6 +28,7 @@ describe("LiveStreams", () => {
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/v1\/live-streams$/);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: "omit" });
     expect(titles()).toEqual(["Title 2", "Title 1"]);
+    expect(screen.queryByRole("heading", { name: "SC2 Tools players" })).toBeNull();
     const link = screen.getByRole("link", { name: /Title 2/ });
     expect(link.getAttribute("href")).toBe("https://kick.com/chan2");
     expect(link.getAttribute("target")).toBe("_blank");
@@ -98,6 +99,57 @@ describe("LiveStreams", () => {
     pick("Language", "en");
     expect(titles()).toEqual(["Title 1", "Title 3"]);
     expect(within(screen.getByLabelText("Language")).getByRole("option", { name: "Portuguese (1)" })).toBeTruthy();
+  });
+
+  it("lists live SC2 Tools players first and applies all filters within each group", async () => {
+    fetchMock.mockResolvedValue(answer([
+      row(1, { sc2ToolsPlayer: true }),
+      { ...kick(2), sc2ToolsPlayer: true },
+      row(3, { sc2ToolsPlayer: true }),
+      row(4),
+      row(5, { language: "ko" }),
+    ]));
+    render(<LiveStreams />);
+    await settle();
+
+    const featured = screen.getByRole("region", { name: "SC2 Tools players" });
+    const other = screen.getByRole("region", { name: "Other live streams" });
+    expect(within(featured).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(other).getAllByRole("listitem")).toHaveLength(2);
+    expect(titles()).toEqual(["Title 3", "Title 2", "Title 1", "Title 5", "Title 4"]);
+    expect(screen.getByText(/5 of 5 live streams/)).toBeTruthy();
+
+    pick("Order", "small");
+    expect(titles()).toEqual(["Title 1", "Title 2", "Title 3", "Title 4", "Title 5"]);
+    pick("Platform", "kick");
+    expect(titles()).toEqual(["Title 2"]);
+    expect(screen.getByRole("region", { name: "SC2 Tools players" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Other live streams" })).toBeNull();
+
+    pick("Platform", "all");
+    pick("Language", "ko");
+    expect(titles()).toEqual(["Title 5"]);
+    expect(screen.getByText(/1 of 5 live streams/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "SC2 Tools players" })).toBeNull();
+  });
+
+  it("features only channels a provider confirms are live and leaves stale channels in the regular list", async () => {
+    vi.useFakeTimers();
+    const twitch = row(1, { sc2ToolsPlayer: true });
+    const liveKick = { ...kick(2), sc2ToolsPlayer: true };
+    const platforms = { twitch: "stale", kick: "ok" };
+    fetchMock.mockResolvedValueOnce(answer([twitch, liveKick], platforms)).mockResolvedValueOnce(answer([twitch], platforms));
+    render(<LiveStreams />);
+    await settle();
+
+    expect(within(screen.getByRole("region", { name: "SC2 Tools players" })).getByRole("heading", { name: /Title 2/ })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Other live streams" })).getByRole("heading", { name: /Title 1/ })).toBeTruthy();
+    expect(screen.getByText(/Twitch could not be refreshed/)).toBeTruthy();
+
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await settle();
+    expect(screen.queryByRole("heading", { name: "SC2 Tools players" })).toBeNull();
+    expect(titles()).toEqual(["Title 1"]);
   });
 
   it("offers a reset when filters hide every stream", async () => {
@@ -186,14 +238,25 @@ describe("LiveStreams", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("reloads every minute and keeps the list when a reload fails", async () => {
+  it("keeps the list but stops featuring unconfirmed channels when a reload fails, then recovers", async () => {
     vi.useFakeTimers();
-    fetchMock.mockResolvedValueOnce(answer([row(1)])).mockRejectedValueOnce(new TypeError("offline"));
+    fetchMock.mockResolvedValueOnce(answer([row(1, { sc2ToolsPlayer: true })]))
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(answer([row(2, { sc2ToolsPlayer: true })]));
     render(<LiveStreams />);
     await settle();
+    expect(screen.getByRole("heading", { name: "SC2 Tools players" })).toBeTruthy();
+
     await act(async () => { vi.advanceTimersByTime(60_000); });
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("heading", { name: "SC2 Tools players" })).toBeNull();
     expect(titles()).toEqual(["Title 1"]);
+
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("heading", { name: "SC2 Tools players" })).toBeTruthy();
+    expect(titles()).toEqual(["Title 2"]);
   });
 });

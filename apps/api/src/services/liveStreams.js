@@ -13,6 +13,7 @@
 const { PlatformOauthError } = require("./platformOauthHttp");
 const { getTwitchAppToken } = require("./platformOauthClients");
 const { playersForStream } = require("./liveStreamPlayers");
+const { sc2ToolsPlayerStreams } = require("./liveStreamMembership");
 const {
   fetchTwitchStreams,
   findKickCategoryId,
@@ -28,6 +29,7 @@ const STALE_LIMIT_MS = 10 * 60 * 1000;
  * other platform's list still reaches the visitor.
  */
 const PLATFORM_DEADLINE_MS = 8 * 1000;
+const MEMBERSHIP_DEADLINE_MS = 1000;
 /** Provider app tokens last days or longer; an hour bounds a revoked one. */
 const TOKEN_TTL_MS = 60 * 60 * 1000;
 const PLATFORMS = /** @type {const} */ (["twitch", "kick"]);
@@ -67,14 +69,18 @@ class LiveStreamsService {
    *   fetchImpl?: typeof fetch,
    *   now?: () => number,
    *   platformDeadlineMs?: number,
+   *   db?: Parameters<typeof sc2ToolsPlayerStreams>[0],
+   *   clipWallEnabled?: boolean,
    *   log?: { warn?: (fields: object, message: string) => void },
    * }} [options]
    */
-  constructor({ config, fetchImpl = fetch, now = Date.now, platformDeadlineMs = PLATFORM_DEADLINE_MS, log } = {}) {
+  constructor({ config, fetchImpl = fetch, now = Date.now, platformDeadlineMs = PLATFORM_DEADLINE_MS, db, clipWallEnabled = false, log } = {}) {
     this.config = config || {};
     this.fetchImpl = fetchImpl;
     this.now = now;
     this.platformDeadlineMs = platformDeadlineMs;
+    this.db = db;
+    this.clipWallEnabled = clipWallEnabled;
     this.log = log;
     /** @type {LiveStreamsSnapshot | null} */
     this.snapshot = null;
@@ -121,11 +127,17 @@ class LiveStreamsService {
       streams.push(...settled[index].streams);
     });
     streams.sort((a, b) => b.viewers - a.viewers || a.id.localeCompare(b.id));
+    const members = this.db ? await this.withDeadline(sc2ToolsPlayerStreams(this.db, streams, this.clipWallEnabled),
+      MEMBERSHIP_DEADLINE_MS, "SC2 Tools player deadline exceeded").catch(() => {
+      this.log?.warn?.({}, "live streams player lookup unavailable");
+      return new Set();
+    }) : new Set();
     const at = this.now();
     this.snapshot = {
       streams: streams.map(stream => {
         const players = playersForStream(stream);
-        return players ? { ...stream, players } : stream;
+        const membership = members.has(stream.id) ? { sc2ToolsPlayer: /** @type {const} */ (true) } : {};
+        return { ...stream, ...(players ? { players } : {}), ...membership };
       }),
       platforms,
       fetchedAt: new Date(at).toISOString(),
@@ -160,11 +172,11 @@ class LiveStreamsService {
    * @param {Promise<T>} work
    * @returns {Promise<T>}
    */
-  withDeadline(work) {
+  withDeadline(work, ms = this.platformDeadlineMs, message = "platform deadline exceeded") {
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const deadline = new Promise((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("platform deadline exceeded")), this.platformDeadlineMs);
+      timer = setTimeout(() => reject(new Error(message)), ms);
     });
     return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
   }
