@@ -1,6 +1,6 @@
 import type { MobileNavLink } from "./MobileNav";
 import type { CommandNavigation } from "./CommandSearchContext";
-import { PUBLIC_TOOL_SHORTCUTS, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
+import { PUBLIC_TOOL_SHORTCUTS, STREAMS_NAV_LINK, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
 
 /**
  * The marketing header's link list (desktop nav + MobileNav drawer),
@@ -9,17 +9,18 @@ import { PUBLIC_TOOL_SHORTCUTS, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/l
  *
  * Signed out, the list leads with what a visitor can use without an
  * account: Analyze replays (/try, only while Instant Analysis is open to
- * everyone), Tools, Stream Studio, Guides, Community, Reviews, Help and
- * Download. Signed in, it is Tools, Build library, Guides, Community, Reviews
- * and Help. Account links live in the avatar menu. The app is reached from
- * the header's "Open app" pill, so "Today" stays the only in-app name
- * for /app. Guides took the slot of the retired Meta radar.
+ * everyone), Tools, Stream Studio, Streams, Guides, Community, Reviews,
+ * Help and Download. Signed in, it is Tools, Build library, Streams, Guides,
+ * Community, Reviews and Help. Account links live in the avatar menu.
+ * The header's "Open app" pill opens /app, labeled "Today" inside the app.
  */
 
 export const TRY_NAV_LINK: MobileNavLink = { href: "/try", label: "Analyze replays", auth: "out" };
-const TOOLS_NAV_LINK: MobileNavLink = { href: TOOLS_PATH, label: "Tools", auth: "any" };
+type HeaderNavLink = MobileNavLink & { key?: string; description?: string };
+const TOOLS_NAV_LINK: HeaderNavLink = { href: TOOLS_PATH, label: "Tools", auth: "any", description: TOOLS_SEARCH_DESCRIPTION };
 const STREAM_STUDIO_NAV_LINK: MobileNavLink = { href: "/stream-studio", label: "Stream Studio", auth: "out" };
 const BUILDS_NAV_LINK: MobileNavLink = { href: "/builds", label: "Build library", auth: "in" };
+const STREAMS_LINK: HeaderNavLink = { ...STREAMS_NAV_LINK, auth: "any" };
 export const GUIDES_NAV_LINK: MobileNavLink = { href: "/guides", label: "Guides", auth: "any" };
 const COMMUNITY_LINK: MobileNavLink = { href: "/community", label: "Community", auth: "any" };
 const REVIEWS_NAV_LINK: MobileNavLink = { href: "/reviews", label: "Reviews", auth: "any" };
@@ -43,14 +44,15 @@ export interface HeaderNavOptions {
  * the matching Clerk gate.
  *
  * Example: `headerNavLinks({ guides: true, reviews: false })`
- * → Tools, Stream Studio, Build library, Guides, Community, Help, Download.
+ * → Tools, Stream Studio, Build library, Streams, Guides, Community, Help, Download.
  */
-export function headerNavLinks(options: HeaderNavOptions): readonly MobileNavLink[] {
+export function headerNavLinks(options: HeaderNavOptions): readonly HeaderNavLink[] {
   return [
     ...(options.tryPage ? [TRY_NAV_LINK] : []),
     TOOLS_NAV_LINK,
     STREAM_STUDIO_NAV_LINK,
     BUILDS_NAV_LINK,
+    STREAMS_LINK,
     ...(options.guides ? [GUIDES_NAV_LINK] : []),
     COMMUNITY_LINK,
     ...(options.reviews ? [REVIEWS_NAV_LINK] : []),
@@ -70,9 +72,9 @@ const COMMAND_KEYS: Readonly<Record<string, string>> = { "/builds": "builds-libr
  * Example: `headerLinkCommands(headerNavLinks(options), { signedIn: true })`
  * keys Build library as "builds-library".
  */
-export function headerLinkCommands(links: readonly MobileNavLink[], viewer: { signedIn: boolean }): CommandNavigation[] {
+export function headerLinkCommands(links: readonly HeaderNavLink[], viewer: { signedIn: boolean }): CommandNavigation[] {
   return links.filter((link) => link.auth === "any" || link.auth === (viewer.signedIn ? "in" : "out"))
-    .flatMap((link) => [{ key: COMMAND_KEYS[link.href] ?? link.href.slice(1), href: link.href, label: link.label,
-      ...(link.href === TOOLS_PATH ? { description: TOOLS_SEARCH_DESCRIPTION } : {}),
+    .flatMap((link) => [{ key: link.key ?? COMMAND_KEYS[link.href] ?? link.href.slice(1), href: link.href, label: link.label,
+      ...(link.description ? { description: link.description } : {}),
     }, ...(link.href === TOOLS_PATH ? PUBLIC_TOOL_SHORTCUTS : [])]);
 }

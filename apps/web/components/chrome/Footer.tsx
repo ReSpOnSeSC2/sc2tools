@@ -8,7 +8,7 @@ import { getInstantImportMode } from "@/lib/instant/flag";
 import { LogoMark } from "./LogoMark";
 import { Wordmark } from "./Wordmark";
 import { CookieSettingsButton } from "@/components/legal/CookieSettingsButton";
-import { STREAM_VIEWER_LINKS, STUDY_TOOL_LINKS } from "@/lib/tools/navigation";
+import { CLIP_WALL_LINK, STREAMS_NAV_LINK, STUDY_TOOL_LINKS } from "@/lib/tools/navigation";
 
 /**
  * Footer — three-column site footer.
@@ -45,6 +45,7 @@ const PRODUCT_LINKS: readonly FooterLink[] = [
   // The dedicated page (SEO landing for "sc2 overlay"), not the homepage anchor.
   { href: "/stream-studio", label: "Stream Studio" },
   { href: "/builds", label: "Build library" },
+  STREAMS_NAV_LINK,
   { href: "/devices", label: "Devices", auth: "in" },
   { href: "/download", label: "Download agent" },
 ];
@@ -58,7 +59,7 @@ export const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@ReSpOnSeSC2";
 const GUIDES_LINK: FooterLink = { href: "/guides", label: "Build guides" };
 
 const RESOURCES_LINKS: readonly FooterLink[] = [
-  ...STREAM_VIEWER_LINKS,
+  CLIP_WALL_LINK,
   { href: "/stream-studio/learn", label: "Stream Studio crash course" },
   { href: YOUTUBE_CHANNEL_URL, label: "YouTube build videos", external: true },
   { href: "/community", label: "Community" },

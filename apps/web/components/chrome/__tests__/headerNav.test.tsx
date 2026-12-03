@@ -60,6 +60,7 @@ describe("headerNavLinks", () => {
     expect(hrefsFor({ guides: true, reviews: false }, true)).toEqual([
       "/tools",
       "/builds",
+      "/live",
       "/guides",
       "/community",
       "/help",
@@ -72,6 +73,7 @@ describe("headerNavLinks", () => {
       "/try",
       "/tools",
       "/stream-studio",
+      "/live",
       "/guides",
       "/community",
       "/reviews",
@@ -87,6 +89,7 @@ describe("headerNavLinks", () => {
     expect(hrefsFor({ guides: false, reviews: false, tryPage: false }, false)).toEqual([
       "/tools",
       "/stream-studio",
+      "/live",
       "/community",
       "/help",
       "/download",
@@ -99,6 +102,7 @@ describe("headerNavLinks", () => {
     expect(hrefsFor({ guides: true, reviews: true }, true)).toEqual([
       "/tools",
       "/builds",
+      "/live",
       "/guides",
       "/community",
       "/reviews",
@@ -135,7 +139,7 @@ describe("Header", () => {
     expect(within(popup).getByRole("link", { name: "All tools" }).getAttribute("href")).toBe("/tools");
     expect(within(popup).queryByRole("link", { name: "Fight Calculator" })).toBeNull();
     expect(within(popup).getByRole("link", { name: "Unit Tier Lists" }).getAttribute("href")).toBe("/unit-tier-lists");
-    expect(within(popup).getByRole("link", { name: "Live streams" }).getAttribute("href")).toBe("/live");
+    expect(within(popup).queryByRole("link", { name: /streams/i })).toBeNull();
     expect(within(popup).getByRole("link", { name: "Clip Wall" }).getAttribute("href")).toBe("/clip-wall");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Tool shortcuts" })).toBeNull();
@@ -169,6 +173,7 @@ describe("Header", () => {
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: "Analyze replays" }).getAttribute("href")).toBe("/try");
     expect(within(nav).getByRole("link", { name: "Stream Studio" }).getAttribute("href")).toBe("/stream-studio");
+    expect(within(nav).getByRole("link", { name: "Streams" }).getAttribute("href")).toBe("/live");
     const download = within(nav).getByRole("link", { name: "Download" });
     expect(download.getAttribute("href")).toBe("/download");
     // No room for it in the lg row: it joins the nav from xl.
@@ -193,7 +198,9 @@ describe("Header", () => {
     render(<Header />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).queryByRole("link", { name: "Dashboard" })).toBeNull();
-    expect(within(nav).getByRole("link", { name: "Build library" }).getAttribute("href")).toBe("/builds");
+    const buildLibrary = within(nav).getByRole("link", { name: "Build library" });
+    expect(buildLibrary.getAttribute("href")).toBe("/builds");
+    expect(buildLibrary.nextElementSibling).toBe(within(nav).getByRole("link", { name: "Streams" }));
     expect(within(nav).queryByRole("link", { name: "Stream Studio" })).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Download" })).toBeNull();
     expect(screen.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe("/app");
@@ -219,13 +226,14 @@ describe("headerLinkCommands", () => {
     const signedIn = headerLinkCommands(headerNavLinks(options), { signedIn: true });
     expect(signedIn.map((row) => [row.key, row.href])).toEqual([
       ["tools", "/tools"], ["unit-tier-lists", "/unit-tier-lists"],
-      ["live", "/live"], ["clip-wall", "/clip-wall"],
-      ["builds-library", "/builds"], ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
+      ["clip-wall", "/clip-wall"], ["builds-library", "/builds"], ["live", "/live"],
+      ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
       ["help", "/help"],
     ]);
     const visitor = headerLinkCommands(headerNavLinks(options), { signedIn: false });
-    expect(visitor.map((row) => row.key)).toEqual(["try", "tools", "unit-tier-lists", "live", "clip-wall",
-      "stream-studio-page", "guides", "community", "reviews", "help", "download"]);
+    expect(visitor.map((row) => row.key)).toEqual(["try", "tools", "unit-tier-lists", "clip-wall",
+      "stream-studio-page", "live", "guides", "community", "reviews", "help", "download"]);
+    expect(visitor.find((row) => row.key === "live")).toMatchObject({ label: "Streams", description: expect.stringContaining("Twitch and Kick") });
   });
 });
 

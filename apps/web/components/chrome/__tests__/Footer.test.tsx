@@ -23,12 +23,15 @@ afterEach(() => {
 });
 
 describe("Footer resources", () => {
-  it("links Unit Tier Lists, the live directory and Clip Wall directly", () => {
+  it("links Unit Tier Lists and Clip Wall and places Streams after Build library", () => {
     render(<Footer />);
     expect(screen.queryByRole("link", { name: "Fight Calculator" })).toBeNull();
     expect(screen.getByRole("link", { name: "Unit Tier Lists" }).getAttribute("href")).toBe("/unit-tier-lists");
-    expect(screen.getByRole("link", { name: "Live streams" }).getAttribute("href")).toBe("/live");
+    expect(screen.getByRole("link", { name: "Streams" }).getAttribute("href")).toBe("/live");
     expect(screen.getByRole("link", { name: "Clip Wall" }).getAttribute("href")).toBe("/clip-wall");
+    const productHrefs = productLinks(false).map((link) => link.href);
+    expect(productHrefs[productHrefs.indexOf("/builds") + 1]).toBe("/live");
+    expect(resourcesLinks(true).map((link) => link.href)).not.toContain("/live");
   });
 
   it("links the build guides first while guides are on", () => {

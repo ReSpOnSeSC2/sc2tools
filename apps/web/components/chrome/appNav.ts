@@ -14,10 +14,11 @@ import {
   SlidersHorizontal,
   Target,
   Users2,
+  Video,
   Zap,
 } from "lucide-react";
 import { TABS, hrefForTab, type TabId } from "@/components/analyzer/tabs";
-import { TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
+import { STREAMS_NAV_LINK, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
 
 /* ------------------------------------------------------------------
  * One nav model, shared by the desktop rail, the mobile tab bar and
@@ -97,7 +98,7 @@ const EXPLORE_ENTRY: NavEntry = {
 
 const UTILITY_ENTRIES: NavEntry[] = [
   { key: "builds-library", href: "/builds", label: "Build library", description: "Your saved build orders and rules", icon: Library, group: "utility" },
-  // Guides stay directly after Build library (AppChrome.test); the practice log follows them.
+  { ...STREAMS_NAV_LINK, icon: Video, group: "utility", publicRoute: true, ownChrome: true },
   {
     key: "guides",
     href: "/guides",
@@ -172,6 +173,7 @@ export const MOBILE_TAB_KEYS: readonly string[] = [
   "opponents",
   "trends",
   "builds",
+  STREAMS_NAV_LINK.key,
 ];
 
 /**

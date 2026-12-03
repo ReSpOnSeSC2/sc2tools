@@ -41,6 +41,7 @@ describe("app surface matching", () => {
     "/players/reaver-7a6b5c4d3e/replays/game-1",
     "/definitions",
     "/tools",
+    "/live",
     "/sign-in",
     "/overlay/token",
     "/guides",
@@ -96,7 +97,15 @@ describe("app surface matching", () => {
     expect(isProtectedSurfacePath("/app/macro")).toBe(true);
     expect(isProtectedSurfacePath("/coaching")).toBe(true);
     expect(isProtectedSurfacePath("/guides")).toBe(false);
+    expect(isProtectedSurfacePath("/live")).toBe(false);
     expect(isProtectedSurfacePath("/community/builds/slug")).toBe(false);
+  });
+
+  it("links public Streams immediately after Build library and after Builds in the tab bar", () => {
+    const index = NAV_ENTRIES.findIndex((entry) => entry.key === "builds-library");
+    expect(NAV_ENTRIES[index + 1]).toMatchObject({ key: "live", href: "/live", label: "Streams", publicRoute: true, ownChrome: true });
+    expect(MOBILE_TAB_KEYS[MOBILE_TAB_KEYS.indexOf("builds") + 1]).toBe("live");
+    expect(matchSurface("/live")).toBeNull();
   });
 
   it("scopes analyzer-only concerns to /app", () => {

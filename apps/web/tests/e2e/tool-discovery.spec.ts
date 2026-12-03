@@ -9,16 +9,20 @@ test("reaches the released tools from the site navigation and homepage", async (
 
   const mobile = page.viewportSize()!.width < 1024;
   if (mobile) await page.getByRole("button", { name: "Open menu" }).click();
-  else await page.getByRole("banner").getByRole("button", { name: "Tools", exact: true }).click();
+  const primary = (mobile ? page.getByRole("dialog", { name: "Site navigation" }) : page.getByRole("banner"))
+    .getByRole("navigation", { name: "Primary", exact: true });
+  await expect(primary.getByRole("link", { name: "Streams", exact: true })).toHaveAttribute("href", "/live");
+  if (!mobile) await primary.getByRole("button", { name: "Tools", exact: true }).click();
   const source = page.getByRole("dialog", { name: mobile ? "Site navigation" : "Tool shortcuts" });
   for (const [name, path] of [
     ["Unit Tier Lists", "/unit-tier-lists"],
-    ["Live streams", "/live"], ["Clip Wall", "/clip-wall"],
+    ["Clip Wall", "/clip-wall"],
   ]) {
     const link = source.getByRole("link", { name, exact: true });
     await expect(link).toHaveAttribute("href", path);
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  if (!mobile) await expect(source.locator('a[href="/live"]')).toHaveCount(0);
   await expect(source.getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
   await source.getByRole("link", { name: mobile ? "Tools" : "All tools", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Explore SC2 Tools" })).toBeVisible();
@@ -60,6 +64,7 @@ test("opens Unit Tier Lists and streaming tools directly from the homepage and f
   await expect(footer.getByRole("link", { name: "Fight Calculator", exact: true })).toHaveCount(0);
   await expect(showcase.getByRole("link", { name: "Open Unit Tier Lists" })).toHaveAttribute("href", "/unit-tier-lists");
   await expect(showcase.getByRole("link", { name: "Browse live streams" })).toHaveAttribute("href", "/live");
+  await expect(footer.getByRole("link", { name: "Streams", exact: true })).toHaveAttribute("href", "/live");
   await footer.getByRole("link", { name: "Clip Wall", exact: true }).click();
   await expect(page).toHaveURL(/\/clip-wall$/);
   await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "Clip Wall" })).toBeVisible();

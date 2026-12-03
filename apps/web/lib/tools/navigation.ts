@@ -5,9 +5,12 @@ export const STUDY_TOOL_LINKS = [
   { key: "unit-tier-lists", href: "/unit-tier-lists", label: "Unit Tier Lists", description: "Rank units by matchup" },
 ] as const;
 
-export const STREAM_VIEWER_LINKS = [
-  { key: "live", href: "/live", label: "Live streams", description: "Find StarCraft II channels on Twitch and Kick" },
-  { key: "clip-wall", href: "/clip-wall", label: "Clip Wall", description: "Browse shared StarCraft II clips when the wall is available" },
-] as const;
+export const STREAMS_NAV_LINK = {
+  key: "live", href: "/live", label: "Streams", description: "Find StarCraft II channels on Twitch and Kick",
+} as const;
 
-export const PUBLIC_TOOL_SHORTCUTS = [...STUDY_TOOL_LINKS, ...STREAM_VIEWER_LINKS] as const;
+export const CLIP_WALL_LINK = {
+  key: "clip-wall", href: "/clip-wall", label: "Clip Wall", description: "Browse shared StarCraft II clips when the wall is available",
+} as const;
+
+export const PUBLIC_TOOL_SHORTCUTS = [...STUDY_TOOL_LINKS, CLIP_WALL_LINK] as const;
