@@ -1,7 +1,8 @@
-"""Recent Games tab for organizer-published tournament replay packs."""
+"""Replays tab for tournament replay packs."""
 from __future__ import annotations
 
 from html import escape
+from pathlib import Path
 import threading
 
 from ..pro_replays import PackError
@@ -19,7 +20,7 @@ def build_pro_replays_page(parent, *, QtCore, QtWidgets, library, open_help):
     title = QtWidgets.QLabel("Pro replays")
     title.setObjectName("h1")
     grid.addWidget(title)
-    grid.addWidget(page_description("Download an organizer’s replay pack, then choose a match to watch in StarCraft II.", QtWidgets))
+    grid.addWidget(page_description("Get a tournament replay pack, then choose a match to watch in StarCraft II.", QtWidgets))
 
     pack_label = QtWidgets.QLabel("Tournament pack")
     pack_selector = QtWidgets.QComboBox()
@@ -122,7 +123,7 @@ def build_pro_replays_page(parent, *, QtCore, QtWidgets, library, open_help):
             status.setText(message.get(code, "The replay could not be opened."))
         else:
             set_games(value)
-            status.setText(f"{len(value)} games available." if value else "Download this pack to browse its games.")
+            status.setText(f"{len(value)} games available." if value else "No games saved for this tournament yet.")
         update_buttons()
 
     results.received.connect(finish, QtCore.Qt.QueuedConnection)
@@ -156,18 +157,38 @@ def build_pro_replays_page(parent, *, QtCore, QtWidgets, library, open_help):
         set_games([])
         if index < 0:
             terms.clear()
-            status.setText("No organizer-published replay packs are available.")
+            status.setText("No tournament replay packs are available.")
             return
         pack = library.catalog[index]
-        terms.setText(f'{escape(pack.terms)} <a style="color: {theme.INFO}" href="{escape(pack.organizer_url, quote=True)}">Organizer page</a>')
+        source_url = escape(pack.organizer_url, quote=True)
+        browser_download = pack.download_url is None
+        source_label = "Organizer page"
+        instructions = ""
+        if browser_download:
+            source_label = "Download pack in browser"
+            instructions = "<br>After the download finishes, select Import ZIP."
+        download.setText("Import ZIP" if browser_download else "Download pack")
+        terms.setText(
+            f'{escape(pack.terms)} <a style="color: {theme.INFO}" href="{source_url}">{source_label}</a>{instructions}'
+        )
         status.setText("Checking for downloaded games…")
         run("local", lambda: library.local(pack.id))
 
     def download_pack():
-        pack_id = pack_selector.currentData()
-        if pack_id:
-            status.setText("Downloading and checking the replay pack…")
-            run("download", lambda: library.fetch(pack_id))
+        index = pack_selector.currentIndex()
+        if index < 0:
+            return
+        pack = library.catalog[index]
+        if pack.download_url is None:
+            filename, _ = QtWidgets.QFileDialog.getOpenFileName(
+                scroll, "Import tournament replay ZIP", "", "ZIP files (*.zip)",
+            )
+            if filename:
+                status.setText("Importing and checking the replay pack…")
+                run("import", lambda: library.import_zip(pack.id, Path(filename)))
+            return
+        status.setText("Downloading and checking the replay pack…")
+        run("download", lambda: library.fetch(pack.id))
 
     def open_game():
         pack_id, current = pack_selector.currentData(), games.currentItem()

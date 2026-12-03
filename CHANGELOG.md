@@ -524,6 +524,11 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.3
+
+- Pro replays adds five 2026 tournament packs and lets you import browser-downloaded
+  replay ZIPs into the Agent. Pack listings show when membership is required.
+
 ### Agent 0.27.2
 
 - Replay Librarian keeps the newest season first and Short Games last in the

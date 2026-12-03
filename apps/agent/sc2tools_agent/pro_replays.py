@@ -1,4 +1,4 @@
-"""Download organizer-published ZIPs and catalog locally verified replays."""
+"""Download or import tournament ZIPs and catalog locally verified replays."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -178,25 +178,32 @@ class ProReplayLibrary:
 
     def fetch(self, pack_id):
         with self._lock:
-            return self._fetch(pack_id)
+            return self._install_pack(pack_id)
 
-    def _fetch(self, pack_id):
+    def import_zip(self, pack_id: str, archive: Path):
+        with self._lock:
+            return self._install_pack(pack_id, archive)
+
+    def _install_pack(self, pack_id, archive=None):
         pack, root = self._pack_root(pack_id)
         cached = self.local(pack_id)
         if cached:
             return cached
+        if archive is None and pack.download_url is None:
+            raise PackError("Download this pack in your browser, then import its ZIP.")
         root.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".pack-", dir=root.parent) as temporary:
             staging = Path(temporary)
-            zip_path = staging / "pack.zip"
-            with zip_path.open("xb") as output:
-                self.download(pack.download_url, output)
+            if archive is None:
+                archive = staging / "pack.zip"
+                with archive.open("xb") as output:
+                    self.download(pack.download_url, output)
             games = staging / "games"
             games.mkdir()
-            rows = unpack_replay_pack(zip_path, games, pack.event, inspector=self.inspect)
+            rows = unpack_replay_pack(archive, games, pack.event, inspector=self.inspect)
             (games / "replays.json").write_text(json.dumps([asdict(row) for row in rows], ensure_ascii=False), encoding="utf-8")
             if self._pack_root(pack_id)[1] != root:
-                raise PackError("The Watch later location changed while the pack was downloading.")
+                raise PackError("The Watch later location changed while the pack was being saved.")
             try:
                 games.rename(root)
             except FileExistsError:

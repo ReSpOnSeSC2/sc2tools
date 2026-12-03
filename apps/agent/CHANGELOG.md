@@ -2,6 +2,16 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.3
+
+### Added
+
+- Pro replays lists five 2026 tournament packs, including HomeStory Cup XXVIII
+  and XXIX, the RSL London Finals, the ISSL Premier Playoffs, and the Stellar
+  Fest 2 online qualifier.
+- Download a pack from its source, then select **Import ZIP** to browse and open
+  its games in StarCraft II. Pro replays marks packs that require membership.
+
 ## 0.27.2
 
 ### Fixed

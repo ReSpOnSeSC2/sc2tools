@@ -17,13 +17,28 @@ rows = [
     ProReplay("two.SC2Replay", "Third player vs Fourth player", "Protoss vs Terran", "Other map", "Tournament fixture"),
 ]
 opened = []
-library = SimpleNamespace(catalog=CATALOG, local=lambda _: rows,
+imports = []
+library = SimpleNamespace(catalog=CATALOG, local=lambda _: [],
+                          import_zip=lambda pack, path: imports.append((pack, path.name)) or rows,
                           open=lambda _pack, replay: opened.append(replay) or {"code": "opened"})
+QtWidgets.QFileDialog.getOpenFileName = lambda *_: ("home-story-cup.zip", "ZIP files (*.zip)")
 page = build_pro_replays_page(None, QtCore=QtCore, QtWidgets=QtWidgets, library=library, open_help=lambda _: None)
 page.show()
 QtTest.QTest.qWait(50)
 games = page.findChild(QtWidgets.QListWidget)
 search = page.findChild(QtWidgets.QLineEdit)
+download = next(button for button in page.findChildren(QtWidgets.QPushButton) if button.text() == "Import ZIP")
+assert any("Download pack in browser" in label.text() for label in page.findChildren(QtWidgets.QLabel))
+wait = QtCore.QDeadlineTimer(5000)
+while not download.isEnabled() and not wait.hasExpired():
+    QtTest.QTest.qWait(10)
+assert download.isEnabled()
+download.click()
+wait = QtCore.QDeadlineTimer(5000)
+while not games.count() and not wait.hasExpired():
+    QtTest.QTest.qWait(10)
+assert imports == [(CATALOG[0].id, "home-story-cup.zip")]
+assert games.count() == 2
 for width in (360, 425, 768, 1024, 360):
     page.resize(width, 480)
     QtTest.QTest.qWait(10)

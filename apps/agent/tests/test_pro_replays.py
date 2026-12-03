@@ -45,6 +45,30 @@ def test_pack_catalogs_only_replays_and_launches_selected_game(tmp_path, monkeyp
     assert opened == [str(destination / "Tournament replays" / pack.id / rows[0].filename)]
 
 
+def test_browser_pack_import_validates_zip_and_keeps_local_copy(tmp_path, monkeypatch):
+    destination = tmp_path / "Watch later"
+    monkeypatch.setattr(pro_replays, "watch_later_folder", lambda *_: destination)
+    pack = ReplayPack("browser-event", "Browser event", "Main event", "https://example.com", None, "Public.")
+    library = pro_replays.ProReplayLibrary(None, SimpleNamespace(), catalog=[pack])
+
+    with pytest.raises(pro_replays.PackError, match="Download this pack in your browser"):
+        library.fetch(pack.id)
+    archive = tmp_path / "Downloads.zip"
+    archive.write_bytes(b"not a ZIP")
+    with pytest.raises(pro_replays.PackError, match="not a readable replay ZIP"):
+        library.import_zip(pack.id, archive)
+    assert library.local(pack.id) == []
+
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zip_fixture:
+        zip_fixture.writestr("Tournament/Playoffs/01.SC2Replay", FIXTURE.read_bytes())
+    rows = library.import_zip(pack.id, archive)
+    assert len(rows) == 1
+    assert library.local(pack.id) == rows
+    assert archive.is_file()
+    saved = destination / "Tournament replays" / pack.id / rows[0].filename
+    assert saved.read_bytes() == FIXTURE.read_bytes()
+
+
 @pytest.mark.parametrize("member", ["../escape.SC2Replay", "/root.SC2Replay", "C:/escape.SC2Replay", "folder\\..\\escape.SC2Replay"])
 def test_pack_rejects_unsafe_archive_paths(tmp_path, member):
     archive, destination = tmp_path / "pack.zip", tmp_path / "games"

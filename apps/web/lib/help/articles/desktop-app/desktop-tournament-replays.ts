@@ -16,8 +16,8 @@ const article: HelpArticle = {
     { type: "paragraph", text: "On your PC, choose **Replays → Recent games → Open Watch later** in the desktop app to find the saved files." },
     { type: "paragraph", text: "On Windows, Watch later is usually at `%LOCALAPPDATA%\\sc2tools\\Watch later`. If that folder overlaps with your sync library, the agent uses `Downloads\\SC2 Tools\\Watch later` when available." },
     { type: "heading", text: "Browse tournament replays", anchor: "tournament-replays" },
-    { type: "paragraph", text: "In the desktop app, open **Replays → Pro replays**. Pick a tournament, select **Download pack**, then choose a game by player, race or map. **Open in StarCraft** opens the selected replay using Windows’ file association." },
-    { type: "paragraph", text: "Watch later sits outside the folders the agent syncs. The tournament pack comes directly from its organizer and stays on your PC." },
+    { type: "paragraph", text: "In the desktop app, open **Replays → Pro replays** and pick a tournament. Select **Download pack** if available. For browser downloads, follow **Download pack in browser**, save the ZIP, then choose **Import ZIP** in the agent. Some packs require a membership with the publisher." },
+    { type: "paragraph", text: "Filter games by player, race or map, then select **Open in StarCraft**. The replays stay in **Watch later**, outside the folders the agent syncs." },
   ],
 };
 
