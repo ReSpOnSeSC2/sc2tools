@@ -523,7 +523,7 @@ corresponding GitHub Release.
   jumps to any page, tab or settings section; the sidebar lists each page's
   tabs under it and collapses to a rail of icons; Dashboard has shortcuts to
   the deeper pages. Recent games is now named Replays and reopens on the tab
-  used last, and Activity log sits under Help. See ADR 0119.
+  used last, and Activity log sits under Help. See ADR 0120.
 - Companion shows a row of chips, one for each previous game against the
   selected opponent, with the result, date and the opponent's opening, so a
   player can open any earlier game in one click. Alt+Left and Alt+Right step
