@@ -300,8 +300,7 @@ function SettingsShellInner({
           <div className={["sticky top-4 grid gap-0.5 rounded-2xl border border-line glass p-2 shadow-card",
               "[&_[role=tab]]:relative [&_[role=tab]]:rounded-xl [&_[role=tab]]:px-3.5 [&_[role=tab]]:transition-colors",
               "[&_[role=tab][aria-selected=true]]:bg-accent-cyan/10 [&_[role=tab][aria-selected=true]]:text-text",
-              "[&_[role=tab][aria-selected=true]]:before:absolute [&_[role=tab][aria-selected=true]]:before:inset-y-2 [&_[role=tab][aria-selected=true]]:before:left-0 [&_[role=tab][aria-selected=true]]:before:w-[3px] [&_[role=tab][aria-selected=true]]:before:rounded-full [&_[role=tab][aria-selected=true]]:before:bg-aurora",
-              "[&_[role=tab]:not([aria-selected=true])]:hover:bg-bg-subtle/60"].join(" ")}>
+              "[&_[role=tab][aria-selected=true]]:before:absolute [&_[role=tab][aria-selected=true]]:before:inset-y-2 [&_[role=tab][aria-selected=true]]:before:left-0 [&_[role=tab][aria-selected=true]]:before:w-[3px] [&_[role=tab][aria-selected=true]]:before:rounded-full [&_[role=tab][aria-selected=true]]:before:bg-aurora"].join(" ")}>
             {desktopRows.map((row, index) => row.kind === "heading" ? (
               <h2 key={row.group.id} id={`${panelScopeId}-group-${row.group.id}`} data-settings-group={row.group.id} style={{ gridRow: index + 1 }} className="overline px-3.5 pb-1 pt-3 text-text-dim">{row.group.label}</h2>
             ) : row.kind === "devices" ? (

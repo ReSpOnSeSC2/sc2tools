@@ -29,7 +29,7 @@ import { TOOLS_PATH } from "@/lib/tools/navigation";
 /**
  * Header — sticky site chrome shared by every authed and public page.
  *
- *   - 56px tall on mobile, 64px on ≥sm.
+ *   - 56px tall on mobile and at least 64px from sm, with room for a second row on desktop.
  *   - data-scrolled toggles a denser background + blur once the user
  *     has moved past the very top of the page (purely cosmetic; the
  *     header is sticky regardless).
@@ -99,7 +99,7 @@ export function Header() {
           "pt-[env(safe-area-inset-top,0px)]",
         ].join(" ")}
       >
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6 lg:h-auto lg:min-h-16 lg:flex-wrap lg:gap-x-2 lg:gap-y-1 lg:px-4 lg:py-2 xl:gap-x-3 xl:px-8">
           <Brand />
           <nav
             className="hidden items-center gap-0.5 lg:flex"
@@ -118,7 +118,7 @@ export function Header() {
               </NavAuthGate>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2 lg:shrink-0">
             <CommandSearchButton iconOnly className="inline-flex" />
             <SignedIn>
               <CoachingBookingAlert />
@@ -128,7 +128,7 @@ export function Header() {
               <ThemeToggle />
             </div>
             <SignedOut>
-              <div className="hidden items-center gap-2 lg:flex">
+              <div className="hidden items-center gap-2 whitespace-nowrap lg:flex">
                 <AuthContextLink kind="sign-in" className={buttonClasses({ variant: "secondary", size: "sm" })}>
                   Sign in
                 </AuthContextLink>
@@ -220,7 +220,7 @@ function NavLink({ href, label, active, wideOnly = false }: NavLinkProps) {
       href={href}
       aria-current={active ? "page" : undefined}
       className={[
-        "relative h-9 items-center whitespace-nowrap rounded-full px-2 text-caption font-medium xl:px-3",
+        "relative h-9 items-center whitespace-nowrap rounded-full px-1.5 text-caption font-medium xl:px-3",
         wideOnly ? "hidden xl:inline-flex" : "inline-flex",
         "motion-safe:transition-colors motion-safe:duration-150",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",

@@ -4,10 +4,10 @@ import path from "node:path";
 
 export const MOBILE_NAV_FIXTURE_ORIGIN = "https://mobile-nav-fixture.local";
 const SOURCE = `import React,{useState}from'react';import{createRoot}from'react-dom/client';import{SWRConfig}from'swr';
-import{Header}from'@/components/chrome/Header';import{Modal}from'@/components/ui/Modal';import{lockBodyScroll}from'@/lib/bodyScrollLock';
+import{Header}from'@/components/chrome/Header';import{CommandSearchProvider}from'@/components/chrome/CommandSearchProvider';import{Modal}from'@/components/ui/Modal';import{lockBodyScroll}from'@/lib/bodyScrollLock';
 function Fixture(){const[later,setLater]=useState(false);window.fixtureMobileOpenLater=()=>setLater(true);
 window.fixtureMobileAddLock=()=>{window.fixtureMobileReleaseLock=lockBodyScroll()};
-return <SWRConfig value={{provider:()=>new Map(),dedupingInterval:0,shouldRetryOnError:false}}><Header/>
+return <SWRConfig value={{provider:()=>new Map(),dedupingInterval:0,shouldRetryOnError:false}}><CommandSearchProvider><Header/></CommandSearchProvider>
 <main id="main-content" className="mx-auto max-w-3xl space-y-4 p-4"><h1 className="text-h2 font-display">Local mobile navigation example</h1>
 <p className="text-body text-text-muted">Real navigation and theme controls with synthetic auth and transport.</p>
 <button type="button" className="min-h-11 rounded px-3 text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Page action</button>

@@ -86,10 +86,11 @@ for (const theme of ["light", "dark"] as const) {
     test.setTimeout(180_000);
     const evidence = await openMobileNavFixture(page, theme);
     const header = page.getByRole("banner");
-    for (const width of [1024, 1280, 1440]) {
+    for (const width of [1024, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       for (const audience of ["out", "player"] as const) {
         await page.evaluate(mode => (window as MobileFixtureWindow).fixtureMobileAuth(mode), audience);
+        await expect(header.getByRole("button", { name: "Search SC2 Tools", exact: true })).toBeVisible();
         const tools = header.getByRole("button", { name: "Tools", exact: true });
         await expect(tools).toBeVisible();
         const primary = header.getByRole("navigation", { name: "Primary" });
@@ -114,6 +115,11 @@ for (const theme of ["light", "dark"] as const) {
           const box = (await link.boundingBox())!;
           expect(box.height).toBe(36); expect(box.width).toBeGreaterThanOrEqual(44);
           expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(await link.evaluate(node => {
+            const label = document.createRange();
+            label.selectNodeContents(node);
+            return label.getClientRects().length;
+          }), `${name} fits on one line at ${width}px`).toBe(1);
           await page.mouse.move(0, 899);
           const paint = await link.evaluate(node => {
             const style = getComputedStyle(node);
@@ -142,6 +148,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1024, height: 900 });
     await expect(header.getByRole("link", { name: "Get started", exact: true })).toBeVisible();
     await expect(header.getByRole("button", { name: "Open menu", exact: true })).toBeHidden();
+    await page.evaluate(() => { document.documentElement.dataset.textSize = "125"; });
+    const enlargedSignUp = header.getByRole("link", { name: "Get started", exact: true });
+    await expect(enlargedSignUp).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(evidence.apiGets.every(row => row.audience === "player")).toBe(true);
     expect(evidence.apiGets.length).toBeGreaterThanOrEqual(1);
     expect(evidence.errors).toEqual([]); expect(evidence.unexpectedRequests).toEqual([]);
