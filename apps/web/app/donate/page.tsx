@@ -30,6 +30,9 @@ import { buttonClassName } from "@/components/ui/buttonStyles";
 import {
   ATLAS_FLEX_STORAGE_LIMIT_GB,
   FIXED_MONTHLY_FALLBACK_USD,
+  NON_MONGO_FIXED_MONTHLY_USD,
+  VERCEL_PRO_MONTHLY_USAGE_CREDIT_USD,
+  VERCEL_PRO_MONTHLY_USD,
   formatAtlasDiskBytes,
   formatBinaryStorageBytes,
   formatCostSnapshotTime,
@@ -258,13 +261,13 @@ const COST_LINES: ReadonlyArray<CostLine> = [
   {
     id: "vercel",
     icon: Tv,
-    label: "Vercel — Next.js website",
+    label: "Vercel Pro — Next.js website",
     detail:
-      "Hosts the frontend and edge delivery. This estimate assumes the repo-declared deployment remains eligible for Vercel Hobby and within its included usage.",
-    approxMonthlyUsd: 0,
-    includedInBase: false,
-    priceLabel: "$0/mo",
-    priceNote: "Hobby allowance",
+      "Hosts the frontend and edge delivery. Usage beyond the included credit can incur additional charges, which are excluded from the estimate.",
+    approxMonthlyUsd: VERCEL_PRO_MONTHLY_USD,
+    includedInBase: true,
+    priceLabel: `${formatUsd(VERCEL_PRO_MONTHLY_USD)}/mo`,
+    priceNote: `$${VERCEL_PRO_MONTHLY_USAGE_CREDIT_USD} monthly usage credit included`,
     pricingHref: "https://vercel.com/pricing",
   },
   {
@@ -283,13 +286,16 @@ const COST_LINES: ReadonlyArray<CostLine> = [
 
 function CostBreakdown({ costs }: { costs: InfrastructureCosts | null }) {
   const summary = costs ? monthlyCostSummary(costs) : null;
+  const nonMongoFixedMonthlyUsd = summary
+    ? summary.baseUsd - (summary.mode === "planning_fallback" ? summary.atlasUsd : 0)
+    : NON_MONGO_FIXED_MONTHLY_USD;
   const atlasBilling = costs?.mongo.atlas.billing;
   const postedAtlasUsd =
     atlasBilling?.available && atlasBilling.postedCycleCents !== null
       ? atlasBilling.postedCycleCents / 100
       : null;
   const fixedMonthly = FIXED_MONTHLY_FALLBACK_USD;
-  const displayedLines = costLines(costs);
+  const displayedLines = costLines(costs, nonMongoFixedMonthlyUsd);
   return (
     <Section
       title="Where every penny goes"
@@ -317,9 +323,9 @@ function CostBreakdown({ costs }: { costs: InfrastructureCosts | null }) {
             </p>
             <p className="text-caption text-text-dim">
               {summary?.mode === "atlas_projected"
-                ? `${formatUsd(costs!.site.nonMongoFixedMonthlyUsd)} non-Mongo fixed + ${formatUsd(summary.atlasUsd)} projected Atlas + ${formatUsd(summary.r2Usd)} R2 estimate`
+                ? `${formatUsd(nonMongoFixedMonthlyUsd)} non-Mongo fixed + ${formatUsd(summary.atlasUsd)} projected Atlas + ${formatUsd(summary.r2Usd)} R2 estimate`
                 : summary
-                  ? `planning fallback + live R2 estimate: ${formatUsd(FIXED_MONTHLY_FALLBACK_USD)} + ${formatUsd(summary.r2Usd)} R2`
+                  ? `planning fallback + live R2 estimate: ${formatUsd(summary.baseUsd)} + ${formatUsd(summary.r2Usd)} R2`
                   : "Live usage temporarily unavailable"}
             </p>
           </div>
@@ -406,7 +412,10 @@ function CostBreakdown({ costs }: { costs: InfrastructureCosts | null }) {
   );
 }
 
-function costLines(costs: InfrastructureCosts | null): ReadonlyArray<CostLine> {
+function costLines(
+  costs: InfrastructureCosts | null,
+  nonMongoFixedMonthlyUsd: number,
+): ReadonlyArray<CostLine> {
   return COST_LINES.map((line) => {
     if (line.id === "mongo") {
       if (!costs) return line;
@@ -455,9 +464,12 @@ function costLines(costs: InfrastructureCosts | null): ReadonlyArray<CostLine> {
             : "projected monthly run rate",
       };
     }
-    if (line.id === "render" && costs) {
+    if (line.id === "render") {
       const domain = COST_LINES.find((item) => item.id === "domain")!.approxMonthlyUsd;
-      return { ...line, approxMonthlyUsd: Math.max(0, costs.site.nonMongoFixedMonthlyUsd - domain) };
+      return {
+        ...line,
+        approxMonthlyUsd: Math.max(0, nonMongoFixedMonthlyUsd - domain - VERCEL_PRO_MONTHLY_USD),
+      };
     }
     if (line.id !== "r2") return line;
     if (!costs) {

@@ -3,6 +3,7 @@ import { formatUsd } from "@/lib/infrastructureCosts";
 const PROVIDERS = [
   { id: "render", label: "Render", color: "rgb(var(--accent-cyan))" },
   { id: "mongo", label: "Atlas", color: "rgb(var(--editorial))" },
+  { id: "vercel", label: "Vercel", color: "rgb(var(--aurora-2))" },
   { id: "domain", label: "Domain", color: "rgb(var(--signal))" },
   { id: "r2", label: "R2", color: "rgb(var(--player-you))" },
 ];

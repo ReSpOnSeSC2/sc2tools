@@ -51,7 +51,7 @@ const HOME_TOOL_LINKS = [
   { href: "/changelog", label: "Release notes" },
 ] as const;
 
-export function LandingPageContent({ donationCoverage }: { donationCoverage?: ReactNode } = {}) {
+export function LandingPageContent({ supportDetails }: { supportDetails?: ReactNode } = {}) {
   return (
     <>
       <LandingHero />
@@ -68,8 +68,7 @@ export function LandingPageContent({ donationCoverage }: { donationCoverage?: Re
       <HumdingersShowcase />
       <LandingHowItWorks />
       <MobileInstallSection />
-      <SupportTeaser />
-      {donationCoverage}
+      <SupportTeaser>{supportDetails}</SupportTeaser>
       <LandingFinalCta />
     </>
   );
@@ -617,7 +616,7 @@ function LandingHowItWorks() {
   );
 }
 
-function SupportTeaser() {
+function SupportTeaser({ children }: { children?: ReactNode }) {
   return (
     <section className="mt-20">
       <div className="aurora-ring surface-sheen relative overflow-hidden rounded-2xl bg-bg-surface/80 p-6 shadow-card sm:p-8">
@@ -630,6 +629,7 @@ function SupportTeaser() {
           </div>
           <LinkButton href="/donate" variant="secondary" size="md" className="h-auto min-h-11 py-2 text-center">See costs or chip in</LinkButton>
         </div>
+        <div className="relative">{children}</div>
       </div>
     </section>
   );

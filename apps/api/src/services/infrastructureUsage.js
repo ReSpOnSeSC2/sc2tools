@@ -42,11 +42,16 @@ const STORAGE_LOOKBACK_MS = 31 * 24 * 60 * 60 * 1000;
 // operations per second; Flex is billed hourly by ops band up to a $30
 // monthly cap). It is shown only while live Atlas billing is unavailable,
 // for example before the first day of a new cluster's charges has posted.
-// The non-Mongo part is Render Starter ($7) plus the domain ($1.25/month).
-const FIXED_MONTHLY_MILLS = 16_250;
 const MONGO_MONTHLY_PLANNING_MILLS = 8_000;
+const RENDER_FIXED_MONTHLY_MILLS = 7_000;
+const DOMAIN_MONTHLY_EQUIVALENT_MILLS = 1_250;
+// One Vercel Pro subscription. Usage-based charges are outside this estimate.
+const VERCEL_PRO_FIXED_MONTHLY_MILLS = 20_000;
 const NON_MONGO_FIXED_MONTHLY_MILLS =
-  FIXED_MONTHLY_MILLS - MONGO_MONTHLY_PLANNING_MILLS;
+  RENDER_FIXED_MONTHLY_MILLS + DOMAIN_MONTHLY_EQUIVALENT_MILLS
+  + VERCEL_PRO_FIXED_MONTHLY_MILLS;
+const FIXED_MONTHLY_MILLS = NON_MONGO_FIXED_MONTHLY_MILLS
+  + MONGO_MONTHLY_PLANNING_MILLS;
 const STANDARD_FREE_STORAGE_GB = 10;
 const STANDARD_STORAGE_MILLS_PER_GB_MONTH = 15;
 const CLASS_A_FREE_REQUESTS = 1_000_000;
@@ -852,6 +857,7 @@ function publicSnapshot(value, stale) {
       // consume the expanded response until its replacement is live.
       fixedMonthlyEquivalentUsd: millsToUsd(value.costs.fixedMonthlyMills),
       nonMongoFixedMonthlyUsd: millsToUsd(NON_MONGO_FIXED_MONTHLY_MILLS),
+      vercelFixedMonthlyUsd: millsToUsd(VERCEL_PRO_FIXED_MONTHLY_MILLS),
       pricingMode: hasAtlasProjection
         ? "atlas_projected"
         : "planning_fallback",

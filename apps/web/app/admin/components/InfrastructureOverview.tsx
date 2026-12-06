@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/Card";
 import { RequestError } from "@/components/ui/RequestError";
 import type { ClientApiError } from "@/lib/clientApi";
+import { VERCEL_PRO_MONTHLY_USD, VERCEL_PRO_MONTHLY_USAGE_CREDIT_USD } from "@/lib/infrastructureCosts";
 import {
   formatBinaryBytes,
   formatBytes,
@@ -27,57 +28,49 @@ type Props = {
 };
 
 export function InfrastructureOverview({ data, error, isLoading, onRetry = () => undefined }: Props) {
-  if (isLoading && !data) {
-    return (
-      <section aria-labelledby="provider-capacity-heading" className="space-y-3">
-        <SectionHeading status={null} asOf={null} />
-        <div className="grid gap-3 lg:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div
-              key={index}
-              className="h-72 animate-pulse rounded-xl bg-bg-elevated"
-            />
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <section aria-labelledby="provider-capacity-heading" className="space-y-3">
-        <SectionHeading status={null} asOf={null} />
-        <RequestError title="Capacity monitoring is unavailable" error={typeof error === "string" ? { status: -1, message: error } : error ?? { status: -1, message: "No provider cost or upgrade recommendation has been inferred." }} onRetry={onRetry} />
-      </section>
-    );
-  }
+  const snapshot = error ? null : data;
 
   return (
     <section aria-labelledby="provider-capacity-heading" className="space-y-3">
-      <SectionHeading status={data.overallStatus} asOf={data.asOf} />
-
-      <div aria-live="polite">
-        {data.advisories.length > 0 ? (
-          <AdvisoryList advisories={data.advisories} />
-        ) : (
-          <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-body text-text-muted">
-            <span className="h-2 w-2 flex-none rounded-full bg-success" aria-hidden />
-            No tier change is recommended from the current provider signals.
+      <SectionHeading status={snapshot?.overallStatus ?? null} asOf={snapshot?.asOf ?? null} />
+      {snapshot ? (
+        <>
+          <div aria-live="polite">
+            {snapshot.advisories.length > 0 ? (
+              <AdvisoryList advisories={snapshot.advisories} />
+            ) : (
+              <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-body text-text-muted">
+                <span className="h-2 w-2 flex-none rounded-full bg-success" aria-hidden />
+                No tier change is recommended from the current provider signals.
+              </div>
+            )}
           </div>
-        )}
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-3">
-        <CloudflareCard provider={data.providers.cloudflare} />
-        <MongoCard provider={data.providers.mongo} />
-        <RenderCard provider={data.providers.render} />
-      </div>
-
-      <p className="text-caption text-text-dim">
-        Costs are running estimates, not final invoices. Capacity notices use
-        recent provider telemetry and appear when configured watch or upgrade
-        thresholds are crossed.
-      </p>
+          <div className="grid gap-3 lg:grid-cols-3">
+            <CloudflareCard provider={snapshot.providers.cloudflare} />
+            <MongoCard provider={snapshot.providers.mongo} />
+            <RenderCard provider={snapshot.providers.render} />
+          </div>
+        </>
+      ) : isLoading && !data ? (
+        <div className="grid gap-3 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="h-72 animate-pulse rounded-xl bg-bg-elevated" />
+          ))}
+        </div>
+      ) : (
+        <RequestError
+          title="Capacity monitoring is unavailable"
+          error={typeof error === "string" ? { status: -1, message: error } : error ?? { status: -1, message: "No live provider measurements are available." }}
+          onRetry={onRetry}
+        />
+      )}
+      <VercelProCard />
+      {snapshot ? (
+        <p className="text-caption text-text-dim">
+          Provider usage costs are estimates. Capacity notices use recent provider
+          telemetry and appear when configured watch or upgrade thresholds are crossed.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -96,7 +89,7 @@ function SectionHeading({
           Provider costs &amp; capacity
         </h2>
         <p className="text-body text-text-muted">
-          Cloudflare R2, MongoDB Atlas, and Render in one view.
+          Cloudflare R2, MongoDB Atlas, Render, and Vercel.
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -331,6 +324,33 @@ function RenderCard({
             : "Utilization window unavailable"}
       </p>
     </ProviderCard>
+  );
+}
+
+function VercelProCard() {
+  return (
+    <Card padded={false}>
+      <Card.Header>
+        <h3 className="font-semibold text-text">Vercel Pro</h3>
+      </Card.Header>
+      <Card.Body className="grid gap-4 lg:grid-cols-3">
+        <MetricRow
+          label="Platform fee"
+          value={moneyPerMonth(VERCEL_PRO_MONTHLY_USD)}
+          detail="Fixed frontend hosting cost"
+        />
+        <MetricRow
+          label="Included usage credit"
+          value={moneyPerMonth(VERCEL_PRO_MONTHLY_USAGE_CREDIT_USD)}
+          detail="Applies to eligible usage"
+        />
+        <MetricRow
+          label="Additional charges"
+          value="Usage-based"
+          detail="Depend on metered usage and the CDN tier"
+        />
+      </Card.Body>
+    </Card>
   );
 }
 

@@ -47,13 +47,14 @@ const SNAPSHOT = {
       scope: "sc2tools_database_only",
     },
     atlas: { available: false, cluster: null, billing: null },
-    planning: { monthlyUsd: 56.94 },
+    planning: { monthlyUsd: 8 },
   },
   site: {
-    fixedMonthlyEquivalentUsd: 65.19,
-    nonMongoFixedMonthlyUsd: 8.25,
+    fixedMonthlyEquivalentUsd: 36.25,
+    nonMongoFixedMonthlyUsd: 28.25,
+    vercelFixedMonthlyUsd: 20,
     pricingMode: "planning_fallback",
-    estimatedCurrentMonthlyTotalUsd: 65.19,
+    estimatedCurrentMonthlyTotalUsd: 36.25,
   },
 };
 
