@@ -322,11 +322,30 @@ describe("admin infrastructure health", () => {
 
     expect(screen.getByText("Rotate the Atlas credential soon")).toBeTruthy();
     expect(screen.getByText(/12 days observed · 30 days watch line/)).toBeTruthy();
-    expect(screen.getByText(/not final invoices/i)).toBeTruthy();
+    expect(screen.getByText(/Provider usage costs are estimates/i)).toBeTruthy();
 
     const rendered = container.textContent || "";
     expect(rendered).not.toContain("must-never-render");
     expect(rendered).not.toContain("hidden.example.test");
+  });
+
+  it("shows Vercel Pro pricing independently of unavailable provider monitoring", () => {
+    useApiMock.mockImplementation((path: string) =>
+      path === "/v1/admin/infrastructure"
+        ? { data: null, error: "Provider snapshot unavailable", isLoading: false }
+        : { data: HEALTH, error: null, isLoading: false },
+    );
+
+    render(<AdminHealthPage />);
+
+    expect(screen.getByText("Capacity monitoring is unavailable")).toBeTruthy();
+    const vercelCard = within(
+      screen.getByRole("heading", { name: "Vercel Pro" }).closest("section")!,
+    );
+    expect(vercelCard.getByText("Platform fee")).toBeTruthy();
+    expect(vercelCard.getByText("Included usage credit")).toBeTruthy();
+    expect(vercelCard.getAllByText("$20.00/mo")).toHaveLength(2);
+    expect(vercelCard.getByText("Usage-based")).toBeTruthy();
   });
 
   it("labels stale and unavailable provider values instead of inventing them", () => {

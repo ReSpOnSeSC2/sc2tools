@@ -134,10 +134,11 @@ describe("InfrastructureUsageService", () => {
         planning: { monthlyUsd: 8 },
       },
       site: {
-        fixedMonthlyEquivalentUsd: 16.25,
-        nonMongoFixedMonthlyUsd: 8.25,
+        fixedMonthlyEquivalentUsd: 36.25,
+        nonMongoFixedMonthlyUsd: 28.25,
+        vercelFixedMonthlyUsd: 20,
         pricingMode: "planning_fallback",
-        estimatedCurrentMonthlyTotalUsd: 21.155,
+        estimatedCurrentMonthlyTotalUsd: 41.155,
       },
     });
     expect(games.countDocuments).toHaveBeenCalledWith(
@@ -237,9 +238,10 @@ describe("InfrastructureUsageService", () => {
       planning: { monthlyUsd: 8 },
     });
     expect(result.site).toMatchObject({
-      nonMongoFixedMonthlyUsd: 8.25,
+      nonMongoFixedMonthlyUsd: 28.25,
+      vercelFixedMonthlyUsd: 20,
       pricingMode: "atlas_projected",
-      estimatedCurrentMonthlyTotalUsd: 73.155,
+      estimatedCurrentMonthlyTotalUsd: 93.155,
     });
     expect(JSON.stringify(result)).not.toMatch(
       /SECRET_PROVIDER|SECRET_REGION|secret-cluster|SECRET_SKU/,
@@ -270,8 +272,8 @@ describe("InfrastructureUsageService", () => {
     const result = await service({ atlasClient }).snapshot();
     expect(result.site).toMatchObject({
       pricingMode: "planning_fallback",
-      fixedMonthlyEquivalentUsd: 16.25,
-      estimatedCurrentMonthlyTotalUsd: 21.155,
+      fixedMonthlyEquivalentUsd: 36.25,
+      estimatedCurrentMonthlyTotalUsd: 41.155,
     });
     expect(result.mongo.atlas.billing).toMatchObject({
       available: false,
@@ -656,7 +658,7 @@ describe("infrastructure usage cost model", () => {
       storageMonthlyMills: 0,
       classAMonthlyMills: 0,
       classBMonthlyMills: 0,
-      estimatedTotalMonthlyMills: 16_250,
+      estimatedTotalMonthlyMills: 36_250,
     });
     expect(_internals.calculateCosts({
       payloadBytes: 10_000_000_001,

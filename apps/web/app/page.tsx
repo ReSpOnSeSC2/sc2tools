@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CoverageMeter } from "@/components/donate/CoverageMeter";
 import { getDonationCoverage } from "@/lib/donationCoverageServer";
-import { FIXED_MONTHLY_FALLBACK_USD, getInfrastructureCosts, monthlyCostSummary } from "@/lib/infrastructureCosts";
+import { FIXED_MONTHLY_FALLBACK_USD, formatUsd, getInfrastructureCosts, monthlyCostSummary } from "@/lib/infrastructureCosts";
 import { LandingPageContent } from "@/components/landing/LandingPageContent";
 
 /**
@@ -41,12 +41,22 @@ const WEBSITE_JSON_LD = {
     "Replay analysis, opponent intel, build coaching, and a complete OBS Stream Studio for StarCraft II.",
 };
 
-async function LandingDonationCoverage() {
+async function LandingSupportDetails() {
   const costs = await getInfrastructureCosts();
-  const coverage = await getDonationCoverage(costs ? monthlyCostSummary(costs).totalUsd : FIXED_MONTHLY_FALLBACK_USD);
-  return coverage && !coverage.covered
-    ? <div className="mx-auto mt-4 max-w-xl rounded-lg border border-border bg-bg-surface p-4"><CoverageMeter coverage={coverage} compact /></div>
-    : null;
+  const monthlyUsd = costs ? monthlyCostSummary(costs).totalUsd : FIXED_MONTHLY_FALLBACK_USD;
+  const coverage = await getDonationCoverage(monthlyUsd);
+  return (
+    <>
+      <p className="mt-4 text-caption text-text-muted">
+        Estimated infrastructure cost <span className="font-semibold text-text">{formatUsd(monthlyUsd)} per month</span>
+      </p>
+      {coverage && !coverage.covered ? (
+        <div className="mt-4 rounded-lg border border-border bg-bg-surface p-4">
+          <CoverageMeter coverage={coverage} compact />
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 export default function LandingPage() {
@@ -60,7 +70,7 @@ export default function LandingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(WEBSITE_JSON_LD) }}
       />
-      <LandingPageContent donationCoverage={<Suspense fallback={null}><LandingDonationCoverage /></Suspense>} />
+      <LandingPageContent supportDetails={<Suspense fallback={null}><LandingSupportDetails /></Suspense>} />
     </div>
   );
 }

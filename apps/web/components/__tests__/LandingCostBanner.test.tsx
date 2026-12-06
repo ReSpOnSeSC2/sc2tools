@@ -111,7 +111,8 @@ test("describes Atlas Flex storage and its live run rate on the landing banner",
     />,
   );
 
-  expect(screen.getByRole("heading").textContent).toContain("about $17.55 a month");
+  expect(screen.getByRole("heading").textContent).toContain("about $37.55 a month");
+  expect(screen.getByText(/\$28\.25 of non-Mongo fixed costs/)).toBeTruthy();
   expect(screen.getByText(/on Atlas Flex, which includes up to 5 GB of data and indexes/))
     .toBeTruthy();
   expect(screen.getByText(/\$9\.30 projected Atlas run rate/)).toBeTruthy();

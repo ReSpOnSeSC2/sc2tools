@@ -76,9 +76,10 @@ const VALID_PAYLOAD = {
     planning: { monthlyUsd: 56.94 },
   },
   site: {
-    nonMongoFixedMonthlyUsd: 8.25,
+    nonMongoFixedMonthlyUsd: 28.25,
+    vercelFixedMonthlyUsd: 20,
     pricingMode: "atlas_projected",
-    estimatedCurrentMonthlyTotalUsd: 68.295,
+    estimatedCurrentMonthlyTotalUsd: 88.295,
   },
 } as const;
 
@@ -162,11 +163,24 @@ describe("monthly cost accounting", () => {
     expect(costs).not.toBeNull();
     expect(monthlyCostSummary(costs!)).toEqual({
       mode: "atlas_projected",
-      baseUsd: 8.25,
+      baseUsd: 28.25,
       atlasUsd: 60,
       r2Usd: 0.045,
-      totalUsd: 68.295,
+      totalUsd: 88.295,
     });
+  });
+
+  test("includes the Vercel fee once when receiving an older price snapshot", () => {
+    const costs = normalizeInfrastructureCosts({
+      ...VALID_PAYLOAD,
+      site: {
+        nonMongoFixedMonthlyUsd: 8.25,
+        pricingMode: "atlas_projected",
+        estimatedCurrentMonthlyTotalUsd: 68.295,
+      },
+    });
+    expect(costs).not.toBeNull();
+    expect(monthlyCostSummary(costs!).totalUsd).toBe(88.295);
   });
 
   test("uses the planning baseline plus live R2 when Atlas billing is unavailable", () => {
@@ -183,17 +197,17 @@ describe("monthly cost accounting", () => {
       site: {
         ...VALID_PAYLOAD.site,
         pricingMode: "planning_fallback",
-        estimatedCurrentMonthlyTotalUsd: 65.235,
+        estimatedCurrentMonthlyTotalUsd: 85.235,
       },
     } as const;
     const costs = normalizeInfrastructureCosts(payload);
     expect(costs).not.toBeNull();
     expect(monthlyCostSummary(costs!)).toEqual({
       mode: "planning_fallback",
-      baseUsd: 65.19,
+      baseUsd: 85.19,
       atlasUsd: 56.94,
       r2Usd: 0.045,
-      totalUsd: 65.235,
+      totalUsd: 85.235,
     });
   });
 });

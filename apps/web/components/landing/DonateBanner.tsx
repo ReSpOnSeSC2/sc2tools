@@ -96,7 +96,7 @@ export function DonateBanner({ costs, coverage }: { costs: InfrastructureCosts |
                 </>
               )}
               {summary?.mode === "atlas_projected"
-                ? `The monthly total uses ${formatUsd(costs.site.nonMongoFixedMonthlyUsd)} of non-Mongo fixed costs plus a ${formatUsd(summary.atlasUsd)} projected Atlas run rate and ${formatUsd(summary.r2Usd)} R2 estimate.`
+                ? `The monthly total uses ${formatUsd(summary.baseUsd)} of non-Mongo fixed costs plus a ${formatUsd(summary.atlasUsd)} projected Atlas run rate and ${formatUsd(summary.r2Usd)} R2 estimate.`
                 : `The monthly total is the planning fallback + live R2 estimate: ${formatUsd(FIXED_MONTHLY_FALLBACK_USD)} + ${formatUsd(summary?.r2Usd ?? 0)}.`}{" "}
               Projections are estimates; provider dashboards remain
               authoritative.{" "}

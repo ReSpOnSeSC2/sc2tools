@@ -1,10 +1,12 @@
 import { getJson } from "@/lib/serverApi";
 
+export const VERCEL_PRO_MONTHLY_USD = 20;
+export const VERCEL_PRO_MONTHLY_USAGE_CREDIT_USD = 20;
+/** Render Starter ($7), the domain ($1.25/month) and Vercel Pro. */
+export const NON_MONGO_FIXED_MONTHLY_USD = 8.25 + VERCEL_PRO_MONTHLY_USD;
 /** Public-list planning baseline used only when live Atlas billing is absent:
  * the non-Mongo fixed costs plus the Atlas Flex base price ($8/month). */
-export const FIXED_MONTHLY_FALLBACK_USD = 16.25;
-/** Render Starter ($7) plus the domain monthly equivalent ($1.25). */
-export const NON_MONGO_FIXED_MONTHLY_USD = 8.25;
+export const FIXED_MONTHLY_FALLBACK_USD = NON_MONGO_FIXED_MONTHLY_USD + 8;
 /** Atlas Flex includes this much data (uncompressed documents + indexes). */
 export const ATLAS_FLEX_STORAGE_LIMIT_GB = 5;
 
@@ -81,6 +83,7 @@ export interface InfrastructureCosts {
   };
   site: {
     nonMongoFixedMonthlyUsd: number;
+    vercelFixedMonthlyUsd?: number;
     pricingMode: "atlas_projected" | "planning_fallback";
     estimatedCurrentMonthlyTotalUsd: number;
   };
@@ -167,6 +170,9 @@ export function normalizeInfrastructureCosts(
     !validAtlasBilling(billing, categoryCents) ||
     !nonNegativeFinite(planning.monthlyUsd) ||
     !nonNegativeFinite(site.nonMongoFixedMonthlyUsd) ||
+    (site.vercelFixedMonthlyUsd !== undefined &&
+      (!nonNegativeFinite(site.vercelFixedMonthlyUsd) ||
+        site.vercelFixedMonthlyUsd > site.nonMongoFixedMonthlyUsd)) ||
     (site.pricingMode !== "atlas_projected" &&
       site.pricingMode !== "planning_fallback") ||
     !nonNegativeFinite(site.estimatedCurrentMonthlyTotalUsd)
@@ -190,9 +196,12 @@ export function monthlyCostSummary(
     : null;
   const hasAtlasProjection =
     projectedAtlas !== null && nonNegativeFinite(projectedAtlas);
+  // Cached snapshots from before the API rollout do not include Vercel yet.
+  const nonMongoUsd = costs.site.nonMongoFixedMonthlyUsd +
+    (costs.site.vercelFixedMonthlyUsd === undefined ? VERCEL_PRO_MONTHLY_USD : 0);
   const baseUsd = hasAtlasProjection
-    ? costs.site.nonMongoFixedMonthlyUsd
-    : costs.site.nonMongoFixedMonthlyUsd + costs.mongo.planning.monthlyUsd;
+    ? nonMongoUsd
+    : nonMongoUsd + costs.mongo.planning.monthlyUsd;
   const atlasUsd = hasAtlasProjection
     ? projectedAtlas
     : costs.mongo.planning.monthlyUsd;
