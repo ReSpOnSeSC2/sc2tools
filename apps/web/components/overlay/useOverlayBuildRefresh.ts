@@ -5,6 +5,7 @@ import { useOverlayPreview } from "@/lib/overlayPreviewContext";
 
 const FIRST_CHECK_MS = 15_000;
 const CHECK_INTERVAL_MS = 2 * 60_000;
+const MARKER_TIMEOUT_MS = 3_000;
 const FETCH_TIMEOUT_MS = 20_000;
 const RELOAD_COOLDOWN_MS = 10 * 60_000;
 const RELOAD_STAMP_KEY = "sc2tools.overlay-build-reload-at";
@@ -18,10 +19,9 @@ const CONTENT_HASH_RE = /-[0-9a-f]{8,}(?=\.js$)/i;
  * disabled. A source can therefore keep executing a pre-deploy JavaScript
  * bundle indefinitely even though its route is force-dynamic and no-store.
  *
- * Capture the hashed Next.js JavaScript and CSS loaded by the running
- * document. A later no-store fetch of the same HTML exposes the assets for the
- * current deploy; changed hashes prove this Chromium instance is stale without
- * requiring a separate version service.
+ * Capture the running document's hashed Next.js JavaScript and CSS. If the
+ * static deployment marker changes or is unavailable, compare those hashes
+ * against a fresh copy of the page before reloading.
  */
 export function captureOverlayBuildAssets(doc: Document): string[] {
   return Array.from(doc.querySelectorAll("script[src], link[href]"))
@@ -166,6 +166,9 @@ export function useOverlayBuildRefresh({
     if (!enabled) return;
     const currentAssets = captureOverlayBuildAssets(document);
     if (currentAssets.length === 0) return;
+    const deploymentId = document.querySelector<HTMLMetaElement>(
+      'meta[name="sc2tools-overlay-deployment"]',
+    )?.content;
 
     let disposed = false;
     let inFlight = false;
@@ -187,8 +190,16 @@ export function useOverlayBuildRefresh({
         rejectGuard(abortError());
       };
       cancelInFlight = abort;
-      const timeout = window.setTimeout(abort, FETCH_TIMEOUT_MS);
+      let timeout: number | undefined;
       try {
+        if (deploymentId) {
+          const sameDeployment = await Promise.race([
+            hasSameOverlayDeployment(deploymentId, controller.signal),
+            guard,
+          ]);
+          if (disposed || sameDeployment) return;
+        }
+        timeout = window.setTimeout(abort, FETCH_TIMEOUT_MS);
         const response = await Promise.race([
           fetch(window.location.href, {
             cache: "no-store",
@@ -228,6 +239,39 @@ export function useOverlayBuildRefresh({
       if (interval !== null) window.clearInterval(interval);
     };
   }, [enabled]);
+}
+
+async function hasSameOverlayDeployment(deploymentId: string, signal: AbortSignal): Promise<boolean> {
+  const probe = new AbortController();
+  let cancel: () => void = () => undefined;
+  const stopped = new Promise<false>((resolve) => {
+    cancel = () => {
+      probe.abort();
+      resolve(false);
+    };
+  });
+  signal.addEventListener("abort", cancel, { once: true });
+  const timeout = window.setTimeout(cancel, MARKER_TIMEOUT_MS);
+  try {
+    // Race the entire probe so a stalled body or a browser that ignores abort
+    // still leaves the original page check its full deadline.
+    const current = fetch("/api/overlay/build", {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: probe.signal,
+    }).then(async (response) => {
+      if (!response.ok) return false;
+      const payload: unknown = await response.json();
+      return typeof payload === "object" && payload !== null
+        && "deploymentId" in payload && payload.deploymentId === deploymentId;
+    });
+    return await Promise.race([current, stopped]);
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timeout);
+    signal.removeEventListener("abort", cancel);
+  }
 }
 
 function normalizeAssetPath(raw: string | null): string | null {

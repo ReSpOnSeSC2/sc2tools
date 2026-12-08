@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Overlay",
   robots: { index: false, follow: false },
+  other: process.env.VERCEL_DEPLOYMENT_ID
+    ? { "sc2tools-overlay-deployment": process.env.VERCEL_DEPLOYMENT_ID }
+    : undefined,
 };
 
 /**

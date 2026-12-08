@@ -18,14 +18,9 @@ import { guidesEnabled } from "@/lib/guides/flags";
  * lowercase one, keeping a valid band / era filter.
  *
  * Rendered per request: the page reads its band / era query, which makes
- * every render request-specific anyway (the build, counter and map pages
- * are ISR). The API reads stay cached: lib/guides/api.ts fetches with
- * `next.revalidate = GUIDE_REVALIDATE_SEC` + the "guides" tag (Next
- * caches only 200s) and shares one call between generateMetadata and the
- * page (React cache).
+ * the render request-specific. Successful results use the guide data
+ * cache and are shared between metadata and the page within the request.
  */
-export const dynamic = "force-dynamic";
-
 type SearchParams = Record<string, string | string[] | undefined>;
 
 interface MatchupPageProps {

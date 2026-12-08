@@ -21,8 +21,21 @@ import {
 } from "@/lib/guides/__fixtures__";
 import type { GuideVideosPayload } from "@/lib/guides/types";
 
-// Global fetch is mocked (labelled): these tests pin the fetcher's
-// request options and its status → union mapping, not the network.
+// The fake Data Cache stores fulfilled work only, like Next's unstable_cache.
+const dataCache = vi.hoisted(() => ({ entries: new Map<string, unknown>(), configured: vi.fn() }));
+vi.mock("next/cache", () => ({
+  unstable_cache: <Args extends unknown[], T>(read: (...args: Args) => Promise<T>, keys: string[], options: object) => {
+    dataCache.configured(options);
+    return async (...args: Args): Promise<T> => {
+      const key = JSON.stringify([keys, args]);
+      if (dataCache.entries.has(key)) return dataCache.entries.get(key) as T;
+      const result = await read(...args);
+      dataCache.entries.set(key, result);
+      return result;
+    };
+  },
+}));
+
 const fetchMock = vi.fn();
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -37,6 +50,7 @@ function lastUrl(): string {
 }
 
 beforeEach(() => {
+  dataCache.entries.clear();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -46,15 +60,17 @@ afterEach(() => {
 });
 
 describe("guide fetchers", () => {
-  test("ok: returns the payload and sends cache + redirect options", async () => {
+  test("caches the published payload by URL with the guide invalidation tag", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, FIXTURE_INDEX));
-    const result = await fetchGuideIndex();
-    expect(result).toEqual({ kind: "ok", data: FIXTURE_INDEX });
+    expect(await fetchGuideIndex()).toEqual({ kind: "ok", data: FIXTURE_INDEX });
+    expect(await fetchGuideIndex()).toEqual({ kind: "ok", data: FIXTURE_INDEX });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(dataCache.configured).toHaveBeenCalledWith({ revalidate: GUIDE_REVALIDATE_SEC, tags: [GUIDE_CACHE_TAG] });
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toMatch(/\/v1\/guides$/);
     expect(init).toMatchObject({
       headers: { accept: "application/json", "x-sc2tools-guide-index-version": "2" },
-      next: { revalidate: GUIDE_REVALIDATE_SEC, tags: [GUIDE_CACHE_TAG] },
+      cache: "no-store",
       redirect: "manual",
     });
     expect(init.signal).toBeDefined();
@@ -86,7 +102,7 @@ describe("guide fetchers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(6);
     for (const [, init] of fetchMock.mock.calls) {
       expect(init.headers).toEqual({ accept: "application/json" });
-      expect(init.next).toEqual({ revalidate: GUIDE_REVALIDATE_SEC, tags: [GUIDE_CACHE_TAG] });
+      expect(init.cache).toBe("no-store");
     }
   });
 
@@ -155,6 +171,10 @@ describe("guide fetchers", () => {
     expect(await fetchGuideSitemap()).toEqual({ kind: "unavailable" });
     fetchMock.mockResolvedValueOnce(jsonResponse(200, null));
     expect(await fetchGuideSitemap()).toEqual({ kind: "unavailable" });
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, FIXTURE_SITEMAP));
+    expect(await fetchGuideSitemap()).toEqual({ kind: "ok", data: FIXTURE_SITEMAP });
+    expect(await fetchGuideSitemap()).toEqual({ kind: "ok", data: FIXTURE_SITEMAP });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   test("301 alias → moved, preferring the body's movedTo", async () => {

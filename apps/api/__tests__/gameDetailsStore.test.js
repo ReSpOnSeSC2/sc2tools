@@ -248,6 +248,8 @@ class FakeS3Client {
     this.headError = null;
     this.putCalls = 0;
     this.getErrors = new Map();
+    this.getBodies = 0;
+    this.notModified = 0;
   }
 
   async send(command) {
@@ -309,6 +311,11 @@ class FakeS3Client {
         err.$metadata = { httpStatusCode: 404 };
         throw err;
       }
+      if (input.IfNoneMatch && input.IfNoneMatch === stored.etag) {
+        this.notModified += 1;
+        throw Object.assign(new Error("NotModified"), { $metadata: { httpStatusCode: 304 } });
+      }
+      this.getBodies += 1;
       return {
         Body: bufferToStream(stored.body),
         ContentLength: stored.body.length,
@@ -365,6 +372,76 @@ function bufferToStream(buf) {
   const { Readable } = require("stream");
   return Readable.from([buf]);
 }
+
+describe("conditional replay detail reads", () => {
+  let s3, store, collection;
+
+  beforeEach(() => {
+    s3 = new FakeS3Client();
+    collection = {
+      findOne: jest.fn(async query => query.storedIn ? null : { _id: "metadata-row" }),
+      updateOne: jest.fn(async () => ({ matchedCount: 1 })),
+      deleteOne: jest.fn(),
+    };
+    store = new R2DetailsStore({ client: s3, bucket: "test-bucket", prefix: "details", gameDetailsCollection: collection });
+  });
+
+  test("avoid transferring an unchanged body and isolate each caller's data", async () => {
+    await store.write("u1", "g1", new Date("2026-05-04T12:00:00Z"), SAMPLE_BLOB);
+    const first = await store.readMany("u1", ["g1"], { fields: ["buildLog"], strict: true });
+    first.get("g1").buildLog.push("caller change");
+    const second = await store.readMany("u1", ["g1"], { fields: ["buildLog"], strict: true });
+    expect(second.get("g1")).toEqual({ buildLog: SAMPLE_BLOB.buildLog });
+    expect(s3.getBodies).toBe(1);
+    expect(s3.notModified).toBe(1);
+  });
+
+  test("revalidate a warmed replay after another instance updates or deletes it and after provider errors", async () => {
+    const date = new Date("2026-05-04T12:00:00Z");
+    const other = new R2DetailsStore({ client: s3, bucket: "test-bucket", prefix: "details", gameDetailsCollection: collection });
+    await other.write("u1", "g1", date, SAMPLE_BLOB);
+    expect(await store.read("u1", "g1")).toEqual(SAMPLE_BLOB);
+
+    await other.write("u1", "g1", date, { buildLog: ["updated replay"] });
+    expect(await store.read("u1", "g1")).toEqual({ ...SAMPLE_BLOB, buildLog: ["updated replay"] });
+    expect(s3.notModified).toBe(0);
+
+    const key = store.keyFor("u1", "g1");
+    s3.getErrors.set(key, Object.assign(new Error("Unavailable"), { $metadata: { httpStatusCode: 503 } }));
+    await expect(store.read("u1", "g1")).rejects.toThrow("Unavailable");
+    s3.getErrors.delete(key);
+    await other.delete("u1", "g1");
+    expect(await store.read("u1", "g1")).toBeNull();
+  });
+
+  test("a local write fences a pending conditional response for the previous revision", async () => {
+    const date = new Date("2026-05-04T12:00:00Z");
+    await store.write("u1", "g1", date, SAMPLE_BLOB);
+    await store.read("u1", "g1");
+
+    let resume;
+    let started;
+    const canReturn = new Promise(resolve => { resume = resolve; });
+    const checking = new Promise(resolve => { started = resolve; });
+    const send = s3.send.bind(s3);
+    jest.spyOn(s3, "send").mockImplementation(async command => {
+      try { return await send(command); }
+      catch (error) {
+        if (command.constructor.name === "GetObjectCommand" && error.$metadata?.httpStatusCode === 304) {
+          started();
+          await canReturn;
+        }
+        throw error;
+      }
+    });
+
+    const pending = store.read("u1", "g1");
+    await checking;
+    try { await store.write("u1", "g1", date, { buildLog: ["updated replay"] }); }
+    finally { resume(); }
+    expect(await pending).toEqual({ ...SAMPLE_BLOB, buildLog: ["updated replay"] });
+  });
+});
 
 describe("R2DetailsStore", () => {
   /** @type {MongoMemoryServer} */

@@ -15,19 +15,17 @@
  *                   unavailable" state; ISR pages throw instead, so the
  *                   outage is never cached (lib/guides/guideErrors.ts).
  *
- * Responses are kept in Next's data cache (`GUIDE_REVALIDATE_SEC`, 6 h)
- * under the "guides" tag, which `app/api/revalidate-guides` purges after
- * nightly recomputes and admin note/video changes. Within one server
- * render every API path
- * is fetched at most once (React `cache`): the timeout `signal` opts each
- * call out of Next's built-in fetch dedupe, and without the memo a page's
- * generateMetadata and body would each hit the API on a cold cache.
+ * Parsed successful responses use Next's data cache for 6 hours under the
+ * "guides" tag, purged after nightly recomputes and admin changes. React's
+ * request cache shares cold reads between metadata and the page body.
  *
  * `server-only` is not imported: it is not a direct dependency of
  * apps/web and throws under vitest; the module follows the same
  * server-by-convention rule as `lib/serverApi.ts`.
  */
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { GUIDE_CACHE_TAG, GUIDE_REVALIDATE_SEC } from "@/lib/guides/cachePolicy";
 import { matchupFromGuideSlug } from "@/lib/guides/slugs";
 import { guideBandQueryString, type GuideBandQuery } from "@/lib/guides/format";
 import type {
@@ -47,10 +45,7 @@ const API_BASE =
   process.env.SC2TOOLS_API_BASE ||
   "http://localhost:8080";
 
-/** ISR window for guide data (6 h); the nightly job also revalidates on demand. */
-export const GUIDE_REVALIDATE_SEC = 21600;
-/** Cache tag purged by the revalidate-guides route. */
-export const GUIDE_CACHE_TAG = "guides";
+export { GUIDE_CACHE_TAG, GUIDE_REVALIDATE_SEC } from "@/lib/guides/cachePolicy";
 /** Upper bound on one API call so a slow API can't hang page renders. */
 export const GUIDE_FETCH_TIMEOUT_MS = 6000;
 
@@ -145,31 +140,44 @@ async function toResult<T>(res: Response): Promise<GuideFetchResult<T>> {
   return isRecord(body) ? { kind: "ok", data: body as T } : UNAVAILABLE;
 }
 
-async function fetchGuideUncached<T>(apiPath: string): Promise<GuideFetchResult<T>> {
-  try {
-    const headers: Record<string, string> = { accept: "application/json" };
-    // Next's Data Cache survives deployments. Version the index's 4-to-8-video
-    // contract so the hub cannot keep serving the previous four-video payload.
-    if (apiPath === API_GUIDES_PREFIX) headers["x-sc2tools-guide-index-version"] = "2";
-    const res = await fetch(`${API_BASE}${apiPath}`, {
-      headers,
-      next: { revalidate: GUIDE_REVALIDATE_SEC, tags: [GUIDE_CACHE_TAG] },
-      redirect: "manual",
-      signal: timeoutSignal(),
-    });
-    return await toResult<T>(res);
-  } catch {
-    return UNAVAILABLE;
+type GuideReadFailure = Exclude<GuideFetchResult<never>, { kind: "ok" }>;
+
+class GuideReadError extends Error {
+  constructor(readonly result: GuideReadFailure) {
+    super(`Guide response: ${result.kind}`);
   }
 }
 
-/**
- * `fetchGuideUncached`, memoised per server request by API path (React
- * `cache` is request-scoped on the server and a pass-through elsewhere).
- * Keyed on the full path string, so callers that build equal query
- * objects still share one call.
- */
-const fetchGuide = cache(fetchGuideUncached);
+const readGuidePayload = unstable_cache(
+  async (url: string, indexVersion: string | null): Promise<Record<string, unknown>> => {
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (indexVersion) headers["x-sc2tools-guide-index-version"] = indexVersion;
+    const response = await fetch(url, {
+      headers,
+      cache: "no-store",
+      redirect: "manual",
+      signal: timeoutSignal(),
+    });
+    const result = await toResult<Record<string, unknown>>(response);
+    // Reject before the cache is written so an error page sent with a 200,
+    // a redirect or an unavailable response can recover on the next request.
+    if (result.kind !== "ok") throw new GuideReadError(result);
+    return result.data;
+  },
+  ["public-guide-payload"],
+  { revalidate: GUIDE_REVALIDATE_SEC, tags: [GUIDE_CACHE_TAG] },
+);
+
+const fetchGuide = cache(async <T>(apiPath: string): Promise<GuideFetchResult<T>> => {
+  try {
+    // The cache survives deployments. Keep the hub contract version in its key.
+    const indexVersion = apiPath === API_GUIDES_PREFIX ? "2" : null;
+    const data = await readGuidePayload(`${API_BASE}${apiPath}`, indexVersion);
+    return { kind: "ok", data: data as T };
+  } catch (error) {
+    return error instanceof GuideReadError ? error.result : UNAVAILABLE;
+  }
+});
 
 /**
  * Guides hub payload (`GET /v1/guides`).

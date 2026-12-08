@@ -27,11 +27,19 @@ import {
   fetchLatestAgentRelease,
   type AgentReleaseAsset,
 } from "@/lib/agentReleaseSource.server";
+import { logApiTraffic } from "@/lib/apiTraffic.server";
 
 export const runtime = "nodejs";
 export const revalidate = 600;
 
 export async function GET(req: NextRequest) {
+  const startedAt = performance.now();
+  const response = await readAgentVersion(req);
+  logApiTraffic("/api/agent/version", req, response.status, startedAt);
+  return response;
+}
+
+async function readAgentVersion(req: NextRequest) {
   const url = new URL(req.url);
   const platformParam = url.searchParams.get("platform") || "windows";
   const channelParam = url.searchParams.get("channel") || "stable";

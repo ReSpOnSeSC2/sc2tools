@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, type NextFetchEvent } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
 const authBoundary = vi.hoisted(() => ({
   wrapped: vi.fn(),
@@ -172,7 +173,7 @@ describe("Humdingers game page", () => {
   });
 
   it("runs middleware for the dotted game file", () => {
-    expect(config.matcher).toContain("/play/(.*)");
+    expect(unstable_doesMiddlewareMatch({ config, url: "/play/humdingers.html" })).toBe(true);
   });
 });
 
@@ -197,5 +198,56 @@ describe("dedicated status alias", () => {
     const response = await request("/app/opponents", "https://sc2tools.com", { "x-forwarded-host": "status.sc2tools.com", host: "status.sc2tools.com" });
     expect(response.headers.get("location")).toBeNull();
     expect(authBoundary.protect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("middleware routing", () => {
+  const matches = (pathname: string, cookies = {}, host = "sc2tools.com") =>
+    unstable_doesMiddlewareMatch({ config, url: `https://${host}${pathname}`, cookies });
+
+  it.each([
+    "/", "/status", "/guides", "/guides/pvz/stargate-into-glaives", "/sitemap.xml",
+    "/reviews/review-id",
+    "/players/player/replays", "/players/player/replays/opengraph-image",
+    "/p/player/replays/opengraph-image/", "/_next/static/chunks/main.js", "/_next/image?url=foo",
+    "/favicon.ico", "/images/screenshot.webp", "/api/ping", "/api/warmup-dashboard",
+    "/api/site/stats", "/api/site/presence", "/api/overlay/build", "/api/agent/version",
+    "/api/revalidate-guides", "/overlay/token/scene/stream", "/dock/token",
+  ])("skips anonymous or non-Clerk traffic for %s", pathname => {
+    expect(matches(pathname)).toBe(false);
+  });
+
+  it.each([
+    "/reviews", "/app/game/game.one", "/settings", "/devices", "/streaming", "/welcome", "/notifications",
+    "/admin/design", "/bot-lab", "/builds/new", "/builds/example/edit", "/api/download/agent",
+    "/practice", "/play/humdingers", "/play/humdingers.html", "/play/builds/4c7904ac4ecf.html",
+    "/overlay/match-room", "/overlay/Match-Room", "/overlay/%6datch-room", "/%6fverlay/match%2droom",
+    "/sign-in", "/sign-up/sso-callback", "/players/player/replays/game.one", "/p/player/replays/game.one/",
+    "/players/player/replays/r-111111111111111111111111",
+    "/players/player/replays/opengraph-image.png", "/p/player/replays/twitter-image",
+    "/guides/PvZ", "/guides/pvz/Stargate-into-Glaives", "/guides/Maps/a-map",
+    "/download?__clerk_handshake_nonce=nonce",
+  ])("matches auth or canonical redirect paths at %s", pathname => {
+    expect(matches(pathname)).toBe(true);
+  });
+
+  it("keeps browser session handshakes off cacheable and token-based endpoints", () => {
+    for (const cookies of [{ __session: "token" }, { __client_uat_123: "123456" }]) {
+      expect(matches("/community", cookies)).toBe(true);
+      expect(matches("/api/site/stats", cookies)).toBe(false);
+      expect(matches("/overlay/token/scene/stream", cookies)).toBe(false);
+      expect(matches("/_next/image?url=foo", cookies)).toBe(false);
+    }
+    expect(matches("/community", { __client_uat: "0" })).toBe(false);
+    expect(matches("/status?token=private", {}, "status.sc2tools.com")).toBe(true);
+    expect(matches("/status?token=private", {}, "status.sc2tools.com.evil.test")).toBe(false);
+  });
+
+  it("redirects mixed-case guides before Clerk and preserves the query", async () => {
+    authBoundary.unavailable = true;
+    const response = await request("/guides/PvZ?band=league%3A4");
+    expect(response.status).toBe(308);
+    expect(response.headers.get("location")).toBe("https://sc2tools.com/guides/pvz?band=league%3A4");
+    expect(authBoundary.wrapped).not.toHaveBeenCalled();
   });
 });

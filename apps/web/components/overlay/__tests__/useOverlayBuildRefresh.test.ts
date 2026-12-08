@@ -12,6 +12,7 @@ import {
 
 const FIRST_CHECK_MS = 15_000;
 const CHECK_INTERVAL_MS = 2 * 60_000;
+const MARKER_TIMEOUT_MS = 3_000;
 const FETCH_TIMEOUT_MS = 20_000;
 const CLOCK_START_MS = 2_000_000;
 const CURRENT_JS = "/_next/static/chunks/5637-aaaaaaaaaaaaaaaa.js";
@@ -169,8 +170,64 @@ describe("overlay deployment refresh detection", () => {
     expect(replaceLocation).not.toHaveBeenCalled();
   });
 
+  it("checks only the shared static marker when the deployment is current", async () => {
+    installDeploymentMarker("dpl_current");
+    fetchMock.mockImplementation(async () => Response.json({ deploymentId: "dpl_current" }));
+    const replaceLocation = vi.fn();
+    renderHook(() => useOverlayBuildRefresh({ enabled: true, safeToReload: true, replaceLocation }));
+
+    await advanceBy(FIRST_CHECK_MS + CHECK_INTERVAL_MS);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith("/api/overlay/build", {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: expect.any(AbortSignal),
+    });
+    expect(replaceLocation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { reason: "changed", response: () => Response.json({ deploymentId: "dpl_new" }) },
+    { reason: "unavailable", response: () => new Response(null, { status: 404 }) },
+  ])("still checks the page hashes when the static marker is $reason", async ({ response }) => {
+    installDeploymentMarker("dpl_current");
+    fetchMock.mockResolvedValueOnce(response()).mockResolvedValueOnce(htmlResponse(routeHtml()));
+    const replaceLocation = vi.fn();
+    renderHook(() => useOverlayBuildRefresh({ enabled: true, safeToReload: true, replaceLocation }));
+
+    await advanceBy(FIRST_CHECK_MS);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe(window.location.href);
+    expect(replaceLocation).not.toHaveBeenCalled();
+  });
+
+  it("gives the page its full deadline when the marker request hangs", async () => {
+    installDeploymentMarker("dpl_current");
+    const page = deferred<Response>();
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => undefined))
+      .mockReturnValueOnce(page.promise);
+    const replaceLocation = vi.fn();
+    renderHook(() => useOverlayBuildRefresh({ enabled: true, safeToReload: true, replaceLocation }));
+
+    await advanceBy(FIRST_CHECK_MS + MARKER_TIMEOUT_MS - 1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await advanceBy(1);
+    expect(fetchSignalAt(0).aborted).toBe(true);
+    expect(fetchMock.mock.calls[1][0]).toBe(window.location.href);
+    await advanceBy(FETCH_TIMEOUT_MS - 1);
+    expect(fetchSignalAt(1).aborted).toBe(false);
+
+    page.resolve(htmlResponse(routeHtml({ css: LATEST_CSS })));
+    await flushMicrotasks();
+    expect(replaceLocation).toHaveBeenCalledTimes(1);
+  });
+
   it("defers a stale-build navigation until safeToReload becomes true", async () => {
-    fetchMock.mockResolvedValue(htmlResponse(routeHtml({ css: LATEST_CSS })));
+    installDeploymentMarker("dpl_current");
+    fetchMock.mockResolvedValueOnce(Response.json({ deploymentId: "dpl_new" }))
+      .mockResolvedValueOnce(htmlResponse(routeHtml({ css: LATEST_CSS })));
     const replaceLocation = vi.fn();
     const view = renderHook(
       ({ safeToReload }) =>
@@ -317,6 +374,13 @@ function installCurrentAssets() {
     <script src="${CURRENT_JS}"></script>
     <link rel="stylesheet" href="${CURRENT_CSS}" />
   `;
+}
+
+function installDeploymentMarker(deploymentId: string) {
+  const meta = document.createElement("meta");
+  meta.name = "sc2tools-overlay-deployment";
+  meta.content = deploymentId;
+  document.head.append(meta);
 }
 
 function routeHtml({

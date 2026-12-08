@@ -166,7 +166,9 @@ async function main() {
   verifyNotFound(response, html, "missingBuild", "Cache proof opening 2");
 
   response = await get("/api/site/stats"); const firstStats = await response.json();
-  check(response.headers.get("cache-control") === "public, s-maxage=15, stale-while-revalidate=60", "site proxy sends 15/60 header");
+  check(response.headers.get("cache-control") === "public, max-age=0, must-revalidate", "site proxy requires browser revalidation");
+  check(response.headers.get("vercel-cdn-cache-control") === "public, s-maxage=30, stale-while-revalidate=15", "site proxy sends the Vercel 30/15 policy");
+  check(response.headers.get("etag")?.startsWith('W/"'), "site proxy sends an entity tag");
   response = await get("/api/site/stats"); const secondStats = await response.json();
   check(secondStats.agentDownloads > firstStats.agentDownloads, "proxy upstream itself stays uncached");
   state.statsMode = "error"; response = await get("/api/site/stats"); await response.text();

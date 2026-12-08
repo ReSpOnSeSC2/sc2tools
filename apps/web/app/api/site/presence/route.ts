@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logApiTraffic } from "@/lib/apiTraffic.server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,6 +9,13 @@ const TOKEN_PATTERN = /^v1\.[A-Za-z0-9_-]{43}\.\d{13}\.[A-Za-z0-9_-]{43}$/;
 const noStore = { "Cache-Control": "private, no-store, max-age=0" };
 
 export async function POST(req: NextRequest) {
+  const startedAt = performance.now();
+  const response = await recordPresence(req);
+  logApiTraffic("/api/site/presence", req, response.status, startedAt);
+  return response;
+}
+
+async function recordPresence(req: NextRequest) {
   // Only our own visible browser session may refresh this cookie. A cross-site
   // form or fetch must not manufacture visitors through the same-origin proxy.
   if (

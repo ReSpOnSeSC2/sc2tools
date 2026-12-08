@@ -416,8 +416,11 @@ removed or below-floor resource.
 Since PR #758, decorated Community API reads and author profiles send
 `no-store`, and only the content-only `/v1/community/sitemap` sends `public,
 s-maxage=60, stale-while-revalidate=600`; owner/admin data, missing resources
-and errors stay `private, no-store`. The web site-stats proxy uses 15/60 seconds on success and
-no-store on errors, with an uncached upstream request.
+and errors stay `private, no-store`. Successful `/api/site/stats` responses
+have a weak ETag and use `Vercel-CDN-Cache-Control: public, s-maxage=30,
+stale-while-revalidate=15`. Browsers revalidate with `max-age=0,
+must-revalidate`. The upstream read stays uncached in Next and a 503 is
+`private, no-store`.
 
 Opponent data is the deliberate exception: API, data fetch and page rendering
 always remain no-store, even with working purge. The planned six-hour render
@@ -447,3 +450,34 @@ Edit or revoke a personal entry through **Settings → Profile → Supporter
 wall**. Set `DONATIONS_RECURRING_URL` in the web environment to display a
 recurring support link after the provider setup is confirmed. The app reads
 monthly totals from the ledger and sends visitors to the configured checkout.
+
+### Verify Vercel traffic and Active CPU
+
+1. In the Vercel project's **Observability → Vercel Functions**, compare two
+   equal production traffic windows before and after deploy. Compare invocations,
+   request volume, and errors for `/api/site/stats` and `/overlay/[token]/*`.
+   Compare middleware invocations separately. In **Usage**, filter to this
+   project and compare **Fluid Active CPU** across those same windows. With
+   Observability Plus, group **Function CPU Time** by route and normalize by
+   edge request volume when traffic differs between windows.
+2. Repeat `curl -sS -D - -o /dev/null https://sc2tools.com/api/site/stats`
+   within 30 seconds from the same location. In Vercel, expect `x-vercel-cache:
+   HIT` after the first fill. Send the returned `ETag` as `If-None-Match` to
+   check for a bodyless 304 while that representation is current. A `STALE`
+   response can trigger one refresh. Avoid devtools' Disable cache toggle when
+   measuring edge hits. `/api/overlay/build` is a prerendered deployment marker
+   with a five-second Vercel TTL. With a warm OBS source, a steady deployment
+   should show the marker request and no repeated tokenized HTML fetches.
+   Vercel's system environment variables supply `VERCEL_DEPLOYMENT_ID` at
+   build time and runtime. The existing HTML check covers deployments that
+   lack the marker.
+3. Filter **Runtime Logs** by `api_origin_request`. The application records
+   status, elapsed time, referrer origin and user agent for 10% of routine
+   invocations and all 5xx responses on `/api/site/stats`, `/api/site/presence`
+   and `/api/agent/version`. Use Vercel's edge metrics and cache status for
+   traffic served from cache. Use Render logs for `/v1` and MongoDB-backed work.
+4. On a preview with test accounts, check a browser and desktop replay upload,
+   immediate dashboard visibility, shared replay sign-in and revocation, and
+   live OBS updates across a deploy. Confirm the sitemap and canonical public
+   pages are crawlable. Accept analytics consent and check `gtag/js` and the
+   GA4 `page_view` request in the browser on a tracked public page.

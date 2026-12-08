@@ -1,6 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
-import { GUIDE_CACHE_TAG } from "@/lib/guides/api";
+import { GUIDE_CACHE_TAG } from "@/lib/guides/cachePolicy";
 import {
   GUIDE_REVALIDATE_MAX_BODY_BYTES,
   GUIDE_REVALIDATE_SCOPE,

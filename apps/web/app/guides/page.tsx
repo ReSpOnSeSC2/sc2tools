@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { connection } from "next/server";
 import { GuideHub } from "@/components/guides/hub/GuideHub";
 import { GuideUnavailable } from "@/components/guides/GuideStates";
 import { guidePaths, hubMetadata } from "@/components/guides/guideMetadata";
@@ -12,17 +13,12 @@ import { guidesEnabled } from "@/lib/guides/flags";
  * matchups since the patch, the latest channel videos and the map guides.
  * Flag off or API 404 → 404; API down → noindex "unavailable" (200).
  *
- * Rendered per request, NOT prerendered: this route has no params, so a
- * static prerender would run at `next build` — where the API is often
- * unreachable (CI builds before the e2e fixture API starts) — and freeze
- * the "temporarily unavailable" page for the whole ISR window. The API
- * data is still cached: lib/guides/api.ts fetches with
- * `next.revalidate = GUIDE_REVALIDATE_SEC` and the "guides" tag, and Next
- * caches only 200 responses, so an outage is never cached.
+ * Wait for the request before reading the guide index so a build-time
+ * outage cannot leave behind an unavailable page. Successful data still
+ * uses the guide cache and its on-demand purge.
  */
-export const dynamic = "force-dynamic";
-
 async function loadIndex() {
+  await connection();
   if (!guidesEnabled()) notFound();
   const result = await fetchGuideIndex();
   if (result.kind === "not_found") notFound();

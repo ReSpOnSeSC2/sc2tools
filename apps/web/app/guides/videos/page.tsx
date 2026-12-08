@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { connection } from "next/server";
 import { GuideUnavailable } from "@/components/guides/GuideStates";
 import { GuideVideosList } from "@/components/guides/GuideVideosList";
 import { guidePaths } from "@/components/guides/guideMetadata";
@@ -8,11 +9,9 @@ import { fetchGuideVideos } from "@/lib/guides/api";
 import { guidesEnabled } from "@/lib/guides/flags";
 import { filterGuideVideos, parseVideoMatchup } from "@/lib/guides/videoFilters";
 
-// Fetch per request so an API outage at build time cannot freeze this page.
-// fetchGuideVideos still shares the guide data cache and revalidation tag.
-export const dynamic = "force-dynamic";
-
 async function loadVideos() {
+  // Keep the outage fallback request-time while caching successful video data.
+  await connection();
   if (!guidesEnabled()) notFound();
   const result = await fetchGuideVideos();
   if (result.kind === "not_found") notFound();

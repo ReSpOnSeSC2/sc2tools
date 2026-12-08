@@ -53,6 +53,10 @@ const R2_BULK_READ_MAX_WAITERS = 32;
 // becoming an unbounded gzip/JSON allocation inside a 256 MiB V8 heap.
 const R2_DETAILS_MAX_JSON_BYTES = 6 * 1024 * 1024;
 const R2_DETAILS_MAX_COMPRESSED_BYTES = 7 * 1024 * 1024;
+const R2_READ_CACHE_TTL_MS = 60_000;
+const R2_READ_CACHE_MAX_ENTRIES = 96;
+const R2_READ_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+const R2_READ_CACHE_MAX_OBJECT_BYTES = 256 * 1024;
 
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
@@ -259,6 +263,10 @@ class R2DetailsStore {
     this.prefix = (opts.prefix || "game-details").replace(/^\/+|\/+$/g, "");
     this.gameDetailsCollection = opts.gameDetailsCollection;
     this.kind = STORE_KINDS.R2;
+    /** @type {Map<string, {etag: string, json: string, bytes: number, expires: number}>} */
+    this._readCache = new Map();
+    this._readCacheBytes = 0;
+    this._conditionalReads = true;
     this._bulkReadActive = 0;
     /** @type {Array<{
      *   signal?: AbortSignal,
@@ -489,6 +497,7 @@ class R2DetailsStore {
           opts.signal ? { abortSignal: opts.signal } : undefined,
         );
         writtenEtag = written.ETag;
+        this._forgetRead(key);
       } catch (err) {
         if (opts.signal && opts.signal.aborted) throw detailsAbortError();
         if (
@@ -562,11 +571,11 @@ class R2DetailsStore {
   /**
    * @param {string} userId
    * @param {string} gameId
-   * @param {{fields?: string[], signal?: AbortSignal}} [opts]
+   * @param {{fields?: string[], signal?: AbortSignal, cache?: boolean}} [opts]
    * @returns {Promise<Record<string, any> | null>}
    */
   async read(userId, gameId, opts = {}) {
-    const versioned = await this._readVersioned(userId, gameId, opts);
+    const versioned = await this._readVersioned(userId, gameId, { ...opts, cache: opts.cache !== false });
     return versioned ? versioned.blob : this._readLegacyMongo(userId, gameId, opts);
   }
 
@@ -602,6 +611,30 @@ class R2DetailsStore {
     return blob;
   }
 
+  /** @param {string} key */
+  _forgetRead(key) {
+    const entry = this._readCache.get(key);
+    if (!entry) return;
+    this._readCache.delete(key);
+    this._readCacheBytes -= entry.bytes;
+  }
+
+  /** @param {string} key @param {string} etag @param {string} json */
+  _rememberRead(key, etag, json) {
+    this._forgetRead(key);
+    // Store text to avoid sharing mutable nested objects with callers. Count
+    // two bytes per UTF-16 code unit, even if V8 uses a one-byte string.
+    const bytes = json.length * 2;
+    if (!/^"[^"\r\n]+"$/.test(etag) || bytes > R2_READ_CACHE_MAX_OBJECT_BYTES) return;
+    this._readCache.set(key, { etag, json, bytes, expires: Date.now() + R2_READ_CACHE_TTL_MS });
+    this._readCacheBytes += bytes;
+    while (this._readCache.size > R2_READ_CACHE_MAX_ENTRIES || this._readCacheBytes > R2_READ_CACHE_MAX_BYTES) {
+      const oldest = this._readCache.keys().next().value;
+      if (oldest === undefined) break;
+      this._forgetRead(oldest);
+    }
+  }
+
   /**
    * Read both the JSON value and its object version for an optimistic merge.
    * R2 returns a strong ETag for GET; refusing a missing ETag is safer than
@@ -609,61 +642,58 @@ class R2DetailsStore {
    *
    * @param {string} userId
    * @param {string} gameId
-   * @param {{signal?: AbortSignal}} [opts]
+   * @param {{signal?: AbortSignal, cache?: boolean}} [opts]
    * @returns {Promise<{blob: Record<string, any>, etag: string}|null>}
    */
   async _readVersioned(userId, gameId, opts = {}) {
     if (opts.signal && opts.signal.aborted) throw detailsAbortError();
+    const key = this.keyFor(userId, gameId);
+    const cache = opts.cache === true && this._conditionalReads;
+    let cached = cache ? this._readCache.get(key) : undefined;
+    if (cached && cached.expires <= Date.now()) {
+      this._forgetRead(key);
+      cached = undefined;
+    }
     let resp;
     try {
       resp = await this.client.send(
         new this._sdk.GetObjectCommand({
           Bucket: this.bucket,
-          Key: this.keyFor(userId, gameId),
+          Key: key,
+          ...(cached ? { IfNoneMatch: cached.etag } : {}),
         }),
         opts.signal ? { abortSignal: opts.signal } : undefined,
       );
     } catch (err) {
-      if (isNotFoundError(err)) return null;
+      if (opts.signal?.aborted) throw detailsAbortError();
+      const status = /** @type {{ $metadata?: { httpStatusCode?: number } } | null} */ (err)?.$metadata?.httpStatusCode;
+      // The object store must validate the current revision on every hit,
+      // including writes made by another API instance and explicit deletions.
+      if (cached && status === 304) {
+        if (this._readCache.get(key) !== cached) return this._readVersioned(userId, gameId, { signal: opts.signal });
+        this._readCache.delete(key);
+        this._readCache.set(key, cached);
+        return { blob: JSON.parse(cached.json), etag: cached.etag };
+      }
+      if (cached && status === 501) {
+        this._conditionalReads = false;
+        this._readCache.clear();
+        this._readCacheBytes = 0;
+        return this._readVersioned(userId, gameId, { signal: opts.signal });
+      }
+      if (isNotFoundError(err)) {
+        if (this._readCache.get(key) === cached) this._forgetRead(key);
+        return null;
+      }
       throw err;
     }
     const etag = typeof resp.ETag === "string" ? resp.ETag.trim() : "";
     if (!etag) throw corruptDetailsObjectError(
       new Error("r2_details_etag_missing"),
     );
-    if (
-      Number.isFinite(Number(resp.ContentLength))
-      && Number(resp.ContentLength) > R2_DETAILS_MAX_COMPRESSED_BYTES
-    ) {
-      const responseBody = /** @type {any} */ (resp.Body);
-      if (responseBody && typeof responseBody.destroy === "function") {
-        responseBody.destroy();
-      }
-      throw detailsObjectTooLargeError();
-    }
-    const buf = await streamToBuffer(
-      /** @type {any} */ (resp.Body),
-      R2_DETAILS_MAX_COMPRESSED_BYTES,
-    );
-    let blob;
-    try {
-      const json = (await gunzip(buf, {
-        maxOutputLength: R2_DETAILS_MAX_JSON_BYTES,
-      })).toString("utf8");
-      blob = JSON.parse(json);
-      if (!blob || typeof blob !== "object" || Array.isArray(blob)) {
-        throw new TypeError("detail object must be a JSON object");
-      }
-    } catch (err) {
-      if (
-        err && typeof err === "object"
-        && "code" in err
-        && (err.code === "ERR_BUFFER_TOO_LARGE" || err.code === "ERR_OUT_OF_RANGE")
-      ) {
-        throw detailsObjectTooLargeError();
-      }
-      throw corruptDetailsObjectError(err);
-    }
+    const { blob, json } = await decodeDetailsResponse(resp);
+    if (opts.signal?.aborted) throw detailsAbortError();
+    if (cache && this._conditionalReads && this._readCache.get(key) === cached) this._rememberRead(key, etag, json);
     return { blob, etag };
   }
 
@@ -709,7 +739,7 @@ class R2DetailsStore {
           return;
         }
         try {
-          const blob = await this.read(userId, gid, { fields: fields || undefined, signal: opts.signal });
+          const blob = await this.read(userId, gid, { fields: fields || undefined, signal: opts.signal, cache: gameIds.length === 1 });
           if (blob !== null) {
             const selected = selectReadFields(blob, fields);
             if (
@@ -764,16 +794,18 @@ class R2DetailsStore {
    * @param {string} gameId
    */
   async delete(userId, gameId) {
+    const key = this.keyFor(userId, gameId);
     try {
       await this.client.send(
         new this._sdk.DeleteObjectCommand({
           Bucket: this.bucket,
-          Key: this.keyFor(userId, gameId),
+          Key: key,
         }),
       );
     } catch (err) {
       if (!isNotFoundError(err)) throw err;
     }
+    this._forgetRead(key);
     await this.gameDetailsCollection.deleteOne({ userId, gameId });
   }
 
@@ -813,7 +845,33 @@ class R2DetailsStore {
         ? listResp.NextContinuationToken
         : undefined;
     } while (continuationToken);
+    for (const key of this._readCache.keys()) if (key.startsWith(prefix)) this._forgetRead(key);
     await this.gameDetailsCollection.deleteMany({ userId });
+  }
+}
+
+/** @param {import('@aws-sdk/client-s3').GetObjectCommandOutput} response */
+async function decodeDetailsResponse(response) {
+  const body = /** @type {any} */ (response.Body);
+  const contentLength = Number(response.ContentLength);
+  if (Number.isFinite(contentLength) && contentLength > R2_DETAILS_MAX_COMPRESSED_BYTES) {
+    if (typeof body?.destroy === "function") body.destroy();
+    throw detailsObjectTooLargeError();
+  }
+  const buf = await streamToBuffer(body, R2_DETAILS_MAX_COMPRESSED_BYTES);
+  try {
+    const json = (await gunzip(buf, { maxOutputLength: R2_DETAILS_MAX_JSON_BYTES })).toString("utf8");
+    const blob = JSON.parse(json);
+    if (!blob || typeof blob !== "object" || Array.isArray(blob)) {
+      throw new TypeError("detail object must be a JSON object");
+    }
+    return { blob, json };
+  } catch (err) {
+    if (err && typeof err === "object" && "code" in err
+      && (err.code === "ERR_BUFFER_TOO_LARGE" || err.code === "ERR_OUT_OF_RANGE")) {
+      throw detailsObjectTooLargeError();
+    }
+    throw corruptDetailsObjectError(err);
   }
 }
 

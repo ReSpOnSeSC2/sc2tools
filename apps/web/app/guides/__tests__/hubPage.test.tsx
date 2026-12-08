@@ -1,9 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ fetchGuideIndex: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetchGuideIndex: vi.fn(), connection: vi.fn(async () => {}) }));
 
 vi.mock("@/lib/guides/api", () => ({ fetchGuideIndex: mocks.fetchGuideIndex }));
+vi.mock("next/server", () => ({ connection: mocks.connection }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
   usePathname: () => "/guides/pvz/stargate-into-glaives",
@@ -15,8 +16,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import GuidesHubPage, { dynamic as hubDynamic, generateMetadata as hubMetadata } from "@/app/guides/page";
-import MapGuidesPage, { dynamic as mapsDynamic, generateMetadata as mapsMetadata } from "@/app/guides/maps/page";
+import GuidesHubPage, { generateMetadata as hubMetadata } from "@/app/guides/page";
+import MapGuidesPage, { generateMetadata as mapsMetadata } from "@/app/guides/maps/page";
 import { FIXTURE_INDEX } from "@/lib/guides/__fixtures__";
 import type { GuideIndexPayload, GuideVideo } from "@/lib/guides/types";
 
@@ -43,13 +44,17 @@ afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
   mocks.fetchGuideIndex.mockReset();
+  mocks.connection.mockClear();
 });
 
 describe("param-less guide routes", () => {
-  it("render per request so a build without the API never freezes the outage page", () => {
-    // Their API reads stay cached via the fetch's next.revalidate + "guides" tag.
-    expect(hubDynamic).toBe("force-dynamic");
-    expect(mapsDynamic).toBe("force-dynamic");
+  it.each([hubMetadata, mapsMetadata, GuidesHubPage, MapGuidesPage])("waits for the request before reading the guide index", async (read) => {
+    mocks.fetchGuideIndex.mockResolvedValue(ok(FIXTURE_INDEX));
+    const render = read();
+    expect(mocks.connection).toHaveBeenCalledOnce();
+    expect(mocks.fetchGuideIndex).not.toHaveBeenCalled();
+    await render;
+    expect(mocks.fetchGuideIndex).toHaveBeenCalledOnce();
   });
 });
 

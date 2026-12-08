@@ -1,6 +1,6 @@
 /** Server-only seed for background guide checks; uses the same purge tag as pages. */
 import { cache } from "react";
-import { GUIDE_CACHE_TAG, GUIDE_REVALIDATE_SEC } from "./api";
+import { GUIDE_CACHE_TAG, GUIDE_REVALIDATE_SEC } from "./cachePolicy";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || process.env.SC2TOOLS_API_BASE || "http://localhost:8080";
 const REVISION_TIMEOUT_MS = 1_500;

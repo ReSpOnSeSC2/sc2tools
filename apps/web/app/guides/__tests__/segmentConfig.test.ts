@@ -13,10 +13,9 @@ import { GUIDE_REVALIDATE_SEC } from "@/lib/guides/api";
  *   `next build`). They must THROW on an API outage (GuideUnavailableError)
  *   rather than render the unavailable state, so an outage is never
  *   cached (the last good render keeps serving; else an uncached 5xx).
- * - /guides, /guides/maps, and /guides/videos have no params, so a static
- *   prerender would run at `next build` (where the API is often unreachable), and
- *   the matchup and compare pages read their query parameters. These
- *   render per request, with API caching handled at the fetch boundary.
+ * - /guides, /guides/maps, and /guides/videos wait for a request before
+ *   contacting the API. The matchup and compare pages use request query
+ *   parameters. Their successful guide reads still use the tagged data cache.
  */
 const GUIDES_DIR = path.resolve(process.cwd(), "app/guides");
 
@@ -27,12 +26,12 @@ const ISR_PAGES = [
   "maps/[map]/page.tsx",
 ];
 const PER_REQUEST_PAGES = [
-  "[matchup]/compare/page.tsx",
-  "[matchup]/page.tsx",
-  "maps/page.tsx",
-  "videos/page.tsx",
-  "page.tsx",
-];
+  ["[matchup]/compare/page.tsx", /^export const dynamic = "force-dynamic";$/m],
+  ["[matchup]/page.tsx", /\[params, searchParams\]/],
+  ["maps/page.tsx", /await connection\(\)/],
+  ["videos/page.tsx", /await connection\(\)/],
+  ["page.tsx", /await connection\(\)/],
+] as const;
 
 function pageFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -51,7 +50,7 @@ describe("guide route segment config", () => {
     const pages = pageFiles(GUIDES_DIR)
       .map((file) => path.relative(GUIDES_DIR, file).split(path.sep).join("/"))
       .sort();
-    expect(pages).toEqual([...ISR_PAGES, ...PER_REQUEST_PAGES].sort());
+    expect(pages).toEqual([...ISR_PAGES, ...PER_REQUEST_PAGES.map(([page]) => page)].sort());
   });
 
   it.each(ISR_PAGES)("%s is ISR over the API data window and never caches an outage", (page) => {
@@ -65,9 +64,9 @@ describe("guide route segment config", () => {
     expect(text).not.toMatch(/searchParams/);
   });
 
-  it.each(PER_REQUEST_PAGES)("%s renders per request and never exports an ISR window", (page) => {
+  it.each(PER_REQUEST_PAGES)("%s renders per request and never exports an ISR window", (page, requestBoundary) => {
     const text = source(page);
-    expect(text).toMatch(/^export const dynamic = "force-dynamic";$/m);
     expect(text).not.toMatch(/^export const revalidate\b/m);
+    expect(text).toMatch(requestBoundary);
   });
 });

@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ fetchGuideVideos: vi.fn(), replace: vi.fn(), query: "" }));
+const mocks = vi.hoisted(() => ({ fetchGuideVideos: vi.fn(), connection: vi.fn(async () => {}), replace: vi.fn(), query: "" }));
 
 vi.mock("@/lib/guides/api", () => ({ fetchGuideVideos: mocks.fetchGuideVideos }));
+vi.mock("next/server", () => ({ connection: mocks.connection }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: mocks.replace }),
   usePathname: () => "/guides/videos",
@@ -17,7 +18,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import GuideVideosPage, { dynamic, generateMetadata } from "@/app/guides/videos/page";
+import GuideVideosPage, { generateMetadata } from "@/app/guides/videos/page";
 import { asEightWorkerPatch, FIXTURE_INDEX } from "@/lib/guides/__fixtures__";
 import type { GuideVideo, GuideVideosPayload } from "@/lib/guides/types";
 
@@ -54,13 +55,16 @@ afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
   mocks.fetchGuideVideos.mockReset();
+  mocks.connection.mockClear();
 });
 
 describe("/guides/videos", () => {
   it("renders per request and gives the full library its own canonical metadata", async () => {
     mocks.fetchGuideVideos.mockResolvedValue(ok(payload()));
-    expect(dynamic).toBe("force-dynamic");
-    const metadata = await generateMetadata();
+    const render = generateMetadata();
+    expect(mocks.connection).toHaveBeenCalledOnce();
+    expect(mocks.fetchGuideVideos).not.toHaveBeenCalled();
+    const metadata = await render;
     expect(metadata.title).toEqual({ absolute: "StarCraft II build order videos | SC2 Tools" });
     expect(metadata.alternates?.canonical).toBe("/guides/videos");
     expect(metadata.description).toContain("all build order videos");

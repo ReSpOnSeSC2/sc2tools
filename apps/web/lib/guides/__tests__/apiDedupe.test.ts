@@ -20,6 +20,7 @@ vi.mock("react", async (importOriginal) => {
   }
   return { ...actual, cache: memo };
 });
+vi.mock("next/cache", () => ({ unstable_cache: (read: unknown) => read }));
 
 import { fetchGuideBuild, fetchGuideMatchup, GUIDE_FETCH_TIMEOUT_MS } from "@/lib/guides/api";
 

@@ -1,5 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextResponse, type NextRequest, type NextFetchEvent } from "next/server";
+import { NextResponse, type MiddlewareConfig, type NextRequest, type NextFetchEvent } from "next/server";
 import { lowercaseGuidePath } from "./lib/guides/canonicalPath";
 import { isReportCardPath, isReportCardPreviewPath } from "./lib/instant/reportCardRoute";
 import { isRoomObsPath, ROOM_OBS_PATH } from "./lib/matchRoomRoute";
@@ -76,8 +76,6 @@ const isProtected = createRouteMatcher([
 ]);
 
 const authenticatedMiddleware = clerkMiddleware(async (auth, req) => {
-  const guideRedirect = guideCaseRedirect(req);
-  if (guideRedirect) return guideRedirect;
   const pathname = req.nextUrl.pathname;
   const legacyArchive = legacyReplayArchivePath(pathname);
   const legacyCompare = (pathname === "/app/compare" || pathname === "/app/compare/") && ["a", "b"].some(key =>
@@ -98,6 +96,8 @@ const authenticatedMiddleware = clerkMiddleware(async (auth, req) => {
 export default function middleware(req: NextRequest, event: NextFetchEvent) {
   const statusRedirect = statusHostRedirect(req.url);
   if (statusRedirect) return NextResponse.redirect(statusRedirect, PERMANENT_REDIRECT);
+  const guideRedirect = guideCaseRedirect(req);
+  if (guideRedirect) return guideRedirect;
   const pathname = req.nextUrl.pathname;
   if ((pathname === HUMDINGERS_FILE || isHumdingersBuildFile(pathname)) && req.headers.get("sec-fetch-dest") === "document") {
     return humdingersHostRedirect(req);
@@ -113,14 +113,56 @@ export default function middleware(req: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   matcher: [
-    "/((?!_next|.*\\..*).*)",
-    "/(api|trpc)(.*)",
-    // The general matcher skips dotted paths as static assets. Replay ids may
-    // contain dots, so explicitly run middleware for both replay URL families;
-    // Public archives, opaque preview paths and metadata images stay accessible.
-    "/players/(.*)",
-    "/p/(.*)",
-    // The Humdingers file has a dot too, and it is signed in only.
-    "/play/(.*)",
+    // The public review board uses Clerk's server-rendered SignedIn/SignedOut CTAs.
+    "/reviews",
+    "/app/:path*",
+    "/devices/:path*",
+    "/streaming/:path*",
+    "/builds/new/:path*",
+    "/builds/:path*/edit",
+    "/practice/:path*",
+    "/play/humdingers",
+    "/play/humdingers.html",
+    "/play/builds/:path*",
+    "/welcome/:path*",
+    "/settings/:path*",
+    "/notifications/:path*",
+    "/admin/:path*",
+    "/bot-lab",
+    "/sign-in/:path*",
+    "/sign-up/:path*",
+    "/api/download/agent",
+    // Public opaque previews call auth() and raw IDs need clean return URLs.
+    "/:family(players|p)/:player/replays/:gameId((?!opengraph-image(?:/|$))[^/]+)",
+    // Match Room OBS canonicalizes case and percent-encoded letters.
+    "/:surface((?:[Oo]|%[46][Ff])(?:[Vv]|%[57]6)(?:[Ee]|%[46]5)(?:[Rr]|%[57]2)(?:[Ll]|%[46][Cc])(?:[Aa]|%[46]1)(?:[Yy]|%[57]9))/:room((?:[Mm]|%[46][Dd])(?:[Aa]|%[46]1)(?:[Tt]|%[57]4)(?:[Cc]|%[46]3)(?:[Hh]|%[46]8)(?:-|%2[Dd])(?:[Rr]|%[57]2)(?:[Oo]|%[46][Ff])(?:[Oo]|%[46][Ff])(?:[Mm]|%[46][Dd]))",
+    "/guides/:path((?=[A-Za-z0-9/-]*[A-Z])(?:[PTZptz][Vv][PTZptz]|[Mm][Aa][Pp][Ss])(?:/[A-Za-z0-9-]+)*)",
+    // Only the status hostname needs the site-wide redirect and query stripping.
+    {
+      source: "/((?!_next/|.*\\.).*)",
+      has: [{ type: "host", value: "status\\.sc2tools\\.com" }],
+    },
+    // Public pages use ClerkJS. Keep the server handshake for returning sessions
+    // and Clerk redirects without involving it for anonymous browsing or API reads.
+    {
+      source: "/((?!_next/|api(?:/|$)|status(?:/|$)|overlay(?:/|$)|dock(?:/|$)|balance(?:/|$)|permit(?:/|$)|wrapped(?:/|$)|career(?:/|$)|card(?:/|$)|.*\\.).*)",
+      has: [{ type: "header", key: "cookie", value: ".*(?:__session(?:_[\\w-]+)?=|__client_uat(?:_[\\w-]+)?=[1-9]\\d*|__clerk_handshake(?:_nonce)?=).*" }],
+    },
+    {
+      source: "/((?!_next/|api(?:/|$)|status(?:/|$)|overlay(?:/|$)|dock(?:/|$)|balance(?:/|$)|permit(?:/|$)|wrapped(?:/|$)|career(?:/|$)|card(?:/|$)|.*\\.).*)",
+      has: [{ type: "query", key: "__clerk_handshake" }],
+    },
+    {
+      source: "/((?!_next/|api(?:/|$)|status(?:/|$)|overlay(?:/|$)|dock(?:/|$)|balance(?:/|$)|permit(?:/|$)|wrapped(?:/|$)|career(?:/|$)|card(?:/|$)|.*\\.).*)",
+      has: [{ type: "query", key: "__clerk_handshake_nonce" }],
+    },
+    {
+      source: "/((?!_next/|api(?:/|$)|status(?:/|$)|overlay(?:/|$)|dock(?:/|$)|balance(?:/|$)|permit(?:/|$)|wrapped(?:/|$)|career(?:/|$)|card(?:/|$)|.*\\.).*)",
+      has: [{ type: "query", key: "__clerk_db_jwt" }],
+    },
+    {
+      source: "/((?!_next/|api(?:/|$)|status(?:/|$)|overlay(?:/|$)|dock(?:/|$)|balance(?:/|$)|permit(?:/|$)|wrapped(?:/|$)|career(?:/|$)|card(?:/|$)|.*\\.).*)",
+      has: [{ type: "query", key: "__clerk_redirect_url" }],
+    },
   ],
-};
+} satisfies MiddlewareConfig;
