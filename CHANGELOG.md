@@ -524,6 +524,12 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.4
+
+- Replay Librarian's automatic tidying retries a new replay that another
+  program has open, such as StarCraft II showing it, for up to an hour instead
+  of leaving it unsorted. The Activity log records any replay it skips.
+
 ### Agent 0.27.3
 
 - Pro replays adds five 2026 tournament packs and lets you import browser-downloaded

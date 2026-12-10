@@ -6,19 +6,43 @@ import os
 import queue
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import timezone
 from pathlib import Path
 
 from .player_handle import resolve as resolve_player_handle
 from .recent_games import parse_time
-from .replay_librarian import ReplayLibrarian
+from .replay_librarian import BUSY, TEMPORARY_SKIPS, ReplayLibrarian
 from .replay_librarian_names import ReplayDetails
 from .replay_pipeline import _toon_handle_from_path
 from .state import _STATE_SAVE_LOCK, save_state
 from .uploader.archive_journal import ReplayArchiveJournalError
 
 log = logging.getLogger(__name__)
+# A replay another program holds open (StarCraft II replaying it, a cloud
+# client syncing it) is tried again with backoff instead of being dropped.
+_RETRY_FIRST_SEC = 5.0
+_RETRY_MAX_SEC = 60.0
+_RETRY_WINDOW_SEC = 3600.0
+
+
+class _Waiting:
+    def __init__(self, summary):
+        self.summary = summary
+        self.since = None
+        self.delay = 0.0
+        self.not_before = 0.0
+
+    def defer(self, now):
+        """Schedule the next try; False once the retry window has passed."""
+        if self.since is None:
+            self.since = now
+        elif now - self.since >= _RETRY_WINDOW_SEC:
+            return False
+        self.delay = min(_RETRY_MAX_SEC, self.delay * 2 or _RETRY_FIRST_SEC)
+        self.not_before = now + self.delay
+        return True
 
 
 def _path_key(path):
@@ -165,7 +189,7 @@ class LibrarianRuntime:
                 if path not in waiting and len(waiting) >= self._queue.maxsize:
                     waiting.pop(next(iter(waiting)))
                     log.warning("replay_librarian_auto_waitlist_full")
-                waiting[path] = summary
+                waiting[path] = _Waiting(summary)
             except queue.Empty:
                 pass
             if not self._automatic:
@@ -174,27 +198,50 @@ class LibrarianRuntime:
             watcher = self.watcher()
             if not watcher or not waiting:
                 continue
-            for path, summary in tuple(waiting.items()):
+            for path, entry in tuple(waiting.items()):
                 if self.stopped.is_set():
                     return
-                try:
-                    if self._tidy_one(watcher, path, summary):
-                        waiting.pop(path, None)
-                except (OSError, ValueError, sqlite3.Error, ReplayArchiveJournalError):
-                    log.warning("replay_librarian_auto_failed file=%s", path.name, exc_info=True)
+                if entry.not_before <= time.monotonic() and self._attempt(watcher, path, entry):
                     waiting.pop(path, None)
 
-    def _tidy_one(self, watcher, path, summary):
-        if summary.get("_owner") != self.state.user_id or not path.is_file():
+    def _attempt(self, watcher, path, entry):
+        """Try one queued replay; True once it needs no further tries."""
+        try:
+            reason = self._tidy_one(watcher, path, entry.summary)
+        except (OSError, ValueError, sqlite3.Error, ReplayArchiveJournalError):
+            log.warning("replay_librarian_auto_failed file=%s", path.name, exc_info=True)
             return True
+        if reason is None:
+            return True
+        if reason == BUSY:
+            return False  # Parsing or the private backup finishes on its own; check every pass.
+        if entry.defer(time.monotonic()):
+            if entry.delay == _RETRY_FIRST_SEC:
+                log.info("replay_librarian_auto_retry file=%s reason=%s", path.name, reason)
+            return False
+        log.warning("replay_librarian_auto_gave_up file=%s reason=%s", path.name, reason)
+        return True
+
+    def _tidy_one(self, watcher, path, summary):
+        """Move one synced replay; return why to try again later, or None when finished."""
+        if summary.get("_owner") != self.state.user_id or not path.is_file():
+            return None
         with watcher._roots_lock:
             roots = tuple(root for root in watcher._roots if path.is_relative_to(root))
         if not roots:
-            return True
+            return None
         options = self.engine.options()
         if not options.automatic:
-            return True
+            return None
         plan = self.engine.preview(max(roots, key=lambda root: len(root.parts)), options,
                                    only=path, details=_summary_details(summary))
         result = self.engine.apply(plan)
-        return not any(reason == "Replay is still being processed or backed up" for _, reason in result.skipped)
+        reasons = {reason for _, reason in result.skipped}
+        if BUSY in reasons:
+            return BUSY
+        temporary = sorted(reasons & TEMPORARY_SKIPS)
+        if temporary:
+            return temporary[0]
+        for reason in sorted(reasons):
+            log.warning("replay_librarian_auto_skipped file=%s reason=%s", path.name, reason)
+        return None
