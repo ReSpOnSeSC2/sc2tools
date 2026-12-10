@@ -2,6 +2,17 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.4
+
+### Fixed
+
+- Replay Librarian's automatic tidying no longer leaves a new replay unsorted
+  when another program has it open, such as StarCraft II showing the replay. It
+  tries again for up to an hour and moves the replay once it is free.
+- The Activity log records when automatic tidying waits for an open replay or
+  skips one, and Skipped shows "Open, locked or unavailable" instead of a
+  Windows error code.
+
 ## 0.27.3
 
 ### Added

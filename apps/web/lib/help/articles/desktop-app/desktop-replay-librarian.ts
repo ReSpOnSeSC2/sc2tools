@@ -20,7 +20,7 @@ const article: HelpArticle = {
     ] },
     { type: "paragraph", text: "Replay Librarian keeps every replay. It adds a numbered suffix when two files would get the same name. Open files, online-only placeholders, and files still syncing or backing up appear under Skipped. Once they are available, preview the folder again." },
     { type: "heading", text: "Tidy new replays automatically", anchor: "automatic-tidying" },
-    { type: "paragraph", text: "Turn on **Tidy new replays as they arrive** to organize new games after they sync and finish backing up. The app uses your saved template and folder options inside each watched replay folder. The switch starts off, and you can turn it off any time. Preview changes to save an updated template or folder options." },
+    { type: "paragraph", text: "Turn on **Tidy new replays as they arrive** to organize new games after they sync and finish backing up. The app uses your saved template and folder options inside each watched replay folder. If another program has a new replay open, such as StarCraft II showing it, the app tries again for up to an hour. The switch starts off, and you can turn it off any time. Preview changes to save an updated template or folder options." },
   ],
   related: ["replay-folders", "desktop-app-recent-games", "replay-packs"],
 };
