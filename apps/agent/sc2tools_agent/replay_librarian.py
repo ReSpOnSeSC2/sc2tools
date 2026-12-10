@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .replay_files import CLOUD_PLACEHOLDER_ATTRIBUTES, temporarily_unreadable
+from .replay_files import CLOUD_PLACEHOLDER_ATTRIBUTES, temporarily_unreadable, transient_os_error
 from .replay_librarian_names import (
     DEFAULT_TEMPLATE, EXTENSION, ReplayDetails, file_stem, filename, name_key, validate_template,
 )
@@ -28,6 +28,15 @@ _SHORT_FOLDER_DATE = datetime(2000, 1, 1, tzinfo=timezone.utc)
 _WINDOWS_LOCK_ERRORS = (32, 33)
 _MOVE_RETRY_DELAYS = (0.2, 0.5)
 _NAME_SURROGATE = 0x20000000  # A Windows reparse tag that redirects the path.
+BUSY = "Replay is still being processed or backed up"
+LOCKED = "Open, locked or unavailable"
+# Skips that clear up without the player doing anything: another program has
+# the replay open (StarCraft II showing it, a cloud client syncing it), or it
+# changed between the preview and the move. Automatic tidying retries these.
+TEMPORARY_SKIPS = frozenset({
+    LOCKED, "File changed while reading", "Source changed since preview",
+    "Source content changed since preview", "Destination changed since preview",
+})
 
 
 @dataclass(frozen=True)
@@ -102,7 +111,12 @@ def _check_readable(path: Path):
 
         check_readable(path)
     elif temporarily_unreadable(path):
-        raise OSError("Open, locked or unavailable")
+        raise OSError(LOCKED)
+
+
+def _skip_reason(exc):
+    # One stable reason for "another program holds it" instead of a raw WinError.
+    return LOCKED if transient_os_error(exc) else str(exc)
 
 
 def _retry_sharing_errors(items, attempt, on_error):
@@ -116,7 +130,7 @@ def _retry_sharing_errors(items, attempt, on_error):
                 if delay is not None and getattr(exc, "winerror", None) in _WINDOWS_LOCK_ERRORS:
                     retry.append(item)
                 else:
-                    on_error(item, str(exc))
+                    on_error(item, _skip_reason(exc))
         if not retry:
             return
         time.sleep(delay)
@@ -234,7 +248,7 @@ class ReplayLibrarian:
             nonlocal unchanged
             _check_path(root, source)
             if busy((source,)):
-                raise OSError("Replay is still being processed or backed up")
+                raise OSError(BUSY)
             identity = _file_info(source)
             _check_readable(source)
             item = details if details is not None else self.metadata(source)
@@ -249,7 +263,7 @@ class ReplayLibrarian:
             if target == source:
                 unchanged += 1
             elif busy((source, target)):
-                skipped.append((source, "Replay is still being processed or backed up"))
+                skipped.append((source, BUSY))
             else:
                 digest = _file_sha256(source, identity)
                 directory_names[folder].add(name_key(target.name))
@@ -366,7 +380,7 @@ class ReplayLibrarian:
                 _check_path(root, move.source)
                 _check_path(root, move.target)
                 if busy((move.source, move.target)):
-                    raise OSError("Replay is still being processed or backed up")
+                    raise OSError(BUSY)
                 if _file_info(move.source) != move.identity:
                     raise OSError("Source changed since preview")
                 parent = move.target.parent
@@ -376,7 +390,7 @@ class ReplayLibrarian:
                     raise OSError("Destination changed since preview")
                 available.append(move)
             except (OSError, ValueError) as exc:
-                skipped.append((move.source, str(exc)))
+                skipped.append((move.source, _skip_reason(exc)))
         return available, skipped
 
     def _run(self, root, prepared, skipped, *, undo):

@@ -243,7 +243,7 @@ def test_windows_open_handle_blocks_preview_and_apply(tmp_path):
         for result in (engine.preview(source.parent, options), engine.apply(plan)):
             [(skipped, error)] = result.skipped
             assert skipped == source
-            assert "WinError 32" in error
+            assert error == librarian.LOCKED
     assert engine.apply(plan).changed == 1
 
 
@@ -369,13 +369,75 @@ def test_automatic_tidy_waits_for_private_backup(tmp_path, monkeypatch):
     assert not service.engine.options().automatic
     service.save_options(LibrarianOptions("{map}", short_games=True, automatic=True))
     summary = {"_owner": "owner", "map": "Map", "durationSec": 37}
-    assert not service._tidy_one(watcher, source, summary)
+    assert service._tidy_one(watcher, source, summary) == librarian.BUSY
     assert source.is_file()
     archive._pending.clear()
-    assert service._tidy_one(watcher, source, summary)
+    assert service._tidy_one(watcher, source, summary) is None
     target = root / "ZZZ - Short Games" / "Map.SC2Replay"
     assert target.is_file() and not source.exists()
     assert state.uploaded == {str(target): "uploaded"}
+
+
+def _automatic_service(tmp_path, monkeypatch, root):
+    from sc2tools_agent import replay_librarian_runtime as runtime
+
+    archive = SimpleNamespace(_require_healthy_locked=lambda: None, _pending={}, _lock=threading.RLock())
+    upload = SimpleNamespace(_lock=threading.Lock(), _pending_paths=set(), _archive_journal=archive)
+    watcher = SimpleNamespace(_inflight_lock=threading.Lock(), _inflight=set(), _upload=upload,
+                              _roots_lock=threading.Lock(), _roots=[root])
+    state = SimpleNamespace(user_id="owner", uploaded={}, path_by_game_id={})
+    monkeypatch.setattr(runtime, "save_state", lambda *_args: None)
+    service = LibrarianRuntime(tmp_path / "state", state, lambda: watcher, threading.Event())
+    service.save_options(LibrarianOptions("{map}", automatic=True))
+    return runtime, service, watcher
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing modes")
+def test_automatic_tidy_retries_a_replay_another_program_holds_open(tmp_path, monkeypatch, caplog):
+    root = tmp_path / "replays"
+    source = _replay(root, "Rainfall LE")
+    runtime, service, watcher = _automatic_service(tmp_path, monkeypatch, root)
+    monkeypatch.setattr(librarian, "time", SimpleNamespace(sleep=lambda _delay: None))
+    entry = runtime._Waiting({"_owner": "owner", "map": "Rainfall moved"})
+    caplog.set_level("INFO", logger=runtime.__name__)
+    with source.open("rb"):  # StarCraft II showing the replay, or a cloud client syncing it.
+        assert not service._attempt(watcher, source, entry)
+    assert source.is_file() and entry.delay == runtime._RETRY_FIRST_SEC and entry.not_before > entry.since
+    assert "replay_librarian_auto_retry file=Rainfall LE.SC2Replay reason=Open, locked or unavailable" in caplog.text
+    assert service._attempt(watcher, source, entry)
+    assert (root / "Rainfall moved.SC2Replay").is_file() and not source.exists()
+
+
+def test_automatic_tidy_backs_off_then_gives_up_on_a_lasting_lock(tmp_path, monkeypatch, caplog):
+    root = tmp_path / "replays"
+    source = _replay(root, "Locked")
+    runtime, service, watcher = _automatic_service(tmp_path, monkeypatch, root)
+    clock = [100.0]
+    monkeypatch.setattr(runtime, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    reasons = [librarian.BUSY, librarian.LOCKED]
+    monkeypatch.setattr(service, "_tidy_one", lambda *_args: reasons[0])
+    entry = runtime._Waiting({})
+    assert not service._attempt(watcher, source, entry)
+    assert entry.since is None and entry.not_before == 0.0  # Backups never start the lock window.
+    reasons.pop(0)
+    delays = []
+    while not service._attempt(watcher, source, entry):
+        delays.append(entry.delay)
+        assert entry.not_before == clock[0] + entry.delay
+        clock[0] = entry.not_before
+    assert delays[:5] == [5.0, 10.0, 20.0, 40.0, 60.0] and set(delays[5:]) == {60.0}
+    assert clock[0] - entry.since >= runtime._RETRY_WINDOW_SEC
+    assert "replay_librarian_auto_gave_up file=Locked.SC2Replay reason=Open, locked or unavailable" in caplog.text
+
+
+def test_automatic_tidy_logs_a_lasting_skip_instead_of_retrying(tmp_path, monkeypatch, caplog):
+    root = tmp_path / "replays"
+    source = _replay(root, "Linked")
+    _runtime, service, watcher = _automatic_service(tmp_path, monkeypatch, root)
+    monkeypatch.setattr(service.engine, "apply",
+                        lambda _plan: librarian.MoveResult(0, ((source, "Linked folders are skipped"),)))
+    assert service._tidy_one(watcher, source, {"_owner": "owner", "map": "Map"}) is None
+    assert "replay_librarian_auto_skipped file=Linked.SC2Replay reason=Linked folders are skipped" in caplog.text
 
 
 def test_fixture_metadata_is_read_in_a_temporary_folder(tmp_path):
