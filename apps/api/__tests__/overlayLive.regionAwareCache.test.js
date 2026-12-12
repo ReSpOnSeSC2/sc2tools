@@ -113,12 +113,10 @@ describe("OverlayLiveService — region-aware enrichment cache", () => {
       envelope({ region: "EU", name: "Maru" }),
     );
 
-    expect(naOut.streamerHistory).toBeDefined();
-    expect(euOut.streamerHistory).toBeDefined();
-    // The opponents lookup picks the row with the most encounters
-    // when only displayName is available — both regions have a Maru
-    // row, the cache key must isolate them. The key insight is the
-    // cache map size: two distinct keys, not one.
+    expect(naOut.streamerHistory.headToHead).toEqual({ wins: 5, losses: 1 });
+    expect(euOut.streamerHistory.headToHead).toEqual({ wins: 0, losses: 4 });
+    // Each region keeps its own name match even when another server's
+    // namesake has more encounters.
     expect(svc._enrichmentCache.size).toBe(2);
     const keys = Array.from(svc._enrichmentCache.keys());
     expect(keys.some((k) => k.includes("region:NA"))).toBe(true);

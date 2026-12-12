@@ -858,6 +858,7 @@ release preparation, not a signed or published 0.24.9 installer.
 
 ### Fixed
 
+- The Companion and OBS overlay now count wins and losses from synced replays across all races when you face a repeat opponent. A late profile lookup can no longer bring back the previous match's score. If the account is uncertain, the Companion marks a name-based record with ≈.
 - Base Maps veto suggestions on all matchups by default, because ladder vetoes apply against every opponent race, and rank them by sample-adjusted win rate instead of the lower Wilson bound, which favored vetoing short winning runs. Only maps below your pool average are suggested, so a sparse sample can show fewer suggestions than the veto count and says why. The suggestion now names the matchup it was ranked on.
 - Keep the Opponents quick-view selection and phone sort menu in sync. Lost to most highlights its loss ranking, All opponents restores newest first, and the phone menu includes Wins and Losses.
 - Keep the mobile Macro timeline and both army compositions at a fixed 50% overview, with full-size timeline controls and a compact header. Remove zoom controls and keep metric choices on one horizontally scrollable row.

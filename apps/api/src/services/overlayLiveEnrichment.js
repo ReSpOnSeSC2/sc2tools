@@ -56,6 +56,7 @@ const { regionFromToonHandle } = require("../util/regionFromToonHandle");
  * untouched, and every value is runtime-checked before use.
  *
  * @typedef {{
+ *   gameKey?: unknown,
  *   players?: unknown,
  *   map?: unknown,
  *   user?: { name?: unknown, race?: unknown } | null,
@@ -239,12 +240,12 @@ function buildEnrichmentKey(parts) {
  *     opponentPulseCharacterId?: string|number|null,
  *     myRace?: string,
  *     opponentToonHandle?: string|null,
- *     forecastContext?: {map?:unknown}
+ *     forecastContext?: {map?:unknown, region?:string}
  *   ) => Promise<object|null>,
  *   scoutingIdentities?: import('./scoutingIdentities').ScoutingIdentitiesService|null,
  * }} service the ``OverlayLiveService`` instance, used
  *   for its ``buildFromOpponentName`` method.
- * @param {Map<string, {payload: object|null, ts: number}>} cache
+ * @param {Map<string, {payload: object|null, ts: number, gameKey?: string|null}>} cache
  *   The LRU cache map owned by the service.
  * @param {number} ttlMs
  * @param {number} maxSize
@@ -277,10 +278,14 @@ async function enrichEnvelope(
   // missing-id envelope into the same cache slot. Only treat the
   // Pulse id as present when the field was non-null AND the
   // numeric coercion produced a finite value.
-  const rawPcid = profile ? profile.pulse_character_id : null;
+  // The agent includes its best guess even when several namesakes tied.
+  // Only a confident id (or a legacy profile without a confidence field)
+  // may select an exact record, notes or the Pulse cache entry.
+  const rawPcid = profile && (profile.confidence === undefined || profile.confidence === 1)
+    ? profile.pulse_character_id : null;
   const pulseCharacterId =
     rawPcid !== null && rawPcid !== undefined
-      && Number.isFinite(Number(rawPcid))
+      && Number.isSafeInteger(Number(rawPcid)) && Number(rawPcid) > 0
       ? Number(rawPcid)
       : null;
   // Pull the raw toon_handle off the envelope so ``buildFromOpponentName``
@@ -299,6 +304,7 @@ async function enrichEnvelope(
   const myRace = pickStreamerRace(envelope);
   const region = pickEnvelopeRegion(opp, profile);
 
+  const gameKey = typeof envelope.gameKey === "string" ? envelope.gameKey : null;
   const baseKey = buildEnrichmentKey({
     userId,
     pulseCharacterId,
@@ -306,18 +312,17 @@ async function enrichEnvelope(
     race,
     region,
     myRace,
-  });
+  }) + (toonHandle && pulseCharacterId === null ? `|toon:${toonHandle}` : "");
   const map = typeof envelope.map === "string" ? envelope.map.trim().slice(0, 200) : "";
   const mapKey = map ? `|map:${JSON.stringify(map)}` : "";
   const currentKey = () => baseKey + mapKey + (service.scoutingIdentities
     ? `|group:${JSON.stringify(service.scoutingIdentities.cacheKey(userId, pulseCharacterId === null ? null : String(pulseCharacterId), toonHandle))}` : "");
   const key = currentKey();
   const now = Date.now();
-  // First envelope of a new gameKey skips the cache check — every
-  // other tick uses it. The result is still cached below so the
-  // remaining 1 Hz ticks of this match stay cheap.
+  // Loading may populate only the name key. A later resolved profile
+  // must not reuse the previous game's Pulse entry or pending lookup.
   const hit = isFirstForGameKey ? null : cache.get(key);
-  if (hit && now - hit.ts < ttlMs) {
+  if (hit && hit.gameKey === gameKey && now - hit.ts < ttlMs) {
     // LRU touch.
     cache.delete(key);
     cache.set(key, hit);
@@ -334,7 +339,7 @@ async function enrichEnvelope(
         pulseCharacterId,
         myRace || undefined,
         toonHandle,
-        { map },
+        { map, ...(region ? { region } : {}) },
       );
     } catch {
       // Best-effort enrichment — never block the broker on a Mongo blip.
@@ -342,7 +347,7 @@ async function enrichEnvelope(
     }
   };
   const coordinated = coordinator
-    ? await coordinator.run(`${baseKey}${mapKey}|visibility:${revision.id}`, compute)
+    ? await coordinator.run(`${baseKey}${mapKey}|game:${JSON.stringify(gameKey)}|visibility:${revision.id}`, compute)
     : { admitted: true, value: await compute() };
   // Capacity shedding is deliberately not cached. A later 1 Hz tick can
   // retry after one of the bounded lanes becomes available.
@@ -351,7 +356,7 @@ async function enrichEnvelope(
   const history = coordinated.value;
   // Cache even null results so a Pulse-miss / unknown-opponent case
   // doesn't repeatedly hit the aggregation.
-  cache.set(currentKey(), { payload: history || null, ts: now });
+  cache.set(currentKey(), { payload: history || null, ts: now, gameKey });
   if (cache.size > maxSize) {
     // Drop the oldest entry (Map iteration order is insertion order).
     const oldest = cache.keys().next().value;

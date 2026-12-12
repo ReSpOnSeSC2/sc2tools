@@ -9,6 +9,7 @@ const {
   invalidateAllEnrichment,
 } = require("./overlayLiveEnrichment");
 const aggregations = require("./overlayLiveAggregations");
+const { nameMatch, replayRecord } = require("./overlayOpponentRecord");
 const {
   CHEESE_ALERT_THRESHOLD,
   MIN_TENDENCY_GAMES,
@@ -223,7 +224,7 @@ class OverlayLiveService {
      * 5-minute TTL — long enough to survive a typical match, short
      * enough that a streamer who steps away and comes back doesn't
      * see stale H2H if they played the same opponent twice in a row.
-     * @type {Map<string, {payload: object|null, ts: number}>}
+     * @type {Map<string, {payload: object|null, ts: number, gameKey?: string|null}>}
      */
     this._enrichmentCache = new Map();
     this._enrichmentTtlMs = 5 * 60 * 1000;
@@ -285,11 +286,8 @@ class OverlayLiveService {
     if (Number.isFinite(Number(opp?.mmr))) payload.oppMmr = Number(opp.mmr);
     if (Number.isFinite(Number(game.myMmr))) payload.myMmr = Number(game.myMmr);
 
-    // Head-to-head from the opponents row, when the agent supplied a
-    // pulseId. The opponents row is the cheap pre-aggregated counter;
-    // a falsy lookup just means we skip the H2H/Rival/Rematch widgets
-    // for this payload, never blocks the broadcast.
-    let oppRow = opp?.pulseId
+    // Look up the opponent for account links, notes and fallback counters.
+    const oppRow = opp?.pulseId
       ? await this.db.opponents
           .findOne(
             { userId, pulseId: opp.pulseId },
@@ -313,8 +311,8 @@ class OverlayLiveService {
       : null;
 
     const linked = oppRow && this.scoutingIdentities ? await this.scoutingIdentities.resolve(userId, oppRow) : null;
-    if (linked && oppRow) oppRow = { ...oppRow, wins: linked.wins, losses: linked.losses, gameCount: linked.gameCount };
     const historyOpp = { ...opp, ...(linked ? { pulseIds: linked.pulseIds, characterIds: linked.characterIds } : {}) };
+    const record = await replayRecord(this.db.games, userId, { ...oppRow, ...historyOpp }) || linked || oppRow;
     if (linked && linked.mergedAccounts > 1) { payload.alsoPlaysAs = linked.alsoPlaysAs; payload.mergedAccounts = linked.mergedAccounts; }
 
     // This payload goes to every overlay token and the chat bot's cache:
@@ -328,16 +326,16 @@ class OverlayLiveService {
     // the overlay can label the bars with the real identity.
     if (oppRow?.revealedName) payload.oppRevealedName = oppRow.revealedName;
 
-    if (oppRow) {
-      const wins = Number(oppRow.wins) || 0;
-      const losses = Number(oppRow.losses) || 0;
+    if (record) {
+      const wins = Number(record.wins) || 0;
+      const losses = Number(record.losses) || 0;
       payload.headToHead = { wins, losses };
       // Rival = repeat opponent (≥3 prior encounters). The widget
       // hides itself for casual one-off opponents — only flag the row
       // once the streamer has crossed paths enough to justify the
       // panel real estate.
-      const games = Number(oppRow.gameCount) || wins + losses;
-      const starred = this.rivals ? await this.rivals.isStarred(userId, oppRow).catch(() => false) : false;
+      const games = Number(record.gameCount) || wins + losses;
+      const starred = this.rivals && oppRow ? await this.rivals.isStarred(userId, oppRow).catch(() => false) : false;
       if (games >= 3 || starred) {
         payload.rival = {
           name: opp?.displayName || undefined,
@@ -346,9 +344,8 @@ class OverlayLiveService {
         };
       }
       // Rematch = same opponent within the last 24h, more than once.
-      const lastSeen = oppRow.lastSeen
-        ? new Date(oppRow.lastSeen).getTime()
-        : null;
+      const at = record.lastSeen ?? oppRow?.lastSeen;
+      const lastSeen = at ? new Date(at).getTime() : null;
       if (
         lastSeen !== null
         && games >= 2
@@ -515,7 +512,7 @@ class OverlayLiveService {
    * Three-tier opponent-row lookup:
    *   * Tier A — ``pulseCharacterId`` (most stable; survives toon_handle rotation).
    *   * Tier B — ``pulseId`` (toon_handle) — covers pre-SC2Pulse rows.
-   *   * Tier C — ``displayNameSample`` + race disambiguation (legacy fallback).
+   *   * Tier C — display name narrowed by region and race (approximate).
    *
    * @param {string} userId
    * @param {string} opponentName
@@ -523,7 +520,7 @@ class OverlayLiveService {
    * @param {string|number|null} [opponentPulseCharacterId]
    * @param {string} [myRace]
    * @param {string|null} [opponentToonHandle]
- * @param {{map?:unknown}} [forecastContext]
+   * @param {{map?:unknown,region?:string}} [forecastContext]
    * @returns {Promise<object|null>}
    */
   async buildFromOpponentName(
@@ -564,6 +561,7 @@ class OverlayLiveService {
       pulseCharacterId: 1,
       displayNameSample: 1,
       race: 1,
+      region: 1,
       mmr: 1,
       gameCount: 1,
       wins: 1,
@@ -605,37 +603,26 @@ class OverlayLiveService {
         .catch(() => null);
       if (oppRow) oppRow.matchedBy = "toon_handle";
     }
-    // Tier C — by displayNameSample + race disambiguation. Last-resort
-    // for legacy pre-Pulse agents and the unresolved-identity case;
-    // race breaks the common display-name collision (multiple
-    // barcodes / players sharing a name across races).
-    if (!oppRow) {
+    // The game write can succeed even when the opponent metadata write
+    // failed. Check the confirmed account before trying a namesake.
+    const directRecord = !oppRow && (opponentToonHandle || pcidString)
+      ? await replayRecord(this.db.games, userId, { pulseId: opponentToonHandle, pulseCharacterId: pcidString })
+      : null;
+    // Tier C — one approximate name match, narrowed by server and race.
+    if (!oppRow && !directRecord) {
       const candidates = await this.db.opponents
         .find({ userId, displayNameSample: opponentName }, { projection })
         .toArray()
         .catch(() => []);
-      if (candidates.length > 0) {
-        const oppInitial = opponentRace
-          ? String(opponentRace).charAt(0).toUpperCase()
-          : null;
-        const raceMatches = oppInitial
-          ? candidates.filter((c) => {
-              const r = typeof c.race === "string" ? c.race.charAt(0).toUpperCase() : "";
-              return r === oppInitial;
-            })
-          : [];
-        const pool = raceMatches.length > 0 ? raceMatches : candidates;
-        pool.sort(
-          (a, b) => (Number(b.gameCount) || 0) - (Number(a.gameCount) || 0),
-        );
-        oppRow = pool[0];
-        if (oppRow) oppRow.matchedBy = "display_name";
-      }
+      oppRow = nameMatch(candidates, opponentRace, forecastContext.region);
+      if (oppRow) oppRow.matchedBy = "display_name";
     }
 
     const linked = oppRow && oppRow.matchedBy !== "display_name" && this.scoutingIdentities
       ? await this.scoutingIdentities.resolve(userId, oppRow) : null;
-    if (linked) oppRow = { ...oppRow, wins: linked.wins, losses: linked.losses, gameCount: linked.gameCount };
+    const record = oppRow
+      ? await replayRecord(this.db.games, userId, linked || oppRow) || linked || oppRow
+      : directRecord;
     if (linked && linked.mergedAccounts > 1) { payload.alsoPlaysAs = linked.alsoPlaysAs; payload.mergedAccounts = linked.mergedAccounts; }
 
     // Notes belong to the exact toon identity the streamer edited. When
@@ -666,14 +653,14 @@ class OverlayLiveService {
     }
     payload.opponentNotesWritable = Boolean(oppRow && payload.opponentIdentityMatched && oppRow.pulseId === notePulseId);
 
-    if (oppRow) {
-      const wins = Number(oppRow.wins) || 0;
-      const losses = Number(oppRow.losses) || 0;
+    if (record) {
+      const wins = Number(record.wins) || 0;
+      const losses = Number(record.losses) || 0;
       payload.headToHead = { wins, losses };
       // SC2Pulse "revealed" identity behind a barcode, when we've
       // captured it for this opponent. Lets the pre-game scouting card
       // label the bars with the real name.
-      if (oppRow.revealedName) payload.oppRevealedName = oppRow.revealedName;
+      if (oppRow?.revealedName) payload.oppRevealedName = oppRow.revealedName;
       // Last-observed MMR from the opponents row. The post-game card
       // surfaces ``oppMmr`` from the just-uploaded game; pre-game we
       // fall back to the most recent value the agent stamped on this
@@ -683,24 +670,23 @@ class OverlayLiveService {
       // SC2Pulse's ``profile.mmr`` first (it is the opponent's current
       // season rating) and only reads this stored value when Pulse has
       // none — a row stamped weeks ago can be hundreds of points off.
-      if (Number.isFinite(Number(oppRow.mmr))) {
+      if (oppRow && Number.isFinite(Number(oppRow.mmr))) {
         payload.oppMmr = Number(oppRow.mmr);
       }
-      const games = Number(oppRow.gameCount) || wins + losses;
+      const games = Number(record.gameCount) || wins + losses;
       // Same RIVAL / FAMILIAR threshold as buildFromGame (3+ prior
       // encounters) so the pre-game card flags repeat opponents the
       // same way the post-game card does.
-      const starred = this.rivals && oppRow.matchedBy !== "display_name" ? await this.rivals.isStarred(userId, oppRow).catch(() => false) : false;
+      const starred = this.rivals && oppRow && oppRow.matchedBy !== "display_name" ? await this.rivals.isStarred(userId, oppRow).catch(() => false) : false;
       if (games >= 3 || starred) {
         payload.rival = {
-          name: oppRow.displayNameSample || opponentName,
+          name: oppRow?.displayNameSample || opponentName,
           headToHead: { wins, losses },
           ...(starred ? { starred: true } : {}),
         };
       }
-      const lastSeen = oppRow.lastSeen
-        ? new Date(oppRow.lastSeen).getTime()
-        : null;
+      const at = record.lastSeen ?? oppRow?.lastSeen;
+      const lastSeen = at ? new Date(at).getTime() : null;
       // Pre-game rematch flag: same opponent within 24 h, prior
       // encounters >= 2. ``lastResult`` is unknown pre-game (we
       // haven't played the current match yet) so the widget renders
