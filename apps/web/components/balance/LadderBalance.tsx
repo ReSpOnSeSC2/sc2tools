@@ -30,7 +30,22 @@ function LoadingBalance() {
 }
 
 function CurrentBalance({ bundle }: { bundle: BalanceBundle }) {
-  const [selected, setSelected] = useState("");
+  // This component mounts only after the client loads the snapshot.
+  const [selected, setSelected] = useState(() => new URL(window.location.href).searchParams.get("tier") ?? "");
+  useEffect(() => {
+    function syncTierFromLocation() {
+      setSelected(new URL(window.location.href).searchParams.get("tier") ?? "");
+    }
+    window.addEventListener("popstate", syncTierFromLocation);
+    return () => window.removeEventListener("popstate", syncTierFromLocation);
+  }, []);
+
+  function changeTier(key: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tier", key);
+    window.history.replaceState(window.history.state, "", url);
+    setSelected(key);
+  }
   const tier = selectBalanceTier(bundle, selected);
   if (!tier) return null;
   const snapshotDate = new Date(bundle.asOf);
@@ -45,7 +60,7 @@ function CurrentBalance({ bundle }: { bundle: BalanceBundle }) {
         </div>
         <div className="w-full sm:w-52">
           <label htmlFor="balance-tier" className="mb-1 block text-caption font-semibold text-text">Ladder tier</label>
-          <Select id="balance-tier" selectSize="lg" value={balanceTierKey(tier)} onChange={event => setSelected(event.target.value)}>
+          <Select id="balance-tier" selectSize="lg" value={balanceTierKey(tier)} onChange={event => changeTier(event.target.value)}>
             {bundle.tiers.map(option => (
               <option key={balanceTierKey(option)} value={balanceTierKey(option)}>{balanceTierLabel(option)}</option>
             ))}
