@@ -87,7 +87,8 @@ test("server grouping off uses only the current account and keeps notes exact-to
   await db.users.insertOne({ userId: "owner", preferences: { opponentScouting: { groupByPlayer: false } } });
   await db.opponentNotes.insertMany([{ userId: "owner", pulseId: main.pulseId, notes: "Current account note" }, { userId: "owner", pulseId: alt.pulseId, notes: "Never inherit this note" }]);
   const payload = await live.buildFromOpponentName("owner", "Main", "Zerg", "101", "Protoss", main.pulseId);
-  expect(payload.headToHead).toEqual({ wins: 2, losses: 1 });
+  // Main's game-0, game-1 and game-2 are loss, win, loss despite its stale 2–1 counter.
+  expect(payload.headToHead).toEqual({ wins: 1, losses: 2 });
   expect(payload.openingForecast.sampleSize).toBe(3); expect(payload.alsoPlaysAs).toBeUndefined();
   expect(payload.opponentNotes.text).toBe("Current account note");
   const profile = await dossier.get("owner", main.pulseId, { mergeLinked: true });

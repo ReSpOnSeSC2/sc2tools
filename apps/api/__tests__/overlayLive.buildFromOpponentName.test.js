@@ -68,6 +68,12 @@ describe("services/overlayLive.buildFromOpponentName (pre-game enrichment)", () 
     });
     const now = Date.now();
     await db.games.insertMany([
+      // The other three meetings count toward lifetime W–L only.
+      ...["Victory", "Victory", "Defeat"].map((result, i) => ({
+        userId: "u1", gameId: "offrace-" + i, result, myRace: "Zerg",
+        date: new Date(now - 10000 - i * 1000),
+        opponent: { race: "Terran", pulseId: "1-S2-1-future-toon", displayName: "Future" },
+      })),
       {
         userId: "u1",
         gameId: "h-0",
@@ -158,6 +164,38 @@ describe("services/overlayLive.buildFromOpponentName (pre-game enrichment)", () 
     expect(p.durationSec).toBeUndefined();
     expect(p.mmrChangeBetweenStarts).toBeUndefined();
     expect(p.map).toBeUndefined();
+  });
+
+  test("counts eligible replays once across identity keys and respects result corrections", async () => {
+    const opponent = { pulseId: "2-S2-1-33", pulseCharacterId: "77", displayName: "Same", race: "Zerg" };
+    const game = { userId: "u1", gameId: "one", date: new Date(), result: "Defeat", myRace: "Protoss", opponent };
+    await db.opponents.insertOne({ userId: "u1", ...opponent, displayNameSample: "Same", gameCount: 1, wins: 0, losses: 1 });
+    await db.games.insertMany([
+      game,
+      { ...game, gameId: "two", opponent: { ...opponent, pulseId: "2-S2-1-44" } },
+      { ...game, gameId: "tie", result: "Tie" },
+      { ...game, gameId: "other-owner", userId: "u2" },
+      { ...game, gameId: "namesake", opponent: { ...opponent, pulseId: "2-S2-1-99", pulseCharacterId: "99" } },
+      ...["excluded", "_deleted", "_deletionPending", "isResumedFromReplay"].map(flag =>
+        ({ ...game, gameId: flag, [flag]: true })),
+    ]);
+    const read = () => svc.buildFromOpponentName("u1", "Same", "Zerg", 77, "Protoss", opponent.pulseId);
+    expect((await read()).headToHead).toEqual({ wins: 0, losses: 2 });
+    await db.games.updateOne({ userId: "u1", gameId: "one" }, { $set: { result: "Victory" } }, { upsert: true });
+    expect((await read()).headToHead).toEqual({ wins: 1, losses: 1 });
+    await db.games.updateMany({ userId: "u1" }, { $set: { excluded: true } });
+    expect((await read()).headToHead).toEqual({ wins: 0, losses: 0 });
+  });
+
+  test("the confirmed account's replays win over a namesake when its opponent row is missing", async () => {
+    await db.opponents.insertOne({ userId: "u1", pulseId: "2-S2-1-123", displayNameSample: "Same", wins: 0, losses: 1 });
+    const opponent = { pulseId: "2-S2-1-456", displayName: "Same", race: "Terran" };
+    const game = { userId: "u1", gameId: "one", date: new Date(), result: "Victory", myRace: "Protoss", opponent };
+    await db.games.insertOne(game);
+    const card = await svc.buildFromOpponentName("u1", "Same", "Terran", null, "Protoss", opponent.pulseId);
+    expect(card.headToHead).toEqual({ wins: 1, losses: 0 });
+    expect(card.opponentNotesWritable).toBe(false);
+    expect((await svc.buildFromGame("u1", game)).headToHead).toEqual(card.headToHead);
   });
 
   test("loads the exact opponent note and read-aloud preference for the resolved toon identity", async () => {

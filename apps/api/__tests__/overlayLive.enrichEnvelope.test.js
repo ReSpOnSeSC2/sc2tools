@@ -95,6 +95,49 @@ describe("services/overlayLive.enrichEnvelope (cached merge)", () => {
     expect(out).toBe(env);
   });
 
+  test("a guessed Pulse id cannot pin a namesake's 0-1 record over four rematches", async () => {
+    const local = { userId: "u1", pulseId: "2-S2-1-123", pulseCharacterId: "123",
+      displayNameSample: "Future", race: "Terran", wins: 0, losses: 1, gameCount: 1 };
+    await db.opponents.insertMany([
+      { ...local, pulseId: "1-S2-1-456", pulseCharacterId: "456" },
+      local,
+    ]);
+    const opponent = { displayName: "Future", race: "Terran", pulseId: local.pulseId };
+    await db.games.insertMany(["Victory", "Defeat", "Loss", "Win"].map((result, i) => ({
+      userId: "u1", gameId: "game-" + i, date: new Date(Date.now() - i * 1000), result,
+      myRace: "Protoss", opponent: { ...opponent, ...(i === 0 ? { race: "Protoss" } : {}) },
+    })));
+    const lookup = confidence => svc.enrichEnvelope("u1", envelope({ opponent: {
+      name: "Future", race: "Terran", profile: { pulse_character_id: 456, confidence, region: "EU" },
+    } }));
+    const exact = await lookup(1);
+    expect(exact.streamerHistory.headToHead).toEqual({ wins: 0, losses: 1 });
+    const { streamerHistory: history } = await lookup(0.4);
+    expect(history.opponentIdentityMatched).toBe(false);
+    expect(history.opponentPulseId).toBeUndefined();
+    expect(history.opponentNotesWritable).toBe(false);
+    expect(history.headToHead).toEqual({ wins: 2, losses: 2 });
+    expect(history.rival.headToHead).toEqual(history.headToHead);
+    expect(history.recentGames).toHaveLength(3);
+  });
+
+  test("a rematch refreshes the resolved profile even if its loading tick only had a name", async () => {
+    const opponent = { displayName: "Future", race: "Terran", pulseId: "2-S2-1-123", pulseCharacterId: "123" };
+    const profile = { pulse_character_id: 123, confidence: 1, region: "EU" };
+    const match = gameKey => envelope({ gameKey, opponent: { name: "Future", race: "Terran", profile } });
+    await db.opponents.insertOne({ userId: "u1", ...opponent, displayNameSample: "Future", wins: 0, losses: 1, gameCount: 1 });
+    const game = { userId: "u1", gameId: "first", date: new Date(), result: "Defeat", myRace: "Protoss", opponent };
+    await db.games.insertOne({ ...game });
+    const before = await svc.enrichEnvelope("u1", match("second"));
+    expect(before.streamerHistory.headToHead).toEqual({ wins: 0, losses: 1 });
+    const rematch = { ...game, gameId: "second", result: "Victory" };
+    await db.games.insertOne(rematch);
+    await svc.enrichEnvelope("u1", envelope({ gameKey: "third" }));
+    const after = await svc.enrichEnvelope("u1", match("third"));
+    expect(after.streamerHistory.headToHead).toEqual({ wins: 1, losses: 1 });
+    expect((await svc.buildFromGame("u1", rematch)).headToHead).toEqual(after.streamerHistory.headToHead);
+  });
+
   test("prefers authoritative user.race over a conflicting raw player row", async () => {
     const out = await svc.enrichEnvelope("u1", envelope({
       user: { name: "ReSpOnSe", race: "Zerg" },
