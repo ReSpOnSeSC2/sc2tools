@@ -170,7 +170,7 @@ describe("GET /v1/chatbot/:token/*", () => {
       mmr: 4200,
       lastSeen: new Date(Date.now() - 24 * 60 * 60 * 1000),
     });
-    await db.games.insertOne({
+    const latest = {
       userId,
       gameId: "g-prior-1",
       date: new Date(Date.now() - 24 * 60 * 60 * 1000),
@@ -186,7 +186,14 @@ describe("GET /v1/chatbot/:token/*", () => {
         pulseCharacterId: "777",
         mmr: 4200,
       },
-    });
+    };
+    // Seed all three encounters behind the 2–1 record. Goldenaura
+    // stays the most recent game for the separate last-meeting line.
+    await db.games.insertMany([
+      latest,
+      { ...latest, gameId: "g-prior-2", date: new Date(+latest.date - 86400000), result: "Defeat", map: "Lightshade" },
+      { ...latest, gameId: "g-prior-3", date: new Date(+latest.date - 172800000), map: "Ghost River" },
+    ]);
     // Publish the agent's live envelope the same way POST /v1/agent/live
     // does — broker.publish() — and wait for the async enrichment
     // (streamerHistory) to replace the cached envelope.
