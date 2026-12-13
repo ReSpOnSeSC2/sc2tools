@@ -627,6 +627,11 @@ function GameMobileCard({
               <span>
                 me: <span className="text-text [overflow-wrap:anywhere]">{game.my_build || "—"}</span>
                 {game.build_planned === true && game.my_build ? <PlannedBadge detected={game.detected_build} className="ml-1 align-middle" /> : null}
+                {game.build_planned && game.my_build && game.detected_build && game.detected_build !== game.my_build ? (
+                  <span aria-hidden="true" className="mt-1 block [overflow-wrap:anywhere]">
+                    Detected · {game.detected_build}
+                  </span>
+                ) : null}
               </span>
               <span>
                 len:{" "}

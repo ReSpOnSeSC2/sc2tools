@@ -165,19 +165,16 @@ def server_has_declaration(
     )
 
 
-def preselection(
-    card: PostgameCard,
-    *,
-    roll: Optional[BuildRef],
-    options: Optional[BuildOptions],
-) -> Preselection:
+def preselection(card: PostgameCard) -> Preselection:
     """What an untouched end card selects, strongest signal first.
 
     1. The pick this agent made at loading, when the server lacks it
        (the declare never reached the cloud): reason ``declared``.
     2. Once the replay is in: the server's suggestion (it already folds
        in the randomizer roll and whether the replay deviated from it).
-    3. Before the replay: the randomizer roll, then the matchup's usual.
+
+    Before upload the usual build and roll are row badges only. Confirm
+    would otherwise save a guess as a plan before the detector can run.
     """
     declared = card.local_declared
     server = card.server
@@ -195,10 +192,6 @@ def preselection(
             suggestion.passed_rules,
             suggestion.rule_count,
         )
-    if roll is not None:
-        return Preselection(roll.key, "randomizer")
-    if options is not None and options.usual_key and options.find(options.usual_key):
-        return Preselection(options.usual_key, "usual")
     return NO_PRESELECTION
 
 

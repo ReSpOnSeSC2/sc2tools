@@ -719,8 +719,8 @@ class PostgameCardModel:
     fill the prompt, with notes, **Change build** and **Done**.
 
     When ``touched`` is true the player has interacted with the card:
-    the view keeps the selection and notes text its widgets hold and only
-    refreshes the other fields.
+    the view keeps any selected build and notes. An empty selection can
+    still receive the first replay suggestion while the player takes notes.
 
     Once the replay is in, ``opponent`` adds the "Opponent's build" row
     and ``can_add_build`` enables **Add new build…** under each list.

@@ -225,6 +225,23 @@ class TestPvtPhoenixHallucinationRegression:
         assert result != "PvT - Phoenix Opener"
         assert result != "PvT - Phoenix into Robo"
 
+    @pytest.mark.parametrize(("first", "second", "expected"), [
+        ("BlinkTech", "Charge", "PvT - 2 Gate Blink (Fast 3rd Nexus)"),
+        ("Charge", "BlinkTech", "PvT - Charge First (Fast 3rd Nexus)"),
+    ])
+    def test_twilight_first_with_unflagged_scouts(self, detector, first, second, expected):
+        # Washout LE opening, plus the same build with reversed upgrades.
+        # Neither Phoenix carried a hallucination flag in the replay.
+        events = [
+            _building("Nexus", 0), _building("Gateway", 39), _building("Nexus", 81),
+            _building("CyberneticsCore", 100), _building("TwilightCouncil", 160),
+            _unit("Sentry", 167), _unit("Phoenix", 169), _building("Gateway", 190),
+            _building("Nexus", 228), _building("RoboticsFacility", 242),
+            _unit("Phoenix", 244), _building("Gateway", 259),
+            _upgrade(first, 322), _upgrade(second, 411),
+        ]
+        assert detector.detect_my_build("vs Terran", events) == expected
+
     def test_pvt_phoenix_opener_returned_with_real_stargate(self, detector):
         events = [
             _building("Nexus", 0),

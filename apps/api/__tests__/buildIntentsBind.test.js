@@ -353,7 +353,7 @@ describe("build check-in ingest bind", () => {
 
   test("a randomizer roll the replay agrees with is the pending suggestion", async () => {
     const user = await newUser();
-    const game = ingestGame(15);
+    const game = ingestGame(15, { buildLog: ["[0:40] Gateway", "[2:40] Stargate", "[3:25] Stargate"] });
     const gameKey = keyFor(game);
     await register(user, gameKey);
     await h.db.buildIntentLive.updateOne(
@@ -372,6 +372,25 @@ describe("build check-in ingest bind", () => {
       .set("authorization", user.web)
       .expect(200);
     expect(state.body.randomizerDeviated).toBe(false);
+  });
+
+  test("a scouting Phoenix cannot revive an unsupported roll on ingest or in the queue", async () => {
+    const user = await newUser();
+    const game = ingestGame(115, { buildLog: [
+      "[0:40] Gateway", "[2:40] TwilightCouncil", "[2:47] Sentry", "[2:49] Phoenix",
+    ] });
+    const gameKey = keyFor(game);
+    await register(user, gameKey);
+    await h.db.buildIntentLive.updateOne(
+      { userId: user.userId, gameKey },
+      { $set: { randomizer: { ...PHOENIX_REF, at: new Date(), verifiedPool: true } } },
+    );
+    await upload(user, game);
+    expect((await gameRow(user, game.gameId)).buildIntent).toMatchObject({
+      status: "pending", randomizer: PHOENIX_REF, suggestion: null,
+    });
+    const queue = await request(h.app).get("/v1/build-intents/pending").set("authorization", user.web).expect(200);
+    expect(queue.body.items[0]).toMatchObject({ gameId: game.gameId, suggestion: null, randomizerDeviated: true });
   });
 
   test("a roll the replay deviated from is flagged and the detected build suggested", async () => {
