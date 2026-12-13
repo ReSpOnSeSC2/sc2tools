@@ -12,7 +12,7 @@ const article: HelpArticle = {
   body: [
     { type: "heading", text: "Add a clip to the Clip Wall", anchor: "clip-wall" },
     { type: "steps", items: [
-      "Choose [Add a clip](/clip-wall#add-clip) on the Clip Wall and sign in if prompted.",
+      "Choose [Add a clip](/clip-wall?add=1) on the Clip Wall and sign in if prompted.",
       "If your channel needs permission, choose **Connect clips**, approve access on Twitch, then return and choose **Refresh clip permission**.",
       "Pick a StarCraft II clip from your connected Twitch channel. The picker suggests up to 20 clips from the past 30 days or, if it finds none, popular clips from any date. If yours is missing, choose **Paste a link** and paste its Twitch clip link.",
       "Use **Preview on Twitch** to check the clip, then choose **Share publicly**. Anyone can see the Twitch title and your channel on the wall.",
@@ -30,7 +30,7 @@ const article: HelpArticle = {
     { type: "settingsLink", label: "Open Twitch clip settings", href: "/settings?tab=chat#twitch-clips" },
     { type: "heading", text: "Why didn’t my game show up?", anchor: "missing-clips" },
     { type: "paragraph", text: "A replay tells SC2 Tools when a highlight happened. The video comes from Twitch. Automatic clipping only runs when a new live 1v1 syncs. Importing a replay later won’t create a video. If you have the past broadcast, make a clip on Twitch, choose **Share → Copy link** and paste the link on the Clip Wall." },
-    { type: "paragraph", text: "Open [Add a clip](/clip-wall#add-clip) to check your automatic sharing status. If SC2 Tools skipped the latest game, you may see the reason there. Stream Dock also shows clips waiting for Twitch to confirm." },
+    { type: "paragraph", text: "Open [Add a clip](/clip-wall?add=1) to check your automatic sharing status. If SC2 Tools skipped the latest game, you may see the reason there. Stream Dock also shows clips waiting for Twitch to confirm." },
     { type: "heading", text: "Find clips in Stream Dock", anchor: "stream-dock" },
     { type: "paragraph", text: "In Stream Dock, open **Clips** and expand **Twitch clips**. Choose **Add to Clip Wall** on a confirmed clip to open the sharing form with its link filled in. You can also open a clip on Twitch, copy its link, or request a landscape or vertical download." },
   ],
