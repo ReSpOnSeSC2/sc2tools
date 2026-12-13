@@ -18,6 +18,7 @@ def test_identical_window_preferences_do_not_rewrite_large_replay_state(tmp_path
 
 
 def test_window_state_roundtrip_navigation_and_offscreen_restore(tmp_path):
+    # This check creates five full windows in one subprocess on Windows CI.
     run_gui_check(tmp_path, '''
         ui, win = make_window(window_page="settings")
         win.show()
@@ -48,4 +49,4 @@ def test_window_state_roundtrip_navigation_and_offscreen_restore(tmp_path):
         before = len(window_states)
         win._save_window_state()
         assert len(window_states) == before
-    ''')
+    ''', timeout=60)
