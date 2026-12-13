@@ -53,6 +53,7 @@ class TwitchAutomationReceipts {
     await this.rows.createIndex({ userId: 1, opponentKey: 1, createdAt: -1 });
     await this.rows.createIndex({ userId: 1, "prediction.status": 1, createdAt: -1 });
     await this.rows.createIndex({ kind: 1, state: 1, kills: -1, createdAt: -1, _id: 1 }, { partialFilterExpression: { kind: "gameClip" } });
+    await this.rows.createIndex({ kind: 1, state: 1, createdAt: -1, _id: 1 }, { partialFilterExpression: { kind: "wallClip" } });
   }
 
   /** A caller holds its provider connection lease across rematch check/reserve.

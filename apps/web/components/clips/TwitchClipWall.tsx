@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { ExternalLink, Play } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from "react";
+import Link from "next/link";
+import { ExternalLink, Play, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { buttonClassName } from "@/components/ui/buttonStyles";
 import { Select } from "@/components/ui/Select";
@@ -12,6 +13,7 @@ const GRID = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const MESSAGE = "rounded-xl border border-border bg-bg-surface p-4 text-body text-text-muted";
 const RACES = Object.keys(CLIP_RACE_NAMES) as ClipRace[];
 const REFRESH_MS = 60_000;
+const ClipSharing = lazy(() => import("./ClipSharing"));
 
 export function TwitchClipWall() {
   const [snapshot, setSnapshot] = useState<TwitchClipSnapshot | null>(null);
@@ -20,7 +22,23 @@ export function TwitchClipWall() {
   const [race, setRace] = useState("");
   const [unit, setUnit] = useState("");
   const [playing, setPlaying] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [initialClip, setInitialClip] = useState("");
   const playTrigger = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    // Auth returns to an allowlisted query. The Dock passes only the clip
+    // slug in a fragment. Neither entry point publishes a clip.
+    const fromAuth = /^\?add=1(?:&clip=([\w-]{1,128}))?$/.exec(window.location.search);
+    if (fromAuth) { setInitialClip(fromAuth[1] ?? ""); setSharing(true); }
+    const reveal = () => {
+      const match = /^#add-clip(?:=([\w-]{1,128}))?$/.exec(window.location.hash);
+      if (match) { setInitialClip(match[1] ?? ""); setSharing(true); }
+    };
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,17 +62,41 @@ export function TwitchClipWall() {
       <SkeletonBar className="h-6 w-2/3" /><SkeletonBar className="h-4 w-28" /><SkeletonBar className="h-11 w-40" />
     </SkeletonCard>)}</div>
   </SkeletonRegion>;
-  if (!snapshot.available) return <p role="status" className={MESSAGE}>The clip wall is currently closed.</p>;
-
-  const ranked = snapshot.clips.filter(clip => clip.state === "created" && clip.url)
+  const ranked = (snapshot.available ? snapshot.clips : []).filter(clip => clip.state === "created" && clip.url)
     .sort((a, b) => b.kills - a.kills || Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
-  const units = [...new Set(ranked.flatMap(clip => clip.unit && (!race || race === clip.race) ? [clip.unit] : []))]
+  const hasStats = ranked.some(clip => clip.race || clip.unit);
+  const selectedRace = hasStats ? race : "";
+  const units = [...new Set(ranked.flatMap(clip => clip.unit && (!selectedRace || selectedRace === clip.race) ? [clip.unit] : []))]
     .sort((a, b) => clipUnitLabel(a).localeCompare(clipUnitLabel(b)));
   const selectedUnit = units.includes(unit) ? unit : "";
-  const filtered = ranked.filter(clip => (!race || race === clip.race) && (!selectedUnit || clip.unit === selectedUnit));
+  const filtered = ranked.filter(clip => (!selectedRace || selectedRace === clip.race) && (!selectedUnit || clip.unit === selectedUnit));
   const selectedClip = filtered.find(clip => clip.id === playing);
+  function refreshWall() {
+    setRace(""); setUnit(""); setPlaying(null);
+    setAttempt(count => count + 1);
+  }
   return <div className="min-w-0 space-y-4">
-    <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+    <div id="add-clip" className="scroll-mt-28 space-y-3">
+      {!snapshot.available ? <p role="status" className={MESSAGE}>The clip wall is currently closed.</p> : null}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <Button variant={sharing || !snapshot.available ? "secondary" : "primary"} aria-expanded={sharing} aria-controls="clip-sharing"
+          onClick={() => { setInitialClip(""); setSharing(value => !value); }}>
+          {sharing ? <X aria-hidden className="h-4 w-4" /> : snapshot.available ? <Plus aria-hidden className="h-4 w-4" /> : null}
+          {sharing ? "Close" : snapshot.available ? "Add a clip" : "Manage my clips"}
+        </Button>
+        <Link href="/help/twitch-game-clips#clip-wall" className="inline-flex min-h-11 items-center text-caption text-accent underline">How to share clips</Link>
+      </div>
+      <div id="clip-sharing" hidden={!sharing}>
+        {sharing ? <Suspense fallback={<p role="status" className={MESSAGE}>Loading clip sharing…</p>}>
+          <ClipSharing key={initialClip} initialClip={initialClip} available={snapshot.available} clips={ranked} onChange={refreshWall} />
+        </Suspense> : null}
+      </div>
+    </div>
+    {snapshot.available && !ranked.length && !sharing ? <div className={`${MESSAGE} space-y-1`}>
+      <h2 className="font-semibold text-text">No clips have been shared this week.</h2>
+      <p>Choose <strong>Add a clip</strong> to pick a recent highlight or paste a Twitch clip link. Older clips are welcome.</p>
+    </div> : null}
+    {hasStats ? <div className="grid max-w-xl gap-3 sm:grid-cols-2">
       <label className="min-w-0 space-y-1 text-caption font-semibold">Race
         <Select className="min-h-11" value={race} onChange={event => { setRace(event.target.value); setUnit(""); setPlaying(null); }}>
           <option value="">All races</option>{RACES.map(key => <option key={key} value={key}>{CLIP_RACE_NAMES[key]}</option>)}
@@ -65,13 +107,15 @@ export function TwitchClipWall() {
           <option value="">All units</option>{units.map(value => <option key={value} value={value}>{clipUnitLabel(value)}</option>)}
         </Select>
       </label>
-    </div>
+    </div> : null}
     {selectedClip ? <ClipPlayer clip={selectedClip} close={() => { setPlaying(null); playTrigger.current?.focus(); }} /> : null}
-    <p aria-live="polite" className="text-caption text-text-muted">{filtered.length} {filtered.length === 1 ? "clip" : "clips"} · Most kills first</p>
+    {ranked.length ? <p aria-live="polite" className="text-caption text-text-muted">{filtered.length} {filtered.length === 1 ? "clip" : "clips"} · {hasStats ? "Most kills first" : "Newest shares first"}</p> : null}
     {filtered.length ? <ul className={GRID}>{filtered.map(clip => <ClipCard key={clip.id} clip={clip} onPlay={event => {
       playTrigger.current = event.currentTarget; setPlaying(clip.id);
     }} />)}</ul>
-      : <p role="status" className={MESSAGE}>{ranked.length ? "No clips match these filters." : "No clips have been shared this week."}</p>}
+      : ranked.length ? <div className={MESSAGE}><p role="status">No clips match these filters.</p>
+        <Button className="mt-2" variant="secondary" onClick={() => { setRace(""); setUnit(""); }}>Clear filters</Button>
+      </div> : null}
   </div>;
 }
 

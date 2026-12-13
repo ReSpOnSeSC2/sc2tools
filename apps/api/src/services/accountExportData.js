@@ -64,7 +64,7 @@ async function* twitchGameClipRecords(db, userId, signal) {
   if (!db.twitchAutomationReceipts) return;
   checkExportSignal(signal);
   yield { type: "collection", name: "twitchGameClips" };
-  const filter = { userId, kind: "gameClip", state: "created" };
+  const filter = { userId, kind: { $in: ["gameClip", "wallClip"] }, state: "created" };
   const projection = { _id: 0, clipId: 1, title: 1, channel: 1, race: 1, unit: 1, kills: 1, gameAt: 1, createdAt: 1 };
   for await (const row of exportRows(db.twitchAutomationReceipts, filter, projection, signal)) {
     yield { type: "record", collection: "twitchGameClips", row };

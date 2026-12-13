@@ -12,13 +12,25 @@ authenticated live 1v1 evidence. Clip creation uses the active broadcast's VOD
 and a unique receipt recorded before the provider call. An ambiguous write
 is reconciled by reading its returned ID, when known.
 
-The public wall queries current opt-in for the same Twitch channel each time.
+Automatic sharing requires a separate opt-in for the same Twitch channel.
+The wall checks consent on every read and ranks up to 40 confirmed game clips
+from the past seven days with at least five kills by one unit. SC2 Tools
+omits opponent names from the titles it generates.
+
+An authenticated owner can also share a single Twitch clip by selecting it
+or pasting its link. The server uses the Twitch clips grant to verify the
+clip belongs to the connected broadcaster and its category is StarCraft II.
+The wall shows the original Twitch title and channel for the 40 most recent
+individual shares within seven days of sharing, regardless of clip age.
+Sharing a clip leaves automatic creation and sharing preferences unchanged.
+
 The wall embeds Twitch footage and never hosts it. Clip downloads use fresh,
-short-lived provider URLs, scoped to the owner or their Dock token. Titles omit
-opponent names. Embedded footage is the original broadcaster's content.
+short-lived provider URLs, scoped to the owner or their Dock token.
 
 ## Consequences
 
 Provider latency or failure never blocks replay sync. A late replay with no
 matching live evidence or no active archive does not trigger a provider write.
-The user can opt out of the public wall without deleting a clip on Twitch.
+Removing an individual share leaves automatic sharing unchanged. Explicitly
+turning off automatic sharing also clears all individual shares. Neither
+action deletes a clip on Twitch.

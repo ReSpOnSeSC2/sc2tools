@@ -49,6 +49,18 @@ function buildTwitchGameClipsRouter({ auth, clips, tokens }) {
   router.put(owner, privateResponse, auth, clerkOnly, limited, async (req, res, next) => {
     try { res.json(await clips.saveSettings(res.locals.clipOwner, req.body)); } catch (error) { next(error); }
   });
+  router.get(owner + "/recent", privateResponse, auth, clerkOnly, limited, async (_req, res, next) => {
+    try { res.json(await clips.recent(res.locals.clipOwner)); } catch (error) { next(error); }
+  });
+  router.get(owner + "/wall", privateResponse, auth, clerkOnly, limited, async (_req, res, next) => {
+    try { res.json(await clips.ownerWall(res.locals.clipOwner)); } catch (error) { next(error); }
+  });
+  router.post(owner + "/wall", privateResponse, auth, clerkOnly, limited, async (req, res, next) => {
+    try { res.json(await clips.share(res.locals.clipOwner, req.body)); } catch (error) { next(error); }
+  });
+  router.delete(owner + "/wall", privateResponse, auth, clerkOnly, limited, async (req, res, next) => {
+    try { res.json(await clips.unshare(res.locals.clipOwner, req.body)); } catch (error) { next(error); }
+  });
   router.get(paths, privateResponse, limited, tokenAuth, async (_req, res, next) => {
     try { res.json(await clips.list(res.locals.clipOwner)); } catch (error) { next(error); }
   });

@@ -25,6 +25,17 @@ test("the app serves the clip wall gate without a bearer token", async () => {
   await request(harness.app).get("/v1/game-clips").expect(200, { available: false, clips: [] });
 });
 
+test("the closed wall blocks browsing and sharing but still allows owners to remove clips", async () => {
+  const path = "/v1/me/twitch-clips/wall";
+  const owner = "Bearer local-mock";
+  await request(harness.app).get(path).set("authorization", owner)
+    .expect(200, { available: false, permission: false, clips: [] });
+  await request(harness.app).get("/v1/me/twitch-clips/recent").set("authorization", owner).expect(409);
+  await request(harness.app).post(path).set("authorization", owner).send({ clipId: "Example" }).expect(409);
+  await request(harness.app).delete(path).set("authorization", owner).send({ clipId: "Example" })
+    .expect(200, { removed: false });
+});
+
 test.each(["/v1/multichat", "/v1/overlay/multichat"])("%s clip list and downloads use the Dock token", async prefix => {
   const owner = `${prefix}/${overlayToken}/twitch-clips`;
   const unknown = `${prefix}/unrecognized-token/twitch-clips`;

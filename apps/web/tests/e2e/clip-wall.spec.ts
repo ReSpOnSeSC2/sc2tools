@@ -16,6 +16,7 @@ test("orders clips, filters them and does not load the player until requested", 
   await page.goto("/clip-wall");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "StarCraft II clip wall" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Add a clip" })).toBeVisible();
   await expect(main.getByRole("listitem")).toHaveCount(2);
   await expect(main.getByRole("listitem").first()).toContainText("Big Baneling hit");
   await expect(main.getByRole("link", { name: "Watch Big Baneling hit on Twitch" })).toHaveAttribute("href", "https://clips.twitch.tv/BanelingClip");
@@ -42,10 +43,28 @@ test("orders clips, filters them and does not load the player until requested", 
   }
 });
 
+test("offers instructions and a sharing action without empty filters or private reads", async ({ page }) => {
+  const privateReads: string[] = [];
+  await page.route("**/v1/me/twitch-clips/**", route => {
+    privateReads.push(route.request().url());
+    return route.abort();
+  });
+  await page.route("**/v1/game-clips", route => route.fulfill({ json: { available: true, clips: [] }, headers }));
+  await page.goto("/clip-wall");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Add a clip" })).toBeInViewport();
+  await expect(main.getByRole("link", { name: "How to share clips" })).toHaveAttribute("href", "/help/twitch-game-clips#clip-wall");
+  await expect(main.getByText(/paste a Twitch clip link/)).toBeVisible();
+  await expect(main.getByRole("combobox")).toHaveCount(0);
+  expect(privateReads).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test("shows a closed wall without exposing a stale list", async ({ page }) => {
   await page.route("**/v1/game-clips", route => route.fulfill({ json: { available: false, clips }, headers }));
   await page.goto("/clip-wall");
   const main = page.getByRole("main");
   await expect(main.getByText("The clip wall is currently closed.")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Add a clip" })).toHaveCount(0);
   await expect(main.getByRole("listitem")).toHaveCount(0);
 });

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { formatDateTime } from "@/lib/i18n/format";
-import { fetchTwitchClipJson, fetchTwitchClips, twitchDownloadUrl, type TwitchClipSnapshot, type TwitchGameClip } from "@/lib/twitchClips";
+import { fetchTwitchClipJson, fetchTwitchClips, twitchClipSlug, twitchDownloadUrl, type TwitchClipSnapshot, type TwitchGameClip } from "@/lib/twitchClips";
 import { DockCopyText } from "./DockCopyText";
 
 const CLIP_NOTICES = new Map([
@@ -82,6 +82,7 @@ function ClipRow({ clip, path }: { clip: TwitchGameClip; path: string }) {
       <div className="flex min-w-0 flex-wrap gap-2">
         <a href={clip.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-caption text-accent underline">Open on Twitch</a>
         <DockCopyText value={clip.url} label="Copy link" />
+        <a href={`/clip-wall#add-clip=${twitchClipSlug(clip.url)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-caption text-accent underline">Add to Clip Wall</a>
       </div>
       <ClipDownloads path={`${path}/${encodeURIComponent(clip.id)}/download`} />
     </> : clip.state !== "created" ? <p className="text-caption text-text-muted">{STATE_LABELS[clip.state]}</p> : null}

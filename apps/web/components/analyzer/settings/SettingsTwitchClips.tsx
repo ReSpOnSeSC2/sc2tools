@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
-import { Button } from "@/components/ui/Button";
+import { ClipConnection } from "@/components/clips/ClipConnection";
 import { Input } from "@/components/ui/Input";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
-import { apiCall, useApi, useOwnerRequestScope } from "@/lib/clientApi";
+import { useApi } from "@/lib/clientApi";
 import { useSaveSource } from "./SettingsContext";
 
 const MOMENTS = { burst: "A unit gets five or more kills", fight: "A decisive fight", win: "The game ends in a win" } as const;
@@ -27,16 +28,11 @@ function preferences(status?: ClipStatus): ClipPreferences {
 }
 
 function ClipEditor({ owner }: { owner: string }) {
-  const { getToken } = useAuth();
-  const runOwned = useOwnerRequestScope(owner, getToken);
   const query = useApi<ClipStatus>(API, { revalidateOnFocus: false }, { timeoutMs: 20_000 });
   const status = query.data;
   const [draft, setDraft] = useState<ClipPreferences | null>(null);
-  const [connectBusy, setConnectBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
-  const popup = useRef<Window | null>(null);
   const id = useId();
-  useEffect(() => () => { popup.current?.close(); }, []);
 
   const current = preferences(status);
   const next = draft ?? current;
@@ -62,41 +58,17 @@ function ClipEditor({ owner }: { owner: string }) {
     reset: () => setDraft(null),
   }, "twitch-clips");
 
-  async function connect() {
-    if (connectBusy) return;
-    popup.current?.close();
-    const opened = window.open("", "sc2tools-twitch-clips", "popup,width=620,height=760");
-    if (!opened) { setFeedback({ text: "Allow popups for SC2 Tools, then try again.", error: true }); return; }
-    popup.current = opened;
-    setConnectBusy(true); setFeedback(null);
-    try {
-      const result = await runOwned(owner, (token, signal) => apiCall<{ authorizeUrl: string }>(token, "/v1/me/integrations/twitch/connect", {
-        method: "POST", body: JSON.stringify({ purpose: "clips" }), signal,
-      }), 20_000);
-      const url = new URL(result.authorizeUrl);
-      if (url.origin !== "https://id.twitch.tv" || url.pathname !== "/oauth2/authorize" || url.username || url.password) throw new Error("Invalid Twitch authorization address.");
-      opened.opener = null;
-      opened.location.replace(url.href);
-      setFeedback({ text: "Complete the Twitch connection, then refresh permission here.", error: false });
-    } catch (error) {
-      opened.close();
-      setFeedback({ text: (error as { message?: string })?.message || "Couldn’t open the Twitch connection.", error: true });
-    } finally { setConnectBusy(false); }
-  }
-
   return <section aria-labelledby={`${id}-title`} className="min-w-0 space-y-3 rounded-lg border border-border bg-bg-surface p-3">
     <div className="space-y-1">
       <h3 id={`${id}-title`} className="text-body font-semibold">Twitch game clips</h3>
       <p className="text-caption text-text-muted">Save your changes to clip one selected moment per live 1v1. Keep the desktop app running and enable past broadcasts on Twitch. Check Stream Dock → Clips for results.</p>
     </div>
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" className="min-h-11" disabled={connectBusy || !status?.available} onClick={() => void connect()}>{status?.permission ? "Reconnect clips" : "Connect clips"}</Button>
-      <Button variant="secondary" className="min-h-11" disabled={query.isValidating || connectBusy} onClick={() => void query.mutate()}>Refresh clip permission</Button>
-    </div>
+    <ClipConnection owner={owner} available={!!status?.available} permission={!!status?.permission}
+      refreshing={query.isValidating} refresh={() => void query.mutate()} />
     {status?.available === false ? <p className="text-caption text-text-muted">Twitch clip creation is paused on the server.</p> : null}
     {!status && query.isLoading ? <p role="status" className="text-caption text-text-muted">Loading clip settings…</p> : null}
     {query.error ? <p role="alert" className="text-caption text-danger">{query.error.message}</p> : null}
-    <fieldset disabled={!status || connectBusy} className="space-y-3">
+    <fieldset disabled={!status} className="space-y-3">
       <label className={ROW}><input className={CHECKBOX} type="checkbox" checked={next.enabled} disabled={!next.enabled && !status?.permission}
         onChange={event => edit({ enabled: event.target.checked })} /> Create clips after live games</label>
       <label className="grid max-w-xs gap-1 text-caption" htmlFor={`${id}-duration`}>Clip length (seconds)
@@ -112,8 +84,9 @@ function ClipEditor({ owner }: { owner: string }) {
       </fieldset>
       <div className="space-y-1"><label className={ROW}><input className={CHECKBOX} type="checkbox" checked={next.public} disabled={!next.public && !status?.permission}
         onChange={event => edit({ public: event.target.checked })} /> List my clips on the public clip wall</label>
-        <p className="text-caption text-text-muted">The wall shows clips with five or more kills from the past seven days. Turn this off to remove your channel and clips from the wall.</p></div>
+        <p className="text-caption text-text-muted">Automatically share confirmed SC2 Tools clips with five or more kills from the past seven days. Your channel may also appear in Streams as an SC2 Tools player. Turning this off removes all your clips from the wall, including individual shares.</p></div>
     </fieldset>
+    <p className="text-caption text-text-muted">Want to choose your own highlights? <Link href="/clip-wall#add-clip" className="text-accent underline">Add a clip or manage your shares</Link> without enabling automatic sharing.</p>
     {feedback ? <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-caption text-danger" : "text-caption text-text-muted"}>{feedback.text}</p> : null}
     <LazyHelpLink slug="twitch-game-clips" className="inline-flex min-h-11 items-center underline">Twitch game clips help</LazyHelpLink>
   </section>;

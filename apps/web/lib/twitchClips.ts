@@ -17,8 +17,8 @@ export function twitchClipSlug(value: unknown): string | null {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
     const slug = url.hostname === "clips.twitch.tv" ? /^\/([\w-]+)\/?$/.exec(url.pathname)?.[1]
-      : url.hostname === "www.twitch.tv" || url.hostname === "twitch.tv" ? /^\/\w+\/clip\/([\w-]+)\/?$/.exec(url.pathname)?.[1] : "";
-    return slug && ID.test(slug) ? slug : null;
+      : ["www.twitch.tv", "twitch.tv", "m.twitch.tv"].includes(url.hostname) ? /^\/\w+\/clip\/([\w-]+)\/?$/.exec(url.pathname)?.[1] : "";
+    return slug && slug !== "embed" && ID.test(slug) ? slug : null;
   } catch {
     return null;
   }

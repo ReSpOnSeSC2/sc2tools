@@ -11,7 +11,10 @@ const { TwitchAutomationProvider } = require("./twitchAutomationProvider");
 
 const WINDOW_MS = 15 * 60_000;
 const DAYS = 24 * 60 * 60_000;
+const WALL_LIMIT = 40;
+const WALL_LIFETIME = 7 * DAYS;
 const PREFS = "preferences.twitchGameClips";
+const WALL_REVISION = `${PREFS}.wallRevision`;
 const MOMENTS = ["burst", "fight", "win"];
 const SKIP_REASONS = ["live_game_missing", "no_moment", "offline", "archive_missing", "outside_broadcast",
   "reconnect", "busy", "lookup_failed"];
@@ -32,6 +35,7 @@ const RACES = ["Protoss", "Terran", "Zerg"];
 /** @typedef {{clipId?: string, gameKey: string, state: "pending"|"unconfirmed"|"failed"|"created",
  * title: string, channel: string, unit: string, kills: number, race: string, createdAt: Date, accountId: string}} ClipReceipt */
 /** @typedef {import('mongodb').WithId<ClipReceipt>} StoredClipReceipt */
+/** @typedef {import('./twitchAutomationProvider').Grant & {platformUserName:string}} ClipGrant */
 
 /** @param {ClipSettingsInput|undefined} input */
 function clipSettings(input) {
@@ -71,6 +75,22 @@ function view(row) {
 
 /** @param {number} status @param {string} code */
 const problem = (status, code) => Object.assign(new Error(code), { status, code });
+
+/** Accept only an identifier. Neither Twitch URLs nor titles, race or kill
+ * counts from an authenticated browser are trusted provider data.
+ * @param {unknown} input */
+function requestedClipId(input) {
+  if (!input || typeof input !== "object" || !("clipId" in input) || Object.keys(input).length !== 1
+      || !validId(input.clipId)) throw problem(400, "invalid_clip_id");
+  return input.clipId;
+}
+
+/** @param {ClipGrant} grant @param {{clipId:string,title:string}} clip @param {number} at
+ * @returns {ClipReceipt} */
+function wallClip(grant, clip, at) {
+  return { clipId: clip.clipId, gameKey: `wall:${clip.clipId}`, accountId: grant.platformUserId,
+    title: clip.title, channel: grant.platformUserName, unit: "", race: "", kills: 0, state: "created", createdAt: new Date(at) };
+}
 
 class TwitchGameClips {
   /** @param {{ users: import('mongodb').Collection, receipts: import('mongodb').Collection<ClipReceipt>,
@@ -166,10 +186,92 @@ class TwitchGameClips {
     const connection = (input.enabled === true || input.public === true) && this.enabled ? await this.connection(userId) : "";
     if ((input.enabled === true || input.public === true) && !connection) throw problem(409, "clips_permission_required");
     const consent = "public" in input ? { publicAccountId: input.public ? connection : "" } : {};
-    await this.deps.users.updateOne({ userId }, { $set: Object.fromEntries(
+    const update = { $set: Object.fromEntries(
       Object.entries({ ...input, ...consent }).map(([key, value]) => [`${PREFS}.${key}`, value]),
-    ), ...("enabled" in input ? { $unset: { [`${PREFS}.lastSkip`]: "" } } : {}) });
+    ), ...("enabled" in input ? { $unset: { [`${PREFS}.lastSkip`]: "" } } : {}) };
+    if (input.public === false) {
+      // Revoke manual shares in the same user write that revokes automatic
+      // sharing. A slow Twitch lookup cannot restore them after this point.
+      const owner = await this.deps.users.findOneAndUpdate({ userId }, { ...update, $inc: { [WALL_REVISION]: 1 } },
+        { projection: { [WALL_REVISION]: 1 }, returnDocument: "after", maxTimeMS: 1500 });
+      if (owner) await this.deps.receipts.deleteMany({ userId, kind: "wallClip",
+        wallRevision: { $lt: owner.preferences.twitchGameClips.wallRevision } }, { maxTimeMS: 1500 });
+    } else {
+      await this.deps.users.updateOne({ userId }, update);
+    }
     return this.settingsView(userId);
+  }
+
+  /** @template T @param {string} userId @param {(grant:ClipGrant)=>Promise<T>} work */
+  async withWallGrant(userId, work) {
+    if (!this.enabled) throw problem(409, "clip_wall_closed");
+    try {
+      return await this.deps.integrations.withTwitchAutomationGrant(userId, { clips: true }, work);
+    } catch (error) {
+      const { status, code } = /** @type {{status?:number,code?:string}} */ (error || {});
+      if (status === 401 || status === 403 || code === "platform_not_configured") throw problem(409, "clips_permission_required");
+      throw error;
+    }
+  }
+
+  /** @param {string} userId */
+  async recent(userId) {
+    return this.withWallGrant(userId, async grant => {
+      const to = this.now();
+      const clips = await this.deps.provider.wallClips(grant, { from: to - 30 * DAYS, to });
+      return { available: true, clips: clips.map(clip => view(wallClip(grant, clip, clip.at))) };
+    });
+  }
+
+  /** @param {string} userId */
+  async wallRevision(userId) {
+    const owner = await this.deps.users.findOne({ userId, _gdprMutation: { $exists: false } },
+      { projection: { [WALL_REVISION]: 1 }, maxTimeMS: 1200 });
+    if (!owner) throw problem(409, "clip_wall_changed");
+    return Number(owner.preferences?.twitchGameClips?.wallRevision ?? 0);
+  }
+
+  /** @param {string} userId @param {number} wallRevision */
+  activeShares(userId, wallRevision) {
+    return this.deps.receipts.find({ userId, kind: "wallClip", state: "created", wallRevision, expiresAt: { $gt: new Date(this.now()) } },
+      { maxTimeMS: 1500 }).sort({ createdAt: -1, _id: 1 }).limit(WALL_LIMIT).toArray();
+  }
+
+  /** Managing an existing share does not require an active Twitch grant.
+   * @param {string} userId */
+  async ownerWall(userId) {
+    const [revision, connection] = await Promise.all([this.wallRevision(userId), this.enabled && this.connection(userId)]);
+    const rows = await this.activeShares(userId, revision);
+    return { available: this.enabled, permission: Boolean(connection), clips: rows.map(view) };
+  }
+
+  /** @param {string} userId @param {unknown} input */
+  async share(userId, input) {
+    const clipId = requestedClipId(input);
+    const wallRevision = await this.wallRevision(userId);
+    return this.withWallGrant(userId, async grant => {
+      const [clip] = await this.deps.provider.wallClips(grant, clipId);
+      if (!clip) throw problem(404, "clip_unavailable");
+      // The grant lease serializes shares across workers. A duplicate never
+      // bumps the share time, and a pending TTL deletion need not block reuse.
+      const [rows, revision] = await Promise.all([this.activeShares(userId, wallRevision), this.wallRevision(userId)]);
+      if (revision !== wallRevision) throw problem(409, "clip_wall_changed");
+      const existing = rows.find(row => row.clipId === clipId);
+      if (existing) return { clip: view(existing), added: false };
+      if (rows.length >= WALL_LIMIT) throw problem(409, "clip_wall_limit");
+      const at = this.now();
+      const row = wallClip(grant, clip, at);
+      await this.deps.receipts.updateOne({ userId, gameKey: row.gameKey, kind: "wallClip" },
+        { $set: { ...row, wallRevision, expiresAt: new Date(at + WALL_LIFETIME) } }, { upsert: true, maxTimeMS: 1500 });
+      return { clip: view(row), added: true };
+    });
+  }
+
+  /** @param {string} userId @param {unknown} input */
+  async unshare(userId, input) {
+    const clipId = requestedClipId(input);
+    const result = await this.deps.receipts.deleteOne({ userId, kind: "wallClip", gameKey: `wall:${clipId}` }, { maxTimeMS: 1500 });
+    return { removed: result.deletedCount > 0 };
   }
 
   /** Twitch may list the live stream before the archive. Release the grant
@@ -320,20 +422,37 @@ class TwitchGameClips {
     return rows.filter(row => row.state === "created" && validId(row.clipId)).map(view);
   }
 
-  async publicList() {
-    if (!this.enabled) return { available: false, clips: [] };
-    // Check consent at read time. Switching the wall off and account removal
-    // take effect before the next response, even on an old clip.
-    const rows = /** @type {ClipReceipt[]} */ (await this.deps.receipts.aggregate([
-      { $match: { kind: "gameClip", state: "created", kills: { $gte: 5 }, createdAt: { $gte: new Date(this.now() - 7 * DAYS) } } },
-      { $sort: { kills: -1, createdAt: -1, _id: 1 } },
-      { $lookup: { from: this.deps.users.collectionName, localField: "userId", foreignField: "userId", let: { account: "$accountId" },
-        pipeline: [{ $match: { [`${PREFS}.public`]: true, $expr: { $eq: [`$${PREFS}.publicAccountId`, "$$account"] } } },
+  /** Check consent at read time. A manual share grants access to that clip
+   * alone, independently of the automatic listing for a Twitch account.
+   * @param {"gameClip"|"wallClip"} kind */
+  publicRows(kind) {
+    const manual = kind === "wallClip";
+    const consent = manual
+      ? { $expr: { $eq: [{ $ifNull: [`$${WALL_REVISION}`, 0] }, "$$revision"] } }
+      : { [`${PREFS}.public`]: true, $expr: { $eq: [`$${PREFS}.publicAccountId`, "$$account"] } };
+    return /** @type {Promise<ClipReceipt[]>} */ (this.deps.receipts.aggregate([
+      { $match: { kind, state: "created", ...(manual ? { expiresAt: { $gt: new Date(this.now()) } }
+        : { kills: { $gte: 5 }, createdAt: { $gte: new Date(this.now() - WALL_LIFETIME) } }) } },
+      { $sort: { ...(manual ? {} : { kills: -1 }), createdAt: -1, _id: 1 } },
+      { $lookup: { from: this.deps.users.collectionName, localField: "userId", foreignField: "userId",
+        let: { account: "$accountId", revision: "$wallRevision" },
+        pipeline: [{ $match: { _gdprMutation: { $exists: false }, ...consent } },
           { $project: { _id: 1 } }], as: "consented" } },
       { $match: { "consented.0": { $exists: true } } },
-      { $limit: 40 },
+      { $limit: WALL_LIMIT },
     ], { maxTimeMS: 2000 }).toArray());
-    return { available: true, clips: rows.map(view) };
+  }
+
+  async publicList() {
+    if (!this.enabled) return { available: false, clips: [] };
+    const rows = await Promise.all([this.publicRows("gameClip"), this.publicRows("wallClip")]);
+    const seen = new Set();
+    const clips = rows.flat().filter(row => {
+      if (!validId(row.clipId) || seen.has(row.clipId)) return false;
+      seen.add(row.clipId);
+      return true;
+    });
+    return { available: true, clips: clips.map(view) };
   }
 }
 

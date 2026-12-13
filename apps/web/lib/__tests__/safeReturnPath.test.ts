@@ -15,6 +15,15 @@ describe("safeReturnPath", () => {
     expect(safeReturnPath("%2ftry%3fresume%3d1")).toBe("/try?resume=1");
     expect(safeReturnPath(encodeURIComponent(encodeURIComponent("/try?resume=1")))).toBeNull();
   });
+  it("returns to the clip picker with only an optional Twitch ID", () => {
+    for (const path of ["/clip-wall", "/clip-wall?add=1", "/clip-wall?add=1&clip=Clip-id_2"]) {
+      expect(safeReturnPath(path)).toBe(path);
+      expect(returnPathLabel(path)).toBe("Clip Wall");
+    }
+    for (const path of ["/clip-wall#add-clip", "/clip-wall?add=1&clip=//other", "/clip-wall?add=1&next=/admin", "/clip-wall/other"]) {
+      expect(safeReturnPath(path)).toBeNull();
+    }
+  });
   it("keeps canonical player and archive context without changing the redirect policy", () => {
     for (const path of ["/players/fixture-player-0123456789?tab=builds", "/players/fixture-player-0123456789/replays?race=P&result=win"]) {
       expect(safeReturnPath(path)).toBe(path);

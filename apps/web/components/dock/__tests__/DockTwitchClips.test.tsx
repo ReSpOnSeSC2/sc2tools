@@ -72,6 +72,9 @@ it("lists confirmed clips on demand and fetches a fresh link for each download",
   expect(wall.getAttribute("href")).toBe("/clip-wall");
   expect(wall.getAttribute("target")).toBe("_blank");
   expect(wall.getAttribute("rel")).toBe("noopener noreferrer");
+  const share = screen.getByRole("link", { name: "Add to Clip Wall" });
+  expect(share.getAttribute("href")).toBe("/clip-wall#add-clip=Fixture");
+  expect(share.getAttribute("rel")).toBe("noopener noreferrer");
   expect(screen.getByText("Waiting for Twitch to confirm")).toBeDefined();
   fireEvent.click(landscape);
   await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith("https://clips-media-assets2.twitch.tv/landscape.mp4?attempt=1"));

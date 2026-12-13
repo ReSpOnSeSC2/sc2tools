@@ -1,11 +1,13 @@
 "use strict";
 
 const { TwitchAutomationProviderError } = require("./twitchAutomationProvider");
+const { clip } = require("./twitchAutomationPolicy");
+const { TWITCH_STARCRAFT_GAME_ID } = require("./sc2Categories");
 
 /** @typedef {import('./twitchAutomationProvider').Grant} Grant */
 /** @typedef {{id:string,user_id:string,type:string,started_at:string}} HelixStream */
 /** @typedef {{id:string,user_id:string,stream_id:string|null,type:string}} HelixVideo */
-/** @typedef {{id:string,broadcaster_id:string}} HelixClip */
+/** @typedef {{id:string,broadcaster_id:string,game_id:string,title:string,created_at:string}} HelixClip */
 /** @typedef {{clip_id:string,landscape_download_url?:string|null,portrait_download_url?:string|null}} HelixClipDownloads */
 /** @template Row @typedef {{data?: Row[]}|null} HelixResponse */
 
@@ -59,6 +61,30 @@ class TwitchClipProvider {
     /** @type {HelixResponse<HelixClip>} */
     const body = await this.transport.request(grant, `clips?id=${encodeURIComponent(clipId)}`, "GET");
     return !!body?.data?.some(row => row.id === clipId && row.broadcaster_id === grant.platformUserId);
+  }
+
+  /** Only Twitch can supply the channel, category and clip title. Never use
+   * creator_id here: a viewer can make a clip of someone else's broadcast.
+   * @param {Grant} grant @param {string|{from:number,to:number}} selection */
+  async wallClips(grant, selection) {
+    const single = typeof selection === "string";
+    const query = new URLSearchParams(single ? { id: selection } : {
+      broadcaster_id: grant.platformUserId, first: "20",
+      started_at: new Date(selection.from).toISOString(), ended_at: new Date(selection.to).toISOString(),
+    });
+    /** @type {HelixResponse<HelixClip>} */
+    const body = await this.transport.request(grant, `clips?${query}`, "GET");
+    if (!Array.isArray(body?.data)) throw new TwitchAutomationProviderError("twitch_clip_response_invalid", 502, false);
+    const seen = new Set();
+    return body.data.flatMap(row => {
+      if (!validId(row?.id) || seen.has(row.id) || row.broadcaster_id !== grant.platformUserId
+          || row.game_id !== TWITCH_STARCRAFT_GAME_ID || (single && row.id !== selection)) return [];
+      const title = typeof row.title === "string" && clip(row.title, 100);
+      const at = Date.parse(row.created_at);
+      if (!title || (!single && !(at >= selection.from && at <= selection.to))) return [];
+      seen.add(row.id);
+      return [{ clipId: row.id, title, at }];
+    }).sort((a, b) => b.at - a.at).slice(0, 20);
   }
 
   /** @param {Grant} grant @param {string} clipId */
