@@ -2,6 +2,17 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.5
+
+### Fixed
+
+- The postgame card now waits for the replay before suggesting a build.
+  Previously, a quick Confirm could save your usual build or a randomizer
+  roll as your plan, making a Twilight opening show up as Phoenix into Robo.
+  You can still pick a build immediately. If you start typing notes while
+  the replay uploads, the suggestion appears without replacing your notes
+  or a build you chose.
+
 ## 0.27.4
 
 ### Fixed

@@ -203,7 +203,7 @@ describe("suggestIntent", () => {
       const ghost = { key: "custom:ghost", name: "Ghost", slug: "ghost", source: "custom" };
       expect(suggest({ randomizer: ghost }).suggestion.reason).toBe("randomizer");
       const voidRoll = { key: "custom:void", name: "Void Ray Opener", slug: "void", source: "custom" };
-      expect(suggest({ randomizer: voidRoll, events: null }).suggestion).toEqual(expect.objectContaining({
+      expect(suggest({ randomizer: OPTIONS[0], events: null }).suggestion).toEqual(expect.objectContaining({
         reason: "randomizer", passedRules: null, ruleCount: null,
       }));
       const passing = new Map(RULES);
@@ -282,6 +282,57 @@ describe("suggestIntent", () => {
       expect(suggest({ events: null, usualKey: "missing-key" }).suggestion).toBeNull();
     });
   });
+});
+
+describe("Stargate evidence for check-in suggestions", () => {
+  const twilight = parseBuildLogLines([
+    "[0:39] Gateway", "[2:40] TwilightCouncil", "[2:47] Sentry", "[2:49] Phoenix",
+    "[4:02] RoboticsFacility", "[4:04] Phoenix", "[5:22] BlinkTech",
+  ], null);
+  const phoenix = catalogOption("PvT - Phoenix into Robo");
+  const blink = catalogOption("PvT - 2 Gate Blink (Fast 3rd Nexus)");
+
+  test.each([
+    "PvT - Phoenix into Robo", "PvT - Phoenix Opener", "PvT - Oracle Opener",
+    "PvT - Stargate into Charge", "PvT - Stargate into Blink", "PvT - Proxy Void Ray/Stargate",
+    "PvZ - 2 Stargate Phoenix", "PvZ - Archon Drop", "PvZ - Carrier Rush",
+    "PvP - Phoenix Style", "PvP - Standard Stargate Opener",
+    "Protoss - Stargate Opener", "Protoss - Skytoss Transition",
+  ])("neither a roll nor the usual build can supply a missing Stargate for %s", name => {
+    const air = catalogOption(name);
+    const input = { events: twilight, builds: [air], usualKey: air.key };
+    expect(suggest(input).suggestion).toBeNull();
+    expect(suggest({ ...input, randomizer: air })).toEqual({ suggestion: null, randomizerDeviated: true });
+  });
+
+  test("the replay's Blink beats a Phoenix roll, but an explicit declaration stays a plan", () => {
+    const input = { events: twilight, builds: [phoenix, blink], usualKey: phoenix.key,
+      randomizer: phoenix, detector: { myBuild: blink.name, customBuildSlug: null } };
+    expect(suggest(input).suggestion).toMatchObject({ key: blink.key, reason: "detected" });
+    expect(suggest({ ...input, declared: phoenix }).suggestion).toMatchObject({ key: phoenix.key, reason: "declared" });
+  });
+
+  test("a later Stargate does not establish a Stargate opener, including after a queue refresh", () => {
+    const input = { builds: [phoenix], usualKey: phoenix.key };
+    const later = parseBuildLogLines(["[5:45] Stargate"], null);
+    expect(suggest({ ...input, events: [...later, ...twilight] }).suggestion).toBeNull();
+    expect(suggest({ ...input, events: null }).suggestion).toBeNull();
+    expect(suggest(input).suggestion).toMatchObject({ key: phoenix.key, reason: "usual" });
+  });
+
+  test.each(["BuildStargate", "TrainPhoenix", "TrainVoidRay", "BuildFleetBeacon"])(
+    "partial custom matches cannot skip a positive %s rule without a Stargate", name => {
+      const air = customOption("air", "My opening", 3);
+      const rules = ["BuildGateway", "BuildRoboticsFacility", name].map(token =>
+        ({ type: "before", name: token, time_lt: 400 }));
+      const input = { events: twilight, builds: [air], usualKey: air.key, randomizer: air,
+        customRules: new Map([["air", { rules, updatedAt: 10 }]]) };
+      expect(suggest(input)).toEqual({ suggestion: null, randomizerDeviated: true });
+      expect(suggest({ ...input, events: null }).suggestion).toBeNull();
+      rules[2].type = "not_before";
+      expect(suggest(input).suggestion).toMatchObject({ key: air.key, reason: "randomizer" });
+    },
+  );
 });
 
 describe("executed and detected keys", () => {

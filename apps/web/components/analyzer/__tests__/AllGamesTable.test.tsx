@@ -523,6 +523,17 @@ describe("AllGamesTable build check-in marker", () => {
     expect(badges[0].getAttribute("title")).toBe(
       "Replay classified as PvZ - Macro Transition (Unclassified)",
     );
+    expect(screen.getByText("Detected · PvZ - Macro Transition (Unclassified)")).toBeTruthy();
+  });
+
+  it("shows a different replay opener on mobile without needing to hover", () => {
+    useApiMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    const blink = "PvT - 2 Gate Blink (Fast 3rd Nexus)";
+    const game = { ...BASE, opp_race: "Terran", my_build: "PvT - Phoenix into Robo", build_planned: true };
+    const { rerender } = render(<AllGamesTable games={[{ ...game, detected_build: blink }]} />);
+    expect(screen.getByText(`Detected · ${blink}`)).toBeTruthy();
+    rerender(<AllGamesTable games={[{ ...game, detected_build: game.my_build }]} />);
+    expect(screen.queryByText(/^Detected ·/)).toBeNull();
   });
 });
 

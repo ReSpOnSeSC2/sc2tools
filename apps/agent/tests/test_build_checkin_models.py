@@ -296,25 +296,20 @@ def _card(**kwargs) -> PostgameCard:
 
 
 def test_preselection_order() -> None:
-    options = _options(usual="pvz-x")
     roll = BuildRef("pvz-x", "PvZ - X")
-    assert preselection(_card(), roll=None, options=options) == ("pvz-x", "usual", None, None)
-    assert preselection(_card(), roll=DT, options=options).reason == "randomizer"
-    assert preselection(_card(local_declared=roll), roll=DT, options=options) == (
+    assert preselection(_card()).key is None
+    assert preselection(_card(local_declared=roll)) == (
         "pvz-x", "declared", None, None,
     )
     server = parse_game_intent(game_state("g", suggestion=suggestion(DT.key, reason="detected")), "g")
-    assert preselection(_card(server=server), roll=roll, options=options).key == DT.key
+    assert preselection(_card(server=server)).key == DT.key
     # The server lacks the local pick: the pick wins.
-    assert preselection(_card(server=server, local_declared=roll), roll=None,
-                        options=options).reason == "declared"
+    assert preselection(_card(server=server, local_declared=roll)).reason == "declared"
     # The server already has it: its suggestion speaks.
     has_it = parse_game_intent(game_state("g", suggestion=suggestion("pvz-x", reason="declared")), "g")
-    assert preselection(_card(server=has_it, local_declared=roll), roll=None,
-                        options=options).reason == "declared"
+    assert preselection(_card(server=has_it, local_declared=roll)).reason == "declared"
     no_suggestion = parse_game_intent(game_state("g"), "g")
-    assert preselection(_card(server=no_suggestion), roll=roll, options=options).key is None
-    assert preselection(_card(), roll=None, options=_options(usual="missing")).key is None
+    assert preselection(_card(server=no_suggestion)).key is None
 
 
 def test_postgame_model_full_and_notes_first() -> None:

@@ -78,9 +78,8 @@ def test_match_end_opens_the_shell_with_live_data(h: Harness) -> None:
     assert card.status == CHECKING_REPLAY
     assert card.game_key == key
     assert card.game_id is None
-    # No roll, so the matchup's usual build is pre-selected.
-    assert (card.selection, card.reason) == ("pvz-2-stargate-phoenix", "usual")
-    assert card.reason_label == "Your usual build"
+    assert card.selection is None and card.reason is None
+    assert next(row for row in card.featured if row.usual).key == "pvz-2-stargate-phoenix"
     assert [row.key for row in card.featured][:1] == ["custom:dt-3-gate"]
 
 
@@ -91,7 +90,7 @@ def test_defeat_uses_the_danger_tone(h: Harness) -> None:
     assert card.result_tone == "danger"
 
 
-def test_randomizer_roll_is_preselected_over_the_usual(h: Harness) -> None:
+def test_randomizer_roll_before_upload_is_visible_but_not_selected(h: Harness) -> None:
     key = h.new_key()
     h.send(envelope("match_loading", key))
     h.api.live[key]["randomizer"] = {
@@ -99,7 +98,7 @@ def test_randomizer_roll_is_preselected_over_the_usual(h: Harness) -> None:
     }
     _finish(h, key)
     card = _card(h)
-    assert (card.selection, card.reason) == ("custom:dt-3-gate", "randomizer")
+    assert card.selection is None and card.reason is None
     assert card.randomizer_name == "DT into 3 Gate"
 
 

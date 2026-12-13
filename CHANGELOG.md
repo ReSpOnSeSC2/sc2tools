@@ -524,6 +524,16 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.5
+
+- Build check-in waits for replay analysis before selecting a suggestion.
+  Confirming too early could save a usual build or randomizer roll as a plan
+  and hide the detected Blink or Charge opening. You can still choose a build
+  or take notes while the replay uploads.
+- Check-in suggestions for Stargate builds now require a Stargate in the
+  replay. On mobile, replay cards show the detected opening below a different
+  planned build.
+
 ### Agent 0.27.4
 
 - Replay Librarian's automatic tidying retries a new replay that another

@@ -30,7 +30,7 @@ const article: HelpArticle = {
     "undo check-in",
     "check-in queue",
   ],
-  updated: "2026-11-27",
+  updated: "2026-12-12",
   body: [
     {
       type: "paragraph",
@@ -77,7 +77,7 @@ const article: HelpArticle = {
       items: [
         "**Loading screen.** A small **What's the plan?** card appears on the right side of the screen with the matchup and your opponent. Click one of **Your builds**, sorted by how often you play them in this matchup and shown with your record, or open **More builds…** for every build in the matchup (your saved custom builds plus the standard build list). The card never takes keyboard focus from the game: click and keep playing. It then shows **Locked in** with a **Change** button and goes away about 30 seconds into the game. **Not now** means you'll decide after the game.",
         "**Build randomizer.** Click **Randomize** to select and save one build even without an open widget. A retry or another display reuses that saved result. Pick a build yourself to declare your own plan instead. Animation, sounds and spoken results stay in the separate browser or OBS widget. The saved roll can be suggested after the game for you to confirm.",
-        "**After the game.** When the game ends, **Which build were you going for?** appears with a best guess already selected and a label saying why: you picked it at loading, it was the randomizer roll, it best matches your replay, it's your closest custom build, or it's your usual build for the matchup. *Replay classified as …* shows what the replay looked like. Press **Confirm**, pick a different build, choose **No set build** (you weren't going for anything in particular; the game keeps the replay's label) or **Later**. Use the notes box for what threw the build off. Ctrl+Enter confirms, Esc means Later. Once your replay has uploaded, the card also shows **Opponent's build** and **Add new build…** (see below).",
+        "**After the game.** While **Which build were you going for?** checks the replay, you can pick a build or type notes. From Agent 0.27.5, your usual build and any randomizer roll stay visible without being selected during upload. Once the replay arrives, the card suggests a build if it can and explains why. It keeps any choice and notes you already made. *Replay classified as …* shows the detected opening. Press **Confirm** (Ctrl+Enter) to save the selected plan, **No set build** to use the replay's label, or **Later** (Esc) to decide later. The uploaded replay also unlocks **Opponent's build** and **Add new build…**.",
         "**Picked at loading?** If the replay matched your pick there's nothing to do. If it didn't, a short **What happened?** card asks for a note: **Done** keeps your pick, **Change build** switches it.",
         "**Missed one?** The **Build check-ins (N)** chip in the header lists games from the last 72 hours that are waiting. A game with a suggestion offers **Confirm** with the suggested build's name, and **Change…**; a game without one offers **Pick build…**. **No set build** works for both, and **Dismiss all** marks every waiting game as no set build. Every game page also has a **Build check-in** card where you can set or change the planned build, correct the opponent's build and edit your notes at any time. The desktop app's tray menu has **Build check-in…** to reopen a card you closed.",
       ],

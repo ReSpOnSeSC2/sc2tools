@@ -1739,11 +1739,10 @@ class BuildCheckinController(ScoutingControllerMixin):
         return game.live.randomizer if game is not None and game.live is not None else None
 
     def _refresh_preselection(self, card: PostgameCard) -> None:
-        if card.touched:
+        # Notes and search can touch the card before it has any selection.
+        if card.touched and card.selection is not None:
             return
-        choice = preselection(
-            card, roll=self._card_roll(card), options=self._card_options(card),
-        )
+        choice = preselection(card)
         card.selection = choice.key
         card.reason = choice.reason
         card.passed_rules = choice.passed_rules
@@ -2287,7 +2286,6 @@ class BuildCheckinController(ScoutingControllerMixin):
             self._render_loading(game)
         for card in self._cards.values():
             if card.undecided and card.matchup == matchup and card.server_options is None:
-                self._refresh_preselection(card)
                 self._render_card(card)
 
     def _maybe_prefetch(self, race: Optional[str]) -> None:

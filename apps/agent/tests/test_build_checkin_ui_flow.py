@@ -165,7 +165,14 @@ def test_end_card_fills_in_and_confirms(flow) -> None:
     assert card.isVisible()
     assert card.status.text() == "Checking your replay…"
     assert card.result.text() == "Victory · "
-    assert card.builds.selection() == "pvz-2-stargate-phoenix"  # the usual
+    # A quick confirmation before upload must not store the usual Phoenix
+    # build as a plan. The shortcut also calls the handler directly.
+    assert card.builds.selection() is None
+    assert not card.primary.isEnabled()
+    card.primary.click()
+    card._primary_clicked()
+    h.pump()
+    assert not h.api.live[key].get("postgame")
 
     QtTest.QTest.keyClicks(card.notes, "Got scouted")
     h.pump()
@@ -181,15 +188,27 @@ def test_end_card_fills_in_and_confirms(flow) -> None:
     assert not card.status.isVisibleTo(card)
     assert card.detected.text() == "Replay classified as: PvZ - Macro Transition (Unclassified)"
     assert card.notes.toPlainText() == "Got scouted"
-    assert card.builds.selection() == "pvz-2-stargate-phoenix"  # touched: kept
+    assert card.builds.selection() == "custom:dt-3-gate"
+    assert card.primary.isEnabled()
     assert card.builds.row("custom:dt-3-gate").record == "8–5"
 
-    click(card.builds.row("custom:dt-3-gate"))
     card.primary.click()
     h.pump()
     body = h.api.calls_to("put_game_intent")[-1][0][1]
     assert body == {"action": "confirm", "buildKey": "custom:dt-3-gate", "notes": "Got scouted"}
     assert not card.isVisible()
+
+
+def test_explicit_pick_can_still_be_confirmed_before_upload(flow) -> None:
+    h, host = flow
+    key = h.new_key()
+    h.play(key)
+    card = host.window(POSTGAME)
+    click(card.builds.row("pvz-2-stargate-phoenix"))
+    assert card.primary.isEnabled()
+    card.primary.click()
+    h.pump()
+    assert h.api.live[key]["postgame"]["buildKey"] == "pvz-2-stargate-phoenix"
 
 
 def test_later_keeps_the_draft_and_the_tray_reopens_it(flow) -> None:

@@ -359,7 +359,10 @@ class PostgameCardWindow(CardWindow):
         set_tone(self.status, "tone", "muted" if model.status == CHECKING_REPLAY else "warning")
 
     def _render_picker(self, model: PostgameCardModel, *, apply_draft: bool) -> None:
-        if not (model.touched or self._touched) and model.reason_label and model.selection:
+        # A note typed during upload must not block the first suggestion.
+        # Check the widget too, in case a click is still on its way to the controller.
+        apply_pick = apply_draft or (self.builds.selection() is None and model.selection is not None)
+        if apply_pick and model.reason_label and model.selection:
             self._reason = (model.selection, model.reason_label, model.reason)
         reason_key, reason_label, reason = self._reason or (None, None, None)
         if model.featured or model.more:
@@ -367,7 +370,7 @@ class PostgameCardWindow(CardWindow):
                 model.featured, model.more,
                 reason_key=reason_key, reason_label=reason_label, reason=reason,
             )
-        if apply_draft:
+        if apply_pick:
             self._planned = model.selection
             self.builds.set_selection(model.selection)
             self.builds.ensure_visible(model.selection)

@@ -24,7 +24,7 @@
  * the opponent's events ("rules").
  */
 
-const { evaluateRules } = require("./buildRulesEvaluator");
+const { evaluateRules, eventToken, UNIT_TECH_PREREQUISITES } = require("./buildRulesEvaluator");
 const { ruleNameFromUnit } = require("./knownBuildings");
 const { TWELVE_POOL_NAMES, poolNameForGame } = require("../util/poolBuildNames");
 
@@ -32,6 +32,22 @@ const { TWELVE_POOL_NAMES, poolNameForGame } = require("../util/poolBuildNames")
 const GENERIC_LABEL_RE = /\(Unclassified\)$|^Unclassified - |Game Too Short$|Standard Play| Comp$/;
 const RULES_MIN_RATIO = 0.5;
 const RANDOMIZER_CONSISTENT_RATIO = 0.6;
+
+// Catalog guesses lack executable rules. Mirror the opening tech requirements
+// of the released PvT/PvZ/PvP trees, including builds named for the follow-up.
+const STARGATE_FIRST = new Set([
+  "pvt-phoenix-into-robo", "pvt-phoenix-opener", "pvt-oracle-opener", "pvt-alphastar-style-oracle-robo",
+  "pvt-stargate-opener", "pvt-stargate-into-blink", "pvt-stargate-into-charge", "pvt-stargate-into-glaives",
+  "pvz-2-stargate-void-ray", "pvz-2-stargate-phoenix", "pvz-3-stargate-phoenix", "pvz-archon-drop",
+  "pvz-alphastar-style-oracle-robo", "pvz-carrier-rush", "pvz-tempest-rush", "pvz-stargate-opener",
+  "pvz-stargate-into-robo", "pvz-stargate-into-glaives", "pvz-standard-blink-macro", "pvz-standard-charge-macro",
+  "pvp-standard-stargate-opener",
+]);
+const NEEDS_STARGATE = new Set([
+  "protoss-stargate-opener", "protoss-proxy-stargate-opener", "protoss-skytoss-transition",
+  "pvt-proxy-void-ray-stargate", "pvz-proxy-stargate-opener", "pvp-proxy-stargate-opener",
+  "pvp-4-stalker-oracle-into-dt", "pvp-alphastar-4-adept-oracle", "pvp-phoenix-style",
+]);
 
 /** @typedef {import('./buildIntentAttribution').BuildRef} BuildRef */
 /**
@@ -152,6 +168,45 @@ function asBuildRef(ref) {
 }
 
 /**
+ * A negative rule or a zero limit doesn't require production.
+ * @param {Record<string, any>} rule
+ */
+function requiresStargate(rule) {
+  const positiveCount = (rule.type === "count_exact" || rule.type === "count_min") && rule.count > 0;
+  if (rule.type !== "before" && !positiveCount) return false;
+  const name = String(rule.name).replace(/^(Build|Train|Morph|Research)(?=[A-Z])/, "");
+  if (name === "Stargate" || name === "FleetBeacon") return true;
+  return Object.hasOwn(UNIT_TECH_PREREQUISITES, name)
+    && UNIT_TECH_PREREQUISITES[name].every(path => path.includes("Stargate"));
+}
+
+/**
+ * Only for guesses. Explicit plans and the detector's own matches have
+ * independent evidence. A queue read without detail must not resurrect
+ * a rejected guess just because no suggestion was cached.
+ * @param {BuildRef} ref
+ * @param {ReadonlyArray<any>|null} events
+ * @param {Map<string, CustomRuleSet>} customRules
+ */
+function supportsGuess(ref, events, customRules) {
+  const opener = ref.source === "catalog" && STARGATE_FIRST.has(ref.key);
+  if (ref.source === "custom") {
+    if (!ref.slug || !customRules.get(ref.slug)?.rules.some(requiresStargate)) return true;
+  } else if (!opener && !NEEDS_STARGATE.has(ref.key)) return true;
+  let stargate = Infinity;
+  let otherTech = Infinity;
+  for (const event of events || []) {
+    if (!Number.isFinite(event?.time) || event.hallucinated === true) continue;
+    const token = eventToken(event);
+    if (token === "BuildStargate") stargate = Math.min(stargate, event.time);
+    if (token === "BuildTwilightCouncil" || token === "BuildRoboticsFacility" || token === "BuildDarkShrine") {
+      otherTech = Math.min(otherTech, event.time);
+    }
+  }
+  return stargate < Infinity && (!opener || stargate < otherTech);
+}
+
+/**
  * Did the replay come out as ``build``?
  *
  * @param {Record<string, any>|null|undefined} build
@@ -204,6 +259,9 @@ function detectedOption(detector, builds) {
  * @returns {{ consistent: boolean, counts: { passedCount: number, ruleCount: number } | null }}
  */
 function rollConsistency(roll, detector, events, customRules) {
+  if (!executedFor(roll, detector) && !supportsGuess(roll, events, customRules)) {
+    return { consistent: false, counts: null };
+  }
   if (roll.source === "custom") {
     const set = roll.slug ? customRules.get(roll.slug) : undefined;
     // Unknown (deleted build) or rule-less: nothing contradicts the roll.
@@ -243,7 +301,7 @@ function bestMatch(input) {
   const ranked = rankCustomByRules(builds, events, customRules);
   if (ranked) return toSuggestion(ranked.option, "rules", ranked.score, game);
   const usual = input.usualKey ? builds.find((b) => b.key === input.usualKey) : null;
-  if (usual) return toSuggestion(usual, "usual", null, game);
+  if (usual && supportsGuess(usual, events, customRules)) return toSuggestion(usual, "usual", null, game);
   return null;
 }
 
@@ -286,6 +344,7 @@ function rankCustomByRules(builds, events, customRules) {
     if (option.source !== "custom" || !option.slug) continue;
     const set = customRules.get(option.slug);
     if (!set || set.rules.length === 0) continue;
+    if (!supportsGuess(option, events, customRules)) continue;
     const score = scoreRules(set.rules, events);
     if (!score || score.ruleCount === 0) continue;
     const ratio = score.passedCount / score.ruleCount;
