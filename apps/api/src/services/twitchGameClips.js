@@ -1,8 +1,11 @@
 "use strict";
 
 const { createHash } = require("crypto");
+const { setTimeout: delay } = require("node:timers/promises");
 const { TWITCH_PURPOSE_SCOPE } = require("./twitchPurposes");
-const { eligibility } = require("./twitchAutomationPolicy");
+const { livePlayerRejection } = require("./twitchAutomationPolicy");
+const { streamerRace } = require("./buildIntentCommon");
+const { normalizePlayerName } = require("../util/playerName");
 const { TwitchClipProvider, validId } = require("./twitchClipProvider");
 const { TwitchAutomationProvider } = require("./twitchAutomationProvider");
 
@@ -10,12 +13,15 @@ const WINDOW_MS = 15 * 60_000;
 const DAYS = 24 * 60 * 60_000;
 const PREFS = "preferences.twitchGameClips";
 const MOMENTS = ["burst", "fight", "win"];
+const SKIP_REASONS = ["live_game_missing", "no_moment", "offline", "archive_missing", "outside_broadcast",
+  "reconnect", "busy", "lookup_failed"];
 /** @type {readonly (string|undefined)[]} */
 const RACES = ["Protoss", "Terran", "Zerg"];
 
 /** @typedef {(value: unknown) => value is number} NumberCheck */
 /** @typedef {{enabled?: boolean, public?: boolean, duration?: number, moments?: string[]}} ClipSettingsInput */
-/** @typedef {{gameKey: string, receivedAt: number, opponent: {name: string}, user: {race: string}}} LiveStart */
+/** @typedef {{gameKey: string, phase: string, receivedAt: number, displayTime?: number,
+ * opponent: {name: string, race?: string}, user: {name: string, race: string}, players?: unknown}} LiveStart */
 /** @typedef {{side: "me"|"opp", end: number, kills: number, time: number, unit: string}} FightMoment */
 /** @typedef {{start: number, length: number, decisive: boolean, sides: {valueLost: number}[]}} Fight */
 /** @typedef {{durationSec?: number, result: "Victory"|"Defeat"|"Tie",
@@ -39,16 +45,16 @@ function clipSettings(input) {
 /** @param {MomentGame} game @param {string[]} allowed */
 function chooseMoment(game, allowed) {
   const summary = game.macroBreakdown?.fightSummary;
-  if (!summary || !Number.isFinite(game.durationSec)) return null;
+  if (!Number.isFinite(game.durationSec)) return null;
   const duration = Number(game.durationSec);
   /** @param {number} time */
   const within = time => Number.isFinite(time) && time >= 0 && time <= duration + 2;
-  const burst = allowed.includes("burst") && [...summary.moments].filter(row => row.side === "me" && within(row.end))
+  const burst = summary && allowed.includes("burst") && summary.moments.filter(row => row.side === "me" && within(row.end))
     .sort((a, b) => b.kills - a.kills || a.time - b.time)[0];
   if (burst) return { time: burst.end, unit: String(burst.unit), kills: Number(burst.kills), label: `${burst.kills} kills · ${burst.unit.replace(/([a-z])([A-Z])/g, "$1 $2")}` };
   /** @param {{valueLost:number}[]} sides */
   const losses = sides => sides.reduce((total, row) => total + row.valueLost, 0);
-  const fight = allowed.includes("fight") && [...summary.fights].filter(row => row.decisive && within(row.start + row.length))
+  const fight = summary && allowed.includes("fight") && summary.fights.filter(row => row.decisive && within(row.start + row.length))
     .sort((a, b) => losses(b.sides) - losses(a.sides) || a.start - b.start)[0];
   if (fight) return { time: Math.min(fight.start + fight.length, duration), unit: "", kills: 0, label: "Decisive fight" };
   return allowed.includes("win") && game.result === "Victory"
@@ -63,16 +69,14 @@ function view(row) {
     channel: row.channel, unit: row.unit, kills: row.kills, race: row.race, createdAt: row.createdAt.toISOString() };
 }
 
-/** @param {unknown} raw */
-const name = raw => typeof raw === "string" ? raw.trim().toLocaleLowerCase("en-US") : "";
-
 /** @param {number} status @param {string} code */
 const problem = (status, code) => Object.assign(new Error(code), { status, code });
 
 class TwitchGameClips {
   /** @param {{ users: import('mongodb').Collection, receipts: import('mongodb').Collection<ClipReceipt>,
    * integrations: import('./platformIntegrations').PlatformIntegrationsService,
-   * provider: import('./twitchClipProvider').TwitchClipProvider, enabled:boolean, now?:()=>number }} deps */
+   * provider: import('./twitchClipProvider').TwitchClipProvider, enabled:boolean, now?:()=>number,
+   * waitForArchive?:()=>Promise<void> }} deps */
   constructor(deps) {
     this.deps = deps;
     this.enabled = deps.enabled;
@@ -81,25 +85,58 @@ class TwitchGameClips {
     this.live = new Map();
     /** @type {Set<string>} */
     this.active = new Set();
+    /** @type {Set<string>} */
+    this.checking = new Set();
   }
 
   /** @param {string} userId @param {LiveStart} env */
   observeStart(userId, env) {
     const recent = this.live.get(userId) || [];
     if (!this.enabled || recent.some(row => row.key === env.gameKey)) return;
-    if (!eligibility(env, { source: "device", receivedAt: env.receivedAt }, this.now()).marker) return;
+    if (env.phase !== "match_started" && env.phase !== "match_in_progress" && env.phase !== "match_ended") return;
+    if (livePlayerRejection(env, { source: "device", receivedAt: env.receivedAt }, this.now())) return;
+    // A single start can be lost or arrive before the roster resolves. Recover
+    // from the first complete live tick, anchoring it to the game's clock.
+    // Very short games can jump from loading directly to the result.
+    const elapsed = env.displayTime ?? (env.phase === "match_started" ? 0 : NaN);
+    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > 86400 || (env.phase !== "match_started" && !elapsed)) return;
+    if (env.phase === "match_ended" && !(Array.isArray(env.players) &&
+        env.players.some(player => ["Victory", "Defeat", "Tie"].includes(player.result)))) return;
+    const race = streamerRace(env);
+    const opponent = normalizePlayerName(env.opponent.name);
+    if (!race || !RACES.includes(race) || !opponent) return;
+    const time = env.receivedAt - elapsed * 1000;
     if (this.live.size >= 2048) {
       const oldest = this.live.keys().next().value;
       if (oldest) this.live.delete(oldest);
     }
     this.live.delete(userId);
-    this.live.set(userId, [{ time: this.now(), key: env.gameKey, opponent: name(env.opponent.name), race: env.user.race }, ...recent.slice(0, 3)]);
+    this.live.set(userId, [{ time, key: env.gameKey, opponent, race }, ...recent.slice(0, 3)]);
+  }
+
+  /** @param {string} userId @param {ReplayGame} game @param {number} started */
+  matchesLive(userId, game, started) {
+    if (!RACES.includes(game.opponent?.race)) return false;
+    const names = [game.opponent?.displayName, game.opponent?.name, game.opponent?.rawName].map(normalizePlayerName);
+    return this.live.get(userId)?.some(row => row.race === game.myRace &&
+      names.includes(row.opponent) && Math.abs(row.time - started) <= 120_000) ?? false;
   }
 
   /** @param {string} userId */
-  async settings(userId) {
+  async stored(userId) {
     const row = await this.deps.users.findOne({ userId }, { projection: { [PREFS]: 1 }, maxTimeMS: 1200 });
-    return clipSettings(row?.preferences?.twitchGameClips);
+    return row?.preferences?.twitchGameClips;
+  }
+
+  /** Keep one private explanation, independent of the journal that guards
+   * Twitch writes. Never store names, provider responses or credentials.
+   * @param {string} userId @param {number} at @param {string} reason */
+  async skipped(userId, at, reason) {
+    const key = `${PREFS}.lastSkip`;
+    await this.deps.users.updateOne({
+      userId, [`${PREFS}.enabled`]: true,
+      $or: [{ [key]: { $exists: false } }, { [`${key}.at`]: { $lt: at } }],
+    }, { $set: { [key]: { at, reason } } }, { maxTimeMS: 1200 });
   }
 
   /** @param {string} userId */
@@ -112,7 +149,7 @@ class TwitchGameClips {
 
   /** @param {string} userId */
   async settingsView(userId) {
-    const current = await this.settings(userId);
+    const current = clipSettings(await this.stored(userId));
     if (!this.enabled) return { available: false, permission: false, ...current };
     return { available: true, permission: Boolean(await this.connection(userId)), ...current };
   }
@@ -131,8 +168,37 @@ class TwitchGameClips {
     const consent = "public" in input ? { publicAccountId: input.public ? connection : "" } : {};
     await this.deps.users.updateOne({ userId }, { $set: Object.fromEntries(
       Object.entries({ ...input, ...consent }).map(([key, value]) => [`${PREFS}.${key}`, value]),
-    ) });
+    ), ...("enabled" in input ? { $unset: { [`${PREFS}.lastSkip`]: "" } } : {}) });
     return this.settingsView(userId);
+  }
+
+  /** Twitch may list the live stream before the archive. Release the grant
+   * before waiting, then check the same connection, broadcast and opt-in.
+   * Only a missing archive can cause a second lookup, never a clip POST.
+   * @param {string} userId @param {number} started @param {number} now
+   * @param {ReturnType<typeof clipSettings>} settings
+   * @param {(grant: import('./twitchAutomationProvider').Grant & {platformUserName:string},
+   *   broadcast:{started:number,vodId:string})=>Promise<void>} create */
+  async withArchive(userId, started, now, settings, create) {
+    /** @param {{revision:string, started:number}} [retry] */
+    const lookup = retry => this.deps.integrations.withTwitchAutomationGrant(userId, { clips: true }, async grant => {
+      if (retry && retry.revision !== grant.connectionRevision) return this.skipped(userId, now, "reconnect");
+      const broadcast = await this.deps.provider.currentBroadcast(grant);
+      if (!broadcast) return this.skipped(userId, now, "offline");
+      if (started < broadcast.started || (retry && retry.started !== broadcast.started)) {
+        return this.skipped(userId, now, "outside_broadcast");
+      }
+      if (broadcast.vodId) return create(grant, { started: broadcast.started, vodId: broadcast.vodId });
+      if (retry) return this.skipped(userId, now, "archive_missing");
+      return { revision: grant.connectionRevision, started: broadcast.started };
+    });
+    const missing = await lookup();
+    if (!missing) return;
+    await (this.deps.waitForArchive?.() ?? delay(10_000, undefined, { ref: false }));
+    const current = clipSettings(await this.stored(userId));
+    if (current.enabled && current.duration === settings.duration && current.moments.join() === settings.moments.join()) {
+      await lookup(missing);
+    }
   }
 
   /** @param {string} userId @param {ReplayGame} game */
@@ -141,25 +207,23 @@ class TwitchGameClips {
     const started = (/** @type {(date: string|undefined) => number} */ (Date.parse))(game.startedAt), ended = Date.parse(game.date), now = this.now();
     if (!this.enabled || game.ingestSource !== "agent" || game.isResumedFromReplay || game.isAiGame
         || game.matchFormat !== "1v1" || game.playerCount !== 2
-        || !(ended >= started && ended <= now + 20_000 && now - ended < WINDOW_MS)
-        || this.active.has(userId) || this.active.size >= 8) return;
-    const names = [game.opponent?.displayName, game.opponent?.name, game.opponent?.rawName].map(name);
-    const live = (this.live.get(userId) || []).filter(row => row.opponent && names.includes(row.opponent) && name(row.race) === name(game.myRace))
-      .sort((a, b) => Math.abs(a.time - started) - Math.abs(b.time - started))[0];
-    if (!live || Math.abs(live.time - started) > 120_000) return;
+        || !(ended >= started && ended <= now + 20_000 && now - ended < WINDOW_MS)) return;
+    const settings = clipSettings(await this.stored(userId));
+    if (!settings.enabled) return;
+    if (!this.matchesLive(userId, game, started)) return this.skipped(userId, now, "live_game_missing");
+    const moment = chooseMoment(game, settings.moments);
+    if (!moment) return this.skipped(userId, now, "no_moment");
+    // A Dock readback must not consume this game's only chance to create a
+    // clip. The integration serializes provider operations per account.
+    const full = this.active.size + this.checking.size >= 8 && !this.checking.has(userId);
+    if (this.active.has(userId) || full) return this.skipped(userId, now, "busy");
     this.active.add(userId);
+    let reserved = false;
     try {
-      const settings = await this.settings(userId);
-      const moment = chooseMoment(game, settings.moments);
-      // A matching opponent name was required to find the live start.
-      if (!settings.enabled || !moment || !RACES.includes(game.myRace)
-          || !RACES.includes((/** @type {ReplayOpponent} */ (game.opponent)).race)) return;
-      await this.deps.integrations.withTwitchAutomationGrant(userId, { clips: true }, async grant => {
-        const broadcast = await this.deps.provider.currentBroadcast(grant);
-        if (!broadcast || started < broadcast.started) return;
+      await this.withArchive(userId, started, now, settings, async (grant, broadcast) => {
         const pad = Math.min(10, Math.floor(settings.duration / 3));
         const end = Math.round(Math.min(now - broadcast.started, (started - broadcast.started) + 1000 * (moment.time + pad)) / 1000);
-        if (end < settings.duration) return;
+        if (end < settings.duration) return this.skipped(userId, now, "outside_broadcast");
         const mmr = (/** @type {ReplayOpponent} */ (game.opponent)).mmr;
         const rating = (/** @type {NumberCheck} */ (Number.isFinite))(mmr) && mmr > 0 && mmr < 15000 ? ` · ${Math.round(mmr / 100) * 100} MMR` : "";
         const title = `${moment.label} · ${game.myRace[0]}v${(/** @type {{race: string}} */ (game.opponent)).race[0]}${rating}`.slice(0, 95);
@@ -178,6 +242,7 @@ class TwitchGameClips {
           if (/** @type {{code?: number}} */ (error)?.code === 11000) return;
           throw error;
         }
+        reserved = true;
         if (!receipt.upsertedCount) return;
         try {
           const clipId = await this.deps.provider.create(grant, { vodId: broadcast.vodId, title, duration: settings.duration, end });
@@ -188,6 +253,12 @@ class TwitchGameClips {
           await this.deps.receipts.updateOne({ ...filter, clipId: { $exists: false } }, { $set: { state } });
         }
       });
+    } catch (error) {
+      if (reserved) throw error;
+      const { status, code } = /** @type {{status?: number, code?: string}} */ (error || {});
+      const reason = status === 401 || status === 403 ? "reconnect"
+        : code === "streaming_account_busy" ? "busy" : "lookup_failed";
+      await this.skipped(userId, now, reason);
     } finally {
       this.active.delete(userId);
     }
@@ -196,18 +267,22 @@ class TwitchGameClips {
   /** @param {string} userId */
   async list(userId) {
     if (!this.enabled) return { available: false, clips: [] };
-    const rows = await this.deps.receipts.find({ userId, kind: "gameClip" }, { maxTimeMS: 1500 })
-      .sort({ createdAt: -1 }).limit(40).toArray();
+    const [settings, rows] = await Promise.all([this.stored(userId),
+      this.deps.receipts.find({ userId, kind: "gameClip" }, { maxTimeMS: 1500 })
+        .sort({ createdAt: -1 }).limit(40).toArray()]);
     await this.reconcilePending(userId, rows);
-    return { available: true, clips: rows.map(view) };
+    const last = settings?.lastSkip;
+    const reason = settings?.enabled !== true ? "disabled" :
+      last?.at > (rows[0]?.createdAt.getTime() ?? 0) && SKIP_REASONS.includes(last.reason) ? last.reason : null;
+    return { available: true, clips: rows.map(view), reason };
   }
 
   /** @param {string} userId @param {StoredClipReceipt[]} rows */
   async reconcilePending(userId, rows) {
     const pending = rows.filter(/** @returns {row is StoredClipReceipt & {clipId: string}} */ row =>
       row.state === "pending" && validId(row.clipId)).slice(0, 3);
-    if (pending.length && !this.active.has(userId) && this.active.size < 8) {
-      this.active.add(userId);
+    if (pending.length && !this.active.has(userId) && !this.checking.has(userId) && this.checking.size + this.active.size < 8) {
+      this.checking.add(userId);
       try {
         await this.deps.integrations.withTwitchAutomationGrant(userId, { clips: true }, async grant => {
           for (const row of pending) {
@@ -220,7 +295,7 @@ class TwitchGameClips {
           }
         });
       } catch { /* Readback never replays the create. */ }
-      finally { this.active.delete(userId); }
+      finally { this.checking.delete(userId); }
     }
   }
 

@@ -87,7 +87,7 @@ function ClipEditor({ owner }: { owner: string }) {
   return <section aria-labelledby={`${id}-title`} className="min-w-0 space-y-3 rounded-lg border border-border bg-bg-surface p-3">
     <div className="space-y-1">
       <h3 id={`${id}-title`} className="text-body font-semibold">Twitch game clips</h3>
-      <p className="text-caption text-text-muted">Make one Twitch clip per eligible live game using your saved broadcast. Find it in Stream Dock → Clips.</p>
+      <p className="text-caption text-text-muted">Save your changes to clip one selected moment per live 1v1. Keep the desktop app running and enable past broadcasts on Twitch. Check Stream Dock → Clips for results.</p>
     </div>
     <div className="flex flex-wrap gap-2">
       <Button variant="secondary" className="min-h-11" disabled={connectBusy || !status?.available} onClick={() => void connect()}>{status?.permission ? "Reconnect clips" : "Connect clips"}</Button>
@@ -112,7 +112,7 @@ function ClipEditor({ owner }: { owner: string }) {
       </fieldset>
       <div className="space-y-1"><label className={ROW}><input className={CHECKBOX} type="checkbox" checked={next.public} disabled={!next.public && !status?.permission}
         onChange={event => edit({ public: event.target.checked })} /> List my clips on the public clip wall</label>
-        <p className="text-caption text-text-muted">Off by default. Turn it off to remove your channel and clips from the wall.</p></div>
+        <p className="text-caption text-text-muted">The wall shows clips with five or more kills from the past seven days. Turn this off to remove your channel and clips from the wall.</p></div>
     </fieldset>
     {feedback ? <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-caption text-danger" : "text-caption text-text-muted"}>{feedback.text}</p> : null}
     <LazyHelpLink slug="twitch-game-clips" className="inline-flex min-h-11 items-center underline">Twitch game clips help</LazyHelpLink>

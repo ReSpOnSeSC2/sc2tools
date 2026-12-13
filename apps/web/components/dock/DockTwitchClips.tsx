@@ -6,11 +6,23 @@ import { formatDateTime } from "@/lib/i18n/format";
 import { fetchTwitchClipJson, fetchTwitchClips, twitchDownloadUrl, type TwitchClipSnapshot, type TwitchGameClip } from "@/lib/twitchClips";
 import { DockCopyText } from "./DockCopyText";
 
+const CLIP_NOTICES = new Map([
+  ["disabled", "Automatic clips are off. Turn them on and save your changes in Clip settings."],
+  ["live_game_missing", "The last replay didn’t match a live 1v1. Keep the paired desktop app running while you play."],
+  ["no_moment", "The last game had no matching moment. You can choose more moments in Clip settings."],
+  ["offline", "Twitch reported the channel offline when the last replay synced."],
+  ["archive_missing", "Twitch didn’t list a VOD for the last game. Check that Twitch stores and publishes past broadcasts."],
+  ["outside_broadcast", "The broadcast didn’t cover the full clip. Go live before the game starts."],
+  ["reconnect", "Twitch couldn’t verify clip permission for the last game. Reconnect in Clip settings."],
+  ["busy", "Clipping was busy when the last replay synced. The next game will be checked automatically."],
+  ["lookup_failed", "SC2 Tools couldn’t check the broadcast for the last game. The next game will be checked automatically."],
+]);
+
 export function DockTwitchClips({ token }: { token: string }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-border bg-bg-surface px-3">
     <summary className="min-h-11 cursor-pointer content-center text-caption font-semibold">Twitch clips</summary>
-    {open ? <ClipList token={token} /> : null}
+    {open ? <ClipList key={token} token={token} /> : null}
   </details>;
 }
 
@@ -22,18 +34,33 @@ function ClipList({ token }: { token: string }) {
   const path = `/v1/overlay/multichat/${encodeURIComponent(token)}/twitch-clips`;
   useEffect(() => {
     const controller = new AbortController();
-    void fetchTwitchClips(path, controller.signal).then(result => {
-      if (!controller.signal.aborted) { setSnapshot(result); setError(false); }
-    }, () => { if (!controller.signal.aborted) setError(true); }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
-    });
-    return () => controller.abort();
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const result = await fetchTwitchClips(path, controller.signal);
+        if (controller.signal.aborted) return;
+        setSnapshot(result);
+        setError(false);
+        if (!result.available || result.reason === "disabled") return;
+        const pending = result.clips.some(clip => clip.state === "pending");
+        timer = window.setTimeout(refresh, pending ? 5_000 : 30_000);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, [attempt, path]);
+  const notice = CLIP_NOTICES.get(snapshot?.reason ?? "");
   return <div className="space-y-2 pb-3">
     {loading ? <p role="status" className="text-caption text-text-muted">Loading Twitch clips…</p> : null}
     {error ? <p role="alert" className="text-caption text-danger">Couldn’t load Twitch clips.</p> : null}
     {snapshot?.available === false ? <p className="text-caption text-text-muted">Twitch clip creation is paused.</p> : null}
-    {snapshot?.available && !snapshot.clips.length ? <p className="text-caption text-text-muted">No Twitch clips yet.</p> : null}
+    {snapshot?.available && !error && (notice || !snapshot.clips.length) ? <p role="status" className="text-caption text-text-muted">
+      {notice ?? "Waiting for a new live 1v1 with a selected moment and a Twitch VOD."}
+    </p> : null}
     {snapshot?.available && snapshot.clips.length ? <ul className="space-y-2">{snapshot.clips.map(clip => <ClipRow key={clip.id} clip={clip} path={path} />)}</ul> : null}
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="secondary" className="min-h-11" disabled={loading} onClick={() => { setLoading(true); setAttempt(value => value + 1); }}>Refresh Twitch clips</Button>

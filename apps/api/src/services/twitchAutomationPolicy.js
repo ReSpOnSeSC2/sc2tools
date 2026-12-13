@@ -53,13 +53,11 @@ function markerDescription(context) {
   return clip(`vs ${plain(context.opp) || "Opponent"} · ${race(context.myRace)}v${race(context.oppRace)} · ${plain(context.map) || "Map unavailable"}`, config.limits.markerChars);
 }
 
-/** The current desktop client has no ranked queue evidence. Raw agent boolean
- * fields, Pulse ratings and replay history never establish this fact. The
- * separate argument is reserved for evidence validated by a server adapter;
- * current production wiring must supply null, with an honest unavailable state.
+/** Shared checks for fresh, authenticated two-player telemetry. Each consumer
+ * separately restricts the phases that can trigger its own action.
  * @param {Record<string,any>} envelope @param {{source:string,receivedAt:number}} source
- * @param {number} now @param {{ranked1v1:boolean,source:'verified-live-queue'}|null} [queueEvidence] */
-function eligibility(envelope, source, now, queueEvidence = null) {
+ * @param {number} now */
+function livePlayerRejection(envelope, source, now) {
   if (source.source !== "device") return { marker: false, prediction: false, reason: "trusted_device_required" };
   if (envelope.synthetic || envelope.isTest || envelope.isReplay !== false || envelope.isObserver === true || envelope.sourceObserver === true) return { marker: false, prediction: false, reason: "not_a_live_player_game" };
   if (typeof envelope.gameKey !== "string" || !envelope.gameKey || envelope.gameKey.length > 120 || /[\p{Cc}]/u.test(envelope.gameKey)) return { marker: false, prediction: false, reason: "game_key_unavailable" };
@@ -74,10 +72,22 @@ function eligibility(envelope, source, now, queueEvidence = null) {
   if (players.length !== 2 || humans.length !== 2 || !envelope.user || !envelope.opponent) return { marker: false, prediction: false, reason: "live_1v1_required" };
   const names = humans.map(player => plain(player.name).toLowerCase());
   if (names[0] === names[1] || !names.includes(plain(envelope.user.name).toLowerCase()) || !names.includes(plain(envelope.opponent.name).toLowerCase()) || plain(envelope.user.name).toLowerCase() === plain(envelope.opponent.name).toLowerCase()) return { marker: false, prediction: false, reason: "local_player_unresolved" };
+  return null;
+}
+
+/** The current desktop client has no ranked queue evidence. Raw agent boolean
+ * fields, Pulse ratings and replay history never establish this fact. The
+ * separate argument is reserved for evidence validated by a server adapter;
+ * current production wiring must supply null, with an honest unavailable state.
+ * @param {Record<string,any>} envelope @param {{source:string,receivedAt:number}} source
+ * @param {number} now @param {{ranked1v1:boolean,source:'verified-live-queue'}|null} [queueEvidence] */
+function eligibility(envelope, source, now, queueEvidence = null) {
+  const rejected = livePlayerRejection(envelope, source, now);
+  if (rejected) return rejected;
   const loading = envelope.phase === "match_loading", started = envelope.phase === "match_started";
   if (!loading && !started) return { marker: false, prediction: false, reason: "start_phase_required" };
   const ranked = queueEvidence?.source === "verified-live-queue" && queueEvidence.ranked1v1 === true;
   return { marker: started, prediction: loading && ranked, reason: loading ? ranked ? null : "ranked_status_unavailable" : null };
 }
 
-module.exports = { PREF_TYPE, config, sanitizeTwitchAutomation, predictionTitle, markerDescription, eligibility, plain, clip };
+module.exports = { PREF_TYPE, config, sanitizeTwitchAutomation, predictionTitle, markerDescription, eligibility, livePlayerRejection, plain, clip };

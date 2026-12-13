@@ -769,7 +769,9 @@ function buildGamesRouter(deps) {
           });
           continue;
         }
-        if (created && deps.twitchClips?.enabled) void deps.twitchClips.onReplay(userId, game).catch(() => {});
+        if (created && deps.twitchClips?.enabled) {
+          void deps.twitchClips.onReplay(userId, game).catch(() => req.log?.warn("twitch_game_clip_processing_failed"));
+        }
         if (game.opponent && game.opponent.pulseId) {
           // Only bump counters on a brand-new ``games`` row
           // (``created === true``). Re-uploads of an existing

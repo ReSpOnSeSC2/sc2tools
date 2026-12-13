@@ -106,7 +106,7 @@ function buildAgentLiveRouter(deps) {
       };
       const fromDevice = auth.source === "device";
       const accepted = deps.broker.publish(auth.userId, enriched, fromDevice);
-      if (accepted && fromDevice && enriched.phase === "match_started") deps.twitchClips?.observeStart(auth.userId, enriched);
+      if (accepted && fromDevice) deps.twitchClips?.observeStart(auth.userId, enriched);
       if (accepted && auth.source === "device" && deps.twitchAutomation?.deps.enabled === true && ["match_loading", "match_started"].includes(enriched.phase)) {
         // Default-off server gate plus explicit opt-ins are both required.
         // Current native telemetry cannot supply trusted ranked queue evidence;

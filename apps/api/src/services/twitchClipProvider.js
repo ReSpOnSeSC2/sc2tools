@@ -40,7 +40,9 @@ class TwitchClipProvider {
     const videos = await this.transport.request(grant, `videos?user_id=${id}&type=archive&first=5`, "GET");
     const vod = videos?.data?.find(video => video.user_id === grant.platformUserId
       && video.stream_id === live.id && video.type === "archive" && validId(video.id));
-    return vod ? { started, vodId: vod.id } : null;
+    // A live channel may not have a published archive. Keep that distinct
+    // from offline and never substitute a previous broadcast's video.
+    return { started, vodId: vod?.id ?? null };
   }
 
   /** @param {Grant} grant @param {{vodId:string,end:number,duration:number,title:string}} input */

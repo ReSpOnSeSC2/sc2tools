@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DockTwitchClips } from "../DockTwitchClips";
 
@@ -6,7 +6,45 @@ const path = "/v1/overlay/multichat/opaque-token/twitch-clips";
 const directClip = { id: "Fixture", title: "Baneling hit", url: "https://clips.twitch.tv/Fixture", channel: "Fixture channel",
   race: "Zerg", unit: "Baneling", kills: 12, createdAt: "2026-11-30T12:00:00Z", state: "created" };
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("explains an empty list and follows new and pending clips only while open", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ available: true, clips: [], reason: "archive_missing" }))
+    .mockResolvedValueOnce(Response.json({ available: true, clips: [{ ...directClip, state: "pending", url: null }] }))
+    .mockResolvedValueOnce(Response.json({ available: true, clips: [directClip] }));
+  vi.stubGlobal("fetch", fetch);
+  const { container } = render(<DockTwitchClips token="opaque-token" />);
+  const details = container.querySelector("details")!;
+  details.open = true;
+  await act(async () => { fireEvent(details, new Event("toggle")); });
+  expect(screen.getByText(/stores and publishes past broadcasts/)).toBeDefined();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(screen.getByText("Waiting for Twitch to confirm")).toBeDefined();
+  expect(screen.queryByText(/publishes past broadcasts/)).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+  expect(screen.getByRole("link", { name: "Open on Twitch" }).getAttribute("href")).toBe(directClip.url);
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the manual refresh and never renders arbitrary provider text", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ available: true, clips: [], reason: "disabled" }))
+    .mockResolvedValueOnce(Response.json({ available: true, clips: [], reason: "raw-provider-text" }));
+  vi.stubGlobal("fetch", fetch);
+  const { container } = render(<DockTwitchClips token="opaque-token" />);
+  const details = container.querySelector("details")!;
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  expect(await screen.findByText(/Automatic clips are off/)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh Twitch clips" }));
+  expect(await screen.findByText(/Waiting for a new live 1v1/)).toBeDefined();
+  expect(screen.queryByText(/raw-provider-text/)).toBeNull();
+});
 
 it("lists confirmed clips on demand and fetches a fresh link for each download", async () => {
   const popup = { close: vi.fn(), location: { replace: vi.fn() }, opener: null };

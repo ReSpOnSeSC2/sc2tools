@@ -5,7 +5,7 @@ export type ClipRace = "P" | "T" | "Z";
 export type ClipState = "created" | "pending" | "unconfirmed" | "failed";
 export type TwitchGameClip = { id: string; title: string; url: string | null; channel: string; race: ClipRace | null;
   unit: string | null; kills: number; createdAt: string; state: ClipState };
-export type TwitchClipSnapshot = { available: boolean; clips: TwitchGameClip[] };
+export type TwitchClipSnapshot = { available: boolean; clips: TwitchGameClip[]; reason?: string };
 export const CLIP_RACE_NAMES: Record<ClipRace, string> = { P: "Protoss", T: "Terran", Z: "Zerg" };
 
 const CLIP_STATES: readonly ClipState[] = ["created", "pending", "unconfirmed", "failed"];
@@ -32,7 +32,7 @@ function clipRace(value: unknown): ClipRace | null {
 }
 
 export function parseTwitchClips(value: unknown): TwitchClipSnapshot {
-  const snapshot = value as { available?: unknown; clips?: unknown } | null;
+  const snapshot = value as { available?: unknown; clips?: unknown; reason?: unknown } | null;
   if (!snapshot || typeof snapshot.available !== "boolean" || !Array.isArray(snapshot.clips)) throw new Error("Invalid clip response.");
   const clips: TwitchGameClip[] = [];
   const used = new Set<string>();
@@ -47,7 +47,7 @@ export function parseTwitchClips(value: unknown): TwitchClipSnapshot {
       kills: Number.isSafeInteger(item.kills) && item.kills >= 0 ? item.kills : 0, createdAt: item.createdAt, state: item.state });
     used.add(item.id);
   }
-  return { available: snapshot.available, clips };
+  return { available: snapshot.available, clips, ...(typeof snapshot.reason === "string" ? { reason: snapshot.reason } : {}) };
 }
 
 export function clipUnitLabel(unit: string) {
