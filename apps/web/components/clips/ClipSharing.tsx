@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { signInHref } from "@/lib/authLinks";
 import { useApi, type ClientApiError } from "@/lib/clientApi";
 import { formatDate } from "@/lib/i18n/format";
+import { CLIP_NOTICES } from "@/lib/twitchClipNotices";
 import { twitchClipSlug, type TwitchClipSnapshot, type TwitchGameClip } from "@/lib/twitchClips";
 import { ClipConnection } from "./ClipConnection";
 
@@ -19,7 +20,7 @@ const TIMEOUT = { timeoutMs: 20_000 };
 const LINK = "inline-flex min-h-11 items-center gap-1 text-caption text-accent underline";
 const HINT = "text-caption text-text-muted";
 const INVALID = "Paste a Twitch clip link from clips.twitch.tv or twitch.tv. Channel and video links won’t work.";
-type Shares = TwitchClipSnapshot & { permission: boolean };
+type Shares = TwitchClipSnapshot & { permission: boolean; automatic?: { sharing: boolean; reason: string | null } };
 type Props = { available: boolean; initialClip: string; clips: TwitchGameClip[]; onChange: () => void };
 type Feedback = { error: boolean; text: string; reconnect?: boolean };
 
@@ -46,7 +47,6 @@ export default function ClipSharing(props: Props) {
         <p className={HINT}>Sign in to manage your shares or choose a StarCraft II clip from your own Twitch channel.</p>
         <LinkButton href={signInHref(destination)}>Sign in to continue</LinkButton>
       </>}
-    {props.available && isSignedIn ? <Link href="/settings?tab=chat#twitch-clips" className={LINK}>Set up automatic sharing for clips with 5+ kills</Link> : null}
   </section>;
 }
 
@@ -56,6 +56,7 @@ function OwnerSharing({ owner, available, initialClip, clips, onChange }: Props 
   const [pending, setPending] = useState<string | null>(null);
   const data = wall.data;
   const open = available && data?.available;
+  const notice = CLIP_NOTICES.get(data?.automatic?.reason ?? "");
   const auto = new Set(clips.filter(clip => clip.kills >= 5).map(clip => clip.id));
   const shared = new Set(data?.clips.map(clip => clip.id));
 
@@ -112,6 +113,12 @@ function OwnerSharing({ owner, available, initialClip, clips, onChange }: Props 
         </li>)}
       </ul>
     </div> : !open ? <p className={HINT}>You have no active shares.</p> : null}
+    {open ? <div className="border-t border-border pt-3">
+      <h3 className="text-caption font-semibold">{data.automatic?.sharing ? "Automatic sharing is on" : "Automatic highlights"}</h3>
+      {notice ? <p className={HINT} role="status">{notice}</p> : null}
+      <p className={HINT}>One unit must get 5+ kills in 3 seconds during a live 1v1. Twitch needs a published recording of that stream. Replays alone can’t create video clips.</p>
+      <Link href="/settings?tab=chat#twitch-clips" className={LINK}>{data.automatic?.sharing ? "Clip settings" : "Set up automatic sharing"}</Link>
+    </div> : null}
   </>;
 }
 
@@ -124,7 +131,7 @@ function ClipPicker({ owner, initialClip, pending, shared, auto, reconnect, clea
   const [url, setUrl] = useState(initialClip ? `https://clips.twitch.tv/${initialClip}` : "");
   const [selected, setSelected] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const recent = useApi<TwitchClipSnapshot>(paste ? null : API + "/recent", READ, TIMEOUT);
+  const recent = useApi<TwitchClipSnapshot & { popular?: boolean }>(paste ? null : API + "/recent", READ, TIMEOUT);
   const options = recent.data?.clips ?? [];
   const useLink = paste || (!options.length && !recent.isLoading);
   const picked = useLink ? undefined : options.find(clip => clip.id === selected);
@@ -146,9 +153,9 @@ function ClipPicker({ owner, initialClip, pending, shared, auto, reconnect, clea
   }
 
   return <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submit(); }} noValidate>
-    <p className={HINT}>Choose a StarCraft II highlight from your channel. Its Twitch title and your channel will be public here for up to seven days.</p>
+    <p className={HINT}>Choose any StarCraft II clip from your channel. There’s no kill minimum. Your channel and the Twitch title will be public here for up to seven days.</p>
     {!paste && recent.error ? <p role="alert" className={HINT}>Couldn’t load recent clips. Paste a link or retry.</p>
-      : !paste && !options.length && !recent.isLoading ? <p role="status" className={HINT}>No recent StarCraft II clips found. You can still share an older clip.</p> : null}
+      : !paste && !options.length && !recent.isLoading ? <p role="status" className={HINT}>No clips to suggest. Paste a clip link, or make a clip from a saved broadcast on Twitch first.</p> : null}
     {useLink ? <div className="space-y-1">
       <label htmlFor={fieldId} className="text-caption font-semibold">Twitch clip link</label>
       <Input id={fieldId} className="min-h-11" type="url" maxLength={500} placeholder="https://clips.twitch.tv/…" disabled={busy}
@@ -159,16 +166,16 @@ function ClipPicker({ owner, initialClip, pending, shared, auto, reconnect, clea
       </p>
     </div> : recent.isLoading ? <p className={HINT} role="status">Looking for recent clips…</p>
       : <div className="min-w-0 space-y-1">
-        <label htmlFor={fieldId} className="text-caption font-semibold">Recent clips from your channel</label>
+        <label htmlFor={fieldId} className="text-caption font-semibold">{recent.data?.popular ? "Popular clips from your channel" : "Recent clips from your channel"}</label>
         <Select id={fieldId} className="min-h-11" disabled={busy} value={selected} onChange={event => { setSelected(event.target.value); clearFeedback(); }}>
-          <option value="">Choose a clip from the past 30 days</option>
+          <option value="">{recent.data?.popular ? "Choose a clip from any date" : "Choose a clip from the past 30 days"}</option>
           {options.map(clip => <option key={clip.id} value={clip.id}>{clip.title} · {formatDate(clip.createdAt)}</option>)}
         </Select>
         {picked ? <p className="break-words text-caption text-text-muted">{picked.title} · {picked.channel}</p> : null}
       </div>}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {paste || !useLink ? <Button size="sm" variant="secondary" className="min-h-11" disabled={busy}
-        onClick={() => { setPaste(!paste); setInvalid(false); clearFeedback(); }}>{paste ? "Choose a recent clip" : "Paste a link"}</Button>
+        onClick={() => { setPaste(!paste); setInvalid(false); clearFeedback(); }}>{paste ? "Choose from my clips" : "Paste a link"}</Button>
         : <Button variant="secondary" size="sm" className="min-h-11" disabled={busy || recent.isValidating} onClick={() => void recent.mutate()}>Refresh recent clips</Button>}
       {clipId ? <a className={LINK} href={`https://clips.twitch.tv/${clipId}`} target="_blank" rel="noopener noreferrer">
         Preview on Twitch <ExternalLink aria-hidden className="h-3.5 w-3.5" />

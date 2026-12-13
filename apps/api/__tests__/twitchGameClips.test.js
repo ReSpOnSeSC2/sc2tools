@@ -4,6 +4,7 @@
 const { TwitchGameClips, chooseMoment } = require("../src/services/twitchGameClips");
 const { validateGameRecord } = require("../src/validation/gameRecord");
 const { TwitchClipProvider } = require("../src/services/twitchClipProvider");
+const { scopesForPurpose } = require("../src/services/platformOauthClients");
 
 const start = Date.parse("2026-11-30T14:20:00Z");
 const game = {
@@ -70,6 +71,104 @@ test("a five-second game can go straight from loading to a live result", async (
   expect(provider.create.mock.calls[0][1].title).toMatch(/^Game win/);
 });
 
+test("clip permission depends on the clips grant even when EventSub notifications are unavailable", async () => {
+  const { service, integrations } = fixture();
+  const twitch = { platform: "twitch", connected: true, platformUserId: "1234", streamingAvailable: true, ready: false,
+    clipsConsent: true, scopes: scopesForPurpose("twitch", "clips") };
+  integrations.statuses = jest.fn().mockResolvedValue({ platforms: [twitch] });
+  await expect(service.settingsView("owner")).resolves.toMatchObject({ permission: true });
+  for (const patch of [{ connected: false }, { clipsConsent: false }, { streamingAvailable: false },
+    { scopes: scopesForPurpose("twitch", "alerts") }, { scopes: ["channel:manage:clips"] }]) {
+    integrations.statuses.mockResolvedValueOnce({ platforms: [{ ...twitch, ready: true, ...patch }] });
+    await expect(service.settingsView("owner")).resolves.toMatchObject({ permission: false });
+  }
+});
+
+function pendingClip() {
+  const setup = fixture();
+  setup.service.now = Date.now;
+  setup.service.observeStart("owner", setup.env);
+  const row = { _id: "receipt", state: "pending", clipId: "Clip123", accountId: "1234", createdAt: new Date() };
+  setup.receipts.findOne = jest.fn(async () => row);
+  setup.provider.confirmed.mockResolvedValue(false);
+  return { ...setup, row };
+}
+
+describe("automatic confirmation of pending Twitch clips", () => {
+  beforeEach(() => jest.useFakeTimers({ now: start + 102_000 }));
+  afterEach(() => jest.useRealTimers());
+
+  test("after a transient lookup error, confirms by ID without a Dock visit or another POST", async () => {
+    const { service, provider, receipts, integrations } = pendingClip();
+    provider.confirmed.mockRejectedValueOnce({ status: 502 }).mockResolvedValueOnce(true);
+    await service.onReplay("owner", game);
+    expect(service.active.size).toBe(0);
+    expect(service.checking.size).toBe(0);
+    expect(provider.confirmed).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(receipts.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      userId: "owner", kind: "gameClip", clipId: "Clip123", accountId: "1234", state: "pending",
+      gameKey: expect.stringMatching(/^clip:/), expiresAt: { $gt: new Date() },
+    }), expect.anything());
+    expect(receipts.updateOne).toHaveBeenLastCalledWith({ _id: "receipt", userId: "owner", state: "pending" },
+      { $set: { state: "created" } });
+    expect(integrations.withTwitchAutomationGrant).toHaveBeenLastCalledWith("owner", { clips: true }, expect.any(Function));
+    expect(provider.confirmed).toHaveBeenLastCalledWith(expect.objectContaining({ platformUserId: "1234" }), "Clip123");
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(provider.create).toHaveBeenCalledTimes(1);
+    expect(provider.confirmed).toHaveBeenCalledTimes(2);
+    expect(service.scheduled.size).toBe(0);
+  });
+
+  test("gives Twitch one minute before marking a repeatedly missing ID unconfirmed", async () => {
+    const { service, provider, row } = pendingClip();
+    await service.onReplay("owner", game);
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(row.state).toBe("pending");
+    expect(provider.confirmed).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(row.state).toBe("unconfirmed");
+    expect(provider.confirmed).toHaveBeenCalledTimes(4);
+    expect(provider.create).toHaveBeenCalledTimes(1);
+    expect(service.scheduled.size).toBe(0);
+  });
+});
+
+describe("confirmation stops and concurrency", () => {
+  beforeEach(() => jest.useFakeTimers({ now: start + 102_000 }));
+  afterEach(() => jest.useRealTimers());
+
+  test("does not overlap a slow provider read with another timer or Dock lookup", async () => {
+    const { service, provider, row } = pendingClip();
+    await service.onReplay("owner", game);
+    let complete;
+    provider.confirmed.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    await jest.advanceTimersByTimeAsync(70_000);
+    await service.reconcilePending("owner", [row]);
+    expect(provider.confirmed).toHaveBeenCalledTimes(2);
+    complete(true);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(row.state).toBe("created");
+    expect(service.checking.size).toBe(0);
+    expect(service.scheduled.size).toBe(0);
+  });
+
+  test.each(["expired", "opted out", "disconnected", "switched account", "server disabled"])("stops when %s", async reason => {
+    const { service, provider, integrations, users, receipts } = pendingClip();
+    await service.onReplay("owner", game);
+    if (reason === "expired") receipts.findOne.mockResolvedValueOnce(null);
+    if (reason === "opted out") users.findOne.mockResolvedValueOnce({});
+    if (reason === "disconnected") integrations.withTwitchAutomationGrant.mockRejectedValueOnce({ status: 403 });
+    if (reason === "switched account") integrations.withTwitchAutomationGrant.mockImplementationOnce((_user, _grant, work) =>
+      work({ platformUserId: "different" }));
+    if (reason === "server disabled") service.enabled = false;
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(provider.confirmed).toHaveBeenCalledTimes(1);
+    expect(provider.create).toHaveBeenCalledTimes(1);
+    expect(service.scheduled.size).toBe(0);
+  });
+});
+
 test.each([{ phase: "match_loading" }, { phase: "menu" }, { phase: "match_ended" }, { isReplay: true },
   { synthetic: true }, { isTest: true }, { isObserver: true }, { sourceObserver: true }, { capturedAt: start },
   { displayTime: undefined }, { displayTime: -8 }, { displayTime: 900 }, { players: [] },
@@ -91,7 +190,7 @@ test("an unresolved start doesn't mask later evidence of a Random player's actua
 test.each([
   ["offline", null], ["archive_missing", { started: start, vodId: null }],
   ["outside_broadcast", { started: start + 1000, vodId: "123" }],
-  ["reconnect", { status: 403 }], ["lookup_failed", { status: 503 }],
+  ["reconnect", { status: 403 }], ["reconnect", { status: 400, code: "twitch_token_refresh" }], ["lookup_failed", { status: 503 }],
 ])("records a safe Dock reason for %s without creating a receipt or clip", async (reason, result) => {
   const { service, users, provider, receipts, env } = fixture();
   if (result?.status) provider.currentBroadcast.mockRejectedValue({ ...result, message: "sensitive text" });

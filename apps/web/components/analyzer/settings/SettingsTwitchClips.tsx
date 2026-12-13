@@ -9,7 +9,7 @@ import { LazyHelpLink } from "@/components/help/LazyHelpLink";
 import { useApi } from "@/lib/clientApi";
 import { useSaveSource } from "./SettingsContext";
 
-const MOMENTS = { burst: "A unit gets five or more kills", fight: "A decisive fight", win: "The game ends in a win" } as const;
+const MOMENTS = { burst: "One unit gets 5+ kills in 3 seconds", fight: "A decisive fight", win: "The game ends in a win" } as const;
 type Moment = keyof typeof MOMENTS;
 type ClipPreferences = { enabled: boolean; public: boolean; duration: number; moments: Moment[] };
 type ClipStatus = ClipPreferences & { available: boolean; permission: boolean };
@@ -61,7 +61,7 @@ function ClipEditor({ owner }: { owner: string }) {
   return <section aria-labelledby={`${id}-title`} className="min-w-0 space-y-3 rounded-lg border border-border bg-bg-surface p-3">
     <div className="space-y-1">
       <h3 id={`${id}-title`} className="text-body font-semibold">Twitch game clips</h3>
-      <p className="text-caption text-text-muted">Save your changes to clip one selected moment per live 1v1. Keep the desktop app running and enable past broadcasts on Twitch. Check Stream Dock → Clips for results.</p>
+      <p className="text-caption text-text-muted">Save your changes to clip up to one moment per new live 1v1. Keep the desktop app running and set Twitch to store and publish past broadcasts. Check Stream Dock → Clips for results.</p>
     </div>
     <ClipConnection owner={owner} available={!!status?.available} permission={!!status?.permission}
       refreshing={query.isValidating} refresh={() => void query.mutate()} />
@@ -84,7 +84,7 @@ function ClipEditor({ owner }: { owner: string }) {
       </fieldset>
       <div className="space-y-1"><label className={ROW}><input className={CHECKBOX} type="checkbox" checked={next.public} disabled={!next.public && !status?.permission}
         onChange={event => edit({ public: event.target.checked })} /> List my clips on the public clip wall</label>
-        <p className="text-caption text-text-muted">Automatically share confirmed SC2 Tools clips with five or more kills from the past seven days. Your channel may also appear in Streams as an SC2 Tools player. Turning this off removes all your clips from the wall, including individual shares.</p></div>
+        <p className="text-caption text-text-muted">The wall shows confirmed 5+ kill clips for seven days. For new highlights, turn on clip creation and select the 5+ kills option above. Your channel may also appear in Streams as an SC2 Tools player. Turning this off removes all your clips from the wall, including individual shares.</p></div>
     </fieldset>
     <p className="text-caption text-text-muted">Want to choose your own highlights? <Link href="/clip-wall#add-clip" className="text-accent underline">Add a clip or manage your shares</Link> without enabling automatic sharing.</p>
     {feedback ? <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-caption text-danger" : "text-caption text-text-muted"}>{feedback.text}</p> : null}

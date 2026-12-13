@@ -19,11 +19,14 @@ const writes: { method: string; body: unknown }[] = [];
 const reads: string[] = [];
 let available: boolean, permission: boolean, auto: boolean, reject: boolean, expired: boolean;
 let shared: typeof clip[], recent: typeof clip[];
+let popular: boolean;
+let automatic: { sharing: boolean; reason: string } | undefined;
 
 beforeEach(() => {
   auth.owner = "streamer";
   available = permission = true;
-  auto = reject = expired = false;
+  auto = reject = expired = popular = false;
+  automatic = undefined;
   recent = [clip]; shared = [];
   writes.length = reads.length = 0;
   window.history.replaceState(null, "", "/clip-wall");
@@ -35,11 +38,11 @@ beforeEach(() => {
     if (new Headers(init.headers).get("authorization") !== "Bearer owner-session") throw new Error("Missing authentication");
     if (path === ownerPath + "/recent") return expired
       ? Response.json({ error: { code: "clips_permission_required" } }, { status: 409 })
-      : Response.json({ available, clips: recent });
+      : Response.json({ available, clips: recent, popular });
     if (method !== "GET") writes.push({ method, body: JSON.parse(String(init.body)) });
     if (path === "/v1/me/integrations/twitch/connect") return Response.json({ authorizeUrl: "https://id.twitch.tv/oauth2/authorize?fixture=1" });
     if (path !== ownerPath + "/wall") throw new Error("Unexpected owner request");
-    if (method === "GET") return Response.json({ available, permission, clips: shared });
+    if (method === "GET") return Response.json({ available, permission, clips: shared, automatic });
     if (method === "DELETE") { shared = []; return Response.json({ removed: true }); }
     if (reject) return Response.json({ error: { code: "clip_unavailable" } }, { status: 404 });
     shared = [clip];
@@ -59,6 +62,20 @@ it("shows instructions on an empty wall and waits for explicit sharing before ac
   const signIn = await screen.findByRole("link", { name: "Sign in to continue" });
   expect(signIn.getAttribute("href")).toBe("/sign-in?redirect_url=%2Fclip-wall%3Fadd%3D1");
   expect(reads).toEqual(["/v1/game-clips"]);
+  expect(writes).toEqual([]);
+});
+
+it("explains a missing game privately and offers older clips even without recent footage", async () => {
+  popular = true;
+  automatic = { sharing: true, reason: "offline" };
+  render(view());
+  const add = await screen.findByRole("button", { name: "Add a clip" });
+  expect(screen.queryByText(/Twitch reported/)).toBeNull();
+  fireEvent.click(add);
+  await screen.findByLabelText("Popular clips from your channel");
+  expect(screen.getByText("Automatic sharing is on")).toBeDefined();
+  expect(screen.getByText(/Twitch reported the channel offline/)).toBeDefined();
+  expect(screen.getByText(/Replays alone/)).toBeDefined();
   expect(writes).toEqual([]);
 });
 

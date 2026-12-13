@@ -65,15 +65,17 @@ class TwitchClipProvider {
 
   /** Only Twitch can supply the channel, category and clip title. Never use
    * creator_id here: a viewer can make a clip of someone else's broadcast.
-   * @param {Grant} grant @param {string|{from:number,to:number}} selection */
+   * @param {Grant} grant @param {string|{from:number,to:number}|null} selection Null selects popular clips of any age. */
   async wallClips(grant, selection) {
     const single = typeof selection === "string";
     const query = new URLSearchParams(single ? { id: selection } : {
-      broadcaster_id: grant.platformUserId, first: "20",
-      started_at: new Date(selection.from).toISOString(), ended_at: new Date(selection.to).toISOString(),
+      broadcaster_id: grant.platformUserId, first: "100",
+      ...(selection && { started_at: new Date(selection.from).toISOString(), ended_at: new Date(selection.to).toISOString() }),
     });
     /** @type {HelixResponse<HelixClip>} */
-    const body = await this.transport.request(grant, `clips?${query}`, "GET");
+    // A full page of 100 Helix rows includes thumbnail and embed URLs.
+    // Keep the smaller default response limit for single-clip verification.
+    const body = await this.transport.request(grant, `clips?${query}`, "GET", undefined, single ? undefined : 256 * 1024);
     if (!Array.isArray(body?.data)) throw new TwitchAutomationProviderError("twitch_clip_response_invalid", 502, false);
     const seen = new Set();
     return body.data.flatMap(row => {
@@ -81,7 +83,7 @@ class TwitchClipProvider {
           || row.game_id !== TWITCH_STARCRAFT_GAME_ID || (single && row.id !== selection)) return [];
       const title = typeof row.title === "string" && clip(row.title, 100);
       const at = Date.parse(row.created_at);
-      if (!title || (!single && !(at >= selection.from && at <= selection.to))) return [];
+      if (!title || (!single && !Number.isFinite(at)) || (!single && selection && !(at >= selection.from && at <= selection.to))) return [];
       seen.add(row.id);
       return [{ clipId: row.id, title, at }];
     }).sort((a, b) => b.at - a.at).slice(0, 20);

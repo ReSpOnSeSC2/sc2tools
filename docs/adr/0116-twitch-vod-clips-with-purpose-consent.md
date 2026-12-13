@@ -10,11 +10,12 @@ Automatic clipping needs the default-off server gate, a separate Twitch clips
 grant and the user's switch. A newly accepted device replay is correlated with
 authenticated live 1v1 evidence. Clip creation uses the active broadcast's VOD
 and a unique receipt recorded before the provider call. An ambiguous write
-is reconciled by reading its returned ID, when known.
+is reconciled by reading its returned ID, when known. Bounded background
+checks confirm pending clips without requiring the streamer to open the Dock.
 
 Automatic sharing requires a separate opt-in for the same Twitch channel.
 The wall checks consent on every read and ranks up to 40 confirmed game clips
-from the past seven days with at least five kills by one unit. SC2 Tools
+from the past seven days with at least five kills by one unit in three seconds. SC2 Tools
 omits opponent names from the titles it generates.
 
 An authenticated owner can also share a single Twitch clip by selecting it

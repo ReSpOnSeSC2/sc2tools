@@ -55,6 +55,8 @@ test("offers instructions and a sharing action without empty filters or private 
   await expect(main.getByRole("button", { name: "Add a clip" })).toBeInViewport();
   await expect(main.getByRole("link", { name: "How to share clips" })).toHaveAttribute("href", "/help/twitch-game-clips#clip-wall");
   await expect(main.getByText(/paste a Twitch clip link/)).toBeVisible();
+  await main.getByText("Why didn’t my game show up?").click();
+  await expect(main.getByText(/5\+ kills in 3 seconds/)).toBeVisible();
   await expect(main.getByRole("combobox")).toHaveCount(0);
   expect(privateReads).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

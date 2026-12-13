@@ -95,6 +95,10 @@ export function TwitchClipWall() {
     {snapshot.available && !ranked.length && !sharing ? <div className={`${MESSAGE} space-y-1`}>
       <h2 className="font-semibold text-text">No clips have been shared this week.</h2>
       <p>Choose <strong>Add a clip</strong> to pick a recent highlight or paste a Twitch clip link. Older clips are welcome.</p>
+      <details>
+        <summary className="min-h-11 cursor-pointer content-center text-caption font-semibold text-accent">Why didn’t my game show up?</summary>
+        <p className="max-w-prose text-caption">An SC2 replay records game events. Automatic clips need Twitch video from the same live 1v1 and one unit with 5+ kills in 3 seconds. Open <strong>Add a clip</strong> to check your settings or share a clip with any kill count.</p>
+      </details>
     </div> : null}
     {hasStats ? <div className="grid max-w-xl gap-3 sm:grid-cols-2">
       <label className="min-w-0 space-y-1 text-caption font-semibold">Race

@@ -80,10 +80,57 @@ test("the picker returns only recent StarCraft II clips on the connected channel
     { ...row, id: "New", created_at: new Date(now - 300_000).toISOString() }] }));
   const { app } = harness;
   const result = await request(app).get(recent).set("authorization", owner).expect("Cache-Control", "private, no-store").expect(200);
-  expect(Object.fromEntries(helix.mock.calls[0][0])).toEqual({ broadcaster_id: "42", first: "20",
+  expect(Object.fromEntries(helix.mock.calls[0][0])).toEqual({ broadcaster_id: "42", first: "100",
     started_at: new Date(now - 30 * day).toISOString(), ended_at: new Date(now).toISOString() });
   expect(result.body).toMatchObject({ available: true, clips: [{ id: "New" }, { id: fixture.id, createdAt: row.created_at }] });
   await request(app).get(feed).expect(200, { available: true, clips: [] });
+});
+
+test("a full page of 100 Twitch results returns at most 20 matching suggestions", async () => {
+  const data = Array.from({ length: 100 }, (_, i) => ({ ...fixture, id: "Highlight" + i,
+    created_at: new Date(now - (100 - i) * 60_000).toISOString(), thumbnail_url: "x".repeat(250),
+    game_id: i < 70 ? "1234" : fixture.game_id }));
+  helix.mockResolvedValueOnce(Response.json({ data }));
+  const { body } = await request(harness.app).get(recent).set("authorization", owner).expect(200);
+  expect(body.clips).toHaveLength(20);
+  expect(body.clips[0].id).toBe("Highlight99");
+  expect(body.clips[19].id).toBe("Highlight80");
+  expect(body.popular).toBe(false);
+});
+
+test("an empty recent picker falls back to older clips from the same StarCraft II channel", async () => {
+  const { app } = harness;
+  helix.mockResolvedValueOnce(Response.json({ data: [] })).mockResolvedValueOnce(Response.json({ data: [
+    fixture, { ...fixture, id: "Other", broadcaster_id: "43" }, { ...fixture, id: "OtherGame", game_id: "123" },
+  ] }));
+  const result = await request(app).get(recent).set("authorization", owner).expect(200);
+  expect(Object.fromEntries(helix.mock.calls[1][0])).toEqual({ broadcaster_id: "42", first: "100" });
+  expect(result.body).toMatchObject({ popular: true, clips: [{ id: fixture.id, createdAt: fixture.created_at }] });
+  await request(app).get(feed).expect(200, { available: true, clips: [] });
+});
+
+test("only the owner sees the latest skipped game, and a newer attempt supersedes it", async () => {
+  const { app, db } = harness;
+  await request(app).put(settings).set("authorization", owner).send({ public: true, enabled: true }).expect(200);
+  await db.users.updateOne({ userId }, { $set: { "preferences.twitchGameClips.lastSkip": { at: now - day, reason: "offline" } } });
+  const read = () => request(app).get(wall).set("authorization", owner).expect(200);
+  expect((await read()).body.automatic).toEqual({ sharing: true, reason: "offline" });
+  await request(app).get(feed).expect(200, { available: true, clips: [] });
+  await db.twitchAutomationReceipts.insertOne({ userId, kind: "gameClip", gameKey: "clip:123", state: "pending", createdAt: new Date(now) });
+  expect((await read()).body.automatic).toEqual({ sharing: true, reason: null });
+  await request(app).put(settings).set("authorization", owner).send({ moments: ["win"] }).expect(200);
+  expect((await read()).body.automatic.sharing).toBe(false);
+  expect(helix).not.toHaveBeenCalled();
+});
+
+test("an invalid Twitch refresh token prompts reconnection", async () => {
+  const { app, services } = harness;
+  const grant = jest.spyOn(services.platformIntegrations, "withTwitchAutomationGrant")
+    .mockRejectedValueOnce({ status: 400, code: "twitch_token_refresh" });
+  try {
+    const result = await request(app).get(recent).set("authorization", owner).expect(409);
+    expect(result.body.error.code).toBe("clips_permission_required");
+  } finally { grant.mockRestore(); }
 });
 
 test("rejects submitted metadata, malformed IDs, mismatched Twitch results and other channels or games", async () => {
