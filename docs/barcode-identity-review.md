@@ -204,13 +204,22 @@ signatures, without the live site's personal history or account resolver.
 
 | Full reference pool | v4 first | v5 first | v6 first | v6 top five | Correct leads / issued | Leads with player removed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 19/31 | 21/31 | 24/31 | 26/31 | 3/3 | 0/31 |
-| Previously evaluated holdout | 6/11 | 6/11 | 6/11 | 9/11 | 2/3 | 1/11 |
-| Combined | 25/42 | 27/42 | 30/42 | 35/42 | 5/6 | 1/42 |
+| Development | 19/31 | 21/31 | 24/31 | 26/31 | 1/1 | 0/31 |
+| Previously evaluated holdout | 6/11 | 6/11 | 6/11 | 9/11 | 1/2 | 1/11 |
+| Combined | 25/42 | 27/42 | 30/42 | 35/42 | 2/3 | 1/42 |
+
+An end-to-end check loaded the same games into a temporary local MongoDB
+and ran the live service with synthetic handles, no prior history for the
+caller and no roster resolver. All 42 searches together scored 50,130
+profiles, ranging from 1,121 to 1,262 per race-specific search. The service
+reproduced the 30 first-place and 35 top-five results and all three lead
+decisions. The offline evaluator makes its lead decision before using any
+answer-key links to consolidate results. Otherwise two very similar
+characters could appear to be a single uncontested lead.
 
 Of these 42 queries, 25 used characters never observed under a readable
 name in this collection. Of those, 16 ranked first and 21 ranked in the
-top five. Three earned a lead and two were correct. This subset overlaps
+top five. Two earned a lead and one was correct. This subset overlaps
 the other rows. With the available summaries alone, v6 ranked 28/42
 first. Including 26,814 recovered player timelines raised this to 30/42.
 Only ten players had at least three barcode games. Using three games per
@@ -220,6 +229,15 @@ The combined first-place rate of 71.4% includes development players.
 The 11 other players were evaluated on previous versions. No 95%
 accuracy claim is supported. A fresh player-disjoint evaluation is
 needed, including trials with the true player missing from the pool.
+
+In a separate test, we hid the names of 75 other players' readable
+characters. We excluded all 42 observed-barcode players from the query
+set and required a readable reference on a different account. Among
+3,436 character/race profiles, the correct player ranked first 59 times
+and in the top five 69 times. All 10 issued leads were correct when
+the player was present. Two of 75 searches issued a lead after the
+player was removed. This test measures masked names and cannot establish
+the success rate on real barcodes.
 
 ### Earlier benchmarks
 

@@ -18,7 +18,19 @@ node tools/identity/evaluate_database.cjs output/identity-corpus.json
 node --test tools/identity/evaluate_corpus.test.cjs
 ```
 
-Use `--limit 60` for a smaller extraction. Metadata scanning defaults to
+For the full barcode audit use the following commands with a private
+roster snapshot and new output paths. This mode streams all eligible games
+from both positions, including short replays. It ignores sampling limits.
+The commands do not upload files or change any desktop sync state.
+
+```powershell
+& .venv/Scripts/python.exe tools/identity/extract_corpus.py calibration-replays --full-library --timelines --output output/games.json --index output/observations.json
+node tools/identity/link_public_roster.cjs roster.json output/games.json output/observations.json output/linked
+node tools/identity/evaluate_aliases.cjs output/linked/corpus.json output/linked/manifest.json --split all --full-pool --target-games available
+node tools/identity/evaluate_observed_database.cjs roster.json output/games.json output/observations.json
+```
+
+For the default sample use `--limit 60`. Metadata scanning defaults to
 5,000 files and supports `--max-files` up to 20,000. Only selected files
 receive full event parsing. Extraction excludes nonhuman or non-1v1 games,
 resumed games, games shorter than two minutes, missing account or race
@@ -234,7 +246,8 @@ lead precision and coverage, and leads with the correct player removed.
 The screen and scorer receive only replay behavior, matchup, timing and
 opaque game IDs. The evaluator scores each eligible same-race profile
 independently with the entire barcode fingerprint. It adds recent-game
-reports for up to 64 profiles and consolidates repeated players after ranking.
+reports for up to 64 profiles. It makes the lead decision before looking up
+the answer or consolidating repeated players for the rank statistics.
 The absent-player challenge removes every account in the true group and
 every other perspective on their games before rerunning the screen.
 
@@ -258,6 +271,18 @@ shared files. It learns channel weights from repeated observations of other
 characters. It prints aggregate parameters for review. Freeze parameters
 before evaluating separate players. Keep raw files and link manifests out of
 source control. See the [evaluation report](../../docs/barcode-identity-review.md).
+
+### Verifying the live matcher on the same games
+
+With the local MongoDB test binary cached, run
+`node tools/identity/evaluate_observed_database.cjs roster.json games.json observations.json`.
+The third file is the replay-time index from `extract_corpus.py --index`.
+Optional tournament packs can follow the index. The tool starts a local
+temporary database, uses synthetic names and handles, and exercises the
+live matchup with no personal history or link resolver. Each query uses
+the latest race with a known reference. Full timelines are checked against
+their file and perspective. The report includes the number of same-race
+comparisons, the number of queries with a timeline and cold index retries.
 
 The optional report path must be new. The command exits nonzero if validation
 fails or no selected split has an eligible query. The protocol tests use

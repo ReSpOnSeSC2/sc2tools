@@ -42,7 +42,7 @@ function row(label, index, slot = 1, race = "Protoss") {
 const games = (label, offset, slot) => Array.from({ length: 5 }, (_, i) => row(label, offset + i, slot));
 const corpus = (rows) => ({ source: "database_signatures", rows });
 
-test("multiple aliases produce one query and one distinct result per player", () => {
+test("multiple aliases count as one player but the answer key cannot break a tie for a lead", () => {
   const first = link("a");
   const second = { ...link("b"), player: first.player, source: "pulse_pro" };
   const rows = [
@@ -55,7 +55,8 @@ test("multiple aliases produce one query and one distinct result per player", ()
   assert.equal(r.queries, 1);
   assert.equal(r.profiles, 2);
   assert.equal(r.known.top1.count, 1);
-  assert.equal(r.known.leadPrecision.count, 1);
+  assert.equal(r.known.leadCoverage.count, 0);
+  assert.equal(r.known.leadPrecision.total, 0);
   assert.equal(r.informativeQueries, 0);
   assert.equal(r.unknown.noComparableProfiles, 1);
   assert.equal(r.unknown.leadRate.total, 0);

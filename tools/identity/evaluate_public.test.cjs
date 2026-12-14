@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { unverifiedNames } = require("./evaluate_public.cjs");
 const { fixture } = require("./evaluate_observed_database.cjs");
+const { currentFullGroupLayout } = require("../../apps/api/src/services/archivedGroupLayout");
 const hash = x => createHash("sha256").update(x).digest("hex");
 
 test("only unique, unlinked, consistent public event names get a post-ranking annotation", () => {
@@ -38,4 +39,31 @@ test("a full-pool fixture hides identity links and puts both perspectives in one
   assert.throws(() => fixture(input), /Inconsistent/);
   rows[0].barcode = false;
   assert.throws(() => fixture(input), /observed/);
+});
+
+test("live audit keeps both verified layouts and uses the latest race with a reference", () => {
+  const row = (label, file, timestamp, race, facingRace, barcode = false) => ({
+    label: hash(label), replayHash: hash(file), barcode, timestamp, race, facingRace,
+    signature: { version: 3 }, durationSec: 1200,
+    timeline: { activeSeconds: 1200, truncated: false, changes: [
+      { slot: 5, atSec: 789, types: ["Zealot"], action: "set" },
+    ] },
+  });
+  const rows = [
+    row("a", "later", 1700001000, "Terran", "Protoss", true),
+    row("a", "earlier", 1700000000, "Protoss", "Zerg", true),
+    row("b", "earlier", 1700000000, "Zerg", "Protoss"),
+    row("c", "main", 1699999000, "Protoss", "Terran"),
+  ];
+  const input = { corpus: { rows }, manifest: { links: [{ barcode: hash("a"), known: hash("c") }] } };
+  const { games, cases } = fixture(input);
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].race, "Protoss");
+  assert.equal(cases[0].facingRace, "Zerg");
+  const { myFullGroupLayout, myToonHandle, opponent, replayFile } = games[1];
+  assert.ok(currentFullGroupLayout(opponent.fullGroupLayout, replayFile.sha256, cases[0].pulseId, "Protoss"));
+  assert.ok(currentFullGroupLayout(myFullGroupLayout, replayFile.sha256, myToonHandle, "Zerg"));
+  assert.ok(!currentFullGroupLayout(myFullGroupLayout, replayFile.sha256, cases[0].pulseId, "Protoss"));
+  rows[1].timeline.changes[0].slot = 10;
+  assert.throws(() => fixture(input), /Invalid layout/);
 });

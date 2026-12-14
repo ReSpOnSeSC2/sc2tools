@@ -153,14 +153,14 @@ function rank(query, profiles, removed) {
     if (score) scored.push({ profile, score: { ...score, recentRank: score.rankScore, rankScore: Math.round(rank * 1e6) / 1e6 } });
   }
   scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
-  // Do not concatenate known aliases or reveal the answer to the ranker.
-  // Collapse equivalent profiles only after scoring to count each person once.
+  // A second account is a rival until the decision is complete. Using the
+  // answer key to remove it first can turn an ambiguous tie into a lead.
+  const lead = scored.length > 0 && assessCandidates(scored.map(row => row.score), false).status === "lead";
+  // Only the reporting step counts repeated players once.
   const people = new Map();
   for (const { profile, score } of scored) {
     if (!people.has(profile.player)) people.set(profile.player, score);
   }
-  const scores = [...people.values()];
-  const lead = scores.length > 0 && assessCandidates(scores, false).status === "lead";
   return { lead, ranking: [...people.keys()], comparable: ranked.length };
 }
 

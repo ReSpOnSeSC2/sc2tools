@@ -16,6 +16,7 @@ const { MongoMemoryServer } = api("mongodb-memory-server");
 const { MongoClient } = api("mongodb");
 const { extractDatabase } = require("./extract_database.cjs");
 const { evaluateAliases } = require("./evaluate_aliases.cjs");
+const { perspectiveTag } = api("./src/services/archivedGroupLayout");
 
 let server, client, dir, sequence = 0;
 const queries = [];
@@ -108,6 +109,59 @@ test("reads both perspectives, safely dedupes reversed uploads, chooses richer s
   const report = evaluateAliases(corpus, manifest, { split: "all" });
   assert.equal(report.validRows, 3);
   assert.equal(report.duplicateRows, 0);
+});
+
+function timeline(n, sha256, slot) {
+  return {
+    version: 1, sha256, perspective: perspectiveTag(handle(n), "Terran"), owner: "FakePrivateOwner",
+    activeSeconds: 600, truncated: false,
+    changes: [{ atSec: 5, slot, action: "set", types: ["CommandCenter"], notes: "FakePrivateNote" }],
+  };
+}
+
+test("prefers verified layouts in either upload order without exporting file, character or extra metadata", async () => {
+  for (const reverse of [false, true]) {
+    const bare = game(100, 1, 20);
+    const rich = game(1, 100, 20);
+    const sha256 = rich.playSignatureSha256;
+    rich.replayFile = { sha256 };
+    rich.myFullGroupLayout = timeline(1, sha256, 4);
+    rich.opponent.fullGroupLayout = timeline(100, sha256, 8);
+    const { counts, corpus, manifest } = await run([...(reverse ? [rich, bare] : [bare, rich]), game(100, 2, 50)],
+      [review(1, 2)]);
+    assert.equal(counts.timelines, 2);
+    assert.equal(counts.duplicatePerspectives, 2);
+    assert.equal(counts.rows, 4);
+    for (const [n, slot] of [[1, 4], [100, 8]]) {
+      const row = corpus.rows.find(r => r.timestamp === 1700000020 && r.label === label(n));
+      assert.deepEqual(row.timeline, { activeSeconds: 600, truncated: false,
+        changes: [{ atSec: 5, slot, action: "set", types: ["CommandCenter"] }] });
+      assert.ok(!JSON.stringify(corpus).includes(perspectiveTag(handle(n), "Terran")));
+    }
+    assert.ok(!JSON.stringify(corpus).includes(sha256));
+    assert.equal(evaluateAliases(corpus, manifest, { split: "all", fullPool: true, targetGames: "available" }).validRows, 4);
+  }
+});
+
+test("ignores stale, missing, malformed and wrong-side archive evidence while preserving usable signatures", async () => {
+  const rows = [1, 2, 3, 4].map(tick => {
+    const g = game(100, 1, tick);
+    const sha256 = g.playSignatureSha256;
+    g.replayFile = { sha256 };
+    g.myFullGroupLayout = timeline(100, sha256, 3);
+    g.opponent.fullGroupLayout = timeline(1, sha256, 5);
+    return g;
+  });
+  delete rows[0].replayFile;
+  rows[1].myFullGroupLayout.sha256 = rows[1].opponent.fullGroupLayout.sha256 = digest("stale");
+  rows[2].myFullGroupLayout.perspective = perspectiveTag(handle(1), "Terran");
+  rows[2].opponent.fullGroupLayout.perspective = perspectiveTag(handle(1), "Zerg");
+  rows[3].myFullGroupLayout.changes[0].slot = 10;
+  rows[3].opponent.fullGroupLayout.changes[0].atSec = 601;
+  const { counts, corpus } = await run(rows);
+  assert.equal(counts.timelines, 0);
+  assert.equal(counts.rows, 8);
+  assert.ok(corpus.rows.every(row => row.signature && !("timeline" in row)));
 });
 
 test("uses only current authoritative Pulse IDs, including a separate toon directory and reviewed exact CID keys", async () => {
