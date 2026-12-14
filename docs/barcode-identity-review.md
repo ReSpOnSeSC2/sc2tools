@@ -1,7 +1,7 @@
 # Barcode fingerprint matching · December 2026
 
 The signed-in opponent dossier and Live scouting card use
-`behavior_match_v4`. The scorer compares an unresolved barcode to named
+`behavior_match_v5`. The scorer compares an unresolved barcode to named
 characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
 A suggestion never creates an account link.
@@ -14,6 +14,24 @@ the separation from the next candidate. **Compare evidence** expands the
 game-level measurements behind a comparison. A pattern match is behavioral
 similarity. The likelihood estimate allocates weight to an unknown player
 as well as the candidates. Neither measure is a calibrated probability.
+
+In **Control-group layout**, filter by unit type, building or group number.
+A type counts once per slot per game with reliable membership data. Each
+time is the median of the first recorded assignments of that type to that
+slot. Existing v3 summaries include the first assignment for each group,
+up to 24 opening snapshots in the first minute, and type counts over the
+first ten minutes. Counts without matching assignment times stay untimed.
+Recalls supply no assignment times.
+
+**Check group changes** reads up to two recent eligible replay backups
+per side, only for a current candidate in the dossier. It shows how a
+group's unit types changed during play, including additions and steals.
+It combines identical changes within a game, reports their first observed
+times and stops after 96 changes per game. A quantity change alone does
+not create a row. Missing backups, unreadable events and truncated games
+can leave gaps. The API reads at most 2 MiB per file and runs one decoder
+at a time per process. These examples never enter ranking, trigger a
+re-sync or write replay records.
 
 The owner's live card shows a name only for an eligible lead. Live comparisons
 use **previously parsed games**. The current match can identify the race and
@@ -70,7 +88,7 @@ workers and transient effects.
 | Control groups | Slots 0–9, creation and first use, additions, steals, recall intervals, double taps, switches, shared units, assignment order, and commands following a recall |
 | Camera | Bookmark save order, inferred returns, time between camera updates, large jumps and their rhythm |
 | Orders and selection | Point and unit targeting, updates, rapid order spacing and distances, queued and repeated commands, ability mix, selection changes and transitions between input types |
-| Pace | Whole-game APM and selections per minute (SPM) compared on compatible clocks, plus action mix and input rates during the first 2, 2–5 and 5–10 minutes |
+| Pace | Whole-game APM and selections per minute compared on compatible clocks, plus action mix and input rates during the first 2, 2–5 and 5–10 minutes |
 | Matchup | Classification and opening milestones from up to eight games per side facing the same race |
 
 A lead requires at least three reference samples for both control groups
@@ -83,6 +101,24 @@ against a repeated profile with at least two other alternatives. A gap below
 on groups or 0.01 on actions, or beating the first player on either, also
 blocks a lead. This check covers all ranked profiles, including those below
 the visible five.
+
+Version 5 ranks profiles with a bounded adjustment for first assignments,
+slot and unit sequences, camera saves, timing and input rhythm. It computes
+overlap of normalized patterns per game and discounts differences in
+observed timing more heavily near the start. A single reference game
+cannot establish a repeated setup. The adjustment leaves the displayed
+pattern match unchanged. A lead must qualify under both rankings with
+the same winner.
+
+**Screens per minute** counts consecutive positioned camera updates at
+least 10 map units apart, divided by observed minutes in the first ten.
+It estimates screen switches. Selections per minute is a separate
+whole-game measure. A local check against independently decoded events
+matched the position and jump counts for 224 player observations in 112
+replays. Fourteen other files had unsupported protocol versions. This
+checks event counts, not the player's visible viewport. **Queued command
+share** is the median of per-game queued commands divided by all commands
+including repeats, excluding retargets and skipping games with no commands.
 
 ## What replay data can establish
 
@@ -127,6 +163,32 @@ It cannot establish a physical click count. No keyboard or mouse hooks
 are required.
 
 ## What the real-game tests found
+
+### Version 5, observed ladder barcodes
+
+The local corpus contained 13,873 usable 1v1 replays. Independent public
+SC2Pulse character links identified 42 players with a real barcode and a
+readable character on a different account. One query per player used
+up to 20 recent games on one barcode. The scorer never saw the answer
+key. The full-pool run screened the same race among 3,588 eligible
+character/race profiles across races. Both sides of every query replay
+were excluded from references. Each absent test removed the linked
+player and their games before screening. This audit uses local gameplay
+signatures, without the live site's personal history or account resolver.
+
+| Full reference pool | v4 first | v5 first | v5 top five | Correct leads / issued | Leads with player removed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 19/31 | 21/31 | 25/31 | 3/3 | 0/31 |
+| Held-out players | 6/11 | 6/11 | 9/11 | 2/3 | 1/11 |
+
+With just one barcode game, v5 ranked 5/11 held-out players first, issued
+one correct lead and issued none when the player was absent. In the
+smaller split-only test with 542 profiles, both versions ranked 9/11
+first with available history. These are overlapping tests. The wider
+pool is harder, and the results do not establish 95% cross-account
+accuracy. New comparisons need a fresh set of linked players.
+
+### Earlier benchmarks
 
 The 675 games came from one local development collection of 734 files.
 The matcher does not read a bundled replay list. A separate end-to-end
@@ -184,17 +246,12 @@ player-disjoint holdout for any subsequent calibration.
 
 ## Release checks
 
-1. Release the API first. Confirm the two background fingerprint indexes
-   finish and monitor cold scans, database timeouts, and warm latency on
-   the actual corpus. The server must accept the additional fields before
-   clients start sending them.
-2. Release the web importer and desktop extractor. The existing v3 envelope
-   has optional measurements. Older compatible signatures can contribute
-   immediately with reduced evidence. Existing summaries cannot recover
-   previously discarded events.
-3. Run a full desktop **Re-sync** or reimport the original replay files
-   through the browser to populate both sides and richer measurements.
-   Check the evidence counts and the searched database scope in a dossier.
+1. Deploy the API and web app. Existing v3 signatures work without an
+   Agent release, a database rewrite or a library re-sync.
+2. Check database coverage and sample counts in a dossier. Monitor cold
+   scans, database timeouts and warm latency on the actual corpus.
+3. Check one candidate with and without replay backups. Ordinary searches
+   must never fetch replay objects. Older summaries may have fewer measurements.
 4. Validate on a new linked-player holdout before advertising an accuracy
    figure. The audit results here were obtained locally. No deployment or
    production database measurement is implied.

@@ -184,6 +184,7 @@ rankings appear in the aggregate report.
 node tools/identity/evaluate_aliases.cjs output/players.json output/links.json --split development
 node tools/identity/evaluate_aliases.cjs output/players.json output/links.json output/alias-holdout.json --split holdout --target-games 1
 node tools/identity/evaluate_aliases.cjs output/players.json output/links.json --split all
+node tools/identity/evaluate_aliases.cjs output/players.json output/links.json --split all --full-pool --target-games available
 node --test tools/identity/evaluate_aliases.test.cjs
 ```
 
@@ -218,7 +219,15 @@ account order. All barcode query hashes are excluded from references.
 Each player contributes one query from their most recent eligible barcode
 account and race. The evaluator requires a known profile of that race
 and the requested target depth on one account. `--target-games` defaults
-to one and accepts 1 through 20.
+to one and accepts 1 through 20. Use `available` to include one to 20
+recent games on the same barcode without excluding shorter histories.
+
+After freezing the scoring rules, `--full-pool` challenges each query
+against eligible references from both splits. The query groups remain
+separate. A query replay and all copies of it stay out of both reference
+pools. Profiles are shared across splits in this mode, so use the default
+player-disjoint mode for development. Compare first place, top five,
+lead precision and coverage, and leads with the correct player removed.
 
 The screen and scorer receive only replay behavior, matchup, timing and
 opaque game IDs. The evaluator screens each account independently, compares

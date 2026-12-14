@@ -11,6 +11,19 @@ corresponding GitHub Release.
 
 ## [Unreleased]
 
+### Barcode fingerprints
+
+- Compare control groups by unit or building, group number and first
+  recorded assignment time. Filter the comparison or check later changes
+  using up to two existing replay backups per player. No Agent update
+  or library re-sync is required.
+- Improved spacing in narrow panels. Screens per minute, selections per
+  minute, queued command share and camera hotkey saves now have distinct
+  labels and sample counts.
+- Ranking considers additional assignment, timing and camera patterns.
+  A scouting lead must qualify both before and after the adjustment.
+  Similarity scores remain uncalibrated.
+
 ### Replay library
 
 - A connected desktop Agent can finish a library re-sync even if it takes

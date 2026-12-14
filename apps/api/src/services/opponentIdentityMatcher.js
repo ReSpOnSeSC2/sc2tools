@@ -3,6 +3,8 @@
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames } = require("./communityFingerprints");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
+const { compareChanges } = require("./opponentGroupChanges");
+const { layoutRank } = require("./opponentLayoutRanking");
 
 const { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera, hasIncompatibleLegacySteals } = require("./opponentBehavior");
 const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIntentShape");
@@ -79,7 +81,7 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v4";
+const METHODOLOGY_VERSION = "behavior_match_v5";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
 // Keep legacy evidence coverage comparable across upgrades. Ranking gives
@@ -108,10 +110,12 @@ class OpponentIdentityMatcherService {
    *   logger?: any,
    *   pulseLinks?: import('./pulseCharacterLinks').PulseCharacterLinkService|null,
    *   pulseLinkDeadlineMs?: number,
+   *   archivedLayout?: Pick<import('./archivedGroupLayout').ArchivedGroupLayout, "compare">|null,
    * }} [opts]
    */
   constructor(db, opts = {}) {
     this.db = db;
+    this.archivedLayout = opts.archivedLayout || null;
     this.community = db.communityReports
       ? new CommunityFingerprints({ games: db.games, communityReports: db.communityReports }, isBarcodeLikeName)
       : null;
@@ -126,7 +130,7 @@ class OpponentIdentityMatcherService {
   /**
    * @param {string} userId
    * @param {string} pulseId
-   * @param {{limit?: number, live?: LooseRecord|null}} [opts]
+   * @param {{limit?: number, live?: LooseRecord|null, layoutFor?: string}} [opts]
    * @returns {Promise<Record<string, any>|null>}
    */
   async findCandidates(userId, pulseId, opts = {}) {
@@ -238,6 +242,8 @@ class OpponentIdentityMatcherService {
     const merged = mergeProfiles(groups, shared?.candidates || [], combined, targetDoc, links, targetRace, shared?.faced);
     /** @type {Array<Record<string, any>>} */
     const scored = [];
+    /** @type {LooseRecord[]|undefined} */
+    let layoutGames;
     const targetKeys = new Set();
     distinctGames(combined, targetKeys);
     for (const [index, { group, database, owned }] of merged.entries()) {
@@ -257,6 +263,7 @@ class OpponentIdentityMatcherService {
         delete score.evidence.controlGroups.openingExamples;
       }
       const identity = publicCandidateIdentity(group);
+      if (opts.layoutFor && opts.layoutFor === identity.pulseId) layoutGames = pooled.games;
       if (!owned) {
         identity.pulseCharacterId = null;
         identity.gamesInProfile = score.sample.candidateGames;
@@ -294,7 +301,7 @@ class OpponentIdentityMatcherService {
     }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map((candidate, index) => ({
+    const top = scored.slice(0, limit).map(({ baseRankScore: _base, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
@@ -308,9 +315,18 @@ class OpponentIdentityMatcherService {
       0,
     ) - visibleMass;
 
+    // A client may select only a current visible candidate in this owner's
+    // comparison. Never accept a replay ID, archive owner or file from it.
+    if (opts.layoutFor) {
+      if (!this.archivedLayout || !layoutGames || !top.some(p => p.pulseId === opts.layoutFor)) return null;
+      const layouts = await this.archivedLayout.compare(combined, layoutGames, RACE_NAMES[targetRace]);
+      return { status: "layout", targetId: cleanPulseId, candidateId: opts.layoutFor, ...compareChanges(layouts) };
+    }
+
     return {
       ...base,
       status: "ready",
+      archiveLayoutsAvailable: Boolean(this.archivedLayout && !live),
       assessment,
       target: {
         ...target,
@@ -518,7 +534,7 @@ async function resolveLiveTarget(games, live, requestId) {
 }
 
 const MATCH_GAME_PROJECTION = Object.freeze({
-  _id: 0,
+  _id: 1,
   gameId: 1,
   myToonHandle: 1,
   "replayFile.sha256": 1,
@@ -821,7 +837,8 @@ function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
   const reliability = evidenceReliability(componentSamples, coverage);
   return {
     patternMatch: round4(patternMatch),
-    rankScore: round6(rankScore),
+    baseRankScore: round6(rankScore),
+    rankScore: round6(layoutRank(round6(rankScore), round4(patternMatch), controlGroups, actions, targetGames, candidateGames)),
     confidence: confidenceBand({
       targetSamples,
       candidateSamples,
@@ -1340,6 +1357,31 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
 
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
+  const result = assessOrder(candidates, truncated);
+  if (result.status !== "lead" || !candidates.some(c => c.baseRankScore != null && c.baseRankScore !== c.rankScore)) {
+    return result;
+  }
+  // A change in order may suggest a closer profile, but it cannot turn a
+  // weak or disputed comparison into a lead. Check the unadjusted order too.
+  /** @type {LooseRecord[]} */
+  const original = candidates.map(row => ({
+    ...row, rankScore: row.baseRankScore ?? row.rankScore, caveats: [...row.caveats], source: row,
+  })).sort(candidateSort);
+  const check = original[0].source === candidates[0]
+    ? assessOrder(original, truncated)
+    : { status: "ambiguous", reason: "The closest player changes when group layout and timing are considered." };
+  if (check.status === "lead") return result;
+  if (check.status === "ambiguous") {
+    for (const row of candidates) {
+      row.caveats.push("ambiguous_candidates");
+      if (row.confidence === "high") row.confidence = "medium";
+    }
+  }
+  return { ...check, gap: result.gap };
+}
+
+/** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
+function assessOrder(candidates, truncated) {
   const best = candidates[0];
   const next = candidates[1];
   const gap = next ? round6(best.rankScore - next.rankScore) : null;

@@ -63,6 +63,7 @@ const { GameContextService } = require("./services/gameContext");
 const { BuildExecutionService } = require("./services/buildExecution");
 const { buildStoreFromConfig } = require("./services/gameDetailsStore");
 const { buildReplayFilesFromConfig } = require("./services/replayFiles");
+const { ArchivedGroupLayout } = require("./services/archivedGroupLayout");
 const {
   buildBrowserUploadCorsStatus,
 } = require("./services/replayFilesCors");
@@ -620,6 +621,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   // Share race indexes across authenticated comparisons. Ordinary dossier
   // loads never have to wait for this search.
   const opponentIdentityMatcher = new OpponentIdentityMatcherService(deps.db, {
+    archivedLayout: replayFiles ? new ArchivedGroupLayout(deps.db.games, replayFiles) : null,
     logger: deps.logger,
     pulseLinks,
   });

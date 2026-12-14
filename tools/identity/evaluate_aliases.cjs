@@ -56,7 +56,7 @@ function center(games) {
   return centerVectors(games.map((game) => vectorFor(game.opponent.playSignature)).filter(Boolean));
 }
 
-function prepare(corpus, manifest) {
+function prepare(corpus, manifest, fullPool) {
   if (!CORPORA.includes(corpus?.source) || !Array.isArray(corpus.rows)) throw new Error("Unsupported corpus");
   const { accounts, players, barcodes } = readLinks(manifest);
   const { groups, validRows, invalidSignatures, duplicateRows } = prepareGroups(corpus.rows, 1);
@@ -95,7 +95,7 @@ function prepare(corpus, manifest) {
       const file = files.get(row.replayHash);
       // All copies of a query game stay out of every candidate profile.
       // If two barcodes share a game, use it for only one player's query.
-      if (file.fold !== fold || (file.priority === 2 && file.label !== label)) {
+      if ((!fullPool && file.fold !== fold) || (file.priority === 2 && file.label !== label)) {
         pool.excludedSharedRows++;
         continue;
       }
@@ -107,6 +107,12 @@ function prepare(corpus, manifest) {
       const vector = center(games);
       if (vector) pool.profiles.push({ player, race, games, vector, order: digest("tie:" + label) });
     }
+  }
+  // Optional post-freeze stress test. Queries still belong to one fold,
+  // but face every eligible reference rather than a reduced candidate set.
+  if (fullPool) {
+    const profiles = FOLDS.flatMap(name => folds.get(name).profiles);
+    for (const pool of folds.values()) pool.profiles = profiles;
   }
   return { folds, validRows, duplicateRows };
 }
@@ -162,7 +168,7 @@ function evaluateFold(pool, targetGames, eventNames) {
   let unknown = 0, unknownLeads = 0;
   let missedNameMatches = 0, absentNameMatches = 0;
   for (const group of pool.players) {
-    const targets = group.targets.filter((t) => t.games.length >= targetGames);
+    const targets = group.targets.filter((t) => t.games.length >= (targetGames === "available" ? 1 : targetGames));
     if (!targets.length) { skipped.insufficientBarcodeHistory++; continue; }
     const races = new Set(pool.profiles.filter((p) => p.player === group.player).map((p) => p.race));
     const eligible = targets.filter((t) => races.has(t.race));
@@ -170,7 +176,7 @@ function evaluateFold(pool, targetGames, eventNames) {
     // Choose one account/race per person by recency alone, never by fit.
     eligible.sort((a, b) => b.games[0].date - a.games[0].date || a.order.localeCompare(b.order));
     const { games, race } = eligible[0];
-    const query = { race, games: games.slice(0, targetGames) };
+    const query = { race, games: games.slice(0, targetGames === "available" ? 20 : targetGames) };
     query.vector = center(query.games);
     if (!query.vector) { skipped.missingVector++; continue; }
     const present = rank(query, pool.profiles);
@@ -209,28 +215,30 @@ function evaluateFold(pool, targetGames, eventNames) {
   };
 }
 
-function evaluateAliases(corpus, manifest, { targetGames = 1, split = "holdout", eventNames } = {}) {
-  if (!Number.isInteger(targetGames) || targetGames < 1 || targetGames > 20) throw new Error("Invalid query depth");
+function evaluateAliases(corpus, manifest, { targetGames = 1, split = "holdout", eventNames, fullPool = false } = {}) {
+  if (targetGames !== "available" && (!Number.isInteger(targetGames) || targetGames < 1 || targetGames > 20)) throw new Error("Invalid query depth");
+  if (typeof fullPool !== "boolean") throw new Error("Invalid pool option");
   if (![...FOLDS, "all"].includes(split)) throw new Error("Invalid split");
-  const { folds, validRows, duplicateRows } = prepare(corpus, manifest);
+  const { folds, validRows, duplicateRows } = prepare(corpus, manifest, fullPool);
   const results = {};
   for (const fold of split === "all" ? FOLDS : [split]) results[fold] = evaluateFold(folds.get(fold), targetGames, eventNames);
   return {
     formatVersion: 1, evaluation: "blind_cross_account_retrieval", calibrated: false,
-    source: corpus.source, validRows, duplicateRows, split, targetGames, results,
+    source: corpus.source, validRows, duplicateRows, split, targetGames, fullPool, results,
   };
 }
 
 if (require.main === module) {
   try {
     const { values, positionals } = parseArgs({
-      options: { "target-games": { type: "string" }, split: { type: "string" } }, allowPositionals: true,
+      options: { "target-games": { type: "string" }, split: { type: "string" }, "full-pool": { type: "boolean" } }, allowPositionals: true,
     });
     const [corpus, manifest, output] = positionals;
     if (!corpus || !manifest || positionals.length > 3) throw new Error("Invalid arguments");
     const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
     const report = evaluateAliases(read(corpus), read(manifest), {
-      targetGames: Number(values["target-games"] ?? 1), split: values.split,
+      targetGames: values["target-games"] === "available" ? "available" : Number(values["target-games"] ?? 1),
+      split: values.split, fullPool: values["full-pool"],
     });
     const json = JSON.stringify(report, null, 2) + "\n";
     if (output) fs.writeFileSync(output, json, { flag: "wx" });

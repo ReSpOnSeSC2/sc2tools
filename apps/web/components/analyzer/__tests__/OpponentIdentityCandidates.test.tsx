@@ -8,47 +8,9 @@ vi.mock("@/lib/filterContext", () => ({ useFilters: () => ({ dbRev: harness.dbRe
 
 import {
   OpponentIdentityCandidates,
-  type IdentityCandidate,
   type OpponentIdentityCandidatesResponse,
 } from "../OpponentIdentityCandidates";
-
-function candidate(rank = 1, overrides: Partial<IdentityCandidate> = {}): IdentityCandidate {
-  return {
-    rank,
-    pulseId: rank === 1 ? "candidate/a" : `candidate-${rank}`,
-    pulseCharacterId: String(100 + rank),
-    name: rank === 1 ? "Clem" : `Player ${rank}`,
-    race: "Terran",
-    region: "EU",
-    mmr: 6123 - rank,
-    gamesInProfile: 18 + rank,
-    likelihood: rank === 1 ? 0.42 : 0.2 / rank,
-    patternMatch: rank === 1 ? 0.91 : 0.78 - rank * 0.02,
-    confidence: rank === 1 ? "high" : "medium",
-    evidenceQuality: rank === 1 ? 0.84 : 0.62,
-    sample: { targetGames: 6, candidateGames: 12, targetEvidenceGames: 5, candidateEvidenceGames: 9 },
-    evidence: {
-      coverage: 1,
-      buildOrders: {
-        score: 0.86,
-        targetSamples: 5,
-        candidateSamples: 8,
-        sharedBuilds: ["2-1-1", "Reaper expand"],
-        sharedMilestones: [{ name: "Factory", deltaSec: 8 }],
-        highlights: ["Shared builds: 2-1-1, Reaper expand"],
-      },
-      controlGroups: {
-        score: 0.96,
-        targetSamples: 4,
-        candidateSamples: 7,
-        matchedSlots: [1, 4],
-        highlights: ["Similar control-group double-tap rhythm"],
-      },
-    },
-    caveats: [],
-    ...overrides,
-  };
-}
+import { candidate, detailedCandidate } from "./opponentIdentityFixtures";
 
 function response(
   overrides: Partial<OpponentIdentityCandidatesResponse> = {},
@@ -101,45 +63,6 @@ function apiResult(
     mutate: vi.fn(),
     ...overrides,
   };
-}
-
-function detailedCandidate(rank: number, apm: number) {
-  const base = candidate(rank);
-  const rate = (key: string, targetValue: number, candidateValue: number, score: number) => ({
-    key, label: key, targetValue, candidateValue, score,
-    unit: "per_minute", targetSamples: 3, candidateSamples: 6,
-  });
-  return candidate(rank, {
-    source: "history",
-    evidence: {
-      ...base.evidence,
-      controlGroups: {
-        ...base.evidence.controlGroups!,
-        slotHabits: [{
-          slot: 0, targetGames: 3, candidateGames: 5,
-          targetRecallShare: 1, candidateRecallShare: 0.75,
-          targetAbilities: ["TrainMarine"], candidateAbilities: ["TrainSCV"],
-        }, {
-          slot: 1, targetGames: 0, candidateGames: 6,
-          targetRecallShare: 0, candidateRecallShare: 0.25,
-          targetAbilities: [], candidateAbilities: [],
-        }],
-      },
-      actions: {
-        score: 0.9, targetSamples: 3, candidateSamples: 6, highlights: [],
-        dimensions: [
-          rate("apm", 327, apm, 0.99), rate("spm", 58, 56, 0.96),
-          rate("screen_rate", 0, 10.8, 0.09), rate("target_rate", 45, 43, 0.94),
-          { key: "flow", label: "Action sequences", score: null, targetSamples: 0, candidateSamples: 6 },
-        ],
-        cameraHabits: {
-          targetSamples: 0, candidateSamples: 6, returnAttribution: "position_only",
-          slots: [{ slot: 7, targetGames: 0, candidateGames: 3 }],
-        },
-      },
-    },
-    caveats: ["single_candidate_replay", "conflicting_habits", "partial_mechanics"],
-  });
 }
 
 const communityScope = {
@@ -670,7 +593,7 @@ describe("OpponentIdentityCandidates", () => {
   it("compares rates and slot distributions, retaining the selected identity through a rerank", () => {
     const first = detailedCandidate(1, 315.6), second = detailedCandidate(2, 221.1);
     const data = response({
-      methodologyVersion: "behavior_match_v4",
+      methodologyVersion: "behavior_match_v5",
       target: { ...response().target, signatureVersion: 3, paceGames: 3, targetingGames: 2, screenGames: 0, flowGames: 3 },
       assessment: { status: "ambiguous", reason: "Near tie.", gap: 0.012 },
       candidates: [first, second],
@@ -678,16 +601,28 @@ describe("OpponentIdentityCandidates", () => {
     harness.useApi.mockReturnValue(apiResult(data));
     const view = render(<OpponentIdentityCandidates pulseId="target" enabled />);
     expect(screen.getByText(/1.2 points apart/)).toBeTruthy();
-    const pace = screen.getByRole("table", { name: "Median events per minute" });
+    expect(screen.getByText(/same player to qualify before and after/)).toBeTruthy();
+    const pace = screen.getByRole("table", { name: "Median replay measurements" });
     expect(within(pace).getByText("Actions (APM)")).toBeTruthy();
-    expect(within(pace).getByText("Selections (SPM)")).toBeTruthy();
+    const selections = within(pace).getByRole("row", { name: /Selections/ });
+    expect(within(selections).getByText("58")).toBeTruthy();
+    expect(within(selections).getByText("56")).toBeTruthy();
+    expect(within(selections).queryByText(/SPM/)).toBeNull();
+    const screens = within(pace).getByRole("row", { name: /Screens per minute/ });
+    expect(within(screens).getByText(/≥10 map units/)).toBeTruthy();
+    expect(within(screens).getByText("0")).toBeTruthy();
+    expect(within(screens).getByText("10.8")).toBeTruthy();
+    expect(within(pace).getByText("Whole game")).toBeTruthy();
+    expect(within(pace).getByText(/First 10 minutes/)).toBeTruthy();
+    expect(within(pace).getByText("3 games").closest("th")?.textContent).toContain("Barcode");
+    expect(within(pace).getByText("6 games").closest("th")?.textContent).toContain("Candidate");
     expect(within(pace).getByText("315.6")).toBeTruthy();
     expect(within(pace).getByText("Orders + retargets")).toBeTruthy();
-    expect(within(pace).getByText("0")).toBeTruthy();
-    const groups = screen.getByRole("table", { name: /Share of group recalls/ });
-    expect(within(groups).getByText("75")).toBeTruthy();
-    expect(within(groups).getByText("25")).toBeTruthy();
-    const camera = screen.getByRole("table", { name: /Games with a camera save/ });
+    expect(screen.queryByRole("group", { name: "Share of group recalls" })).toBeNull();
+    const camera = screen.getByRole("group", { name: "Games with a camera hotkey save" });
+    expect(within(camera).getByText(/0 barcode games · 6 candidate games/)).toBeTruthy();
+    expect(screen.getByText(/100% means a save in that slot in every measured game/)).toBeTruthy();
+    expect(within(camera).getAllByRole("columnheader", { name: /Slot / })).toHaveLength(8);
     expect(within(camera).getAllByText("—")).toHaveLength(8);
     expect(within(camera).getByText("50")).toBeTruthy();
     expect(screen.getAllByText("Most similar habit")).toHaveLength(2);
@@ -703,6 +638,59 @@ describe("OpponentIdentityCandidates", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(within(pace).getByText("315.6")).toBeTruthy();
     expect(screen.getByText(/3 games with pace data/)).toBeTruthy();
+  });
+
+  it("separates per-player queue medians from their similarity and explains the comparison", () => {
+    harness.useApi.mockReturnValue(apiResult(response({
+      methodologyVersion: "behavior_match_v4",
+      target: { ...response().target, signatureVersion: 3 },
+      candidates: [detailedCandidate(1, 312)],
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    const table = screen.getByRole("table", { name: "Median replay measurements" });
+    const queue = within(table).getByRole("row", { name: /Queued command share/ });
+    expect(within(queue).getByText("15.3%")).toBeTruthy();
+    expect(within(queue).getByText("17.2%")).toBeTruthy();
+    expect(within(queue).queryByText("71%")).toBeNull();
+    const summary = screen.getByText("How these measurements work");
+    fireEvent.click(summary);
+    const details = summary.closest("details")!;
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain("includes recorded repeats and excludes retargets");
+    expect(details.textContent).toContain("average each slot’s share across games");
+    fireEvent.click(screen.getByRole("button", { name: "Compare evidence" }));
+    const actions = screen.getByRole("table", { name: "Replay-action measurements" });
+    expect(within(actions).getByText("Camera hotkeys · share of saves by slot")).toBeTruthy();
+    expect(within(actions).getByText("Selections per minute (whole game)")).toBeTruthy();
+    expect(within(actions).getByText("Screens per minute (camera jumps ≥10 map units)")).toBeTruthy();
+    const comparison = within(actions).getByRole("row", { name: /Queued command share/ });
+    expect(within(comparison).getByText("15.3%")).toBeTruthy();
+    expect(within(comparison).getByText("17.2%")).toBeTruthy();
+    expect(within(comparison).getByText("71%")).toBeTruthy();
+  });
+
+  it("keeps sparse measurements, recorded zeroes and tiny shares distinct", () => {
+    const player = detailedCandidate(1, 311);
+    player.evidence.actions!.dimensions = [
+      { key: "spm", label: "Selections", score: 0.96, targetSamples: 4, candidateSamples: 6,
+        targetValue: 75, candidateValue: 72, unit: "per_minute" },
+      { key: "screen_rate", label: "Large camera jumps", score: null, targetSamples: 0, candidateSamples: 6,
+        candidateValue: 0, unit: "per_minute" },
+      { key: "queued_commands", label: "Queued command share", score: 0.99, targetSamples: 1, candidateSamples: 6,
+        targetValue: 0.0001, candidateValue: 0, unit: "ratio" },
+    ];
+    harness.useApi.mockReturnValue(apiResult(response({ candidates: [player] })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    const table = screen.getByRole("table", { name: "Median replay measurements" });
+    const screens = within(table).getByRole("row", { name: /Screens per minute/ });
+    expect(within(screens).getByRole("cell", { name: "No measurement" }).textContent).toBe("—");
+    expect(within(screens).getByText("0")).toBeTruthy();
+    const queued = within(table).getByRole("row", { name: /Queued command share/ });
+    expect(within(queued).getByText("<0.1%")).toBeTruthy();
+    expect(within(queued).getByText("0%")).toBeTruthy();
+    expect(within(queued).getByText("1 game")).toBeTruthy();
+    expect(within(table).getByText("4 games").closest("tr")?.textContent).toContain("Selections");
+    expect(within(table).getByText("6 games").closest("th")?.textContent).toContain("Candidate");
   });
 
   it("shows per-slot commands and lets the keyboard switch evidence families", () => {
@@ -740,10 +728,12 @@ describe("OpponentIdentityCandidates", () => {
     render(<OpponentIdentityCandidates pulseId="target" enabled />);
     expect(screen.getByText("Provisional lead · Clem")).toBeTruthy();
     expect(screen.getByText("Low evidence")).toBeTruthy();
-    const table = screen.getByRole("table", { name: "Median events per minute" });
+    const table = screen.getByRole("table", { name: "Median replay measurements" });
     expect(within(table).queryByText("Actions (APM)")).toBeNull();
     expect(within(table).getByText("Early actions")).toBeTruthy();
     expect(within(table).getByText("180")).toBeTruthy();
+    expect(within(table).queryByText("Whole game")).toBeNull();
+    expect(screen.getByText(/Screens per minute unavailable/)).toBeTruthy();
     fireEvent.click(screen.getByText(/Re-sync help/));
     expect(screen.getByRole("link", { name: "Replay import help" }).getAttribute("href")).toBe("/help/desktop-app-import");
     expect(screen.getByRole("link", { name: "re-import them in your browser" }).getAttribute("href")).toBe("/help/browser-import");

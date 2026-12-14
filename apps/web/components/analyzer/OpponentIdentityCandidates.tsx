@@ -17,6 +17,7 @@ import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
+import { measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { formatNumber } from "@/lib/i18n/format";
@@ -292,7 +293,10 @@ function ReadyCandidates({
       ) : null}
 
       <TargetEvidenceSummary response={response} />
-      <OpponentFingerprintComparison candidates={candidates} />
+      <OpponentFingerprintComparison
+        candidates={candidates}
+        archiveTarget={response.archiveLayoutsAvailable ? response.target.pulseId : undefined}
+      />
       <UnverifiedNotice />
       <ol className="space-y-3" aria-label="Ranked possible identity matches">
         {candidates.map((candidate, index) => (
@@ -612,7 +616,7 @@ function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) 
         <div key={row.key}>
           <dt className="font-semibold text-text">{index ? "Least similar habit" : "Most similar habit"}</dt>
           <dd className="mt-0.5">
-            {row.label} · {formatPercent(row.score)} similarity
+            {measurementLabel(row)} · {formatPercent(row.score)} similarity
             <span className="block tabular-nums">{row.targetSamples} target / {row.candidateSamples} candidate games</span>
           </dd>
         </div>

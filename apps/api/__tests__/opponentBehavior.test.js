@@ -59,6 +59,99 @@ function profile(prefix, count, slot = 1) {
   return Array.from({ length: count }, (_, i) => richReplay(prefix + i, slot));
 }
 
+function layoutGame(id, slot, time, decoded = 20, types = ["Nexus", "Probe"]) {
+  const game = richReplay(id, slot);
+  const controls = game.opponent.playSignature.controlGroups;
+  controls.membershipCoverage = { assignments: 20, decodedAssignments: decoded, selectionErrors: 0 };
+  controls.unitAssignments = [{
+    slot, assignments: decoded,
+    unitTypes: types.map((name, index) => ({ name, count: index === 0 ? decoded : 2 })),
+    firstAssignment: { action: "stealSet", atSec: time, units: [{ name: types[0], count: 1 }] },
+  }];
+  return game;
+}
+
+describe("observed unit and building layouts", () => {
+  test("counts a type once per replay and slot, ignoring missing and poorly decoded games", () => {
+    const first = layoutGame("one", 0, 0, 16);
+    const target = [first, first, layoutGame("two", 0, 5), layoutGame("three", 9, 8),
+      layoutGame("partial", 4, 1, 15), richReplay("unknown")];
+    const candidate = [layoutGame("other", 0, 2.34, 20, ["Nexus"])];
+    const controls = scoreCandidate(target, candidate, "T").evidence.controlGroups;
+    expect(controls.layoutHabits).toEqual({
+      targetSamples: 3, candidateSamples: 1,
+      rows: [
+        { unitType: "Nexus", slots: [
+          { slot: 0, targetGames: 2, candidateGames: 1, targetTimedGames: 2, candidateTimedGames: 1,
+            targetFirstSec: 2.5, candidateFirstSec: 2.34 },
+          { slot: 9, targetGames: 1, candidateGames: 0, targetTimedGames: 1, candidateTimedGames: 0,
+            targetFirstSec: 8 },
+        ] },
+        { unitType: "Probe", slots: [
+          { slot: 0, targetGames: 2, candidateGames: 0, targetTimedGames: 0, candidateTimedGames: 0 },
+          { slot: 9, targetGames: 1, candidateGames: 0, targetTimedGames: 0, candidateTimedGames: 0 },
+        ] },
+      ],
+    });
+  });
+
+  test("uses only the earliest observed assignment of that type in that slot, never a recall", () => {
+    const a = layoutGame("a", 2, 0);
+    const b = layoutGame("b", 2, 4);
+    const c = layoutGame("c", 2, 2);
+    const inputs = (action, slot, atSec) => ({ slot, atSec, action, units: [{ name: "Probe", count: 1 }] });
+    a.opponent.playSignature.controlGroups.openingSequence = [
+      inputs("recall", 2, 1), inputs("add", 3, 4), inputs("stealAdd", 2, 8.125), inputs("add", 2, 12),
+    ];
+    b.opponent.playSignature.controlGroups.openingSequence = [inputs("set", 2, 60)];
+    c.opponent.playSignature.controlGroups.openingSequence = [inputs("recall", 2, 10)];
+    for (const game of [a, b, c]) expect(sanitizePlaySignature(game.opponent.playSignature)).toEqual(game.opponent.playSignature);
+    const layout = controlGroupComponent([a, b, c], [richReplay("noMembership")]).layoutHabits;
+    expect(layout).toMatchObject({ targetSamples: 3, candidateSamples: 0 });
+    expect(layout.rows.find(row => row.unitType === "Probe").slots).toEqual([
+      { slot: 2, targetGames: 3, candidateGames: 0, targetTimedGames: 2, candidateTimedGames: 0, targetFirstSec: 34.0625 },
+    ]);
+    expect(layout.rows.find(row => row.unitType === "Nexus").slots[0]).toMatchObject({ targetFirstSec: 2 });
+  });
+
+  test("retains more than the membership examples and prioritizes recurring shared slots in bounded rows", () => {
+    const names = i => Array.from({ length: 8 }, (_, j) => "Type" + (8 * i + j));
+    const target = Array.from({ length: 10 }, (_, i) => layoutGame("a" + i, i, i, 20, names(i)));
+    const match = layoutGame("b", 9, 8, 20, ["Type79"]);
+    const result = controlGroupComponent(target, [match]);
+    expect(result.membershipHabits).toHaveLength(24);
+    expect(result.layoutHabits.rows).toHaveLength(64);
+    expect(result.layoutHabits.rows[0]).toMatchObject({ unitType: "Type79", slots: [
+      { slot: 9, targetGames: 1, candidateGames: 1, targetTimedGames: 0, candidateTimedGames: 1 },
+    ] });
+    expect(controlGroupComponent([richReplay("a")], [richReplay("b")]).layoutHabits)
+      .toEqual({ targetSamples: 0, candidateSamples: 0, rows: [] });
+  });
+});
+
+test("counts types only seen in timed assignments outside the eight most frequent types", () => {
+  const game = layoutGame("many", 2, 3, 20, Array.from({ length: 8 }, (_, i) => "Type" + i));
+  const sig = game.opponent.playSignature;
+  const controls = sig.controlGroups;
+  const entry = controls.unitAssignments[0];
+  entry.unitTypes[0].count = 17;
+  entry.firstAssignment.units = [{ name: "Nexus", count: 1 }];
+  controls.openingSequence = [
+    { slot: 2, atSec: 9, action: "add", units: [{ name: "Probe", count: 1 }] },
+    { slot: 2, atSec: 10, action: "set", units: [{ name: "Probe", count: 2 }] },
+    { slot: 2, atSec: 11, action: "recall", units: [{ name: "Observer", count: 1 }] },
+  ];
+  expect(sanitizePlaySignature(sig)).toEqual(sig);
+  const { rows } = controlGroupComponent([game], [richReplay("unknown")]).layoutHabits;
+  expect(rows).toHaveLength(10);
+  for (const [type, time] of [["Nexus", 3], ["Probe", 9]]) {
+    expect(rows.find(row => row.unitType === type).slots).toMatchObject([
+      { slot: 2, targetGames: 1, targetTimedGames: 1, targetFirstSec: time },
+    ]);
+  }
+  expect(rows.some(row => row.unitType === "Observer")).toBe(false);
+});
+
 describe("v4 fingerprint ranking", () => {
   test.each([
     ["apm", (s) => { s.actions.pace.apm = 85; }],

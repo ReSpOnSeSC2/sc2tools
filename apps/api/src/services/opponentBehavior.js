@@ -1,5 +1,7 @@
 "use strict";
 
+const { layoutDetails } = require("./opponentGroupLayout");
+
 /**
  * Replay-observable behavior comparisons. Each replay contributes one normalized
  * observation, so a spam-heavy game cannot overwhelm a player's other games.
@@ -354,6 +356,7 @@ function controlGroupComponent(targetGames, candidateGames) {
   });
   return { ...result, highlights: [...commandHighlights, ...result.highlights].slice(0, 6),
     ...membershipDetails(a, b),
+    layoutHabits: layoutDetails(a.filter(usableMembership), b.filter(usableMembership)),
     slotHabits: slotHabits.filter((s) => s.targetGames || s.candidateGames),
     matchedSlots: top(av).filter((slot) => top(bv).includes(slot)),
     advancedSamples: { target: a.filter(hasAdvancedControls).length, candidate: b.filter(hasAdvancedControls).length } };

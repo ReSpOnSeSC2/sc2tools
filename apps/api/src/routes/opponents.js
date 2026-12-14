@@ -1,7 +1,9 @@
 "use strict";
 
 const express = require("express");
+const rateLimit = require("express-rate-limit").rateLimit;
 const { LIMITS } = require("../config/constants");
+const { BoundedRateLimitStore } = require("../middleware/boundedRateLimitStore");
 const { SCOPES, VISIBILITIES, normalizeTags } = require("../services/notesPolicy");
 const { parseFilters } = require("../util/parseQuery");
 const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
@@ -25,6 +27,42 @@ const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
 function buildOpponentsRouter(deps) {
   const router = express.Router();
   router.use(deps.auth);
+
+  const layoutLimit = rateLimit({
+    windowMs: 60_000, limit: 5, standardHeaders: "draft-7", legacyHeaders: false,
+    store: new BoundedRateLimitStore({ maxEntries: 4096 }),
+    keyGenerator: req => req.auth?.userId || "anonymous",
+    handler: (_req, res) => {
+      res.status(429).set("Cache-Control", "private, no-store").json({ error: { code: "rate_limited" } });
+    },
+  });
+  router.get("/opponents/:pulseId/identity-layout", layoutLimit, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      if (!req.auth) throw new Error("auth_required");
+      if (!deps.identityMatcher) {
+        res.status(503).json({ error: { code: "feature_unavailable" } });
+        return;
+      }
+      const layoutFor = req.query.candidate;
+      if (typeof layoutFor !== "string" || !layoutFor || layoutFor.length > 128 || layoutFor !== layoutFor.trim()) {
+        res.status(400).json({ error: { code: "invalid_candidate" } });
+        return;
+      }
+      const result = await deps.identityMatcher.findCandidates(req.auth.userId, String(req.params.pulseId), { layoutFor });
+      if (result?.status !== "layout") {
+        res.status(404).json({ error: { code: "layout_unavailable" } });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "group_layout_busy") {
+        res.status(503).set("Retry-After", "5").json({ error: { code: "group_layout_busy" } });
+        return;
+      }
+      next(err);
+    }
+  });
 
   router.get("/opponents", async (req, res, next) => {
     try {

@@ -3,6 +3,7 @@ import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 
 import { Badge, SegmentedControl } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
+import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
 import type {
   BuildOrderMatchEvidence,
   ActionMatchEvidence,
@@ -352,8 +353,8 @@ function CameraComparison({ habits }: { habits?: ActionMatchEvidence["cameraHabi
     <section className="mt-3" aria-label="Camera bookmark evidence">
       <p className="text-micro leading-relaxed text-text-dim">
         Camera bookmark evidence: {finiteCount(habits.targetSamples)} target games ·{" "}
-        {finiteCount(habits.candidateSamples)} candidate games. Slots 0–7 are replay
-        identifiers. A return to a saved position is inferred from camera movement and
+        {finiteCount(habits.candidateSamples)} candidate games. Slots 0–7 identify camera
+        hotkey saves in the replay. A return to a saved position is inferred from camera movement and
         it does not confirm a hotkey press or identify a physical key. Typical
         first times are medians across games where the bookmark was saved.
       </p>
@@ -528,7 +529,7 @@ function DimensionComparison({
           {dimensions.map((dimension) => (
             <tr key={dimension.key}>
               <th scope="row" className="min-w-[8rem] px-3 py-2 align-top font-medium text-text-muted">
-                {dimension.label}
+                {measurementLabel(dimension)}
               </th>
               <td className="px-3 py-2 text-right align-top tabular-nums text-text-muted">
                 <DimensionValue value={dimension.targetValue} unit={dimension.unit} samples={dimension.targetSamples} />
@@ -567,7 +568,7 @@ function DimensionValue({ value, unit, samples }: {
 }
 
 function formatDimensionValue(value: number, unit?: string): string {
-  if (unit === "ratio") return formatPercent(value);
+  if (unit === "ratio") return formatMeasuredShare(value);
   const number = formatNumber(value, { maximumFractionDigits: 2 });
   if (unit === "per_minute") return `${number}/min`;
   if (unit === "seconds") return `${number}s`;

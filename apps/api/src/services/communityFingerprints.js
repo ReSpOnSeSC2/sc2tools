@@ -166,7 +166,7 @@ class CommunityFingerprints {
           // its eligible games cannot be the player behind the barcode.
           ...(faced ? { faced: { $addToSet: other } } : {}),
           samples: { $topN: { n: PROFILE_GAMES, sortBy: { date: -1, _id: -1 }, output: {
-            gameId: "$gameId", date: "$date", playSignatureSha256: "$playSignatureSha256",
+            _id: "$_id", gameId: "$gameId", date: "$date", playSignatureSha256: "$playSignatureSha256",
             myToonHandle: other,
             replayFile: { sha256: "$replayFile.sha256" }, myRace: "$" + side.facing,
             opponent: {

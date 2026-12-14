@@ -76,6 +76,26 @@ describe("util/pythonRunner", () => {
     }
   });
 
+  test("an early child exit during a binary stdin write fails without an unhandled pipe error", async () => {
+    const { EventEmitter } = require("node:events");
+    const child = Object.assign(new EventEmitter(), {
+      stdin: Object.assign(new EventEmitter(), {
+        write() { this.emit("error", Object.assign(new Error("closed pipe"), { code: "EPIPE" })); },
+        end() { setImmediate(() => child.emit("close", 1)); },
+      }),
+      stdout: new EventEmitter(), stderr: new EventEmitter(),
+    });
+    const spawn = jest.spyOn(require("child_process"), "spawn").mockReturnValue(child);
+    try {
+      let run;
+      jest.isolateModules(() => { run = require("../src/util/pythonRunner").runPythonNdjson; });
+      await expect(run({ script: "x.py", projectDir: __dirname, stdin: Buffer.from("binary") }))
+        .rejects.toMatchObject({ kind: "input_error" });
+    } finally {
+      spawn.mockRestore();
+    }
+  });
+
   test("spawnPythonNdjson reports closure with exitCode -1 when project dir missing", () => {
     const original = process.env.SC2_PY_ANALYZER_DIR;
     process.env.SC2_PY_ANALYZER_DIR = "/tmp/__definitely_missing__";

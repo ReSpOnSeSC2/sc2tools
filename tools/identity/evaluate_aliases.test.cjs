@@ -137,6 +137,20 @@ test("partitions entire players and keeps cross-fold replay hashes in only one f
   assert.deepEqual(evaluateAliases(corpus(rows.reverse()), { links: [b, a] }).results.holdout, holdout);
 });
 
+test("post-freeze pool includes all candidates but never a second copy of a query game", () => {
+  const a = link("a"); const b = link("b", "development");
+  const rows = [row(a.barcode, 1), row(a.known, 2), row(b.known, 1), ...games(b.barcode, 5), row(b.known, 11)];
+  const options = { split: "all", targetGames: "available", fullPool: true };
+  const { results } = evaluateAliases(corpus(rows), { links: [a, b] }, options);
+  assert.equal(results.development.excludedSharedRows, 1);
+  for (const fold of Object.values(results)) {
+    assert.equal(fold.queries, 1);
+    assert.equal(fold.profiles, 2);
+    assert.equal(fold.informativeQueries, 1);
+    assert.equal(fold.unknown.leadRate.total, 1);
+  }
+});
+
 test("accepts short matches without borrowing missing target depth from another barcode", () => {
   const a = link("a"); const b = { ...link("b"), player: a.player };
   const rows = [row(a.barcode, 1), row(b.barcode, 2), row(a.known, 3)];

@@ -82,6 +82,7 @@ export type BehavioralEvidence = {
 
 export type ControlGroupMatchEvidence = BehavioralEvidence & {
   matchedSlots: number[];
+  layoutHabits?: GroupLayout;
   slotHabits?: Array<{
     slot: number;
     targetGames: number;
@@ -107,6 +108,38 @@ export type ControlGroupMatchEvidence = BehavioralEvidence & {
     target: ControlGroupOpeningStep[];
     candidate: ControlGroupOpeningStep[];
   };
+};
+
+export type GroupUsage = {
+  slot: number;
+  targetGames: number;
+  candidateGames: number;
+  targetFirstSec?: number;
+  candidateFirstSec?: number;
+};
+
+export type GroupLayout = {
+  targetSamples: number;
+  candidateSamples: number;
+  rows: Array<{ unitType: string; slots: Array<GroupUsage & {
+    targetTimedGames: number;
+    candidateTimedGames: number;
+  }> }>;
+};
+
+export type ArchivedGroupChanges = {
+  status: "layout";
+  targetId: string;
+  candidateId: string;
+  targetSamples: number;
+  candidateSamples: number;
+  truncatedGames: number;
+  gaps: number;
+  changes: Array<GroupUsage & {
+    action: "set" | "add" | "stealSet" | "stealAdd" | "clear" | "removed";
+    before: string[] | null;
+    after: string[];
+  }>;
 };
 
 export type ControlGroupOpeningStep = {
@@ -172,6 +205,7 @@ export type IdentityCandidate = {
 };
 
 export type OpponentIdentityCandidatesResponse = {
+  archiveLayoutsAvailable?: boolean;
   status: IdentityMatchStatus;
   calibrated: false;
   methodologyVersion: string;
