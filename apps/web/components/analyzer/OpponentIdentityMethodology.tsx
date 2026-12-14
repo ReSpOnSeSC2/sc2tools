@@ -7,6 +7,7 @@ export function MethodologyDetails({
 }: {
   response: OpponentIdentityCandidatesResponse;
 }) {
+  const wholeHistory = response.methodologyVersion === "behavior_match_v6";
   return (
     <details className="group rounded-xl border border-border bg-bg-elevated/25">
       <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
@@ -45,7 +46,7 @@ export function MethodologyDetails({
           APM measures whole-game actions per minute using the SC2 value or a replay estimate.
           Selections per minute also cover the whole game. The fingerprint estimates
           screens per minute from camera jumps of at least 10 map units.
-          Screens, group activity and orders cover up to the first 10 minutes.
+          Screens, group action rates and orders cover up to the first 10 minutes.
           The table reports the median of each measurement across available games.
           Point and unit commands approximate clicks. Replays omit physical clicks,
           keystrokes and custom bindings.
@@ -60,18 +61,19 @@ export function MethodologyDetails({
           Ranking combines behavioral fit, measurement quality and coverage.
           The gap compares ranking scores. Replay counts affect evidence strength and likelihood.
         </p>
-        {["behavior_match_v4", "behavior_match_v5"].includes(response.methodologyVersion) ? (
+        {["behavior_match_v4", "behavior_match_v5"].includes(response.methodologyVersion) || wholeHistory ? (
           <>
             <p>
               For queued command share, divide commands flagged as queued by all commands in
               each game, including repeats and excluding retargets. Skip games with no commands.
-              The similarity score compares the two median shares. A gap of 0 percentage points
-              scores 100% similarity. Each additional 5.5 percentage points multiplies it by about 0.37.
+              The detailed report compares the two median shares. A gap of 0 percentage points
+              scores 100% similarity. Each additional 5.5 percentage points multiplies that similarity by about 0.37.
+              {wholeHistory ? " The full-history ranking measures queued commands separately and also weighs other habits." : ""}
             </p>
-            <p>
+            {wholeHistory ? null : <p>
               With full coverage, control groups start at 55% of the comparison, replay actions at 40% and matchup openings at 5%.
               Build labels alone carry less weight. The matcher adjusts for missing measurements.
-            </p>
+            </p>}
           </>
         ) : null}
         {response.methodologyVersion === "behavior_match_v5" ? (
@@ -82,11 +84,22 @@ export function MethodologyDetails({
             Checking group changes in backups has no effect on the ranking.
           </p>
         ) : null}
+        {wholeHistory && response.scope.community?.targetGames != null ? (
+          <p>
+            The ranking compares assignment order and timing, unit and building types, camera
+            saves and action rhythm. It combines saved group assignments with observed changes
+            from full-game timelines where available. The layout shows the median first recorded
+            assignment for each unit and group across timed games. Counts include untimed games too.
+            Recent pattern match uses the detailed replay sample. A lead requires agreement
+            between the full-history ranking and the recent replay comparison.
+            Checking individual backup examples leaves the ranking unchanged.
+          </p>
+        ) : null}
         {response.scope.community?.status === "searched" ? (
           <p>
-            The matcher screens all available same-race profiles in the SC2 Tools replay database and
-            compares up to 64 of the closest profiles in detail. It uses up to 24 recent games per
-            database character alongside your own history. A player can appear after a single game.
+            The matcher screens all available same-race profiles in the SC2 Tools replay database.
+            {wholeHistory ? " It compares the full available fingerprint history of every eligible profile. Additional replay reports can cover fewer profiles and games." : ""}
+            {" "}A player can appear after a single game.
             Each measurement shows the size of its sample.
             Individual replay examples and uploader details are excluded from pooled comparisons.
             Public community pages have separate eligibility rules.

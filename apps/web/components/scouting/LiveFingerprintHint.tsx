@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fingerprint } from "lucide-react";
 import { OpponentDatabaseSearchNotice } from "@/components/analyzer/OpponentDatabaseSearchNotice";
+import { LinkedCharacterName, linkedCharacterName } from "@/components/analyzer/LinkedCharacterName";
 import type { IdentityCandidate, OpponentIdentityCandidatesResponse } from "@/components/analyzer/OpponentIdentityCandidates.types";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { useApi } from "@/lib/clientApi";
@@ -84,13 +85,20 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
     || (cid && data.target.livePulseCharacterId !== cid) || data.eligibility?.eligible !== true
     || data.eligibility.isBarcode !== true)) return null;
   const busy = isLoading || isValidating;
+  const matchingRace = knownRace(data?.target.race ?? data?.target.raceCode) === race
+    && (!data?.target.raceCode || knownRace(data.target.raceCode) === race);
+  if (!busy && !error && data?.status === "linked_identity") {
+    const record = linkedCharacterName(data);
+    if (!matchingRace || !record) return null;
+    return <div className="mt-2 min-w-0 rounded-lg border border-accent-cyan/30 bg-accent-cyan/5 px-3 py-2">
+      <LinkedCharacterName record={record} tentative={Boolean(cid)} />
+    </div>;
+  }
   if (!error && data?.scope?.community?.status === "unavailable") {
     return <div className="mt-2 rounded-lg border border-warning/30 px-3 py-2">
       <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} />
     </div>;
   }
-  const matchingRace = knownRace(data?.target.race ?? data?.target.raceCode) === race
-    && (!data?.target.raceCode || knownRace(data.target.raceCode) === race);
   const first = data?.candidates?.[0];
   const lead = !busy && !error && matchingRace && data?.status === "ready"
     && data.assessment?.status === "lead" && first?.rank === 1
@@ -116,7 +124,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
               {first?.confidence === "low" ? "Provisional match" : "Possible match"} · <bdi>{lead}</bdi>
             </strong>
             {" · "}{cid ? "Tentative SC2Pulse lookup, based on prior replays" : "Unverified, based on prior replays"}
-            {first && !dossierId ? <FitSummary candidate={first} /> : null}
+            {first && !dossierId ? <FitSummary candidate={first} recent={data?.scope?.community?.targetGames != null} /> : null}
           </> : message}
         </span>
       </div>
@@ -136,12 +144,12 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
 
 /** First meetings have no writable dossier. Show the size of both samples
  * and identify similarity explicitly so nobody reads it as a probability. */
-function FitSummary({ candidate }: { candidate: IdentityCandidate }) {
+function FitSummary({ candidate, recent }: { candidate: IdentityCandidate; recent: boolean }) {
   const { targetEvidenceGames: barcode, candidateEvidenceGames: match } = candidate.sample ?? {};
   const fit = candidate.patternMatch;
   if (!Number.isFinite(fit) || fit < 0 || fit > 1 || !(barcode > 0) || !(match > 0)) return null;
   return <span className="mt-1 block tabular-nums">
-    {Math.round(fit * 100)}% pattern similarity · {barcode} barcode {barcode === 1 ? "game" : "games"}
+    {Math.round(fit * 100)}% {recent ? "recent pattern similarity" : "pattern similarity"} · {barcode} barcode {barcode === 1 ? "game" : "games"}
     {" · "}{match} candidate {match === 1 ? "game" : "games"}
     {barcode === 1 || match === 1 ? " · Limited evidence" : ""}
   </span>;

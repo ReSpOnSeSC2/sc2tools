@@ -7,9 +7,12 @@ const { createHash } = require("node:crypto");
 const { parseArgs } = require("node:util");
 const { prepareGroups } = require("./evaluate_corpus.cjs");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
-const { centerVectors, screenDistance } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const { centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
+const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
+const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
 const {
-  scoreCandidate, candidateSort, assessCandidates, MIN_CREDIBLE_PATTERN_MATCH,
+  scoreCandidate, candidateSort, assessCandidates,
 } = require("../../apps/api/src/services/opponentIdentityMatcher");
 
 const SOURCES = ["reviewed", "pulse_pro", "pulse_account"];
@@ -46,10 +49,15 @@ function readLinks(manifest) {
 }
 
 function evidence(row, gameId) {
+  if (row.timeline != null && !validGroupLayout(row.timeline, 512)) throw new Error("Invalid timeline");
   return {
     gameId, date: new Date(row.timestamp * 1000), durationSec: row.durationSec, myRace: row.facingRace,
-    opponent: { race: row.race, playSignature: row.signature },
+    opponent: { race: row.race, playSignature: row.signature, timeline: row.timeline },
   };
+}
+
+function gameplay(games) {
+  return fingerprint(games.map(({ opponent }) => ({ signature: opponent.playSignature, timeline: opponent.timeline })));
 }
 
 function center(games) {
@@ -105,7 +113,7 @@ function prepare(corpus, manifest, fullPool) {
     if (target) players.get(player).targets.push({ games, race, order: digest("tie:" + label) });
     else {
       const vector = center(games);
-      if (vector) pool.profiles.push({ player, race, games, vector, order: digest("tie:" + label) });
+      if (vector) pool.profiles.push({ player, race, games, fp: gameplay(games), order: digest("tie:" + label) });
     }
   }
   // Optional post-freeze stress test. Queries still belong to one fold,
@@ -120,23 +128,29 @@ function prepare(corpus, manifest, fullPool) {
 // Unknown searches remove the whole player before shortlisting. A different
 // account's perspective on any of the removed player's games is removed too.
 function rank(query, profiles, removed) {
-  const shortlist = [];
+  const cohort = [];
   for (const profile of profiles) {
     if (profile.race !== query.race || profile.player === removed?.player) continue;
-    let { games, vector } = profile;
+    let { games, fp } = profile;
     if (removed && games.some((g) => removed.hashes.has(g.gameId))) {
       games = games.filter((g) => !removed.hashes.has(g.gameId));
-      vector = center(games);
+      fp = gameplay(games);
     }
-    if (!vector) continue;
-    const distance = screenDistance(query.vector, vector);
-    if (Number.isFinite(distance)) shortlist.push({ profile, games, distance });
+    if (!fp.games) continue;
+    const singles = () => games.length === 1 ? [] : games.slice(0, RECENT_GAMES).map(game => gameplay([game]));
+    const recent = games === profile.games ? (profile.recent ??= singles()) : singles();
+    cohort.push({ profile, games, fp, recent });
   }
-  shortlist.sort((a, b) => a.distance - b.distance || a.profile.order.localeCompare(b.profile.order));
+  // Rebuild the population for absent-player trials. No alias or label
+  // enters feature extraction, frequency calculation or pair comparison.
+  const frequencies = population(cohort.map(row => row.fp));
+  const ranked = cohort.map(row => ({ ...row, rank: crossMatch(query.fp, row.fp, row.recent, frequencies) }))
+    .filter(row => row.rank !== null)
+    .sort((a, b) => b.rank - a.rank || a.profile.order.localeCompare(b.profile.order));
   const scored = [];
-  for (const { profile, games } of shortlist.slice(0, 64)) {
-    const score = scoreCandidate(query.games, games.slice(0, 24), query.games[0].myRace[0]);
-    if (score && score.patternMatch >= MIN_CREDIBLE_PATTERN_MATCH) scored.push({ profile, score });
+  for (const { profile, games, rank } of ranked.slice(0, 64)) {
+    const score = scoreCandidate(query.games.slice(0, 24), games.slice(0, 24), query.games[0].myRace[0]);
+    if (score) scored.push({ profile, score: { ...score, recentRank: score.rankScore, rankScore: Math.round(rank * 1e6) / 1e6 } });
   }
   scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
   // Do not concatenate known aliases or reveal the answer to the ranker.
@@ -147,7 +161,7 @@ function rank(query, profiles, removed) {
   }
   const scores = [...people.values()];
   const lead = scores.length > 0 && assessCandidates(scores, false).status === "lead";
-  return { lead, ranking: [...people.keys()], comparable: shortlist.length };
+  return { lead, ranking: [...people.keys()], comparable: ranked.length };
 }
 
 function metric(count, total) {
@@ -176,9 +190,9 @@ function evaluateFold(pool, targetGames, eventNames) {
     // Choose one account/race per person by recency alone, never by fit.
     eligible.sort((a, b) => b.games[0].date - a.games[0].date || a.order.localeCompare(b.order));
     const { games, race } = eligible[0];
-    const query = { race, games: games.slice(0, targetGames === "available" ? 20 : targetGames) };
-    query.vector = center(query.games);
-    if (!query.vector) { skipped.missingVector++; continue; }
+    const query = { race, games: targetGames === "available" ? games : games.slice(0, targetGames) };
+    query.fp = gameplay(query.games);
+    if (!query.fp.games) { skipped.missingVector++; continue; }
     const present = rank(query, pool.profiles);
     const absent = rank(query, pool.profiles, group);
     const index = present.ranking.indexOf(group.player);

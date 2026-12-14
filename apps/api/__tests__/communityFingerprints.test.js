@@ -278,6 +278,105 @@ test("keeps unrelated toons with the same displayed name separate", async () => 
   expect(result.assessment.status).toBe("ambiguous");
 });
 
+test("a previously named reference remains eligible beyond the recent sample", async () => {
+  await owned();
+  const rows = contributions(CANDIDATE, 30);
+  for (const row of rows.slice(1)) row.opponent.displayName = BARCODE;
+  await db.games.insertMany(rows);
+  const found = await search();
+  expect(found.candidates[0]).toMatchObject({ pulseId: CANDIDATE, name: NAME });
+});
+
+test("an exact character's previous name is reported separately before gameplay analysis", async () => {
+  await owned();
+  const previous = game(TARGET, 58);
+  previous.opponent.displayName = "OldName";
+  await db.games.insertMany([previous, ...contributions()]);
+  const build = jest.spyOn(matcher.community, "build");
+  expect(await search()).toMatchObject({ status: "linked_identity", candidates: [],
+    identity: { name: "OldName", source: "previous_name", games: 1 } });
+  expect(build).not.toHaveBeenCalled();
+});
+
+test("a warm lookup reuses unchanged histories and refreshes a new verified copy just once", async () => {
+  const { perspectiveTag } = require("../src/services/archivedGroupLayout");
+  await owned();
+  const older = game(CANDIDATE, 3);
+  await db.games.insertOne(older);
+  await search();
+  const stream = jest.spyOn(matcher.community, "streamFingerprints");
+  await search();
+  expect(stream).toHaveBeenCalledTimes(1);
+  expect(stream.mock.calls[0][1]).toEqual([TARGET]);
+  const duplicate = uploader(CANDIDATE, 5);
+  duplicate.replayFile = older.replayFile;
+  duplicate.myFullGroupLayout = {
+    version: 1, sha256: older.replayFile.sha256, perspective: perspectiveTag(CANDIDATE, "Protoss"),
+    activeSeconds: 1100, truncated: false, changes: [{ slot: 4, atSec: 660, types: ["Zealot"], action: "set" }],
+  };
+  await db.games.insertOne(duplicate);
+  const result = await search();
+  expect(result.candidates[0].evidence.controlGroups.layoutHabits).toMatchObject({
+    candidateSamples: 1, candidateTimelineGames: 1,
+  });
+});
+
+test("scores assignments for every same-race profile before fetching recent reports", async () => {
+  await owned(TARGET, 1);
+  const actual = "1-S2-1-999999"; // sorts after every decoy on the old, tied screen
+  const decoys = Array.from({ length: 90 }, (_, i) => {
+    const row = game("1-S2-1-" + (930000 + i), 3 + i);
+    const groups = row.opponent.playSignature.controlGroups;
+    groups.unitAssignments[0].unitTypes[0].name = "Gateway";
+    groups.unitAssignments[0].firstAssignment.units[0].name = "Gateway";
+    groups.openingSequence[0].units[0].name = "Gateway";
+    return row;
+  });
+  const correct = game(actual, 100);
+  expect(screenDistance(screenVector(correct.opponent.playSignature),
+    screenVector(decoys[0].opponent.playSignature))).toBe(0);
+  await db.games.insertMany([...decoys, correct]);
+  const result = await search();
+  expect(result.methodologyVersion).toBe("behavior_match_v6");
+  expect(result.scope.community).toMatchObject({ targetGames: 1, profiles: 91, compared: 91, detailed: 64 });
+  expect(result.candidates[0].pulseId).toBe(actual);
+  expect(result.candidates[0].evidence.controlGroups.layoutHabits).toMatchObject({
+    wholeHistory: true, targetSamples: 1, candidateSamples: 1, rows: [{ unitType: "Nexus" }],
+  });
+  expectNoPrivateRecords(result, [correct]);
+});
+
+test("a verified late reassignment affects the full search across perspectives, including games outside recent reports", async () => {
+  const { perspectiveTag } = require("../src/services/archivedGroupLayout");
+  await owned(TARGET, 0);
+  const history = contributions(TARGET, 30);
+  const hit = uploader(CANDIDATE, 60);
+  const stale = game(OTHER, 61);
+  const timeline = (row, toon) => ({
+    version: 1, sha256: row.replayFile.sha256, perspective: perspectiveTag(toon, "Protoss"),
+    activeSeconds: 1100, truncated: false,
+    changes: [
+      { slot: 7, atSec: 18, types: ["Probe"], action: "set" },
+      { slot: 7, atSec: 745, types: ["Zealot"], action: "set" },
+    ],
+  });
+  history[0].opponent.fullGroupLayout = timeline(history[0], TARGET);
+  hit.myFullGroupLayout = timeline(hit, CANDIDATE);
+  stale.opponent.fullGroupLayout = timeline(stale, CANDIDATE); // wrong perspective
+  await db.games.insertMany([...history, hit, stale]);
+  const result = await search();
+  expect(result.scope.community).toMatchObject({ targetGames: 30, fullTimelineGames: 1, compared: 2 });
+  const layout = result.candidates[0].evidence.controlGroups.layoutHabits;
+  expect(result.candidates[0].pulseId).toEqual(CANDIDATE);
+  expect(layout).toMatchObject({ targetSamples: 30, candidateTimelineGames: 1 });
+  expect(layout.rows.find(r => r.unitType === "Zealot").slots[0]).toMatchObject({
+    slot: 7, targetFirstSec: 745, candidateFirstSec: 745, targetGames: 1, candidateGames: 1,
+  });
+  expect(result.candidates[1].evidence.controlGroups.layoutHabits.candidateTimelineGames).toBe(0);
+  expect(JSON.stringify(result)).not.toMatch(/"fullGroupLayout"|"perspective"|"myFullGroupLayout"/);
+  expectNoPrivateRecords(result, [hit, stale]);
+});
+
 test("an older singleton can win a database search larger than the shortlist", async () => {
   await owned(TARGET, 1);
   const exact = game(CANDIDATE, 1);
@@ -494,7 +593,7 @@ test("combines known opponents with the rest of the database without duplicating
   expect(result.scope).toMatchObject({ searchedOpponents: 1, community: { status: "searched" } });
 });
 
-test.each([false, true])("Pulse linkage removes target aliases and consolidates equivalent profiles, owned=%s", async known => {
+test.each([false, true])("a link to the barcode neither filters nor promotes a different toon, owned=%s", async known => {
   const alias = "3-S2-1-921004";
   const getLinks = jest.fn(async () => ({ links: new Map([
     ["921001", { accountId: "a" }], ["921004", { accountId: "a" }],
@@ -503,10 +602,13 @@ test.each([false, true])("Pulse linkage removes target aliases and consolidates 
   matcher = new OpponentIdentityMatcherService(db, { pulseLinks: { getLinks } });
   await owned();
   if (known) await owned(CANDIDATE, 1);
-  await db.games.insertMany([...contributions(), ...contributions(OTHER), ...contributions(alias)]);
+  const linked = contributions(alias);
+  linked.forEach(row => moveControlGroup(row, 7));
+  await db.games.insertMany([...contributions(), ...contributions(OTHER), ...linked]);
   const result = await search();
   expect(getLinks).toHaveBeenCalled();
-  expect(result.candidates).toHaveLength(1);
+  expect(result.candidates).toHaveLength(2);
+  expect(result.candidates[1].pulseId).toBe(alias);
   expect([CANDIDATE, OTHER]).toContain(result.candidates[0].pulseId);
   if (known) expect(result.candidates[0]).toMatchObject({ source: "history", pulseId: CANDIDATE });
 });

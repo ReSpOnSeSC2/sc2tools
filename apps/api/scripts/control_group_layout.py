@@ -30,14 +30,16 @@ from sc2tools_agent.play_signature import _clock, _slot, control_group_action, e
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHANGES = 96
+ARCHIVE_CHANGES = 512
 _RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
 
 
 class _Layout(_Membership):
     """Track assigned type sets, without retaining unit IDs in the result."""
 
-    def __init__(self, replay: Any):
+    def __init__(self, replay: Any, archive: bool = False):
         super().__init__(replay)
+        self.limit = ARCHIVE_CHANGES if archive else MAX_CHANGES
         # A known empty group differs from an unknown group after a bad delta.
         self.types: list[tuple[str, ...] | None] = [()] * 10
         self.changes: list[dict] = []
@@ -54,7 +56,7 @@ class _Layout(_Membership):
             names = tuple(sorted(composition[0]))
         if names == self.types[slot]:
             return
-        if len(self.changes) == MAX_CHANGES:
+        if len(self.changes) == self.limit:
             self.truncated = True
             return
         self.types[slot] = names
@@ -87,10 +89,10 @@ class _Layout(_Membership):
                     self._observe(other, "unknown", sec, frame)
 
 
-def extract_layout(replay: Any, pid: int) -> dict | None:
+def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | None:
     """Use the complete replay clock. Only a changed assignment creates a row."""
     fps, seconds = _clock(replay, replay.length.seconds, whole_game=True)
-    tracker = _Layout(replay)
+    tracker = _Layout(replay, archive)
     hidden = steal_housekeeping_event_ids(replay.events, opponent_pid=pid)
     for event in replay.events:
         if id(event) in hidden or event_pid(event) != pid:
@@ -102,14 +104,16 @@ def extract_layout(replay: Any, pid: int) -> dict | None:
         tracker.apply(event, sec, float(raw) if raw is not None else sec * fps)
         if tracker.truncated:
             break
-    if not tracker.changes:
+    if not tracker.changes and not archive:
         return None
     return {"activeSeconds": seconds, "truncated": tracker.truncated, "changes": tracker.changes}
 
 
-def decode(data: bytes, toon: str, race: str) -> dict | None:
-    race = _RACES.get(race.lower(), race.lower())
-    if not 0 < len(data) <= MAX_BYTES or race not in _RACES.values() or not re.fullmatch(r"\d+-S2-\d+-\d+", toon):
+def _verified(data: bytes, requests: list[tuple[str, str]]) -> tuple | None:
+    if not 0 < len(data) <= MAX_BYTES or len({p[0] for p in requests}) != len(requests):
+        return None
+    if any(_RACES.get(race.lower(), race.lower()) not in _RACES.values()
+           or not re.fullmatch(r"\d+-S2-\d+-\d+", toon) for toon, race in requests):
         return None
     replay = sc2reader.load_replay(io.BytesIO(data), load_level=4)
     players = replay.players
@@ -117,16 +121,36 @@ def decode(data: bytes, toon: str, race: str) -> dict | None:
             or not all(p.is_human and not p.is_observer and not p.is_referee for p in players)
             or players[0].pid == players[1].pid):
         return None
-    matches = [p for p in players if p.toon_handle == toon]
-    if len(matches) != 1 or matches[0].play_race.lower() != race:
+    pids = []
+    for toon, race in requests:
+        matches = [p for p in players if p.toon_handle == toon]
+        if len(matches) != 1 or matches[0].play_race.lower() != _RACES.get(race.lower(), race.lower()):
+            return None
+        pids.append(matches[0].pid)
+    return replay, pids
+
+
+def decode(data: bytes, toon: str, race: str) -> dict | None:
+    verified = _verified(data, [(toon, race)])
+    return extract_layout(verified[0], verified[1][0]) if verified else None
+
+
+def decode_archive(data: bytes, *args: str) -> list | None:
+    """Decode both requested sides with one parse. Never emit identity fields."""
+    if len(args) not in (2, 4):
         return None
-    return extract_layout(replay, matches[0].pid)
+    verified = _verified(data, list(zip(args[::2], args[1::2])))
+    if not verified:
+        return None
+    replay, pids = verified
+    return [extract_layout(replay, pid, archive=True) for pid in pids]
 
 
 if __name__ == "__main__":
     try:
         with redirect_stdout(None):
-            result = decode(sys.stdin.buffer.read(MAX_BYTES + 1), *sys.argv[1:])
+            raw = sys.stdin.buffer.read(MAX_BYTES + 1)
+            result = decode_archive(raw, *sys.argv[2:]) if sys.argv[1:2] == ["--archive"] else decode(raw, *sys.argv[1:])
     except Exception:
         # A corrupt archive or unsupported replay is not evidence. Keep
         # parser diagnostics and replay metadata off the JSON output stream.

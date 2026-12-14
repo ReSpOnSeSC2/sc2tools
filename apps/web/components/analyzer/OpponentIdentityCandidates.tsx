@@ -20,6 +20,7 @@ import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
+import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
 import { formatNumber } from "@/lib/i18n/format";
 import styles from "./OpponentIdentityCandidates.module.css";
 
@@ -27,7 +28,7 @@ import type { EvidenceMode, EvidenceConfidence, IdentityCandidate, OpponentIdent
 export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvidence, BehaviorMatchDimension, ControlGroupMatchEvidence, ControlGroupOpeningStep, ActionMatchEvidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 
 /**
- * Private, probabilistic identity leads for an unresolved barcode opponent.
+ * Character records or behavioral leads for a barcode opponent.
  *
  * The matcher is intentionally a separate request: ordinary opponent profiles
  * never pay for its database scan. Pooled comparisons show aggregates only.
@@ -41,16 +42,32 @@ export function OpponentIdentityCandidates({
   const path = enabled
     ? `/v1/opponents/${encodeURIComponent(pulseId)}/identity-candidates#${dbRev}`
     : null;
-  const { data: result, error, isLoading, isValidating, mutate } =
+  const { data: result, error, isLoading, isValidating, isPreviousData, mutate } =
     useApi<OpponentIdentityCandidatesResponse>(path, {
       revalidateOnFocus: false,
       keepPreviousData: false,
       shouldRetryOnError: false,
     });
   const inaccessible = error && [401, 403, 404, 410].includes(error.status);
-  const data = !inaccessible && result?.target.pulseId === pulseId ? result : undefined;
+  const data = !inaccessible && !isPreviousData && result?.target?.pulseId === pulseId ? result : undefined;
 
   if (!enabled || data?.status === "not_eligible") return null;
+  if (data?.status === "linked_identity") {
+    const record = linkedCharacterName(data);
+    return (
+      <Card aria-label="Character name" data-testid="opponent-identity-candidates">
+        {isLoading || isValidating ? <p role="status" className="text-caption text-text-muted">Checking character history…</p>
+          : error || !record ? (
+            <LoadError message="Couldn’t confirm the character record." onRetry={() => void mutate()} />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <LinkedCharacterName record={record} />
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => void mutate()}>Refresh search</Button>
+            </div>
+          )}
+      </Card>
+    );
+  }
 
   const displayRace = data ? data.target.race : race || null;
   const refreshing = Boolean(data && isValidating);
@@ -58,6 +75,7 @@ export function OpponentIdentityCandidates({
   return (
     <Card
       padded={false}
+      className={styles.panel}
       aria-labelledby="identity-candidates-title"
       data-testid="opponent-identity-candidates"
     >
@@ -110,7 +128,7 @@ function IdentityPanelHeader({
   const resolvedRace = race ? coerceRace(race) : null;
   const tint = resolvedRace ? raceTint(resolvedRace) : null;
   return (
-    <Card.Header className="flex-col items-stretch gap-3 sm:flex-row sm:items-start">
+    <Card.Header className={`${styles.header} gap-3`}>
       <div className="flex min-w-0 items-start gap-3">
         <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-accent-cyan/35 bg-accent-cyan/10 text-accent-cyan">
           <Fingerprint className="h-5 w-5" aria-hidden />
@@ -123,12 +141,10 @@ function IdentityPanelHeader({
             >
               Possible identity matches
             </h3>
-            <Badge variant="signal" size="sm">
-              Experimental
-            </Badge>
-            <Badge variant="warning" size="sm">
-              Unverified
-            </Badge>
+            <span className="inline-flex flex-wrap gap-2">
+              <Badge variant="signal" size="sm">Experimental</Badge>
+              <Badge variant="warning" size="sm">Unverified</Badge>
+            </span>
           </div>
           <p className="mt-1 text-caption leading-relaxed text-text-muted">
             Results are private. The player may be absent from the search.
@@ -136,7 +152,7 @@ function IdentityPanelHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+      <div className={`${styles.refresh} flex flex-wrap items-center gap-2`}>
         {resolvedRace && tint ? (
           <span
             className={`inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-0.5 text-micro font-semibold ${tint.border} ${tint.bg} ${tint.text}`}
@@ -144,6 +160,8 @@ function IdentityPanelHeader({
             <Icon
               name={raceIconName(resolvedRace)}
               kind="race"
+              decorative
+              fallback={resolvedRace[0]}
               className="h-3.5 w-3.5"
             />
             {resolvedRace} only
@@ -269,6 +287,7 @@ function ReadyCandidates({
   const candidates = response.candidates.slice(0, 5);
   const { assessment } = response;
   const lead = assessment?.status === "lead";
+  const wholeHistory = response.scope.community?.status === "searched" && response.scope.community.targetGames != null;
   return (
     <div className="space-y-4">
       {assessment ? (
@@ -295,6 +314,7 @@ function ReadyCandidates({
       <TargetEvidenceSummary response={response} />
       <OpponentFingerprintComparison
         candidates={candidates}
+        wholeHistory={wholeHistory}
         archiveTarget={response.archiveLayoutsAvailable ? response.target.pulseId : undefined}
       />
       <UnverifiedNotice />
@@ -304,6 +324,7 @@ function ReadyCandidates({
             <CandidateCard
               candidate={candidate}
               featured={index === 0 && lead}
+              wholeHistory={wholeHistory}
               databaseTargetGames={candidate.sample.databaseTargetGames ?? response.target.communityGames ?? 0}
               showReplayActions={(response.target.signatureVersion ?? 1) >= 2}
             />
@@ -336,28 +357,46 @@ function TargetEvidenceSummary({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const { target, scope } = response;
+  const pool = scope.community?.status === "searched" ? scope.community : undefined;
+  const fullSearch = response.methodologyVersion === "behavior_match_v6" || pool?.detailed !== undefined;
+  const barcodeGames = fullSearch && pool?.targetGames != null
+    ? finiteCount(pool.targetGames) : finiteCount(target.games) + finiteCount(target.communityGames);
   const needsUpdate = response.status === "ready" && ((target.signatureVersion ?? 1) < 3 || target.paceGames === 0);
   return (
     <section
       className="space-y-2"
       aria-label="Identity comparison scope"
     >
-      {scope.community?.status === "searched" ? (
+      {pool ? (
         <div className="flex items-start gap-2 text-caption leading-relaxed text-text-muted">
           <Users className="mt-1 h-4 w-4 flex-none text-accent-cyan" aria-hidden />
-          <p>
-            <strong className="text-text">SC2 Tools replay database</strong>
-            {" · "}{formatNumber(finiteCount(scope.community.games))} game {scope.community.games === 1 ? "sample" : "samples"} screened across{" "}
-            {formatNumber(finiteCount(scope.community.profiles))} same-race {scope.community.profiles === 1 ? "profile" : "profiles"}.
-            {" "}{formatNumber(finiteCount(scope.community.compared))} compared in detail.
-            {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, "additional barcode")} from the database.` : ""}
-          </p>
+          <div className="min-w-0 space-y-1">
+            <p>
+              <strong className="text-text">SC2 Tools replay database</strong>
+              {" · "}{formatNumber(finiteCount(pool.games))} game {pool.games === 1 ? "sample" : "samples"} screened across{" "}
+              {formatNumber(finiteCount(pool.profiles))} same-race {pool.profiles === 1 ? "profile" : "profiles"}.
+            </p>
+            {fullSearch ? <>
+              <p>
+                <strong className="text-text">{formatNumber(finiteCount(pool.compared))}</strong>{" "}
+                {pool.compared === 1 ? "profile compared" : "profiles compared"} by gameplay
+                {pool.detailed != null ? ` · ${formatNumber(finiteCount(pool.detailed))} with additional replay details` : ""}.
+              </p>
+              {pool.targetGames != null ? <p className="tabular-nums">
+                {gameCount(barcodeGames, "distinct barcode")}
+                {pool.fullTimelineGames != null ? ` · ${formatNumber(finiteCount(pool.fullTimelineGames))} with full-game group timelines` : ""}.
+              </p> : null}
+            </> : <p>
+              {formatNumber(finiteCount(pool.compared))} compared in detail.
+              {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, "additional barcode")} from the database.` : ""}
+            </p>}
+          </div>
         </div>
       ) : !scope.community && response.status !== "insufficient_data" ? (
         <p className="text-caption text-text-muted">Compared against your own replay history.</p>
       ) : null}
-      <div className="flex flex-col gap-2 lg:flex-row-reverse lg:items-start lg:justify-between">
-        <dl className="grid min-w-0 grid-cols-3 gap-2 text-center lg:flex-none">
+      <div className={`${styles.coverage} grid gap-2`}>
+        <dl className="grid min-w-0 grid-cols-3 gap-2 text-center">
           <MiniStat label="Your barcode games" value={target.games} />
           <MiniStat label="History profiles" value={scope.searchedOpponents} />
           <MiniStat label="History games" value={scope.searchedGames} />
@@ -369,7 +408,9 @@ function TargetEvidenceSummary({
           </summary>
           <div className="space-y-1 border-l-2 border-border pl-3 text-micro leading-relaxed">
             <p>{evidenceModeLabel(target.evidenceMode)}. Dashboard date and map filters do not affect this search.</p>
-            {target.communityGames ? <p>These counts include your barcode games and the additional games from the replay database.</p> : null}
+            {fullSearch && pool ? (
+              <p>Additional replay details can cover fewer games. Check each measurement’s game counts.</p>
+            ) : target.communityGames ? <p>These counts include your barcode games and the additional games from the replay database.</p> : null}
             {(target.signatureVersion ?? 1) >= 2 ? <p>
               {gameCount(target.buildGames, "build-order")} ·{" "}
               {gameCount(target.controlGroupGames, "control-group")} ·{" "}
@@ -390,11 +431,11 @@ function TargetEvidenceSummary({
                 {finiteCount(target.flowGames)} with action sequences.
               </p>
             ) : null}
-            {response.status === "ready" ? <ReprocessHint /> : null}
+            {response.status === "ready" && (!fullSearch || needsUpdate) ? <ReprocessHint /> : null}
           </div>
         </details>
       </div>
-      {finiteCount(target.games) + finiteCount(target.communityGames) === 1 ? (
+      {barcodeGames === 1 ? (
         <p className="mt-3 text-micro leading-relaxed text-warning">
           Only one target replay is available. More games are needed to distinguish
           consistent habits from a single game&apos;s strategy.
@@ -411,7 +452,7 @@ function TargetEvidenceSummary({
 
 function MiniStat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between rounded-lg border border-border bg-bg-surface px-2 py-2 sm:min-w-[4.5rem]">
+    <div className="flex min-w-0 flex-col justify-between rounded-lg border border-border bg-bg-surface px-2 py-2">
       <dt className="text-micro leading-tight text-text-muted">
         {label}
       </dt>
@@ -425,11 +466,13 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 function CandidateCard({
   candidate,
   featured,
+  wholeHistory,
   databaseTargetGames,
   showReplayActions,
 }: {
   candidate: IdentityCandidate;
   featured: boolean;
+  wholeHistory: boolean;
   databaseTargetGames: number;
   showReplayActions: boolean;
 }) {
@@ -494,6 +537,8 @@ function CandidateCard({
                   <Icon
                     name={raceIconName(candidateRace)}
                     kind="race"
+                    decorative
+                    fallback={candidateRace[0]}
                     className="h-3.5 w-3.5"
                   />
                   {candidateRace}
@@ -512,17 +557,17 @@ function CandidateCard({
 
         <div className={`${styles.score} min-w-0 text-caption tabular-nums`}>
           <p className="flex flex-wrap items-center gap-2 font-semibold">
-            <span>Pattern match</span>
+            <span>{wholeHistory ? "Recent pattern match" : "Pattern match"}</span>
             <span className="font-display text-h4 font-bold">{formatPercent(candidate.patternMatch)}</span>
           </p>
           <p className="text-micro text-text-muted">
             {typeof candidate.rankScore === "number" && Number.isFinite(candidate.rankScore)
-              ? `Ranking score ${(candidate.rankScore * 100).toFixed(1)} / 100`
+              ? `${wholeHistory ? "Full-history score" : "Ranking score"} ${(candidate.rankScore * 100).toFixed(1)} / 100`
               : `${gameCount(candidate.sample.targetEvidenceGames, "target")} · ${gameCount(candidate.sample.candidateEvidenceGames, "candidate")}`}
           </p>
         </div>
 
-        <div className={`${styles.evidence} grid min-w-0 gap-2`}>
+        <div className={`${styles.evidence} flex min-w-0 flex-wrap gap-2`}>
           <EvidenceBar
             label="Control-group habits"
             score={candidate.evidence.controlGroups?.score}
@@ -611,7 +656,7 @@ function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) 
   const closest = compared[0], weakest = compared.at(-1);
   if (!closest || !weakest || closest.score === weakest.score) return null;
   return (
-    <dl aria-label="Behavioral contrasts" className="mt-3 grid gap-2 text-micro text-text-muted sm:grid-cols-2">
+    <dl aria-label="Behavioral contrasts" className={`${styles.contrasts} mt-3 grid gap-2 text-micro text-text-muted`}>
       {[closest, weakest].map((row, index) => (
         <div key={row.key}>
           <dt className="font-semibold text-text">{index ? "Least similar habit" : "Most similar habit"}</dt>

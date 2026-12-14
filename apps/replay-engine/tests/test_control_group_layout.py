@@ -56,9 +56,11 @@ def test_cli_isolates_verified_human_and_never_returns_names_handles_or_tags():
                 "5-S2-1-11793152", "Terran") is None
 
 
-def test_whole_game_clock_extends_past_the_fingerprint_window(decoder):
+def test_whole_game_clock_extends_past_the_fingerprint_window():
     data = (FIXTURES / "ladder_tvz_ever_dream_18min.SC2Replay").read_bytes()
-    result = decoder.decode(data, "2-S2-1-278321", "T")
+    # Use the same isolated process as the archive reader. Other engine
+    # tests can temporarily replace sc2reader in the Python module cache.
+    result = _run(data, "2-S2-1-278321", "T")
     assert result["activeSeconds"] == 1111
     timeline = result["changes"]
     assert timeline[-1]["atSec"] > 1080
@@ -67,12 +69,23 @@ def test_whole_game_clock_extends_past_the_fingerprint_window(decoder):
     assert all(row["types"] == sorted(set(row["types"])) for row in timeline)
 
 
+def test_one_archive_read_validates_both_positions_and_no_identifiers():
+    data = (FIXTURES / WARPGATE).read_bytes()
+    other = "1-S2-1-5079063"
+    result = _run(data, "--archive", TOON, "Protoss", other, "Z")
+    assert result[0]["changes"][0]["types"] == ["Nexus"]
+    assert result[1]["changes"][0]["types"] == ["Overlord"]
+    assert TOON not in json.dumps(result) and other not in json.dumps(result)
+    assert _run(data, "--archive", TOON, "P", TOON, "P") is None
+    assert _run(data, "--archive", TOON, "P", other, "T") is None
+
+
 def test_bad_input_never_returns_partial_evidence(decoder, monkeypatch):
     assert _run(b"corrupt", TOON, "Protoss") is None
     assert _run(b"", TOON, "Protoss") is None
     assert _run(b"corrupt") is None
     visited = []
-    monkeypatch.setattr(decoder.sc2reader, "load_replay", lambda *a, **k: visited.append(True))
+    monkeypatch.setattr(decoder, "sc2reader", SimpleNamespace(load_replay=lambda *a, **k: visited.append(True)))
     assert decoder.decode(bytes(decoder.MAX_BYTES + 1), TOON, "Protoss") is None
     assert decoder.decode(b"invalid", TOON, "Random") is None
     assert decoder.decode(b"invalid", "DisplayName", "Protoss") is None
@@ -86,7 +99,7 @@ def test_rejects_resumed_ai_observer_or_ambiguous_perspectives(decoder, monkeypa
 
     replay = SimpleNamespace(players=[player(1, TOON), player(2, "2-S2-1-1")],
                              real_type="1v1", resume_from_replay=False)
-    monkeypatch.setattr(decoder.sc2reader, "load_replay", lambda *a, **k: replay)
+    monkeypatch.setattr(decoder, "sc2reader", SimpleNamespace(load_replay=lambda *a, **k: replay))
     monkeypatch.setattr(decoder, "extract_layout", lambda game, pid: pid)
     assert decoder.decode(b"x", TOON, "P") == 1
     for target, attr, value in [
@@ -195,3 +208,11 @@ def test_cap_requires_an_actual_omitted_change_and_preserves_prefix(decoder):
     assert len(result["changes"]) == 96 and result["truncated"] is False
     bounded = _extract(decoder, [*events, _group(100, 0, 3)])
     assert bounded == {**result, "truncated": True}
+    for i in range(96, 513):
+        events.extend([_select(i, units[i % 2]), _group(i, 0)])
+    replay = SimpleNamespace(length=SimpleNamespace(seconds=1200), frames=16 * 1200, events=events)
+    full = decoder.extract_layout(replay, 1, archive=True)
+    assert full["truncated"] is True and len(full["changes"]) == 512
+    assert full["changes"][:96] == result["changes"]
+    replay.events = []
+    assert decoder.extract_layout(replay, 1, archive=True)["changes"] == []

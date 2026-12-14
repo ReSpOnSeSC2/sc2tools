@@ -783,7 +783,7 @@ describe("OpponentIdentityCandidates", () => {
     expect(screen.queryByText(/Only one target replay is available/)).toBeNull();
     expect(screen.getByText(/limit in your own replay history/)).toBeTruthy();
     fireEvent.click(screen.getByText("How identity matching works"));
-    expect(screen.getByText(/up to 64 of the closest profiles/).textContent).toContain("up to 24 recent games");
+    expect(screen.getByText(/screens all available same-race profiles/).textContent).toContain("A player can appear after a single game");
   });
 
   it("links eligible public profiles and lets a player inspect pooled history without exposing examples", () => {

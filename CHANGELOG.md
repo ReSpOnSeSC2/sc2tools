@@ -13,16 +13,19 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
-- Compare control groups by unit or building, group number and first
-  recorded assignment time. Filter the comparison or check later changes
-  using up to two existing replay backups per player. No Agent update
-  or library re-sync is required.
+- Opponent scouting checks for a previous name on the exact character,
+  then builds a gameplay fingerprint for unresolved barcodes. It compares
+  that fingerprint with every eligible named profile of the same race.
+- Compare unit and building assignments, first assignment times, camera
+  saves and changes in control groups. See which assignments are unusual
+  for the race. A [background job](docs/barcode-backfill.md) recovers later
+  changes from existing backups. No Agent update or library re-sync is required.
 - Improved spacing in narrow panels. Screens per minute, selections per
   minute, queued command share and camera hotkey saves now have distinct
   labels and sample counts.
-- Ranking considers additional assignment, timing and camera patterns.
-  A scouting lead must qualify both before and after the adjustment.
-  Similarity scores remain uncalibrated.
+- Scouting leads require agreement between full-history and recent
+  gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
+  found 30 first-place matches in 42 known barcodes. Results remain tentative.
 
 ### Replay library
 

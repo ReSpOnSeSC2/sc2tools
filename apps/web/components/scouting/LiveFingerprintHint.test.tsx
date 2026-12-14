@@ -65,6 +65,54 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("private live barcode comparison", () => {
+  it("labels the recent fit separately from the full history for a new encounter", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result(),
+      scope: { community: { status: "searched", targetGames: 19, fullTimelineGames: 8 } } }));
+    render(card({ ...live(), streamerHistory: undefined }));
+    expect(await screen.findByText(/87% recent pattern similarity · 1 barcode game · 6 candidate games/)).toBeTruthy();
+    expect(screen.queryByText(/19 barcode games/)).toBeNull();
+  });
+
+  it("shows a previous character name in a compact brief and drops it on a changed account", async () => {
+    const record = { ...result(), status: "linked_identity", candidates: [],
+      identity: { source: "previous_name", name: "FormerName", games: 1 } };
+    fetchMock.mockResolvedValueOnce(Response.json(record)).mockResolvedValueOnce(Response.json(record));
+    const view = render(card({ ...live(), phase: "match_in_progress" }));
+    expect((await screen.findByText("FormerName")).closest("[hidden]")).toBeNull();
+    expect(screen.getByText("Previous name on this character · 1 game")).toBeTruthy();
+    expect(screen.queryByText(/Possible match|pattern similarity|Tentative SC2Pulse lookup/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();
+    view.rerender(card(live("1-S2-1-41")));
+    expect(screen.queryByText("FormerName")).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Comparing prior replays…")).toBeNull());
+    expect(screen.queryByText("FormerName")).toBeNull();
+  });
+
+  it("keeps the tentative Pulse warning beside a previous name and drops it on a failed rematch lookup", async () => {
+    const record = { ...pulseResult(), status: "linked_identity", candidates: [],
+      identity: { source: "previous_name", name: "FormerName", games: 9 } };
+    fetchMock.mockResolvedValueOnce(Response.json(record)).mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    const view = render(card(pulseLive()));
+    const status = (await screen.findByText("FormerName")).closest("[role=status]");
+    expect(status?.textContent).toContain("Tentative SC2Pulse lookup");
+    expect(status?.textContent).not.toContain("%");
+    view.rerender(card({ ...pulseLive(), gameKey: "second" }));
+    expect(screen.queryByText("FormerName")).toBeNull();
+    expect(await screen.findByText("Replay comparison unavailable.")).toBeTruthy();
+    expect(screen.queryByText("FormerName")).toBeNull();
+  });
+
+  it.each([{ race: "Protoss" }, { livePulseCharacterId: "234" }])("withholds a previous name for a conflicting live target %#", async patch => {
+    const record = pulseResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...record, target: { ...record.target, ...patch },
+      status: "linked_identity", candidates: [], identity: { source: "previous_name", name: "FormerName", games: 9 } }));
+    render(card(pulseLive()));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByText("Comparing prior replays…")).toBeNull());
+    expect(screen.queryByText("FormerName")).toBeNull();
+  });
+
   it("checks prior replays once per active account and keeps a lead visible in the compact brief", async () => {
     fetchMock.mockResolvedValueOnce(Response.json(result()));
     const view = render(card(live()));

@@ -47,7 +47,9 @@ function cameraSlots({ evidence }: IdentityCandidate): Slot[] {
 }
 
 /** Switch between results without another search. A refresh may reorder or remove a player. */
-export function OpponentFingerprintComparison({ candidates, archiveTarget }: { candidates: IdentityCandidate[]; archiveTarget?: string | null }) {
+export function OpponentFingerprintComparison({ candidates, archiveTarget, wholeHistory }: {
+  candidates: IdentityCandidate[]; archiveTarget?: string | null; wholeHistory?: boolean;
+}) {
   const [selected, setSelected] = useState("");
   const profiles = candidates.map(player => ({
     player,
@@ -58,6 +60,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget }: { c
   const current = profiles.find(profile => profile.player.pulseId === selected) ?? profiles[0];
   if (!current) return null;
   const { player, metrics, layout, cameras } = current;
+  const fullComparison = wholeHistory || layout?.wholeHistory;
   const hasSlots = Boolean(cameras.length);
 
   return (
@@ -90,9 +93,12 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget }: { c
           <span className="[overflow-wrap:anywhere]">Candidate #{player.rank} · {player.name || "Unnamed opponent"}</span>
         </span>
         <span className="text-text-muted">
-          {Math.round(player.patternMatch * 100)}% pattern match · {player.source === "community" ? "Replay database" : player.sample.databaseGames ? "History + database" : "Your history"}
+          {Math.round(player.patternMatch * 100)}% {fullComparison ? "recent pattern match" : "pattern match"} · {player.source === "community" ? "Replay database" : player.sample.databaseGames ? "History + database" : "Your history"}
         </span>
       </div>
+      {fullComparison ? <p className="mt-2 text-micro leading-relaxed text-text-muted">
+        The ranking uses the full available history. Rates and camera charts below use the recent replay sample.
+      </p> : null}
       {layout?.rows.length || archiveTarget ? (
         <ControlGroupLayout layout={layout} targetId={archiveTarget} candidateId={player.pulseId} />
       ) : null}

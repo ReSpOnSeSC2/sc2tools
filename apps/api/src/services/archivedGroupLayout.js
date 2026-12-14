@@ -2,7 +2,7 @@
 
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { ObjectId } = require("mongodb");
+const { BSON, ObjectId } = require("mongodb");
 const { GetObjectCommand } = require("@aws-sdk/client-s3");
 const { MATCHABLE_GAME } = require("./communityFingerprints");
 const { validGroupLayout } = require("./opponentGroupChanges");
@@ -16,8 +16,46 @@ const SCRIPT = path.resolve(__dirname, "../../scripts/control_group_layout.py");
 const MAX_BYTES = 2 * 1024 * 1024;
 const CACHE_ENTRIES = 64;
 const CACHE_TTL_MS = 10 * 60_000;
+const MAX_LAYOUT_BYTES = 128 * 1024;
 // One parser at a time across the process, even for different signed-in owners.
 let busy = false;
+
+/** @param {unknown} race */
+function archiveRace(race) {
+  return ["Protoss", "Terran", "Zerg"].find(r =>
+    typeof race === "string" && [r.toLowerCase(), r[0].toLowerCase()].includes(race.toLowerCase()));
+}
+
+/** Replacing a participant or race invalidates the derived observation,
+ * even if the game ID and stored file remain the same.
+ * @param {unknown} toon @param {unknown} race */
+function perspectiveTag(toon, race) {
+  const full = archiveRace(race);
+  return full && typeof toon === "string" && /^[1-9]\d{0,4}-S2-[1-9]\d{0,4}-[1-9]\d{0,19}$/.test(toon)
+    ? createHash("sha256").update(toon + ":" + full).digest("hex") : null;
+}
+
+/** @param {any} value @param {unknown} sha256 @param {unknown} toon @param {unknown} race */
+function currentFullGroupLayout(value, sha256, toon, race) {
+  return value?.version === 1 && typeof sha256 === "string" && /^[a-f0-9]{64}$/.test(sha256)
+    && value.sha256 === sha256 && typeof value.perspective === "string"
+    && value.perspective === perspectiveTag(toon, race) && validGroupLayout(value, 512);
+}
+
+/** @param {Row} value @param {string} sha256 @param {string} perspective */
+function storageLayout(value, sha256, perspective) {
+  const empty = Number.isInteger(value?.activeSeconds) && value.activeSeconds >= 1 && value.activeSeconds <= 86400
+    && value.truncated === false && Array.isArray(value.changes) && !value.changes.length;
+  if (!empty && !validGroupLayout(value, 512)) return null;
+  const layout = { version: 1, sha256, perspective, ...JSON.parse(encodeLayout(value)) };
+  // BSON array keys and non-ASCII strings count against the storage limit.
+  // Preserve the earliest changes even for unusually large type lists.
+  while (BSON.calculateObjectSize(layout) > MAX_LAYOUT_BYTES) {
+    layout.truncated = true;
+    layout.changes.length = Math.floor(layout.changes.length * 0.9);
+  }
+  return layout;
+}
 
 /** @param {Row[]} games @param {Set<string>} seen */
 function recent(games, seen) {
@@ -96,6 +134,49 @@ class ArchivedGroupLayout {
     this.cache = new Map();
   }
 
+  /** Private worker input only. The caller owns the indexed, live marker
+   * lookup and must fence any write against the identical source record.
+   * Read and parse the original once even when both perspectives are absent.
+   * @param {Row} marker @param {{toon:string,race:string}[]} sides */
+  async background(marker, sides) {
+    const { sha256, sizeBytes } = marker.replayFile || {};
+    const tags = sides.map(side => perspectiveTag(side.toon, side.race));
+    if (!this.store || !sides.length || sides.length > 2 || !tags.every(Boolean)
+      || new Set(sides.map(side => side.toon)).size !== sides.length
+      || typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256)
+      || !Number.isSafeInteger(sizeBytes) || sizeBytes < 4 || sizeBytes > MAX_BYTES) return null;
+    if (busy) throw Object.assign(new Error("group_layout_busy"), { code: "group_layout_busy", status: 503 });
+    busy = true;
+    try {
+      const keys = tags.map(tag => ["full", sha256, sizeBytes, tag].join(":"));
+      const layouts = keys.map(key => {
+        const entry = this.cache.get(key);
+        return entry && entry.expires > Date.now() ? JSON.parse(entry.json) : null;
+      });
+      const need = sides.map((_, i) => i).filter(i => !layouts[i]);
+      if (!need.length) return layouts;
+      const bytes = await readReplay(this.store, marker, AbortSignal.timeout(this.readMs));
+      if (!bytes) return null;
+      const result = await this.run({
+        script: SCRIPT, args: ["--archive", ...need.flatMap(i => [sides[i].toon, sides[i].race])],
+        stdin: bytes, timeoutMs: 5000,
+        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
+          SC2_PY_ANALYZER_DIR: process.env.SC2_PY_ANALYZER_DIR, PYTHONDONTWRITEBYTECODE: "1" },
+      });
+      const data = result[0];
+      if (result.length !== 1 || !Array.isArray(data) || data.length !== need.length) return null;
+      for (const [j, i] of need.entries()) {
+        layouts[i] = storageLayout(data[j], sha256, String(tags[i]));
+        if (!layouts[i]) return null;
+      }
+      for (const i of need) {
+        if (this.cache.size >= CACHE_ENTRIES) this.cache.delete(this.cache.keys().next().value || "");
+        this.cache.set(keys[i], { expires: Date.now() + CACHE_TTL_MS, json: JSON.stringify(layouts[i]) });
+      }
+      return layouts;
+    } finally { busy = false; }
+  }
+
   /** @param {Row} game @param {string} race @param {number} deadline */
   async read(game, race, deadline) {
     if (!this.store || deadline <= Date.now()) return null;
@@ -147,8 +228,7 @@ class ArchivedGroupLayout {
    * @returns {Promise<Layouts>}
    */
   async compare(targetGames, candidateGames, race) {
-    const full = ["Protoss", "Terran", "Zerg"].find(r =>
-      typeof race === "string" && [r.toLowerCase(), r[0].toLowerCase()].includes(race.toLowerCase()));
+    const full = archiveRace(race);
     /** @type {Layouts} */
     const output = { target: [], candidate: [] };
     if (!full || !this.store) return output;
@@ -192,4 +272,4 @@ class ArchivedGroupLayout {
   }
 }
 
-module.exports = { ArchivedGroupLayout };
+module.exports = { ArchivedGroupLayout, currentFullGroupLayout, perspectiveTag, MAX_BYTES };

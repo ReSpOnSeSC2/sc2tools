@@ -1,5 +1,6 @@
 export type IdentityMatchStatus =
   | "ready"
+  | "linked_identity"
   | "not_eligible"
   | "insufficient_data"
   | "no_candidates";
@@ -121,9 +122,14 @@ export type GroupUsage = {
 export type GroupLayout = {
   targetSamples: number;
   candidateSamples: number;
+  wholeHistory?: boolean;
+  targetTimelineGames?: number;
+  candidateTimelineGames?: number;
+  truncatedTimelines?: number;
   rows: Array<{ unitType: string; slots: Array<GroupUsage & {
     targetTimedGames: number;
     candidateTimedGames: number;
+    frequency?: number;
   }> }>;
 };
 
@@ -207,6 +213,7 @@ export type IdentityCandidate = {
 export type OpponentIdentityCandidatesResponse = {
   archiveLayoutsAvailable?: boolean;
   status: IdentityMatchStatus;
+  identity?: { name: string; source: "reviewed" | "previous_name"; games?: number };
   calibrated: false;
   methodologyVersion: string;
   generatedAt?: string;
@@ -223,6 +230,9 @@ export type OpponentIdentityCandidatesResponse = {
       status: "searched" | "unavailable";
       profiles: number;
       compared: number;
+      detailed?: number;
+      targetGames?: number;
+      fullTimelineGames?: number;
       games: number;
     };
     searchedOpponents: number;

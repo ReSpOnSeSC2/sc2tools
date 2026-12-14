@@ -37,9 +37,13 @@ def main() -> None:
     parser.add_argument("--public-tournament", action="store_true",
                         help="Include a hashed event nickname for offline comparison with a public pro roster")
     parser.add_argument("--index", type=Path, help="Optional new file for replay-time barcode labels")
+    parser.add_argument("--timelines", action="store_true", help="Include full-game control group changes")
     parser.add_argument("--limit", type=int, default=60, help="Maximum full event parses (2-1000)")
     parser.add_argument("--max-files", type=int, default=5000, help="Maximum metadata/header scans (2-20000)")
     args = parser.parse_args()
+    if args.timelines:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "api" / "scripts"))
+        from control_group_layout import extract_layout
     if args.index and (args.index.exists() or args.index.resolve() == args.output.resolve()):
         parser.error("Specify a new index path separate from the corpus")
     if not args.replay_dir.is_dir() or not 2 <= args.limit <= 1000 or not 2 <= args.max_files <= 20000:
@@ -140,7 +144,9 @@ def main() -> None:
                 if signature is None:
                     counters["missingSignatures"] += 1
                     continue
+                timeline = extract_layout(replay, player.pid, archive=True) if args.timelines else None
                 rows.append({
+                    **({"timeline": timeline} if timeline and timeline["changes"] else {}),
                     "label": digest(toon), "replayHash": item["hash"],
                     **({"nameHash": digest(str(player.name)),
                         "barcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))}

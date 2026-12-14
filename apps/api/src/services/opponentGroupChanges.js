@@ -5,12 +5,12 @@ const OPERATIONS = new Set(["set", "add", "stealSet", "stealAdd", "clear", "remo
 
 /** Validate the output of the archive decoder before caching it. Keep
  * this contract separate from the existing desktop upload schema.
- * @param {any} layout
+ * @param {any} layout @param {number} [limit]
  */
-function validGroupLayout(layout) {
+function validGroupLayout(layout, limit = 96) {
   if (!Number.isInteger(layout?.activeSeconds) || layout.activeSeconds < 1 || layout.activeSeconds > 86400
       || typeof layout.truncated !== "boolean" || !Array.isArray(layout.changes)
-      || !layout.changes.length || layout.changes.length > 96) return false;
+      || !layout.changes.length || layout.changes.length > (limit === 512 ? 512 : 96)) return false;
   let previous = 0;
   for (const step of layout.changes) {
     if (!Number.isInteger(step?.slot) || step.slot < 0 || step.slot > 9

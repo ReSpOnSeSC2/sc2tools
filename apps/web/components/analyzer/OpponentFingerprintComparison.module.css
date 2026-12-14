@@ -25,6 +25,16 @@
   }
 }
 
+@container fingerprint (max-width: 14rem) {
+  .metrics thead th:first-child {
+    width: 34%;
+  }
+
+  .metrics thead th:last-child {
+    width: 36%;
+  }
+}
+
 @container fingerprint (min-width: 26rem) {
   .chooser {
     width: 16rem;

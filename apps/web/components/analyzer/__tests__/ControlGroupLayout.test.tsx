@@ -61,6 +61,56 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ControlGroupLayout", () => {
+  it("aligns full-history slots, including late and untimed assignments, and highlights shared and differing uses", () => {
+    const layout: GroupLayout = {
+      ...saved, wholeHistory: true, targetTimelineGames: 1, candidateTimelineGames: 3, truncatedTimelines: 1,
+      rows: [
+        { unitType: "CommandCenter", slots: saved.rows[0].slots.map(slot => ({ ...slot, frequency: 0.8 })) },
+        { unitType: "Banshee", slots: [
+          { ...saved.rows[1].slots[0], targetFirstSec: 902.2, candidateFirstSec: 888, frequency: 0.032 },
+        ] },
+        { unitType: "ShrikeTurret", slots: [
+          { slot: 5, targetGames: 3, targetTimedGames: 0, candidateGames: 0, candidateTimedGames: 0 },
+          { slot: 6, targetGames: 0, targetTimedGames: 0, candidateGames: 2, candidateTimedGames: 0 },
+        ] },
+      ],
+    };
+    render(<ControlGroupLayout {...pair} layout={layout} />);
+    expect(screen.getByText(/full history combines/)).toBeTruthy();
+    expect(screen.getByText("Full-game timelines").parentElement?.textContent).toContain("1 barcode game · 3 candidate games");
+    expect(screen.getByText(/1 timeline reached/)).toBeTruthy();
+    expect(screen.getByText(/Both used group 1 for Banshee/).textContent).toContain("3.2% of profiles");
+    expect(screen.getByText(/Shrike Turret appeared in group 5/).textContent).toContain("group 6 for the candidate");
+    expect(screen.getByText(/among those that assigned the same unit/)).toBeTruthy();
+    const row = within(assignments()).getByRole("row", { name: /Group 1.*3.2%/ });
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[0].textContent).toContain("15:02.2");
+    expect(cells[1].textContent).toContain("14:48.0");
+    const unobserved = within(assignments()).getByRole("row", { name: /Group 6/ });
+    expect(within(unobserved).getByLabelText("No recorded assignment")).toBeTruthy();
+    expect(within(unobserved).getByText("Time unknown")).toBeTruthy();
+    fireEvent.change(group(), { target: { value: "5" } });
+    expect(screen.queryByText("Shared assignment")).toBeNull();
+    expect(screen.queryByText("Different groups")).toBeNull();
+    expect(screen.queryByText(/Percentages show/)).toBeNull();
+    expect(screen.queryByText("Banshee")).toBeNull();
+    expect(harness.useApi.mock.calls.every(([path]) => path === null)).toBe(true);
+  });
+
+  it("does not invent rarity, disagreement, coverage or truncation for missing measurements", () => {
+    const layout = { ...saved, wholeHistory: true, truncatedTimelines: 0, rows: [
+      { unitType: "Banshee", slots: [
+        { slot: 1, targetGames: 1, targetTimedGames: 0, candidateGames: 0, candidateTimedGames: 0, frequency: -1 },
+        { slot: 2, targetGames: 0, targetTimedGames: 0, candidateGames: 5, candidateTimedGames: 1, frequency: Number.NaN },
+      ] },
+      saved.rows[0],
+    ] };
+    render(<ControlGroupLayout {...pair} layout={layout} />);
+    expect(screen.queryByText(/Shared assignment|Different groups|Percentages show|Full-game timelines|change limit/)).toBeNull();
+    expect(assignments().textContent).not.toContain("%");
+    expect(screen.getByText("Banshee")).toBeTruthy();
+  });
+
   it("keeps the check optional during browsing, filtering and expansion", () => {
     render(<ControlGroupLayout {...pair} layout={saved} />);
     expect(screen.getByText(/up to two existing replay backups per player/).textContent)

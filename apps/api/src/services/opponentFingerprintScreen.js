@@ -176,4 +176,4 @@ function screenDistance(targetVector, candidateVector) {
   return distance + (1 - distance) * (1 - overlap) * 0.5;
 }
 
-module.exports = { screenVector, centerVectors, screenDistance };
+module.exports = { screenVector, centerVectors, screenDistance, BLOCKS };

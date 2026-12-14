@@ -54,7 +54,15 @@ function observedRows(corpus, index) {
       || (row.barcode !== undefined && row.barcode !== observation.isBarcode)) {
       throw new Error("Observation mismatch");
     }
-    return { label, replayHash, race, facingRace, durationSec, timestamp, signature, barcode: observation.isBarcode };
+    const result = { label, replayHash, race, facingRace, durationSec, timestamp, signature, barcode: observation.isBarcode };
+    if (row.timeline != null) {
+      const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
+      if (!validGroupLayout(row.timeline, 512)) throw new Error("Invalid layout");
+      const { activeSeconds, truncated, changes } = row.timeline;
+      result.timeline = { activeSeconds, truncated, changes: changes.map(({ slot, atSec, action, types }) =>
+        ({ slot, atSec, action, types })) };
+    }
+    return result;
   });
   const { groups, validRows, invalidSignatures } = prepareGroups(rows, 1);
   if (invalidSignatures || validRows !== observations.size) throw new Error("Corpus or observation coverage mismatch");

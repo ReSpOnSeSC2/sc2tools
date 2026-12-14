@@ -1,7 +1,10 @@
 "use strict";
 
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
-const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames } = require("./communityFingerprints");
+const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
+const { layoutReport } = require("./opponentRaceFingerprint");
+const { combine, measurements } = require("./opponentRaceComparison");
+const { previousName } = require("./opponentPreviousName");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
@@ -81,7 +84,7 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v5";
+const METHODOLOGY_VERSION = "behavior_match_v6";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
 // Keep legacy evidence coverage comparable across upgrades. Ranking gives
@@ -190,6 +193,12 @@ class OpponentIdentityMatcherService {
     );
     const target = targetSummary(targetDoc, targetGames, targetRace);
     if (liveCharacter) target.livePulseCharacterId = liveCharacter;
+    // A previously observed name on this exact character is a separate
+    // result. Never add it to gameplay evidence or count it as a prediction.
+    if (this.community) {
+      const identity = await previousName(this.community.db, cleanPulseId);
+      if (identity) return { ...base, target, status: "linked_identity", identity };
+    }
     if (!targetRace) {
       return {
         ...base,
@@ -207,8 +216,10 @@ class OpponentIdentityMatcherService {
     const combined = pooledTarget.games;
     const targetEvidence = summarizeEvidence(combined);
     target.communityGames = pooledTarget.additional;
+    const raceSearch = shared && "query" in shared ? shared : null;
     const community = shared ? { status: shared.status, profiles: shared.profiles,
-      compared: 0, games: shared.games } : null;
+      compared: raceSearch?.ranks.size || 0, detailed: 0, games: shared.games,
+      targetGames: raceSearch?.query.games, fullTimelineGames: raceSearch?.query.timelines } : null;
     const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
     if (!targetEvidence.buildGames && !targetEvidence.controlGroupGames && !targetEvidence.actionGames) {
       return {
@@ -227,9 +238,16 @@ class OpponentIdentityMatcherService {
       userId,
       targetDoc,
     );
-    const links = await this._candidateLinks(
-      [...candidateDocsResult.documents, targetDoc, ...(shared?.candidates || [])],
-    );
+    const links = new Map(await this._candidateLinks(
+      [...candidateDocsResult.documents, ...(raceSearch ? [] : [targetDoc]), ...(shared?.candidates || [])],
+    ));
+    // Consolidate equivalent references after ranking. A public roster
+    // link to the barcode must neither promote nor remove the right answer.
+    // Exact character and direct opponent exclusions still apply.
+    if (raceSearch) {
+      links.delete(targetDoc.pulseCharacterId);
+      for (const game of combined) links.delete(game.opponent?.pulseCharacterId);
+    }
     const groups = buildCandidateGroups(
       candidateDocsResult.documents,
       targetDoc,
@@ -255,8 +273,22 @@ class OpponentIdentityMatcherService {
       if (!pooled.games.length) continue;
       const score = scoreCandidate(combined, pooled.games, targetFacingRace);
       if (!score) continue;
-      if (community && database.length) community.compared++;
-      if (score.patternMatch < MIN_CREDIBLE_PATTERN_MATCH) continue;
+      if (community && database.length) community.detailed++;
+      if (raceSearch) {
+        // Aliases are eligibility/deduplication information only. Never add
+        // similarity points for a name, a link or a number of aliases.
+        const ids = new Set([...group.pulseIds, ...extra.map(g => g.opponent.pulseId)]);
+        const ranked = [...ids].filter(id => raceSearch.ranks.has(id))
+          .sort((a,b) => (raceSearch.ranks.get(b) || 0) - (raceSearch.ranks.get(a) || 0));
+        const profile = raceSearch.histories.get(ranked[0]) || fromGames(pooled.games);
+        const rank = raceSearch.ranks.get(ranked[0]) ?? combine(measurements(raceSearch.query, profile, raceSearch.frequencies));
+        if (rank == null) continue;
+        score.recentRank = score.rankScore;
+        score.rankScore = round6(rank);
+        if (score.evidence.controlGroups && profile.games) {
+          score.evidence.controlGroups.layoutHabits = layoutReport(raceSearch.query, profile, raceSearch.frequencies);
+        }
+      } else if (score.patternMatch < MIN_CREDIBLE_PATTERN_MATCH) continue;
       score.sample.databaseGames = pooled.additional;
       score.sample.databaseTargetGames = target.communityGames;
       if ((pooled.usedDatabase || pooledTarget.usedDatabase) && score.evidence.controlGroups) {
@@ -301,7 +333,7 @@ class OpponentIdentityMatcherService {
     }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map(({ baseRankScore: _base, ...candidate }, index) => ({
+    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
@@ -1357,6 +1389,27 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
 
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
+  if (candidates[0]?.recentRank != null) {
+    const best = candidates[0], second = candidates[1];
+    const gap = second ? round6(best.rankScore - second.rankScore) : null;
+    // Full-history similarity determines rank. A lead additionally needs
+    // independent agreement from the recent-game evidence checks.
+    /** @type {LooseRecord[]} */
+    const recent = candidates.map(row => ({ ...row, rankScore: row.recentRank, recentRank: undefined,
+      caveats: [...row.caveats], original: row })).sort(candidateSort);
+    const check = assessCandidates(recent, truncated);
+    const uncertain = (gap !== null && gap < (best.confidence === "low" ? 0.07 : 0.05))
+      || recent[0].original !== best;
+    for (const row of recent) {
+      row.original.caveats = row.caveats;
+      if (uncertain && !row.caveats.includes("ambiguous_candidates")) row.caveats.push("ambiguous_candidates");
+      row.original.confidence = uncertain && row.original.confidence === "high" ? "medium" : row.confidence;
+    }
+    if (uncertain) return { status: "ambiguous", gap, reason: recent[0].original === best
+      ? "Several players have similar fingerprints. There is too little separation to identify one."
+      : "The full fingerprint and the recent replay comparison favor different players." };
+    return { ...check, gap };
+  }
   const result = assessOrder(candidates, truncated);
   if (result.status !== "lead" || !candidates.some(c => c.baseRankScore != null && c.baseRankScore !== c.rankScore)) {
     return result;

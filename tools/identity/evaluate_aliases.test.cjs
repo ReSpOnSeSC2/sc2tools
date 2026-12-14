@@ -182,6 +182,21 @@ test("Wilson intervals remain informative for perfect and empty results", () => 
   assert.ok(Math.abs(metric(5, 10).wilson95[0] - 0.236593) < 0.00001);
 });
 
+test("a full-history run uses assignment timelines beyond the 24 most recent games", () => {
+  const a = link("history");
+  const rival = inFold("rival", "holdout", true);
+  const timeline = slot => ({ activeSeconds: 910, truncated: false,
+    changes: [{ slot, atSec: 735, action: "set", types: ["Zealot"] }] });
+  const rows = [
+    ...Array.from({ length: 30 }, (_, i) => ({ ...row(a.barcode, i), ...(i === 0 ? { timeline: timeline(2) } : {}) })),
+    { ...row(a.known, 50), timeline: timeline(2) }, { ...row(rival, 51), timeline: timeline(5) },
+  ];
+  const result = evaluateAliases(corpus(rows), { links: [a] }, { targetGames: "available" });
+  assert.equal(result.results.holdout.known.top1.count, 1);
+  rows[0].timeline.changes[0].slot = 12;
+  assert.throws(() => evaluateAliases(corpus(rows), { links: [a] }), /Invalid timeline/);
+});
+
 test("the CLI writes aggregates only, refuses to overwrite inputs and hides invalid manifest text", () => {
   const fs = require("node:fs");
   const path = require("node:path");

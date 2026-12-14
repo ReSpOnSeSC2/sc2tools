@@ -69,6 +69,11 @@ function medianTime(times) {
  */
 function layoutDetails(left, right) {
   const a = summarize(left), b = summarize(right);
+  return layoutRows(a, b, left.length, right.length);
+}
+
+/** @param {Layout} a @param {Layout} b @param {number} targetSamples @param {number} candidateSamples */
+function layoutRows(a, b, targetSamples, candidateSamples) {
   const rows = [...new Set([...a.keys(), ...b.keys()])].map((unitType) => {
     const slots = [];
     let shared = 0, total = 0;
@@ -90,8 +95,8 @@ function layoutDetails(left, right) {
   // Keep recurring agreements ahead of one-offs. Bound the response even if
   // every replay contributes different type names across the ten slots.
   rows.sort((x, y) => y.shared - x.shared || y.total - x.total || x.unitType.localeCompare(y.unitType));
-  return { targetSamples: left.length, candidateSamples: right.length,
+  return { targetSamples, candidateSamples,
     rows: rows.slice(0, 64).map(({ unitType, slots }) => ({ unitType, slots })) };
 }
 
-module.exports = { layoutDetails };
+module.exports = { layoutDetails, observedTimes, layoutRows };

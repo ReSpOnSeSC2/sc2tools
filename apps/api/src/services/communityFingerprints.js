@@ -1,15 +1,20 @@
 "use strict";
 
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
-const { screenVector, centerVectors, screenDistance } = require("./opponentFingerprintScreen");
+const { screenVector } = require("./opponentFingerprintScreen");
+const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
+const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
 
 /** @typedef {Record<string, any>} Row */
-/** @typedef {{pulseId:string, name:string|null, pulseCharacterId:string|null, games:Row[]}} Profile */
-/** @typedef {{pulseId:string, vector:Float32Array, games:number, named:boolean}} Entry */
+/** @typedef {{pulseId:string, name:string|null, pulseCharacterId:string|null, games:Row[], revision:string}} Profile */
+/** @typedef {ReturnType<typeof fingerprint>} Fingerprint */
+/** @typedef {{pulseId:string, vector:Float32Array, games:number, named:boolean, fingerprint:Fingerprint, recent:Fingerprint[], revision:string}} Entry */
 /** @typedef {{games:import("mongodb").Collection, communityReports:import("mongodb").Collection}} Database */
 
 const TOON = /^\d+-S2-\d+-\d+$/;
-const FINALISTS = 64;
+// Only supplemental recent-game breakdowns are bounded. Every eligible
+// profile gets the same full fingerprint score before this limit applies.
+const REPORTS = 64;
 const PROFILE_GAMES = 24;
 const REFRESH_MS = 15 * 60_000;
 const INDEX_WAIT_MS = 3500;
@@ -29,12 +34,7 @@ const SIDES = [
     signature: "myPlaySignature", facing: "opponent.race", character: null },
 ];
 /** @typedef {typeof SIDES[number]} Side */
-const CHANNELS = [
-  "version", "controlGroups.slots", "controlGroups.activeSeconds", "controlGroups.phases",
-  "camera.events", "camera.saves", "camera.slots", "camera.screenIntervals",
-  "actions.cameraIntervals", "actions.actionIntervals", "actions.flow", "actions.rapidIntervals",
-  "actions.targeting.intervals",
-];
+const CHANNELS = ["version", "controlGroups", "actions", "camera"];
 
 /** @param {Side} side @param {string[]} races @param {string[]} [toons] */
 function filter(side, races, toons) {
@@ -52,8 +52,8 @@ function filter(side, races, toons) {
   };
 }
 
-/** @param {Row} game @param {Set<string>} seen */
-function remember(game, seen) {
+/** @param {Row} game */
+function replayKeys(game) {
   const id = typeof game.gameId === "string" && game.gameId.trim();
   const sha = game.replayFile?.sha256 || game.playSignatureSha256;
   const hash = typeof sha === "string" && /^[\da-f]{64}$/i.test(sha) && sha.toLowerCase();
@@ -63,11 +63,18 @@ function remember(game, seen) {
   const time = game.date instanceof Date ? game.date.getTime() : NaN;
   const pair = Number.isFinite(time) && TOON.test(a) && TOON.test(b) && a !== b
     ? "match:" + time + ":" + (a < b ? a + ":" + b : b + ":" + a) : null;
-  const duplicate = (id && seen.has("id:" + id)) || (hash && seen.has("sha:" + hash))
-    || (pair && seen.has(pair));
-  if (id) seen.add("id:" + id);
-  if (hash) seen.add("sha:" + hash);
-  if (pair) seen.add(pair);
+  const keys = [];
+  if (id) keys.push("id:" + id);
+  if (hash) keys.push("sha:" + hash);
+  if (pair) keys.push(pair);
+  return keys;
+}
+
+/** @param {Row} game @param {Set<string>} seen */
+function remember(game, seen) {
+  const keys = replayKeys(game);
+  const duplicate = keys.some(key => seen.has(key));
+  for (const key of keys) seen.add(key);
   return !duplicate;
 }
 
@@ -122,9 +129,18 @@ function mode(games, field, skip) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
+/** @param {Row} g */
+function verifiedTimeline(g) {
+  const { fullGroupLayout, race, pulseId } = g.opponent;
+  if (!fullGroupLayout) return null;
+  // The archive reader also imports the eligibility filter from this module.
+  const { currentFullGroupLayout } = require("./archivedGroupLayout");
+  return currentFullGroupLayout(fullGroupLayout, g.replayFile?.sha256, pulseId, race) ? fullGroupLayout : null;
+}
+
 /** @param {Row[]} games */
-function centroid(games) {
-  return centerVectors(games.map((game) => vectorFor(game.opponent?.playSignature)).filter((v) => v !== null));
+function fromGames(games) {
+  return fingerprint(games.map(g => ({ signature: g.opponent.playSignature, timeline: verifiedTimeline(g) })));
 }
 
 /** @param {Database} db @param {string[]} toons */
@@ -156,12 +172,27 @@ class CommunityFingerprints {
   async profiles(races, toons, faced) {
     /** @type {Map<string,Row[]>} */
     const results = new Map();
+    /** @type {Map<string,number[]>} */
+    const revisions = new Map();
+    /** @type {Map<string,string>} */
+    const olderNames = new Map();
     for (const side of SIDES) {
       const other = side.id === "myToonHandle" ? "$opponent.pulseId" : "$myToonHandle";
+      const layout = side.id === "myToonHandle" ? "$myFullGroupLayout" : "$opponent.fullGroupLayout";
+      const label = { $convert: { input: "$" + side.name, to: "string", onError: "", onNull: "" } };
       const cursor = this.db.games.aggregate([
         { $match: filter(side, races, toons) },
         { $group: {
           _id: "$" + side.id,
+          rows: { $sum: 1 }, updated: { $max: "$updatedAt" },
+          versions: { $sum: "$" + side.signature + ".version" },
+          archived: { $sum: { $cond: [layout + ".version", 1, 0] } },
+          // A previously named reference can have 24 recent barcode games.
+          // Keep only its newest readable observation as a fallback.
+          ...(faced ? {} : { older: { $max: { $cond: [
+            { $regexMatch: { input: label, regex: /^[\sIl1i|ⅠΙＩｌｉ１｜]*$/ } },
+            null, { date: "$date", label },
+          ] } } }),
           // Only the query needs this set. A direct opponent in any of
           // its eligible games cannot be the player behind the barcode.
           ...(faced ? { faced: { $addToSet: other } } : {}),
@@ -177,6 +208,14 @@ class CommunityFingerprints {
         } },
       ], { maxTimeMS: 4000, batchSize: 8 });
       for await (const row of cursor) {
+        const older = cleanLabel(row.older?.label);
+        if (older && !this.isBarcode(older)) olderNames.set(row._id, older);
+        const rev = revisions.get(row._id) || [0, 0, 0, 0];
+        rev[0] += row.rows;
+        rev[1] = Math.max(rev[1], Number(row.updated) || 0);
+        rev[2] += row.versions;
+        rev[3] += row.archived;
+        revisions.set(row._id, rev);
         if (faced) for (const id of row.faced) {
           if (typeof id === "string" && TOON.test(id)) faced.add(id);
         }
@@ -191,23 +230,25 @@ class CommunityFingerprints {
     for (const [pulseId, samples] of results) {
       samples.sort((a, b) => Number(b.date) - Number(a.date));
       const games = poolGames([], samples).games.slice(0, PROFILE_GAMES);
-      if (games.length) profiles.push({ pulseId, games, name: mode(games, "displayName", this.isBarcode),
-        pulseCharacterId: mode(games, "pulseCharacterId") });
+      if (games.length) profiles.push({ pulseId, games,
+        name: mode(games, "displayName", this.isBarcode) || olderNames.get(pulseId) || null,
+        pulseCharacterId: mode(games, "pulseCharacterId"), revision: revisions.get(pulseId)?.join("/") || "" });
     }
     return profiles;
   }
 
   /** Sorted streams allow the deduplication set and per-channel counts to
    * be released at the end of each account, even on a long database scan.
-   * @param {Side} side @param {string[]} races */
-  async *observations(side, races) {
+   * @param {Side} side @param {string[]} races @param {string[]} [toons] */
+  async *observations(side, races, toons) {
+    const self = side.id === "myToonHandle";
     const projection = {
-      _id: 0, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
-      date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1,
+      _id: 1, updatedAt: 1, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
+      date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1,
+      [self ? "myFullGroupLayout" : "opponent.fullGroupLayout"]: 1,
       ...Object.fromEntries(CHANNELS.map((path) => [side.signature + "." + path, 1])),
     };
-    const self = side.id === "myToonHandle";
-    const cursor = this.db.games.find(filter(side, races), {
+    const cursor = this.db.games.find(filter(side, races, toons), {
       // The compound indexes supply character order. Atlas Flex does not
       // support disk spill options on find or aggregation commands.
       projection, maxTimeMS: 120000, batchSize: 512, sort: { [side.id]: 1 },
@@ -215,9 +256,13 @@ class CommunityFingerprints {
     for await (const game of cursor) {
       const pulseId = self ? game.myToonHandle : game.opponent?.pulseId;
       const name = cleanLabel(self ? game.myDisplayName : game.opponent?.displayName);
-      const vector = vectorFor(self ? game.myPlaySignature : game.opponent?.playSignature);
+      const signature = self ? game.myPlaySignature : game.opponent?.playSignature;
+      const vector = vectorFor(signature);
       if (!vector || !game.gameId || typeof pulseId !== "string" || !TOON.test(pulseId)) continue;
-      yield { pulseId, game, vector, named: !!name && !this.isBarcode(name) };
+      const timeline = verifiedTimeline(self ? { replayFile: game.replayFile,
+        opponent: { pulseId, race: game.myRace, fullGroupLayout: game.myFullGroupLayout } } : game);
+      const archived = !!(self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout)?.version;
+      yield { pulseId, game, signature, vector, timeline, archived, named: !!name && !this.isBarcode(name) };
     }
   }
 
@@ -225,10 +270,11 @@ class CommunityFingerprints {
    * Merge both player positions. Every usable game from every uploader
    * contributes once per character. Missing channels have independent
    * denominators. A barcode can supply the query vector, never a name.
-   * @param {string[]} races @returns {Promise<Entry[]>}
+   * @param {string[]} races @param {string[]} [toons] @param {Set<string>} [omit]
+   * @returns {Promise<Entry[]>}
    */
-  async build(races) {
-    const streams = SIDES.map((side) => this.observations(side, races));
+  async streamFingerprints(races, toons, omit) {
+    const streams = SIDES.map((side) => this.observations(side, races, toons));
     const entries = [];
     try {
       const heads = await Promise.all(streams.map((stream) => stream.next()));
@@ -237,33 +283,73 @@ class CommunityFingerprints {
         const row = !second || (first && first.pulseId < second.pulseId) ? first : second;
         if (!row) break;
         const pulseId = row.pulseId;
-        const sums = new Float64Array(row.vector.length);
-        const counts = new Uint32Array(sums.length);
-        const seen = new Set();
+        const builder = newFingerprint();
+        /** @type {{signature:Row,timeline:Row|null,time:number}[]} */
+        const recent = [];
+        // Keep only keys and quality while streaming. If a richer copy
+        // arrives later, rebuild that character once without the losers.
+        /** @type {Map<string,{id:string,quality:number}>} */
+        const seen = new Map();
+        const replaced = new Set();
+        let rebuild = false;
+        const revision = [0, 0, 0, 0];
         let games = 0, named = false;
         for (let side = 0; side < streams.length; side++) {
           let head = heads[side];
           while (!head.done && head.value.pulseId === pulseId) {
             const observation = head.value;
             named ||= observation.named;
-            if (remember(observation.game, seen)) {
+            const { game, signature, timeline } = observation;
+            revision[0]++;
+            revision[1] = Math.max(revision[1], Number(game.updatedAt) || 0);
+            revision[2] += signature.version;
+            revision[3] += Number(observation.archived);
+            const id = String(game._id);
+            const keys = replayKeys(game);
+            const prior = keys.map(key => seen.get(key)).find(Boolean);
+            const quality = (timeline ? 40 : 0) + 8 * signature.version +
+              [signature.controlGroups, signature.actions, signature.camera, signature.actions?.pace,
+                signature.actions?.targeting, signature.actions?.flow].filter(Boolean).length;
+            const winner = prior || { id, quality };
+            if (!omit && prior) {
+              if (quality > prior.quality) {
+                rebuild = true;
+                replaced.add(prior.id);
+                Object.assign(prior, { id, quality });
+              } else replaced.add(id);
+            }
+            if (!omit?.has(id)) for (const key of keys) seen.set(key, winner);
+            if (!prior && !omit?.has(id)) {
               games++;
-              const v = observation.vector;
-              for (let i = 0; i < v.length; i++) {
-                if (v[i] >= 0) { sums[i] += v[i]; counts[i]++; }
+              recordFingerprint(builder, observation.signature, observation.vector, observation.timeline);
+              const time = Number(observation.game.date) || 0;
+              if (recent.length < RECENT_GAMES || time > recent[recent.length - 1].time) {
+                recent.push({ time, signature: observation.signature, timeline: observation.timeline });
+                recent.sort((a, b) => b.time - a.time);
+                if (recent.length > RECENT_GAMES) recent.pop();
               }
             }
             head = await streams[side].next();
           }
           heads[side] = head;
         }
-        const vector = Float32Array.from(sums, (sum, i) => counts[i] ? sum / counts[i] : -1);
-        entries.push({ pulseId, vector, games, named });
+        if (rebuild) {
+          entries.push(...await this.streamFingerprints(races, [pulseId], replaced));
+          continue;
+        }
+        const fp = finishFingerprint(builder);
+        entries.push({ pulseId, vector: fp.vector, games, named, fingerprint: fp, revision: revision.join("/"),
+          recent: named && games > 1 ? recent.map(game => fingerprint([game])) : [] });
       }
       return entries;
     } finally {
       await Promise.all(streams.map((stream) => stream.return()));
     }
+  }
+
+  /** @param {string[]} races */
+  build(races) {
+    return this.streamFingerprints(races);
   }
 
   /** @param {string[]} races */
@@ -308,51 +394,58 @@ class CommunityFingerprints {
     if (!TOON.test(pulseId)) return null;
     const faced = new Set(target.map(g => g.myToonHandle).filter(id => typeof id === "string" && TOON.test(id)));
     const pooled = (await this.profiles(races, [pulseId], faced))[0]?.games || [];
-    const recent = centroid(poolGames(target, pooled).games);
-    if (!recent) return null;
+    // Read the entire barcode first. Never let an older cached query or a
+    // recent-sample limit erase assignments from earlier games.
+    const fresh = (await this.streamFingerprints(races, [pulseId]))[0];
+    const query = fresh?.fingerprint || fromGames(target);
+    if (!query.games) return null;
     const entries = await this.readyEntries(races);
-    // Once the detailed sample fills up, screen on the entire barcode
-    // history too. Always require current eligible evidence before lookup.
-    const full = pooled.length === PROFILE_GAMES ? entries.find(row => row.pulseId === pulseId) : null;
-    const query = full && full.games > PROFILE_GAMES ? full.vector : recent;
-    const { profiles, games, shortlist } = await nearest(entries, query, pulseId, faced);
+    const cohort = entries.filter(row => row.named && row.pulseId !== pulseId && !faced.has(row.pulseId));
+    const frequencies = population(cohort.map(row => row.fingerprint));
+    const { games, ranks, shortlist } = await compareAll(cohort, query, frequencies);
     const removed = await removedProfiles(this.db, [pulseId, ...shortlist]);
     if (removed.has(pulseId)) return null;
-    const eligible = shortlist.filter((id) => !removed.has(id));
+    const eligible = shortlist.filter(id => !removed.has(id));
     const candidates = eligible.length ? await this.profiles(races, eligible) : [];
-    return { profiles, games, pooled, faced, candidates: candidates.filter((p) => p.name) };
+    // Verify visibility and revisions in the same query as the recent reports.
+    // Never re-download 64 full replay histories on every warm request.
+    const selected = new Set(eligible);
+    const cache = new Map(cohort.filter(row => selected.has(row.pulseId)).map(row => [row.pulseId, row]));
+    const histories = new Map();
+    const changed = [];
+    for (const candidate of candidates) {
+      const row = cache.get(candidate.pulseId);
+      if (row && row.revision === candidate.revision) histories.set(row.pulseId, row.fingerprint);
+      else changed.push(candidate.pulseId);
+    }
+    const confirmed = changed.length ? await this.streamFingerprints(races, changed) : [];
+    for (const row of confirmed) {
+      histories.set(row.pulseId, row.fingerprint);
+      const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
+      if (value !== null) ranks.set(row.pulseId, value);
+      else ranks.delete(row.pulseId);
+    }
+    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories,
+      candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }
 }
 
-/** Bound per-request memory independently of the database size. Yield
- * periodically so a large warm index cannot block the live game broker.
- * @param {Entry[]} entries @param {number[]|Float32Array} query
- * @param {string} target @param {Set<string>} faced */
-async function nearest(entries, query, target, faced) {
-  /** @type {{pulseId:string, distance:number}[]} */
-  const best = [];
-  let profiles = 0, games = 0;
-  for (let i = 0; i < entries.length; i++) {
-    if (i && i % 2048 === 0) await new Promise(resolve => setImmediate(resolve));
-    const row = entries[i];
-    if (!row.named || row.pulseId === target || faced.has(row.pulseId)) continue;
-    profiles++;
+/** All game-derived comparisons run before ordering or requesting names.
+ * @param {Entry[]} cohort @param {Fingerprint} query @param {ReturnType<typeof population>} frequencies */
+async function compareAll(cohort, query, frequencies) {
+  /** @type {Map<string,number>} */
+  const ranks = new Map();
+  let games = 0;
+  for (let i = 0; i < cohort.length; i++) {
+    if (i && i % 256 === 0) await new Promise(resolve => setImmediate(resolve));
+    const row = cohort[i];
     games += row.games;
-    const distance = screenDistance(query, row.vector);
-    if (!Number.isFinite(distance) || (best.length === FINALISTS && distance > best[FINALISTS - 1].distance)) continue;
-    let low = 0, high = best.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      const order = distance - best[mid].distance || row.pulseId.localeCompare(best[mid].pulseId);
-      if (order < 0) high = mid;
-      else low = mid + 1;
-    }
-    if (low < FINALISTS) {
-      best.splice(low, 0, { pulseId: row.pulseId, distance });
-      if (best.length > FINALISTS) best.pop();
-    }
+    const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
+    if (value !== null) ranks.set(row.pulseId, value);
   }
-  return { profiles, games, shortlist: best.map(row => row.pulseId) };
+  const shortlist = [...ranks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, REPORTS).map(([id]) => id);
+  return { games, ranks, shortlist };
 }
 
-module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor };
+module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor, removedProfiles, fromGames };
