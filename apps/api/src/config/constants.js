@@ -166,6 +166,8 @@ const COLLECTIONS = Object.freeze({
   // Per-user, per-UTC-day counter of games accepted from browser ingest.
   // Short-lived (TTL) rows; see ``services/browserIngestQuota.js``.
   BROWSER_INGEST_DAILY: "browser_ingest_daily",
+  REPLAY_SYNC_SESSIONS: "replay_sync_sessions",
+  REPLAY_SYNC_AUDIT: "replay_sync_audit",
   // SC2 Tools Guides. ``guide_samples``: one compact, pseudonymous row per
   // eligible ladder game (build-log milestone times + army snapshots),
   // keyed by HMACs of userId/gameId — see services/guideSamples.js.

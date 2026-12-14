@@ -7,7 +7,7 @@ const article: HelpArticle = {
   category: "desktop-app",
   audience: "all",
   keywords: ["import", "history", "backfill", "waiting", "ETA", "skipped", "player unresolved", "filtered", "re-sync"],
-  updated: "2026-12-03",
+  updated: "2026-12-13",
   body: [
     { type: "paragraph", text: "After linking your PC, the app scans watched replay folders and imports eligible files in the background. **Importing your replay history** on the Dashboard shows counts and phase. Live games keep their existing priority while history waits during play according to your background-sync settings." },
     { type: "heading", text: "Read the progress card", anchor: "progress" },
@@ -21,8 +21,17 @@ const article: HelpArticle = {
     { type: "steps", items: [
       "Use **Pause** or **Resume** on the card to control syncing.",
       "Choose **Only import this season** to apply just the saved Current season filter. It does not save unrelated edits in Settings. Files outside that range remain on your PC.",
-      "Choose **View on website** to open your dashboard. If you need a full Re-sync, use **Settings → Maintenance → Re-sync replay library…** and confirm. Its progress uses this same card, including when cloud progress reporting is offline.",
+      "Choose **View on website** to open your dashboard.",
     ] },
+    { type: "heading", text: "Check your replay library", anchor: "resync" },
+    { type: "steps", items: [
+      "Resume syncing and choose **All time** for your replay filter. Save settings. Select **Settings → Maintenance → Re-sync replay library…** and confirm.",
+      "The app checks your files against the games saved to your account. It analyzes missing games and games processed with an older parser. If the latest analysis is already saved, the app skips that work. A missing original can still be queued for backup.",
+      "Watch **Dashboard** or **Settings → Maintenance**. **Checked** counts files examined. **Already current** counts games that needed no new analysis. **Uploaded** counts successful updates. **Backups queued** can finish later. Review skipped files and failures separately.",
+      "You can cancel a run from either progress panel. Completed updates stay saved. Keep the app running to finish queued backups.",
+    ] },
+    { type: "callout", tone: "info", title: "One manual start per account every 24 hours", text: "The wait starts when the server accepts a run, even if the run fails or you cancel. Only one device can re-sync your library at a time. New games continue syncing normally. Check **Settings → Backups & data** on the website for the next eligible time or an active run. If a run stalls, check the PC that started it and contact support if needed." },
+    { type: "paragraph", text: "For troubleshooting or a migration, an administrator can approve one early incremental check or require reprocessing of all eligible games. Start it from the desktop app within one hour of approval. The website cannot start a scan on your PC." },
     { type: "heading", text: "Skipped replay reasons", anchor: "skipped" },
     { type: "paragraph", text: "Open **Replays → Recent games → Skipped**. New local outcomes have a timestamp; older stored markers have an unknown date and appear only under **All dates**. Those markers are grouped by cause and do not count as games played today." },
     { type: "table", head: ["Reason", "What to do", "Retry these?"], rows: [

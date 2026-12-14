@@ -17,6 +17,8 @@ const { buildApp } = require("../src/app");
 const { PulseMmrService } = require("../src/services/pulseMmr");
 const { guideUserHash, guideGameHash } = require("../src/util/guideHash");
 const { GdprService } = require("../src/services/gdpr");
+const { makeFakeIo } = require("./helpers/buildIntentHarness");
+const { insertDeviceToken } = require("./helpers/browserIngestHarness");
 
 jest.mock("@clerk/backend", () => ({
   verifyToken: jest.fn(async (token) => {
@@ -68,15 +70,21 @@ function ladderGame(gameId, overrides = {}) {
 }
 
 describe("POST /v1/games captures guide_samples", () => {
-  let mongo; let db; let app; let services; let userId;
+  let mongo; let db; let app; let services; let userId; let device;
 
   const post = (body, token = "user-a") => request(app).post("/v1/games").set("authorization", `Bearer ${token}`).send(body);
   const samples = () => db.guideSamples.find({}).toArray();
+  async function repair(game) {
+    await request(app).post(`/v1/games/${encodeURIComponent(game.gameId)}/macro-breakdown`)
+      .set("authorization", "Bearer user-a").send({}).expect(202);
+    return post(game, device);
+  }
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     db = await connect({ uri: mongo.getUri(), dbName: config.mongoDb });
     const built = buildApp({
+      io: { ...makeFakeIo(), in: () => ({ fetchSockets: async () => [], disconnectSockets: jest.fn() }) },
       userBackupsStore: require("./helpers/userBackupsStore").createBackupStore(),
       db, logger: pino({ level: "silent" }), config,
       pulseMmr: new PulseMmrService({ fetchImpl: async () => { throw new Error("network_disabled_in_tests"); } }),
@@ -88,6 +96,7 @@ describe("POST /v1/games captures guide_samples", () => {
     const me = await request(app).get("/v1/me").set("authorization", "Bearer user-a");
     expect(me.status).toBe(200);
     userId = me.body.userId;
+    device = await insertDeviceToken(db, userId);
   });
 
   afterEach(async () => {
@@ -132,10 +141,14 @@ describe("POST /v1/games captures guide_samples", () => {
   });
 
   test("re-upload is idempotent: still one doc, updated in place", async () => {
-    await post(ladderGame("g-guide-2"));
+    await post(ladderGame("g-guide-2"), device);
     await services.guideSamples.drain();
     const [first] = await samples();
-    const res = await post(ladderGame("g-guide-2", { result: "Defeat" }));
+    const corrected = ladderGame("g-guide-2", { result: "Defeat" });
+    await post(corrected, device).expect(202);
+    await services.guideSamples.drain();
+    expect(await samples()).toEqual([first]);
+    const res = await repair(corrected);
     expect(res.body.accepted).toEqual([expect.objectContaining({ gameId: "g-guide-2", created: false })]);
     await services.guideSamples.drain();
     const docs = await samples();
@@ -146,10 +159,10 @@ describe("POST /v1/games captures guide_samples", () => {
   });
 
   test("a re-upload relabelled to a non-guide build removes the stale sample", async () => {
-    await post(ladderGame("g-relabel"));
+    await post(ladderGame("g-relabel"), device);
     await services.guideSamples.drain();
     expect(await samples()).toHaveLength(1);
-    const res = await post(ladderGame("g-relabel", { myBuild: "PvZ - Macro Transition (Unclassified)" }));
+    const res = await repair(ladderGame("g-relabel", { myBuild: "PvZ - Macro Transition (Unclassified)" }));
     expect(res.body.accepted).toEqual([expect.objectContaining({ gameId: "g-relabel", created: false })]);
     await services.guideSamples.drain();
     expect(await samples()).toHaveLength(0);
@@ -157,7 +170,7 @@ describe("POST /v1/games captures guide_samples", () => {
   });
 
   test("a game a saved 'you' custom build relabels feeds no sample; its re-upload drops the stale one", async () => {
-    await post(ladderGame("g-custom-old"));
+    await post(ladderGame("g-custom-old"), device);
     await services.guideSamples.drain();
     expect(await samples()).toHaveLength(1);
     const saved = await request(app).put("/v1/custom-builds/my-glaives").set("authorization", "Bearer user-a").send({
@@ -167,7 +180,7 @@ describe("POST /v1/games captures guide_samples", () => {
     expect(saved.status).toBe(200);
     try {
       await post(ladderGame("g-custom-new"));
-      const reupload = await post(ladderGame("g-custom-old"));
+      const reupload = await repair(ladderGame("g-custom-old"));
       expect(reupload.body.accepted).toEqual([expect.objectContaining({ gameId: "g-custom-old", created: false })]);
       await services.guideSamples.drain();
       const projection = { _id: 0, myBuild: 1, _customBuildSlug: 1 };

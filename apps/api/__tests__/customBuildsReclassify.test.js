@@ -19,6 +19,8 @@ const pino = require("pino");
 
 const { connect } = require("../src/db/connect");
 const { buildApp } = require("../src/app");
+const { makeFakeIo } = require("./helpers/buildIntentHarness");
+const { insertDeviceToken } = require("./helpers/browserIngestHarness");
 
 jest.mock("@clerk/backend", () => ({
   verifyToken: jest.fn(async (token) => {
@@ -427,7 +429,7 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     db = await connect({ uri: mongo.getUri(), dbName: config.mongoDb });
-    const built = buildApp({ db, logger: pino({ level: "silent" }), config });
+    const built = buildApp({ db, io: makeFakeIo(), logger: pino({ level: "silent" }), config });
     app = built.app;
     services = built.services;
   });
@@ -1089,6 +1091,14 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
 
   test("ingest sanitization and reclassify preserve provenance on unknown proxy evidence", async () => {
     const userId = await bootstrap();
+    const device = await insertDeviceToken(db, userId);
+    async function repair(game) {
+      await withAuth(request(app).post(`/v1/games/${encodeURIComponent(game.gameId)}/macro-breakdown`))
+        .send({}).expect(202);
+      const response = await request(app).post("/v1/games").set("authorization", `Bearer ${device}`).send(game);
+      expect(response.body.rejected).toEqual([]);
+      return response;
+    }
     for (const build of [
       {
         slug: "tvp-specific-proxy-rax",
@@ -1159,8 +1169,8 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
       _customOpponentStrategySlug: "pvt-specific-proxy-gate",
     });
 
-    const post = await withAuth(
-      request(app).post("/v1/games").send({
+    const post = await repair(
+      {
         gameId: "g-proxy-ingest-unknown",
         date: "2026-05-10T00:00:00Z",
         result: "Victory",
@@ -1183,7 +1193,7 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
           race: "Protoss",
           strategy: "PvT - Agent Mystery",
         },
-      }),
+      },
     );
     expect(post.status).toBe(202);
 
@@ -1217,8 +1227,8 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
     // Both empty logs are unavailable, not a definitive nonmatch. A re-upload
     // must restore both prior custom labels after GamesService patches the raw
     // agent labels, while a first ingest with no prior tag invents nothing.
-    const emptyReupload = await withAuth(
-      request(app).post("/v1/games").send({
+    const emptyReupload = await repair(
+      {
         gameId: "g-proxy-ingest-unknown",
         date: "2026-05-10T00:00:00Z",
         result: "Victory",
@@ -1232,7 +1242,7 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
           race: "Protoss",
           strategy: "PvT - Empty Agent Label",
         },
-      }),
+      },
     );
     expect(emptyReupload.status).toBe(202);
     row = await db.games.findOne({
@@ -1288,8 +1298,8 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
       },
       _customOpponentStrategySlug: "deleted-opponent-slug",
     });
-    const staleAxes = await withAuth(
-      request(app).post("/v1/games").send({
+    const staleAxes = await repair(
+      {
         gameId: "g-proxy-stale-axes",
         date: "2026-05-12T00:00:00Z",
         result: "Victory",
@@ -1303,7 +1313,7 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
           race: "Protoss",
           strategy: "PvT - Stale Agent",
         },
-      }),
+      },
     );
     expect(staleAxes.status).toBe(202);
     const staleAxesRow = await db.games.findOne({
@@ -1331,8 +1341,8 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
       },
       _customOpponentStrategySlug: "deleted-opponent-build",
     });
-    const noActive = await withAuth(
-      request(app).post("/v1/games").send({
+    const noActive = await repair(
+      {
         gameId: "g-proxy-no-active-builds",
         date: "2026-05-13T00:00:00Z",
         result: "Victory",
@@ -1346,7 +1356,7 @@ describe("POST /v1/custom-builds/reclassify-all", () => {
           race: "Protoss",
           strategy: "PvT - No Active Agent",
         },
-      }),
+      },
     );
     expect(noActive.status).toBe(202);
     const noActiveRow = await db.games.findOne({

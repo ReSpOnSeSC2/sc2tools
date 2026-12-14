@@ -39,6 +39,7 @@
 
 const express = require("express");
 const { buildAdminUsersRouter } = require("./adminUsers");
+const { registerAdminReplaySync } = require("./replaySync");
 const { readPersonalChartCache } = require("../util/adminCacheHealth");
 const { buildAdminOpsRouter, requireKnownUser } = require("./adminOps");
 const { analyticsRange } = require("../services/analytics");
@@ -63,6 +64,7 @@ const {
  *   agentVersion?: Pick<import("../services/agentVersion").AgentVersionService, "latest">,
  *   userCache?: import("../middleware/userCache").UserCache,
  *   replayArchiveEnabled?: boolean,
+ *   replaySync?: import("../services/replaySyncPlanner").ReplaySyncPlanner,
  *   protectedAdminIds?: string[],
  *   protectedAdminEmails?: string[],
  *   onAdminRevoked?: (id:string)=>void,
@@ -112,6 +114,7 @@ function buildAdminRouter(deps) {
   });
 
   if (deps.jobLedger && deps.adminAudit) router.use("/admin", buildAdminOpsRouter(deps));
+  if (deps.replaySync) registerAdminReplaySync(router, deps.replaySync);
   if (deps.buildStudio) router.use("/admin/build-studio", buildAdminBuildStudioRouter(deps.buildStudio));
   if (deps.classifierQuality) router.use("/admin/classifier", buildAdminClassifierRouter({ classifierQuality: deps.classifierQuality }));
 

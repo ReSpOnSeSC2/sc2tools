@@ -11,7 +11,7 @@ Pystray draws a tiny indicator with a context menu:
     Build check-in…        (GUI mode — reopens the last end card)
     Pause syncing
     Open log folder
-    Re-sync from scratch
+    Re-sync library…
     Choose replay folder…
     Check for updates
     ─────────────────

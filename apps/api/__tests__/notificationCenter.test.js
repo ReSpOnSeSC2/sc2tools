@@ -4,7 +4,7 @@
 const request = require("supertest");
 jest.mock("@clerk/backend", () => require("./helpers/clerkMock")());
 const { createHarness } = require("./helpers/reviewsHarness");
-const { sampleGame } = require("./helpers/browserIngestHarness");
+const { insertDeviceToken, sampleGame } = require("./helpers/browserIngestHarness");
 const { NotificationsService } = require("../src/services/notifications");
 
 describe("always-on notification center and support loop", () => {
@@ -110,8 +110,17 @@ describe("always-on notification center and support loop", () => {
       await waitForCalls(2);
       expect(trigger.mock.calls.map(([, game, , , options]) => [game.gameId, options.created]))
         .toEqual([[fresh.gameId, true], [earlier.gameId, true]]);
-      await upload(fresh);
+      const retry = await upload(fresh);
+      expect(retry.body.accepted).toEqual([{ gameId: fresh.gameId, created: false }]);
+      expect(trigger).toHaveBeenCalledTimes(2);
+      // The first paired-device analysis replaces a browser import. Only a
+      // real update can resume delivery for an already counted milestone.
+      const device = await insertDeviceToken(h.db, userId);
+      const update = await request(h.app).post("/v1/games").set("authorization", `Bearer ${device}`)
+        .send({ games: [fresh] }).expect(202);
+      expect(update.body.accepted).toEqual([{ gameId: fresh.gameId, created: false }]);
       await waitForCalls(3);
+      expect(trigger.mock.calls[2][1].gameId).toBe(fresh.gameId);
       expect(trigger.mock.calls[2][4]).toEqual({ created: false });
       const rows = await h.db.notifications.find({ userId }).toArray();
       expect(rows).toHaveLength(2);

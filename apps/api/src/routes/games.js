@@ -1,4 +1,6 @@
 "use strict";
+const { sendSyncError } = require("./replaySync");
+const { lateCheckInGame } = require("../services/buildIntentGuards");
 const { captureSessionPublication } = require("../services/sessionPublication");
 
 const express = require("express");
@@ -253,6 +255,7 @@ function analysisCorpusPage(analysisCorpusAdmission, prepare, load) {
  *   },
  *   auth: import('express').RequestHandler,
  *   browserIngestQuota?: import('./gamesIngestPolicy').BrowserIngestQuota,
+ *   replaySync?: import('../services/replaySyncPlanner').ReplaySyncPlanner,
  *   testOnlyAllowMissingReplayIngestAdmission?: boolean,
  *   runtimeCapacityRegistry?: import('../services/runtimeCapacity').RuntimeCapacityRegistry,
  *   weeklyBackup?: (userId: string) => Promise<void>,
@@ -498,6 +501,8 @@ function buildGamesRouter(deps) {
   });
 
   router.post("/games", async (req, res, next) => {
+    /** @type {Awaited<ReturnType<import('../services/replaySyncPlanner').ReplaySyncPlanner["acquire"]>>|undefined} */
+    let sync;
     // A client can disconnect while asynchronous auth is resolving. The
     // pre-route close handler then releases its slot; never start heavy ingest
     // work after that release or concurrency would become unbounded again.
@@ -558,6 +563,8 @@ function buildGamesRouter(deps) {
       const incoming = Array.isArray(req.body?.games)
         ? req.body.games
         : [req.body];
+      sync = await deps.replaySync?.acquire(auth, req.body?.replaySyncRunId);
+      const admission = await deps.replaySync?.admit(auth, sync?.run ?? null, incoming);
       // ``incoming`` now owns the only references the ingest loop needs.
       // Drop Express's wrapper immediately so singleton uploads do not retain
       // a second request-level reference to their heavy object.
@@ -575,6 +582,8 @@ function buildGamesRouter(deps) {
        *   },
        * }>} */
       const accepted = [];
+      /** @type {Array<{gameId:string,created:false,excluded?:boolean,quarantined?:boolean}>} */
+      const unchanged = [];
       /** @type {Array<{gameId:string,created:boolean}>} */
       const competitiveAccepted = [];
       /** @type {ReturnType<typeof compactGameForRealtime>[]} */
@@ -641,6 +650,35 @@ function buildGamesRouter(deps) {
           continue;
         }
         const game = /** @type {any} */ (validation.value);
+        const decision = admission?.decide(game) ?? "write";
+        if (decision !== "write") {
+          // A late live answer can complete a web check-in independently of
+          // replay processing. Never queue a new check-in from a retry.
+          if (!sync && auth.source === "device" && deps.buildIntents
+            && (decision === "skip" || decision === "metadata")) {
+            const stored = lateCheckInGame(admission?.checkInGame(game.gameId));
+            if (stored) await bindIngestedBuildIntent(deps.buildIntents, req, userId, stored, { created: false, statsOwner });
+          }
+          if (decision === "metadata") {
+            // Late character resolution and ratings affect the opponent
+            // aggregate only. Never fetch Pulse again on a duplicate.
+            await deps.opponents.refreshMetadata(userId, {
+              gameId: game.gameId, pulseId: game.opponent.pulseId, pulseCharacterId: game.opponent.pulseCharacterId,
+              mmr: game.opponent.mmr, leagueId: game.opponent.leagueId,
+              toonHandle: game.opponent.toonHandle, displayName: game.opponent.displayName || "",
+              race: game.opponent.race || "U", playedAt: new Date(game.date), pulseLookupAttempted: false,
+            }, { statsOwner }).catch(() => req.log?.warn("ingest_opponent_metadata_failed"));
+            unchanged.push({ gameId: game.gameId, created: false });
+          } else if (decision === "skip" || decision === "excluded" || decision === "quarantined") {
+            unchanged.push({ gameId: game.gameId, created: false,
+              ...(decision === "skip" ? {} : { [decision]: true }) });
+          } else {
+            rejected.push({ gameId: game.gameId, retryable: false, errors: [decision] });
+          }
+          continue;
+        }
+        // Stop a long batch if an administrator retired its run mid-upload.
+        if (sync) await sync.verify();
         // Provenance comes from the verified credential, never the payload.
         stampIngestProvenance(game, auth);
         // Pool-first openers are "8 Pool" on the 8-worker patch 5.0.16 and
@@ -731,7 +769,10 @@ function buildGamesRouter(deps) {
         let storedSpatial = game.spatial;
         try {
           if (typeof deps.games.upsertWithRevision === "function") {
-            const stored = await deps.games.upsertWithRevision(userId, game, statsOwner, { replaceAnalysis: true });
+            const stored = await deps.games.upsertWithRevision(userId, game, statsOwner, {
+              replaceAnalysis: true, ...(admission?.runKey ? { replaySyncRun: admission.runKey } : {}),
+              ...(admission && deps.customBuilds?.tagSingleGame ? { needsTag: true } : {}),
+            });
             invalidateIngestCaches(deps, userId);
             if (stored.excluded) { accepted.push({ gameId: game.gameId, created: false, excluded: true }); continue; }
             created = stored.created;
@@ -931,6 +972,7 @@ function buildGamesRouter(deps) {
         await recordIngestedPractice(deps.practice, req, userId, game);
         captureGuideSample(deps.guideSamples, userId, game, customTag, created);
         const outcome = { gameId: game.gameId, created };
+        admission?.committed(game.gameId);
         accepted.push(outcome); competitiveAccepted.push(outcome);
       }
       // Always finish durable quarantine repairs after a stored marker,
@@ -1179,12 +1221,19 @@ function buildGamesRouter(deps) {
           }
         }
       }
-      await recordBrowserBatch(req, deps.browserIngestQuota, browserAdmission, accepted.length);
+      await recordBrowserBatch(req, deps.browserIngestQuota, browserAdmission, accepted.length + unchanged.length);
       await recordIngestRejections(req, deps.users, rejected);
-      res.status(202).json({ accepted, rejected });
+      if (sync) {
+        await sync.release();
+        sync = null;
+      }
+      // Acknowledge a retry without repeating metadata writes, notifications,
+      // archive HEADs, cache invalidation or classifier work. Missing markers
+      // make the Agent verify its archive separately through prepareUpload.
+      res.status(202).json({ accepted: [...accepted, ...unchanged], rejected });
       if (accepted.length && deps.weeklyBackup) void deps.weeklyBackup(userId).catch((err) => req.log?.warn({ err, userId }, "weekly_backup_failed"));
     } catch (err) {
-      next(err);
+      if (!sendSyncError(res, err)) next(err);
     } finally {
       // Fire-and-forget realtime callbacks may outlive this response. They use
       // compact payloads above, so drop the large parsed batch from the request
@@ -1194,6 +1243,7 @@ function buildGamesRouter(deps) {
       // The global admission gate is acquired before JSON parsing. Release it
       // only after every Mongo/R2 operation above has stopped; disconnecting a
       // client does not cancel this handler's async work.
+      if (sync) await sync.release().catch(() => req.log?.warn("replay_sync_release_failed"));
       releaseReplayIngestAdmission(res);
     }
   });

@@ -55,6 +55,7 @@ def test_successful_copy_is_current_primitive_and_never_runs_probes(tmp_path):
     output = diagnostic_bytes(results[0].snapshot)
     assert b"synthetic-owner" not in output and b"synthetic-token" not in output and b"synthetic-obs-password" not in output
     assert all(row.status == "unavailable" for row in results[0].snapshot.rows)
+    assert not results[0].has_checks
     serialized = json.dumps(asdict(results[0]))
     assert "callback" not in serialized and "synthetic-token" not in serialized and str(tmp_path) not in serialized
     subject.close()
@@ -192,6 +193,20 @@ def test_current_device_requires_canonical_binding_sid_epoch_and_token():
     assert protocol.support_scope(client._device_token)[3] is None
 
 
+def test_exports_only_display_checks_from_the_current_scope(tmp_path):
+    subject, _, _, threads = service(tmp_path)
+    results = []
+    for start in (subject.run_check, subject.copy_info, subject.prepare_bundle):
+        start(results.append)
+        joined(threads)
+        assert results[-1].has_checks and all(row.status == "pass" for row in results[-1].snapshot.rows)
+    subject.cancel()
+    subject.prepare_bundle(results.append)
+    joined(threads)
+    assert results[-1].kind == "review" and not results[-1].has_checks
+    subject.close()
+
+
 def test_review_and_save_hold_exact_private_plan_and_only_publish_public_nonce(tmp_path, monkeypatch):
     subject, _, _, threads = service(tmp_path)
     selected = LogSelection("parent", 0, redact_log((b"private-secret\nevent=sync\n",)))
@@ -208,6 +223,7 @@ def test_review_and_save_hold_exact_private_plan_and_only_publish_public_nonce(t
     joined(threads)
     preview = results[-1]
     assert preview.run_nonce == nonce and preview.kind == "review"
+    assert not preview.has_checks
     assert tuple(item.alias for item in preview.entries) == ("diagnostics.txt", "state-summary.json", "logs/agent-0.log")
     assert "synthetic-token" not in repr(preview) and "is_current" not in repr(preview)
     assert subject.save_reviewed(nonce, tmp_path / "safe.zip", results.append) == nonce

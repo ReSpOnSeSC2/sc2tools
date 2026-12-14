@@ -67,7 +67,7 @@ describe("accurate replay refresh", () => {
     view.rerender(<MapReplaySection gameId="game2" />);
     expect(screen.queryByRole("status")).toBeNull();
     const explainer = screen.getByText(/With automatic Map replay enabled/);
-    expect(explainer.textContent).toContain("the desktop agent records new and re-synced games");
+    expect(explainer.textContent).toContain("the desktop agent records new games. Re-sync does not record playback.");
     expect(explainer.textContent).toContain("significantly more CPU");
     expect(explainer.closest("details")).toBeTruthy();
   });

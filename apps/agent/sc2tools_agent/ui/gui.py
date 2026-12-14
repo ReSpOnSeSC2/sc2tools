@@ -46,6 +46,7 @@ log = logging.getLogger(__name__)
 # ceiling — see the comment block there for why 12.
 from .qt_helpers import page_description, guard_value_widgets, install_wheel_router, validate_api_base, probe_api_health
 from .help_links import help_url, help_button, site_url
+from .resync_status import ACTIVE as RESYNC_ACTIVE, PHASES as RESYNC_PHASES, build_resync_panel
 from .settings_page import (
     APPLIES_INSTANTLY, SAVED_WITH_SAVE, SYNC_DATE_FORMAT, build_settings_page, settings_timing,
 )
@@ -328,6 +329,7 @@ class GuiUI:
         synced_count_provider: Optional[Callable[[], int]] = None,
         on_pause: Callable[[bool], None],
         on_resync: Callable[[], None],
+        on_resync_cancel: Optional[Callable[[], None]] = None,
         on_choose_folder: Callable[[Optional[Path]], None],
         on_check_updates: Callable[[], None],
         on_save_settings: Callable[[SettingsPayload], None],
@@ -441,6 +443,7 @@ class GuiUI:
 
         self._on_pause = on_pause
         self._on_resync = on_resync
+        self._on_resync_cancel = on_resync_cancel
         self._on_choose_folder = on_choose_folder
         self._on_check_updates = on_check_updates
         self._on_save_settings = on_save_settings
@@ -522,6 +525,10 @@ class GuiUI:
 
     def request_resync(self):
         self._dispatch("resyncRequested")
+
+    def on_resync_status(self, status: dict) -> None:
+        """Worker sink. Freeze the counters before handing them to Qt."""
+        self._dispatch("resyncStatus", dict(status))
 
     def check_updates(self):
         self._dispatch("checkUpdatesRequested")
@@ -716,7 +723,7 @@ class GuiUI:
         missing_games: int,
         total_games: int,
     ) -> None:
-        """Show the one-time latest-agent/full-Re-sync action.
+        """Show the one-time replay archive recovery action.
 
         The startup worker can finish its status request just before Qt has
         constructed its signals, so retain one pending value and replay it as
@@ -869,6 +876,7 @@ def _make_signals():
         siteNotice = QtCore.Signal(object)
         chooseFolderRequested = QtCore.Signal()
         resyncRequested = QtCore.Signal()
+        resyncStatus = QtCore.Signal(object)
         checkUpdatesRequested = QtCore.Signal()
         pairingState = QtCore.Signal(object)
         unlinked = QtCore.Signal()
@@ -1148,6 +1156,9 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._uploaded_count = 0 if ui._recent_games_enabled else self._query_synced_count(default=0)
             self._history_facts = None
             self._import_progress = {"phase": "idle"}
+            self._resync_panels = []
+            self._resync_status = {}
+            self._can_cancel_resync = ui._on_resync_cancel is not None
             self._folder_generation = 0
             self._folder_removed_instant = set()
             self._pending_count = 0
@@ -1608,6 +1619,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             # The status card owns offline/busy recovery; the kind picks its help anchor.
             self._connection_kind = "online"
             v.addWidget(self._build_replay_archive_card())
+            v.addWidget(build_resync_panel(self, QtCore=QtCore, QtWidgets=QtWidgets))
             v.addWidget(self._build_pairing_card())
             # The hero: status, the main actions of the page, then the checklist behind them.
             v.addWidget(self._build_status_card())
@@ -1756,7 +1768,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._update_notice.hide()
             column.addWidget(self._update_notice)
             self._replay_capture_notice = QtWidgets.QLabel(
-                "Automatic replay capture is on. New and re-synced replays "
+                "Automatic replay capture is on. New replays "
                 "are recorded with StarCraft II before upload. This can use "
                 "substantial CPU. Turn it off in Settings to stop automatic capture."
             )
@@ -1900,9 +1912,8 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 QtWidgets.QSizePolicy.Maximum, QtWidgets.QSizePolicy.Fixed,
             )
             resync_btn.setToolTip(
-                "Re-sync from scratch — clear the local upload cursor "
-                "and re-upload every replay we can see (the cloud "
-                "de-duplicates by game ID).",
+                "Check for missing games, outdated analysis and missing backups. "
+                "Current games normally skip analysis.",
             )
             resync_btn.clicked.connect(self._click_resync)
 
@@ -2526,6 +2537,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             signals.siteNotice.connect(self._site_notice_card.apply)
             signals.chooseFolderRequested.connect(self._click_choose_folder)
             signals.resyncRequested.connect(self._click_archive_resync)
+            signals.resyncStatus.connect(self._on_resync_status)
             signals.checkUpdatesRequested.connect(self._click_check_updates)
             signals.practiceChanged.connect(self._companion_page.ghost_page.refresh_practice, QtCore.Qt.QueuedConnection)
             signals.practiceMoveRequested.connect(self._companion_page.ghost_page.toggle_hud_move, QtCore.Qt.QueuedConnection)
@@ -2602,6 +2614,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 self._on_paired(user_id)
 
         def _on_unlinked(self):
+            self._clear_resync()
             self._help_page.clear()
             self._handle_input.clear()
             self._handle_input.setModified(False)
@@ -2685,6 +2698,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
         def _on_paired(self, user_id: str) -> None:
             self._help_page.clear()
             if self._user_id != user_id:
+                self._clear_resync()
                 self._handle_input.clear()
                 self._handle_input.setModified(False)
                 self._handle_edit_origin = None
@@ -2844,13 +2858,13 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 )
             )
             self._replay_archive_text.setText(
-                f"{progress} the original file archived. Run one full "
-                "Re-sync with "
-                "this latest agent. Files no longer on this PC will remain "
+                f"{progress} the original file archived. Run a replay library "
+                "re-sync to recover missing originals, even for games with "
+                "current analysis. Files no longer on this PC will remain "
                 "unavailable.",
             )
             self._replay_archive_button.setText("Re-sync replay library")
-            self._replay_archive_button.setEnabled(True)
+            self._refresh_controls()
             self._replay_archive_card.show()
 
         def _on_folders_changed(self, folders: List[str]) -> None:
@@ -2961,6 +2975,12 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
             self._click_archive_resync()
 
         def _click_archive_resync(self) -> None:
+            if not self._paired:
+                self._show_transient_notice("Link your account before re-syncing.")
+                return
+            if self._resync_status.get("phase") in RESYNC_ACTIVE:
+                self._show_transient_notice("A re-sync is already active. Check progress on Dashboard.")
+                return
             if self._settings_save_pending:
                 self._show_transient_notice("Wait for the settings save to finish, then try again.")
                 return
@@ -2987,38 +3007,76 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                     filter_block,
                 )
                 return
-            if not self._confirm_and_request_resync():
+            self._confirm_and_request_resync()
+
+        def _clear_resync(self) -> None:
+            self._resync_status = {}
+            for paint in self._resync_panels:
+                paint(None)
+            self._replay_archive_card.hide()
+
+        def _on_resync_status(self, status: dict) -> None:
+            if not self._paired or status.get("owner", self._user_id) != self._user_id:
                 return
-            self._replay_archive_text.setText(
-                "Full Re-sync started. Replay analysis continues first while "
-                "private original-file backups drain safely in the "
-                "background. If the agent restarts, unfinished backups "
-                "resume automatically.",
+            phase = status.get("phase")
+            if phase not in RESYNC_PHASES:
+                return
+            was_busy = self._resync_status.get("phase") in RESYNC_ACTIVE
+            self._resync_status = dict(status)
+            for paint in self._resync_panels:
+                paint(status)
+            if was_busy != (phase in RESYNC_ACTIVE):
+                self._refresh_controls()
+            if phase == "completed" and not status.get("failed"):
+                self._replay_archive_card.hide()
+
+        def _cancel_resync(self) -> None:
+            phase = self._resync_status.get("phase")
+            if not ui._on_resync_cancel or phase not in RESYNC_ACTIVE or phase == "cancelling":
+                return
+            owner = self._user_id
+            answer = QtWidgets.QMessageBox.question(
+                self, "Cancel this re-sync?",
+                "Completed work stays saved. Cancelling does not reset the 24-hour cooldown.",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
             )
-            self._replay_archive_button.setText("Re-sync started")
-            self._replay_archive_button.setEnabled(False)
+            if (answer != QtWidgets.QMessageBox.Yes or owner != self._user_id
+                    or self._resync_status.get("phase") not in RESYNC_ACTIVE
+                    or self._resync_status.get("phase") == "cancelling"):
+                return
+            previous = self._resync_status
+            self._on_resync_status({**previous, "phase": "cancelling", "message": ""})
+            try:
+                ui._on_resync_cancel()
+            except Exception:
+                log.exception("gui_resync_cancel_failed")
+                self._on_resync_status({**previous, "message": "Could not cancel. Try again."})
 
         def _confirm_and_request_resync(self) -> bool:
+            owner = self._user_id
             confirm = QtWidgets.QMessageBox.question(
                 self,
-                "Re-sync from scratch?",
-                "This clears the local upload cursor and re-uploads every "
-                "replay file still on this PC. Existing games are matched "
-                "by game ID instead of duplicated, and their original replay "
-                "files are archived privately for download. Unfinished "
-                "backups resume automatically after an agent restart. This "
-                "can take a while if you have hundreds or thousands of "
-                "replays.\n\n"
-                "Proceed?",
+                "Check your replay library?",
+                "SC2 Tools checks files on this PC against your account. It processes "
+                "missing games and outdated analysis, skips current results and queues "
+                "missing backups. An admin approval can require all eligible games to be reprocessed.\n\n"
+                "Only one re-sync can run per account. The 24-hour wait starts when "
+                "the server approves the run, even if you cancel. New games still sync normally.\n\n"
+                "Start re-sync?",
                 QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
                 QtWidgets.QMessageBox.No,
             )
-            if confirm != QtWidgets.QMessageBox.Yes:
+            if (confirm != QtWidgets.QMessageBox.Yes or owner != self._user_id or not self._paired
+                    or self._paused or self._settings_save_pending or self._active_filter_label
+                    or self._resync_status.get("phase") in RESYNC_ACTIVE):
                 return False
+            self._on_resync_status({"phase": "authorizing", "owner": owner})
             try:
                 ui._on_resync()
             except Exception:  # noqa: BLE001
                 log.exception("gui_resync_failed")
+                self._on_resync_status({"phase": "failed", "owner": owner,
+                                        "message": "Could not request a re-sync. Check your connection and retry."})
                 return False
             return True
 
@@ -3790,7 +3848,7 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
                 answer = QtWidgets.QMessageBox.warning(
                     self,
                     "Enable automatic replay capture?",
-                    "The agent will automatically record new and re-synced "
+                    "The agent will automatically record new "
                     "replays with StarCraft II in the background on this PC. "
                     "It can use substantial CPU for several minutes per replay and slow "
                     "down your game or stream.\n\n"
@@ -4077,10 +4135,15 @@ def _MainWindow(*, ui, signals, QtCore, QtGui, QtWidgets):  # noqa: N802
         def _refresh_controls(self):
             """While unpaired, hide the totals and lock Pause, Re-sync and Add folder; a pending save locks them too."""
             unpaired = not self._paired
+            if unpaired and self._resync_status:
+                self._clear_resync()
             self._stats_row.setVisible(not unpaired)
             self._game_dashboard.set_details_visible(not unpaired)
-            for button in (self._pause_btn, self._resync_btn, self._choose_btn):
+            for button in (self._pause_btn, self._choose_btn):
                 button.setEnabled(not unpaired and not self._settings_save_pending)
+            can_resync = not (unpaired or self._settings_save_pending or self._resync_status.get("phase") in RESYNC_ACTIVE)
+            self._resync_btn.setEnabled(can_resync)
+            self._replay_archive_button.setEnabled(can_resync)
 
         # ---- status card: health snapshots ----
 
@@ -4457,7 +4520,7 @@ def _replay_archive_filter_block_message(
     return (
         f"Your saved replay filter is {label}. A filtered scan cannot archive "
         "your full replay library. In Settings, choose All time and click "
-        "Save settings. Then return to Dashboard and click Re-sync replay "
+        "Save settings. Then open Maintenance and click Re-sync replay "
         "library again."
     )
 

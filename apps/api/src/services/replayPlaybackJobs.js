@@ -15,7 +15,9 @@ function getPlaybackJob(userId, gameId) {
     jobs.delete(key(userId, gameId));
     return { requestId: job.requestId, status: "failed", code: "rebuild_expired", message: "Replay rebuild timed out. Retry with the desktop agent running." };
   }
-  return { ...job };
+  const view = { ...job };
+  delete view.pairedDeviceId;
+  return view;
 }
 
 /** @param {string} userId @param {string} gameId */
@@ -32,11 +34,12 @@ function startPlaybackJob(userId, gameId) {
   return { job: { ...job }, existing: false };
 }
 
-/** @param {string} userId @param {string} gameId @param {string} requestId @param {string} deviceId */
-function bindPlaybackJobDevice(userId, gameId, requestId, deviceId) {
+/** @param {string} userId @param {string} gameId @param {string} requestId @param {string} deviceId @param {string} [pairedDeviceId] */
+function bindPlaybackJobDevice(userId, gameId, requestId, deviceId, pairedDeviceId) {
   const job = jobs.get(key(userId, gameId));
   if (!job || job.requestId !== requestId || job.status !== "queued") return false;
   job.deviceId = deviceId;
+  job.pairedDeviceId = pairedDeviceId;
   return true;
 }
 
@@ -48,11 +51,19 @@ function updatePlaybackJob(userId, gameId, requestId, update, deviceId) {
       ["complete", "failed"].includes(job.status) ||
       !["queued", "processing", "uploading", "complete", "failed"].includes(update.status)) return false;
   jobs.set(key(userId, gameId), {
-    requestId, deviceId: job.deviceId, status: update.status, updatedAt: Date.now(),
+    requestId, deviceId: job.deviceId, pairedDeviceId: job.pairedDeviceId, status: update.status, updatedAt: Date.now(),
     ...(typeof update.code === "string" ? { code: update.code.slice(0, 80) } : {}),
     ...(typeof update.message === "string" ? { message: update.message.slice(0, 500) } : {}),
   });
   return true;
 }
 
-module.exports = { getPlaybackJob, startPlaybackJob, updatePlaybackJob, bindPlaybackJobDevice };
+/** The public job references a socket; ingest must match the paired device.
+ * @param {string} userId @param {string} gameId */
+function playbackUploadDevice(userId, gameId) {
+  const job = getPlaybackJob(userId, gameId);
+  if (!job || !["processing", "uploading"].includes(job.status)) return null;
+  return jobs.get(key(userId, gameId))?.pairedDeviceId || null;
+}
+
+module.exports = { getPlaybackJob, startPlaybackJob, updatePlaybackJob, bindPlaybackJobDevice, playbackUploadDevice };

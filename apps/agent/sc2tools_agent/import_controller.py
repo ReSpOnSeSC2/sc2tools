@@ -323,20 +323,26 @@ class ImportController:
     def handle_start_request(self, payload: Dict[str, Any]) -> None:
         """``import:start_request`` — adopt the cloud-minted job.
 
-        ``force`` re-imports everything: we run the same full-resync
-        flow the tray's Re-sync button uses (clears the uploaded
-        cursor, rediscovers roots). Without force, the job covers
-        whatever the cursor says is still un-uploaded.
+        A legacy force request hands off to the server-authorized history
+        worker. Only ordinary imports own a watcher sweep and its counters.
         """
         job_id = _job_id_of(payload)
         if not job_id:
             return
         force = bool(payload.get("force"))
-        if force and self._full_resync is not None:
+        if force:
+            started = False
             try:
-                self._full_resync()
+                if self._full_resync is not None and self._auth_current():
+                    started = self._full_resync() is not False
             except Exception:  # noqa: BLE001
                 log.exception("import_start_force_resync_failed")
+            self._post_progress({
+                "jobId": job_id, "phase": "import", "total": 0, "done": True,
+                "message": ("Re-sync requested. Follow progress in the desktop Agent." if started
+                            else "Check the desktop Agent for Re-sync status."),
+            })
+            return
         total = self._try_count_pending()
         if not self._auth_current():
             return

@@ -17,6 +17,8 @@ _CODES = {"ok": "OK", "unavailable": "Unavailable", "disabled": "Disabled", "can
 _ERRORS = {"already_exists": "That file already exists. Choose a new filename.", "unsafe_path": "Choose an ordinary local folder and a new filename.",
     "file_changed": "A selected log changed. Review the bundle again.", "write_failed": "The bundle could not be saved. Choose another folder.",
     "unavailable": "Support tools are unavailable. Try again when startup has finished.", "invalid_plan": "Review the bundle again before saving."}
+_PROMPT = "Select Run system check to see results below. No replay is uploaded and StarCraft II is never launched."
+_STARTING = "Waiting for the diagnostic service to start…"
 
 
 def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, open_settings, link_again,
@@ -58,6 +60,7 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
             controls_widget = QtWidgets.QWidget()
             controls = build_flow_layout(controls_widget, QtCore=QtCore, QtWidgets=QtWidgets)
             self.run_button = QtWidgets.QPushButton("Run system check")
+            self.run_button.setObjectName("primary")
             self.cancel_button = QtWidgets.QPushButton("Cancel")
             self.copy_button = QtWidgets.QPushButton("Copy support info")
             self.bundle_button = QtWidgets.QPushButton("Save support bundle…")
@@ -70,7 +73,7 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
             self.copy_button.clicked.connect(lambda: self.start("copy"))
             self.bundle_button.clicked.connect(lambda: self.start("review"))
             self.email_button.clicked.connect(lambda: self.start("email"))
-            self.status = QtWidgets.QLabel("Checks run only when you ask. No replay is uploaded and StarCraft II is never launched.")
+            self.status = QtWidgets.QLabel(_PROMPT)
             self.status.setWordWrap(True)
             self.status.setObjectName("muted")
             layout.addWidget(self.status)
@@ -84,7 +87,7 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 row = QtWidgets.QWidget()
                 line = QtWidgets.QHBoxLayout(row)
                 line.setContentsMargins(0, theme.SPACE_XS, 0, theme.SPACE_XS)
-                label = QtWidgets.QLabel(_TITLES[row_id] + ": Unavailable")
+                label = QtWidgets.QLabel(_TITLES[row_id] + " · Not checked yet")
                 label.setWordWrap(True)
                 label.setMinimumWidth(0)
                 label.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
@@ -125,13 +128,20 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
             self.files.hide()
             self.save_button.hide()
             self.folder_details.clear()
+            self.reset_rows()
+
+        def reset_rows(self, state="Not checked yet"):
             for row_id, (label, action) in self.rows.items():
-                label.setText(_TITLES[row_id] + ": Unavailable")
+                label.setText(_TITLES[row_id] + " · " + state)
                 action.hide()
 
         def poll(self):
             current = service()
             busy = current.busy if current is not None else False
+            if current is None and self.run_nonce is None:
+                self.status.setText(_STARTING)
+            elif current is not None and self.status.text() == _STARTING:
+                self.status.setText(_PROMPT)
             if self.run_nonce is not None and (current is None or not current.is_current(self.run_nonce)):
                 self.clear()
                 self.cancelling = busy
@@ -161,6 +171,8 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 self.status.setText(_ERRORS["unavailable"])
                 return
             self.run_nonce = nonce
+            if intent == "check":
+                self.reset_rows("Checking…")
             self.status.setText("Preparing the reviewed file list…" if intent == "review" else "Running system check…" if intent == "check" else "Preparing support info…")
             self.poll()
 
@@ -172,9 +184,13 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 self.clear()
                 return
             if result.code != "ok":
+                if result.kind == "check":
+                    self.reset_rows("Check incomplete")
                 self.status.setText(_ERRORS.get(result.code, "The support task did not finish. Try again."))
                 return
             self.result = result
+            if result.snapshot is not None and (result.kind == "check" or result.has_checks):
+                self.display_checks(result)
             if result.kind == "copy" and result.snapshot is not None:
                 if self.intent == "email":
                     url = support_mailto(result.snapshot)
@@ -189,33 +205,37 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 for _label, action in self.rows.values():
                     action.hide()
                 self.status.setText("Support bundle saved. Review it before attaching it to a report.")
-            elif result.snapshot is not None:
-                for row in result.snapshot.rows:
-                    label, action = self.rows[row.id]
-                    facts = f" · {row.latency_ms:g} ms" if row.latency_ms is not None else ""
-                    if row.count is not None:
-                        facts += f" · {row.count:,}" + (" MiB free" if row.id == "storage" else "")
-                    state = {"pass": "Ready", "warn": "Needs attention", "fail": "Failed", "unavailable": "Unavailable", "cancelled": "Cancelled"}[row.status]
-                    label.setText(_TITLES[row.id] + ": " + state + " · " + _CODES.get(row.code, "Review settings") + facts)
-                    action.setText({"retry": "Retry", "open_settings": "Open Settings", "link_again": "Link again"}.get(row.action, "Retry"))
-                    action.setVisible(row.status in ("warn", "fail", "unavailable") and row.action != "none")
-                details = []
-                for folder in result.folders:
-                    count = "Unavailable" if folder.replay_count is None else f"{folder.replay_count:,}" if folder.complete else f"at least {folder.replay_count:,}"
-                    newest = folder.newest_utc or "unavailable"
-                    details.append(f"Folder {folder.index}: {count} replays; newest {'in scanned sample' if not folder.complete else 'replay'}: {newest}.")
-                self.folder_details.setText("\n".join(details))
-                if result.kind == "review":
-                    self.files.clear()
-                    for entry in result.entries:
-                        QtWidgets.QTreeWidgetItem(self.files, [entry.alias, str(entry.size),
-                            f"{entry.omitted_lines:,}" + (" · capped" if entry.truncated else "")])
-                    self.files.show()
-                    self.save_button.show()
-                    self.status.setText("Review these exact files. Uncertain log text is omitted. Saving keeps this reviewed copy, even if logs later change.")
-                else:
-                    self.status.setText("System check complete. Use each row's action or copy support info for your report.")
+            elif result.kind == "review" and result.snapshot is not None:
+                self.files.clear()
+                for entry in result.entries:
+                    QtWidgets.QTreeWidgetItem(self.files, [entry.alias, str(entry.size),
+                        f"{entry.omitted_lines:,}" + (" · capped" if entry.truncated else "")])
+                self.files.show()
+                self.save_button.show()
+                self.status.setText("Review these exact files. Uncertain log text is omitted. Saving keeps this reviewed copy, even if logs later change.")
+            elif result.kind == "check":
+                self.status.setText("System check complete. Use each row's action or copy support info for your report.")
             self.poll()
+
+        def display_checks(self, result):
+            for row in result.snapshot.rows:
+                label, action = self.rows[row.id]
+                facts = f" · {row.latency_ms:g} ms" if row.latency_ms is not None else ""
+                if row.count is not None:
+                    facts += f" · {row.count:,}" + (" MiB free" if row.id == "storage" else "")
+                state = {"pass": "Ready", "warn": "Needs attention", "fail": "Failed", "unavailable": "Unavailable", "cancelled": "Cancelled"}[row.status]
+                detail = _CODES.get(row.code, "Review settings")
+                if state == detail or row.code == "ok":
+                    detail = ""
+                label.setText(" · ".join(filter(None, (_TITLES[row.id], state, detail))) + facts)
+                action.setText({"retry": "Retry", "open_settings": "Open Settings", "link_again": "Link again"}.get(row.action, "Retry"))
+                action.setVisible(row.status in ("warn", "fail", "unavailable") and row.action != "none")
+            details = []
+            for folder in result.folders:
+                count = "Unavailable" if folder.replay_count is None else f"{folder.replay_count:,}" if folder.complete else f"at least {folder.replay_count:,}"
+                newest = folder.newest_utc or "unavailable"
+                details.append(f"Folder {folder.index}: {count} replays; newest {'in scanned sample' if not folder.complete else 'replay'}: {newest}.")
+            self.folder_details.setText("\n".join(details))
 
         def fix(self, row_id):
             current = service()
@@ -260,6 +280,9 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
             self.status.setText("Cancelling… waiting for the running check to finish." if self.cancelling else "Cancelled.")
             self.poll()
 
-        leave = cancel
+        def leave(self):
+            self.cancel()
+            if not self.cancelling:
+                self.status.setText(_PROMPT)
 
     return HelpPage()

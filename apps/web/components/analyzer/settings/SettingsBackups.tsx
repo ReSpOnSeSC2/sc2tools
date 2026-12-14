@@ -19,6 +19,7 @@ import { DestructiveConfirmDialog } from "@/components/ui/DestructiveConfirmDial
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { ReplayArchiveStatusCard } from "./ReplayArchiveStatusCard";
+import { ReplaySyncStatusCard } from "@/components/replaySync/ReplaySyncStatus";
 import { SnapshotManager } from "./SnapshotManager";
 import { DataRepairCard } from "./DataRepairCard";
 import { DeviceHistorySection } from "./DeviceHistorySection";
@@ -137,6 +138,7 @@ export function SettingsBackups() {
     <div className="space-y-6">
       <SettingsSectionsReady />
       <ReplayArchiveStatusCard />
+      <ReplaySyncStatusCard />
 
       <SnapshotManager onRestored={refreshHistory} onRestoreFailed={forgetUnlessRejected} />
       <DataRepairCard onStarted={refreshCaches} />

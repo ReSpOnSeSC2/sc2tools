@@ -129,6 +129,14 @@ async function ingest(device, games) {
   return res.body;
 }
 
+// Replaying an ordinary POST is now a no-op. Use the real owner-requested
+// one-game repair to exercise a genuine replacement with corrected labels.
+async function reparse(token, device, game) {
+  const path = "/v1/games/" + encodeURIComponent(game.gameId) + "/macro-breakdown";
+  await asUser(token, request(app).post(path)).send({}).expect(202);
+  return ingest(device, [game]);
+}
+
 async function saveBuild(token, slug, body) {
   const res = await asUser(token, request(app).put(`/v1/custom-builds/${slug}`)).send({
     slug,
@@ -191,12 +199,12 @@ test("a declared custom build survives ingest, Save & Reclassify, rename and del
   })]);
 
   // Agent re-upload: the classifier refreshes detected, the check-in stays.
-  await ingest(device, [{ ...declared, myBuild: "PvZ - Phoenix (agent)", buildLog: GATEWAY_LOG }]);
+  await reparse("guard-token", device, { ...declared, myBuild: "PvZ - Phoenix (agent)", buildLog: GATEWAY_LOG });
   let stored = await db.games.findOne({ userId, gameId: declared.gameId });
   expect(stored.myBuild).toBe("DT Rush");
   expect(stored._customBuildSlug).toBe("dt-rush");
   expect(stored.buildIntent.detected).toEqual({ name: "PvZ - Phoenix (agent)", slug: null });
-  await ingest(device, [declared]);
+  await reparse("guard-token", device, declared);
   stored = await db.games.findOne({ userId, gameId: declared.gameId });
   expect(stored.myBuild).toBe("DT Rush");
   expect(stored.buildIntent.detected).toEqual({ name: "Stargate Opener", slug: "stargate-opener" });
@@ -257,7 +265,7 @@ test("a declared custom build survives ingest, Save & Reclassify, rename and del
     applied: true,
     build: { ...DT_REF, name: "DT Rush v2" },
   }));
-  await ingest(device, [declared]);
+  await reparse("guard-token", device, declared);
   stored = await db.games.findOne({ userId, gameId: declared.gameId });
   expect(stored.myBuild).toBe("DT Rush v2");
   expect(stored._customBuildSlug).toBe("dt-rush");
@@ -281,7 +289,7 @@ test("a catalog check-in survives a re-upload by a user with no custom builds", 
     applyOverridePipeline(CATALOG_REF, { origin: "web", via: "web", notes: "" }),
   );
 
-  await ingest(device, [{ ...game, myBuild: "PvZ - Macro (agent v2)" }]);
+  await reparse("catalog-token", device, { ...game, myBuild: "PvZ - Macro (agent v2)" });
 
   const stored = await db.games.findOne({ userId, gameId: game.gameId });
   expect(stored.myBuild).toBe("PvZ - DT Rush");

@@ -2,6 +2,7 @@
 
 const express = require("express");
 const { getPlaybackJob, startPlaybackJob, updatePlaybackJob, bindPlaybackJobDevice } = require("../services/replayPlaybackJobs");
+const { blockRepeatScan } = require("./replaySync");
 const {
   claimReplayIngestAdmission,
   releaseReplayIngestAdmission,
@@ -18,6 +19,7 @@ const {
  *
  * @param {{
  *   perGame: import('../services/types').PerGameComputeService,
+ *   replaySync?: import("../services/replaySyncPlanner").ReplaySyncPlanner,
  *   auth: import('express').RequestHandler,
  *   io?: import('socket.io').Server,
  * }} deps
@@ -25,6 +27,13 @@ const {
 function buildPerGameRouter(deps) {
   const router = express.Router();
   router.use(deps.auth);
+  /** @param {import("express").Request} req @param {import("express").Response} res @param {string} gameId */
+  function canRequestRepair(req, res, gameId) {
+    if (!deps.replaySync || req.auth?.source !== "clerk") return true;
+    if (deps.replaySync.requestRepair(req.auth.userId, gameId)) return true;
+    res.status(429).json({ error: { code: "replay_repair_busy", message: "You can request eight individual repairs in ten minutes. Try again later." } });
+    return false;
+  }
 
   router.get("/games/:gameId/build-order", async (req, res, next) => {
     try {
@@ -150,7 +159,7 @@ function buildPerGameRouter(deps) {
       // Try one device at a time: only the computer holding this replay
       // should start a game engine process, even with several devices paired.
       for (const socket of devices.slice(0, 4)) {
-        if (!bindPlaybackJobDevice(userId, gameId, job.requestId, socket.id)) break;
+        if (!bindPlaybackJobDevice(userId, gameId, job.requestId, socket.id, socket.data?.deviceId)) break;
         try {
           // A dedicated event is a compatibility safety gate: 0.16.8 does
           // not handle it, so an old agent cannot launch SC2 before the new
@@ -226,6 +235,7 @@ function buildPerGameRouter(deps) {
       }
       // No body — broadcast a recompute request to the user's agent.
       if (deps.io) {
+        if (!canRequestRepair(req, res, gameId)) return;
         deps.io.to(`user:${userId}`).emit("macro:recompute_request", {
           gameIds: [gameId],
         });
@@ -281,6 +291,7 @@ function buildPerGameRouter(deps) {
         return;
       }
       if (deps.io) {
+        if (!canRequestRepair(req, res, gameId)) return;
         deps.io.to(`user:${userId}`).emit("opp_build_order:recompute_request", {
           gameId,
         });
@@ -318,6 +329,7 @@ function claimLargeWrite(res) {
  *
  * @param {{
  *   macroBackfill: import('../services/types').MacroBackfillService,
+ *   replaySync?: import("../services/replaySyncPlanner").ReplaySyncPlanner,
  *   auth: import('express').RequestHandler,
  * }} deps
  */
@@ -329,6 +341,7 @@ function buildMacroBackfillRouter(deps) {
     try {
       const userId = requireAuth(req).userId;
       const body = req.body || {};
+      if (body.force && await blockRepeatScan(deps.replaySync, userId, res)) return;
       const out = await deps.macroBackfill.start(userId, {
         limit: body.limit,
         force: !!body.force,

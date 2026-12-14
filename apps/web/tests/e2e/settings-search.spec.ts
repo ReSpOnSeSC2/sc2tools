@@ -248,6 +248,7 @@ for (const theme of ["light", "dark"] as const) {
     await targets(page, backupsIds.filter(id => !backupsClientIds.includes(id))); await choices(page, backupsIds.filter(id => !backupsClientIds.includes(id)));
     await page.waitForTimeout(8_050); await page.evaluate(() => (window as SearchWindow).sectionReleaseBoundary("client"));
     await targets(page, backupsIds); await choices(page, backupsIds);
+    await expect(page.getByText("Ready for an incremental re-sync", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => ({ href: location.href, focus: document.activeElement?.id, y: scrollY, scrolls: (window as SearchWindow).sectionScrolls.slice() }))).toEqual(before);
     await checkAccessibility(page, info, "/settings-search-late-backups", theme); await capture(page, info, theme, 390, "late-backups");
     await clean(page, evidence, info);

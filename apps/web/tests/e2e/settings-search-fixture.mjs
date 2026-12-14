@@ -165,6 +165,7 @@ export async function openSettingsSearchFixture(page, theme, options = {}) {
         ["/v1/me/supporter-wall", { entry: null }],
         ["/v1/me/public-profile", { publicDisplayName: "Synthetic player", enabled: false, legacyPublic: false, slug: "fixture-0123456789", updatedAt: null, renameAvailableAt: null, replaySharingEnabled: false, revision: 0, showReplays: false, showChannels: false, showRecentForm: false, showMmrHistory: false, showSeasons: false, showMaps: false }],
         ["/v1/me/backups", { items: [] }],
+        ["/v1/replay-sync/status", { activeRun: null, nextEligibleAt: null, override: null }],
         ["/v1/me/replay-archive-status", { enabled: false, totalGames: 0, archivedGames: 0, missingGames: 0, archiveComplete: true, backfillVersion: 0, resyncRequestedAt: null, requiresResync: false }],
         ["/v1/games/hidden", { items: [], nextCursor: null }],
         ["/v1/me/reanalysis", { catalogRevision: "0123456789abcdef", agent: "offline", job: null, cohorts: [{ id: "engine-before:1.6.11", kind: "engine", engine: "1.6.11", date: "2026-10-14", summary: "Synthetic label change.", matchups: ["PvT", "TvP"], count: 3, unknown: 1 }, { id: "missing-macro", kind: "macro", count: 0 }, { id: "no-engine-stamp", kind: "engine-unknown", count: 1 }] }],

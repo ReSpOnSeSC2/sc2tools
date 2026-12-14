@@ -56,7 +56,7 @@ const article: HelpArticle = {
       "items": [
         "**Build check-in…** reopens a pending game check-in or its website queue.",
         "**More → Add replay folder…** brings the window forward and uses its normal folder picker.",
-        "**More → Re-sync library…** opens the confirmation dialog. Resume first and remove an active sync date filter before starting a full re-sync.",
+        "**More → Re-sync library…** opens the confirmation dialog. Resume first, choose **All time** and save the filter. The [incremental check](/help/desktop-app-import#resync) is available once per account every 24 hours.",
         "**More → Open log folder** opens the local logs. **Check for updates** reports its result; a pending version adds **Install update vX** to the menu."
       ]
     },

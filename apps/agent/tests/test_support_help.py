@@ -27,7 +27,8 @@ class Support:
         kind, delivered, nonce=self.pending; self.busy=False
         snapshot=DiagnosticSnapshot(SupportInfo(version="0.24.8", user_hash8="1234abcd", device_suffix6="abcdef"),
             tuple(rows or [DiagnosticRow(key,"pass","ok") for key in ROW_IDS]))
-        result=SupportResult(nonce,kind,snapshot,(FolderSummary(1,2,"2026-11-02T12:00:00Z",True,True),),entries)
+        result=SupportResult(nonce,kind,snapshot,(FolderSummary(1,2,"2026-11-02T12:00:00Z",True,True),),entries,
+            has_checks="check" in self.calls)
         delivered(result)
         return result
     def save_reviewed(self, nonce, destination, delivered):
@@ -46,8 +47,11 @@ def test_native_help_has_nine_rows_no_automatic_probe_and_cancellation_retains_b
     run_gui_check(tmp_path, GUI_SUPPORT + r'''
 assert win._PAGE_KEYS[win._stack.currentIndex()] == "help"
 assert win._stack.count() == 7 and len(page.rows) == 9 and support.calls == []
+assert "Run system check" in page.status.text()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 page.run_button.click()
 assert support.calls == ["check"] and support.busy
+assert all("Checking…" in label.text() for label,action in page.rows.values())
 page.cancel_button.click()
 assert "Cancelling" in page.status.text() and not page.run_button.isEnabled()
 assert not page.copy_button.isEnabled() and not page.bundle_button.isEnabled()
@@ -55,7 +59,27 @@ page.start("check")
 assert support.calls == ["check"]
 support.settle(); app.processEvents(); page.poll()
 assert page.run_button.isEnabled() and "Cancelled" in page.status.text()
-assert all("Unavailable" in label.text() for label,action in page.rows.values())
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
+win.hide()
+''')
+
+
+def test_help_only_marks_actual_unavailable_probe_after_running(tmp_path):
+    run_gui_check(tmp_path, GUI_SUPPORT + r'''
+ui.set_support_service(None)
+page.poll()
+assert not page.run_button.isEnabled() and "Waiting" in page.status.text()
+ui.set_support_service(support)
+page.poll()
+assert page.run_button.isEnabled() and "Run system check" in page.status.text()
+rows=[DiagnosticRow(key,"pass","ok") for key in ROW_IDS]
+rows[ROW_IDS.index("obs")]=DiagnosticRow("obs","unavailable","unavailable","retry")
+page.run_button.click(); support.settle(rows=rows); app.processEvents(); page.poll()
+assert page.rows["obs"][0].text().count("Unavailable") == 1
+assert page.rows["obs"][1].isVisible()
+assert all("Ready" in label.text() for key,(label,_) in page.rows.items() if key != "obs")
+page.rows["obs"][1].click(); support.settle(); app.processEvents(); page.poll()
+assert all("Ready" in label.text() and not action.isVisible() for label,action in page.rows.values())
 win.hide()
 ''')
 
@@ -69,7 +93,7 @@ support.invalidate()
 app.processEvents(); page.poll()
 assert app.clipboard().text() == "unchanged synthetic clipboard"
 assert page.result is None and page.files.topLevelItemCount() == 0
-assert all("Unavailable" in label.text() for label,action in page.rows.values())
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 assert not support.is_current(old.run_nonce)
 win.hide()
 ''')
@@ -102,7 +126,10 @@ win.hide()
 def test_help_preview_file_list_and_save_revalidate_public_review_nonce(tmp_path):
     run_gui_check(tmp_path, GUI_SUPPORT + r'''
 entries=tuple(PreviewEntry(name,10,"0"*64,0,False,"ok") for name in ("diagnostics.txt","state-summary.json","logs/agent-0.log"))
-page.bundle_button.click(); support.settle(entries=entries); app.processEvents(); page.poll()
+page.bundle_button.click()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
+support.settle(entries=entries,rows=[DiagnosticRow(key) for key in ROW_IDS]); app.processEvents(); page.poll()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 assert [page.files.topLevelItem(i).text(0) for i in range(page.files.topLevelItemCount())] == [entry.alias for entry in entries]
 assert page.save_button.isEnabled()
 QtWidgets.QFileDialog.getSaveFileName=lambda *args,**kwargs:(str(base/"support.zip"),"ZIP")
@@ -126,7 +153,8 @@ assert "Folder 1: 2 replays" in page.folder_details.text() and "2026-11-02T12:00
 assert page.rows["profile"][1].text()=="Link again"
 page.rows["profile"][1].click(); assert linked==[True]
 win._go_to_page("settings")
-assert page.result is None and all("Unavailable" in label.text() for label,action in page.rows.values())
+assert page.result is None and all("Not checked yet" in label.text() for label,action in page.rows.values())
+assert "Run system check" in page.status.text()
 win.hide()
 ''')
 
@@ -138,8 +166,11 @@ rows[5]=DiagnosticRow("profile","fail","signed_out","link_again")
 linked=[]; ui._on_link_again=lambda:linked.append(True)
 page.run_button.click(); support.settle(rows=rows); app.processEvents()
 assert page.rows["profile"][1].isVisible()
+page.copy_button.click(); support.settle(rows=rows); app.processEvents(); page.poll()
+assert "Failed" in page.rows["profile"][0].text() and page.rows["profile"][1].isVisible()
 entries=tuple(PreviewEntry(name,10,"0"*64,0,False,"ok") for name in ("diagnostics.txt","state-summary.json"))
 page.bundle_button.click(); support.settle(entries=entries,rows=rows); app.processEvents(); page.poll()
+assert "Failed" in page.rows["profile"][0].text() and page.rows["profile"][1].isVisible()
 QtWidgets.QFileDialog.getSaveFileName=lambda *args,**kwargs:(str(base/"support.zip"),"ZIP")
 def saved(nonce,destination,delivered):
     support.calls.append(("save",nonce,destination))

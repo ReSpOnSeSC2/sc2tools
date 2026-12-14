@@ -198,9 +198,29 @@ class ApiClient:
             raise PermissionError("agent_not_paired")
         return self._post("/v1/games", auth=True, body=game)
 
-    def upload_games_batch(self, games: list[Dict[str, Any]]) -> Dict[str, Any]:
+    def _replay_sync(self, action, body):
+        # The worker owns retry timing and cancellation, including a 24-hour
+        # refusal. Never block the HTTP thread sleeping through a Retry-After.
+        return self._request("POST", "/v1/replay-sync/" + action, auth=True, body=body,
+                             attempts=1, interactive=True, read_timeout=20)
+
+    def start_replay_sync(self, request_id, provenance):
+        return self._replay_sync("start", {"requestId": request_id, **provenance.payload_fields()})
+
+    def replay_sync_manifest(self, run_id, hashes):
+        return self._replay_sync("manifest", {"runId": run_id, "items": [{"sha256": h} for h in hashes]})
+
+    def heartbeat_replay_sync(self, run_id):
+        return self._replay_sync("heartbeat", {"runId": run_id})
+
+    def finish_replay_sync(self, run_id, outcome):
+        return self._replay_sync("finish", {"runId": run_id, "outcome": outcome})
+
+    def upload_games_batch(self, games: list[Dict[str, Any]], *,
+                           replay_sync_run_id: Optional[str] = None) -> Dict[str, Any]:
         if not self.device_token:
             raise PermissionError("agent_not_paired")
+        extra = {} if replay_sync_run_id is None else {"replaySyncRunId": replay_sync_run_id}
         # Game count does not bound a batch containing native playback.
         # Partition using the exact bytes _request will send. Never truncate
         # a game or repeatedly submit an oversized multi-game request.
@@ -208,11 +228,11 @@ class ApiClient:
         current = []
         rejected = []
         for game in games:
-            if len(compact_json_bytes({"games": [game]})) > GAME_BODY_MAX_BYTES:
+            if len(compact_json_bytes({"games": [game], **extra})) > GAME_BODY_MAX_BYTES:
                 rejected.append({"gameId": game.get("gameId"),
                                  "errors": ["game_payload_too_large"], "retryable": False})
                 continue
-            if current and len(compact_json_bytes({"games": [*current, game]})) > GAME_BODY_MAX_BYTES:
+            if current and len(compact_json_bytes({"games": [*current, game], **extra})) > GAME_BODY_MAX_BYTES:
                 chunks.append(current)
                 current = []
             current.append(game)
@@ -222,10 +242,12 @@ class ApiClient:
             result = {"accepted": [], "rejected": rejected}
             for index, chunk in enumerate(chunks):
                 try:
-                    response = self.upload_games_batch(chunk)
+                    response = self.upload_games_batch(chunk, replay_sync_run_id=replay_sync_run_id)
                 except DeviceUnauthorized:
                     raise
                 except (ReplayIngestBusy, _ApiError, requests.RequestException) as exc:
+                    if isinstance(exc, _ApiError) and exc.code == "replay_sync_inactive":
+                        raise
                     # Prior chunks may already be durable. Acknowledge those
                     # and retain only the remaining games in the retry lane.
                     if not result["accepted"] and not result["rejected"]:
@@ -250,7 +272,7 @@ class ApiClient:
         )
         # UploadQueue owns the interruptible batch backoff and Retry now.
         return self._request(
-            "POST", "/v1/games", auth=True, body={"games": games},
+            "POST", "/v1/games", auth=True, body={"games": games, **extra},
             read_timeout=read_timeout, attempts=1, interactive=True,
         )
 
@@ -554,8 +576,8 @@ class ApiClient:
 
         The cloud uses this marker to avoid permanently nagging someone whose
         oldest replay file was already deleted and therefore cannot ever be
-        archived. The call happens only after the local upload cursor has been
-        cleared and the full-sweep request has been accepted.
+        archived. Called after an admitted history scan finishes and any
+        missing backups have reached the durable archive queue.
         """
         if not self.device_token:
             raise PermissionError("agent_not_paired")

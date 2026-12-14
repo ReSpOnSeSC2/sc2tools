@@ -293,9 +293,9 @@ def _archive(facts, now):
     if missing <= 0 or total <= 0:
         return None
     if missing == 1:
-        sentence = f"1 of your {total:,} saved games needs one full Re-sync to back up its replay file."
+        sentence = f"1 of your {total:,} saved games needs one Re-sync to back up its replay file."
     else:
-        sentence = f"{missing:,} of your {total:,} saved games need one full Re-sync to back up their replay files."
+        sentence = f"{missing:,} of your {total:,} saved games need one Re-sync to back up their replay files."
     return HealthRow("archive", "info", sentence)
 
 

@@ -397,6 +397,12 @@ const REGISTRY = Object.freeze({
     currentVersion: 1,
     versionKey: VERSION_KEY,
   },
+  [COLLECTIONS.REPLAY_SYNC_SESSIONS]: {
+    collection: COLLECTIONS.REPLAY_SYNC_SESSIONS, currentVersion: 1, versionKey: VERSION_KEY,
+  },
+  [COLLECTIONS.REPLAY_SYNC_AUDIT]: {
+    collection: COLLECTIONS.REPLAY_SYNC_AUDIT, currentVersion: 1, versionKey: VERSION_KEY,
+  },
   [COLLECTIONS.COACHING]: {
     collection: COLLECTIONS.COACHING,
     currentVersion: 1,

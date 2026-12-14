@@ -5,6 +5,8 @@ const { pino } = require("pino");
 const { connect } = require("../src/db/connect");
 const { buildApp } = require("../src/app");
 const { createBackupStore } = require("./helpers/userBackupsStore");
+const { makeFakeIo } = require("./helpers/buildIntentHarness");
+const { insertDeviceToken } = require("./helpers/browserIngestHarness");
 const { catalog, applyPolicy } = require("../src/services/presetPolicy");
 const shared = require("../../replay-engine/tests/fixtures/preset_policy.json");
 jest.mock("@clerk/backend", () => ({ verifyToken: jest.fn(async (token) => ({ sub: token === "admin-token" ? "admin-clerk" : "normal-clerk" })) }));
@@ -23,7 +25,7 @@ const replacement = shared.cases[0].policy.entries[0];
 beforeAll(async () => {
   mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   db = await connect({ uri: mongo.getUri(), dbName: "admin_build_studio" });
-  const built = buildApp({ db, userBackupsStore: createBackupStore(), clerkClient: { getEmail: async () => null, deleteUser: async () => {} }, logger: pino({ level: "silent" }), config: /** @type {any} */ ({ nodeEnv: "test", serverPepper: Buffer.alloc(32, 5), clerkSecretKey: "sk_test", agentReleaseAdminToken: "release-admin", adminUserIds: ["admin-clerk"], rateLimitPerMinute: 5000, corsAllowedOrigins: [], gameDetailsStore: "mongo", r2: null, pythonExe: null, pythonAnalyzerDir: "/none" }) });
+  const built = buildApp({ db, io: /** @type {any} */ (makeFakeIo()), userBackupsStore: createBackupStore(), clerkClient: { getEmail: async () => null, deleteUser: async () => {} }, logger: pino({ level: "silent" }), config: /** @type {any} */ ({ nodeEnv: "test", serverPepper: Buffer.alloc(32, 5), clerkSecretKey: "sk_test", agentReleaseAdminToken: "release-admin", adminUserIds: ["admin-clerk"], rateLimitPerMinute: 5000, corsAllowedOrigins: [], gameDetailsStore: "mongo", r2: null, pythonExe: null, pythonAnalyzerDir: "/none" }) });
   app = built.app; services = built.services;
   await admin(request(app).get("/v1/me"));
   await db.users.insertOne({ userId: owner, clerkUserId: "studio-owner-clerk", createdAt: new Date() });
@@ -165,16 +167,17 @@ test("real ingest re-evaluates complete stale policy evidence, preserves custom 
   const disabled = { name, enabled: false, priority: 0, anyOf: [] };
   const active = await services.presetPolicies.save(current.hash, [disabled]);
   const account = await db.users.findOne({ clerkUserId: "admin-clerk" });
+  const device = await insertDeviceToken(db, account.userId);
   const axis = { custom: false, baseline: name, complete: true, events: shared.cases[0].events };
   const evidence = { schemaVersion: 1, evaluatorVersion: 1, policyHash: current.hash, you: axis, opponent: { custom: false, baseline: "Zerg - 12 Pool", complete: true, events: [] } };
   const base = { date: "2026-10-23T12:00:00.000Z", result: "Victory", myRace: "Protoss", map: "SyntheticStudioMap", durationSec: 600, myBuild: name, opponent: { race: "Zerg", strategy: "Zerg - 12 Pool" }, buildLog: [], oppBuildLog: [], presetEvidence: evidence };
-  /** @param {string} id @param {any} [overrides] */
-  const put = async (id, overrides = {}) => {
-    const response = await admin(request(app).post("/v1/games").send({ ...base, ...overrides, gameId: id }));
+  /** @param {string} id @param {any} [overrides] @param {string} [token] */
+  const put = async (id, overrides = {}, token = "admin-token") => {
+    const response = await request(app).post("/v1/games").set("authorization", `Bearer ${token}`).send({ ...base, ...overrides, gameId: id });
     expect(response.status).toBe(202); expect(response.body.rejected).toEqual([]);
     return db.games.findOne({ userId: account.userId, gameId: id });
   };
-  const classified = await put("studio-policy-stale");
+  const classified = await put("studio-policy-stale", {}, device);
   expect(classified.myBuild).toBe("Unclassified - Protoss"); expect(classified.presetEvidence).toBeUndefined();
   const custom = await put("studio-policy-native-custom", { presetEvidence: { ...evidence, you: { ...axis, custom: true, baseline: null } } });
   expect(custom.myBuild).toBe(name);
@@ -185,7 +188,8 @@ test("real ingest re-evaluates complete stale policy evidence, preserves custom 
   // The same write boundary keeps declared check-ins and stores the active
   // policy's detector label separately; an upload can never overwrite intent.
   await db.games.updateOne({ userId: account.userId, gameId: "studio-policy-stale" }, { $set: { myBuild: "Declared opener", buildIntent: { status: "confirmed", applied: true, build: { name: "Declared opener", source: "preset" }, detected: { name, slug: null } } } });
-  const checked = await put("studio-policy-stale");
+  await admin(request(app).post("/v1/games/studio-policy-stale/macro-breakdown")).send({}).expect(202);
+  const checked = await put("studio-policy-stale", {}, device);
   expect(checked.myBuild).toBe("Declared opener"); expect(checked.buildIntent.detected).toEqual({ name: "Unclassified - Protoss", slug: null });
   const invalid = await admin(request(app).post("/v1/games").send({ ...base, gameId: "studio-policy-bad", presetEvidence: { ...evidence, you: { ...axis, events: [{ name: "WarpPrism", type: "unit", time: 360, token: "forbidden" }] } } }));
   expect(invalid.status).toBe(202); expect(invalid.body.rejected).toHaveLength(1);

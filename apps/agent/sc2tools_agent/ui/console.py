@@ -78,6 +78,11 @@ class ConsoleUI:
         with self._lock:
             self._pending = count
 
+    def on_resync_status(self, status: dict) -> None:
+        from .resync_status import describe
+        heading, details = describe(status)
+        print(f"[agent] {heading} {' · '.join(details.splitlines())}".rstrip())
+
     def on_replay_archive_status(
         self,
         missing_games: int,
@@ -89,7 +94,7 @@ class ConsoleUI:
             else f"{missing_games:,} of your {total_games:,} saved games are"
         )
         print(
-            "[agent] Original replay downloads need one full Re-sync with "
+            "[agent] Original replay downloads need a replay library re-sync with "
             f"this latest agent ({progress} not archived yet). Only files "
             "still on this PC can be archived; unfinished private backups "
             "resume automatically after an agent restart.",

@@ -22,6 +22,7 @@ const pino = require("pino");
 const { connect } = require("../src/db/connect");
 const { buildApp } = require("../src/app");
 const { OverlayLiveService } = require("../src/services/overlayLive");
+const { insertDeviceToken } = require("./helpers/browserIngestHarness");
 
 jest.mock("@clerk/backend", () => ({
   verifyToken: jest.fn(async (token) => {
@@ -416,11 +417,19 @@ describe("POST /v1/games triggers overlay:live broadcast", () => {
     const userId = me.body.userId;
     expect((await upload([game])).status).toBe(202);
     expect(captured.gamesChanged.at(-1)).toEqual({ room: `user:${userId}`, payload: { count: 1, inserted: 1, bulk: false, reason: "ingest" } });
-    expect((await upload([game])).status).toBe(202);
+    const retry = await upload([game]).expect(202);
+    expect(retry.body.accepted).toEqual([{ gameId: game.gameId, created: false }]);
+    expect(captured.gamesChanged).toHaveLength(1);
+    const device = await insertDeviceToken(db, userId);
+    const update = await request(app).post("/v1/games").set("authorization", `Bearer ${device}`)
+      .send({ games: [game] }).expect(202);
+    expect(update.body.accepted).toEqual([{ gameId: game.gameId, created: false }]);
+    expect(captured.gamesChanged).toHaveLength(2);
     expect(captured.gamesChanged.at(-1).payload).toEqual({ count: 1, inserted: 0, bulk: true, reason: "ingest" });
     const historical = { ...game, gameId: "historical-insert", date: "2025-01-01T12:00:00Z" };
     expect((await upload([game, historical])).status).toBe(202);
-    expect(captured.gamesChanged.at(-1).payload).toEqual({ count: 2, inserted: 1, bulk: true, reason: "ingest" });
+    expect(captured.gamesChanged).toHaveLength(3);
+    expect(captured.gamesChanged.at(-1).payload).toEqual({ count: 1, inserted: 1, bulk: true, reason: "ingest" });
     expect(await db.games.countDocuments({ userId })).toBe(2);
   });
 

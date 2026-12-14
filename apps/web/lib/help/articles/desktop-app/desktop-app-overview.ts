@@ -56,7 +56,7 @@ const article: HelpArticle = {
       items: [
         "Closing the window keeps the app running in the system tray, next to the clock, and it keeps syncing.",
         "Double-click the tray icon, or right-click it and choose **Open agent window**, to bring the window back.",
-        "The tray menu also has **Open dashboard** (opens SC2 Tools in your browser), **Build check-in…**, **Pause syncing**, **Re-sync from scratch**, **Choose replay folder…**, **Check for updates** and **Open log folder**.",
+        "The tray menu also has **Open dashboard** (opens SC2 Tools in your browser), **Build check-in…**, **Pause syncing**, **Re-sync library…**, **Choose replay folder…**, **Check for updates** and **Open log folder**.",
         "To stop the app completely, choose **Quit** in the tray menu.",
       ],
     },
@@ -65,7 +65,7 @@ const article: HelpArticle = {
       type: "list",
       items: [
         "**Pause syncing** stops uploads but keeps watching your folders. **Resume syncing** uploads everything that waited.",
-        "**Re-sync** uploads every replay the app can see again. Use it after a snapshot restore, after deleting your game history, or when support asks you to. A game is never counted twice, so it's safe; with many replays it can take a while.",
+        "**Re-sync replay library…** checks for missing games, outdated analysis and missing backups after a restore or when support asks. Current analysis is skipped. Each account can start [one library check every 24 hours](/help/desktop-app-import#resync).",
       ],
     },
     { type: "heading", text: "Settings", anchor: "settings" },

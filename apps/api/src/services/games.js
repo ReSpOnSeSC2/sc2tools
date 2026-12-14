@@ -312,7 +312,7 @@ class GamesService {
    * @param {string} userId
    * @param {{gameId: string, date: string | Date} & Record<string, unknown>} game
    * @param {import('./gameStatsWrites').GameStatsOwner} [admissionOwner]
-   * @param {{replaceAnalysis?: boolean}} [options] Set only by a full-analysis writer, never inferred from payload shape.
+   * @param {{replaceAnalysis?: boolean,replaySyncRun?:string,needsTag?:boolean}} [options] Set only by a full-analysis writer, never inferred from payload shape.
    * @returns {Promise<{created: boolean, customBuildRevision: string, spatial?: Record<string, any>, excluded?: boolean}>}
    */
   async upsertWithRevision(userId, game, admissionOwner, options) {
@@ -445,6 +445,10 @@ class GamesService {
     // re-uploads and must survive them; $setting the whole parent
     // object would erase the marker and retry Pulse misses forever.
     const slimSet = buildSlimSet(doc);
+    // The receipt is written atomically with the successful slim-row update.
+    // buildSlimSet deliberately has no mapping for client-provided receipts.
+    if (options?.replaySyncRun) slimSet._replaySyncRun = options.replaySyncRun;
+    if (options?.needsTag) slimSet._replaySyncTagPending = true;
     enrichUploadedPlaySignature(slimSet, heavy);
     applyAnalysisProvenance(slimSet, unset, options?.replaceAnalysis === true);
     const protectOpponentMmr = normalizeOpponentMmrProvenance(slimSet);

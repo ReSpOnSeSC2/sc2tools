@@ -55,6 +55,8 @@ const { credentialReadinessCapability } = require("../services/deviceCredentialT
  *   importJobs: import('mongodb').Collection,
  *   macroJobs: import('mongodb').Collection,
  *   reanalysisJobs: import('mongodb').Collection,
+ *   replaySyncSessions: import('mongodb').Collection<any>,
+ *   replaySyncAudit: import('mongodb').Collection<any>,
  *   agentReleases: import('mongodb').Collection,
  *   communityBuilds: import('mongodb').Collection,
  *   communityReports: import('mongodb').Collection,
@@ -219,6 +221,8 @@ async function connect({ uri, dbName, awaitBackgroundIndexes = false }, observab
     importJobs: db.collection(COLLECTIONS.IMPORT_JOBS),
     macroJobs: db.collection(COLLECTIONS.MACRO_JOBS),
     reanalysisJobs: db.collection(COLLECTIONS.REANALYSIS_JOBS),
+    replaySyncSessions: db.collection(COLLECTIONS.REPLAY_SYNC_SESSIONS),
+    replaySyncAudit: db.collection(COLLECTIONS.REPLAY_SYNC_AUDIT),
     agentReleases: db.collection(COLLECTIONS.AGENT_RELEASES),
     communityBuilds: db.collection(COLLECTIONS.COMMUNITY_BUILDS),
     communityReports: db.collection(COLLECTIONS.COMMUNITY_REPORTS),
@@ -800,6 +804,9 @@ async function ensureIndexes(ctx, opts = {}) {
   await ctx.reanalysisJobs.createIndex({ userId: 1 }, { unique: true, partialFilterExpression: { active: true }, name: "reanalysis_one_active" });
   await ctx.reanalysisJobs.createIndex({ userId: 1, createdAt: -1 });
   await ctx.reanalysisJobs.createIndex({ completedAt: 1 }, { expireAfterSeconds: 90 * 86400 });
+  await ctx.replaySyncSessions.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 });
+  await ctx.replaySyncAudit.createIndex({ userId: 1, createdAt: -1 });
+  await ctx.replaySyncAudit.createIndex({ createdAt: 1 }, { expireAfterSeconds: 400 * 86400 });
 
   await ctx.agentReleases.createIndex({ channel: 1, version: 1 }, { unique: true });
   await ctx.agentReleases.createIndex({ channel: 1, publishedAt: -1 });
@@ -908,11 +915,12 @@ async function ensureIndexes(ctx, opts = {}) {
   const search = startPrivateSearchIndex(ctx, logger), corpus = require("./corpusIndexes").startCorpusStampIndex(ctx, logger);
   const classifier = require("./classifierQualityIndexes").startClassifierQualityIndexes(ctx, logger);
   const fingerprints = require("./corpusIndexes").startFingerprintIndexes(ctx, logger);
+  const replaySync = require("./corpusIndexes").startReplaySyncIndexes(ctx, logger);
   // GuideStats waits on this existing guide-only authority. The unrelated optional
   // search and corpus-stamp builds must not lengthen its bounded readiness wait.
   ctx.backgroundIndexes = guides; ctx.corpusIndexes = corpus;
   ctx.privateSearchIndexes = search; ctx.classifierQualityIndexes = classifier;
-  if (opts.awaitBackground) await Promise.all([guides.settled, search.settled, corpus.settled, classifier.settled, fingerprints]);
+  if (opts.awaitBackground) await Promise.all([guides.settled, search.settled, corpus.settled, classifier.settled, fingerprints, replaySync]);
   return guides;
 }
 
