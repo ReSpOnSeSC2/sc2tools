@@ -27,7 +27,8 @@ class Support:
         kind, delivered, nonce=self.pending; self.busy=False
         snapshot=DiagnosticSnapshot(SupportInfo(version="0.24.8", user_hash8="1234abcd", device_suffix6="abcdef"),
             tuple(rows or [DiagnosticRow(key,"pass","ok") for key in ROW_IDS]))
-        result=SupportResult(nonce,kind,snapshot,(FolderSummary(1,2,"2026-11-02T12:00:00Z",True,True),),entries)
+        result=SupportResult(nonce,kind,snapshot,(FolderSummary(1,2,"2026-11-02T12:00:00Z",True,True),),entries,
+            has_checks="check" in self.calls)
         delivered(result)
         return result
     def save_reviewed(self, nonce, destination, delivered):
@@ -125,7 +126,10 @@ win.hide()
 def test_help_preview_file_list_and_save_revalidate_public_review_nonce(tmp_path):
     run_gui_check(tmp_path, GUI_SUPPORT + r'''
 entries=tuple(PreviewEntry(name,10,"0"*64,0,False,"ok") for name in ("diagnostics.txt","state-summary.json","logs/agent-0.log"))
-page.bundle_button.click(); support.settle(entries=entries); app.processEvents(); page.poll()
+page.bundle_button.click()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
+support.settle(entries=entries,rows=[DiagnosticRow(key) for key in ROW_IDS]); app.processEvents(); page.poll()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 assert [page.files.topLevelItem(i).text(0) for i in range(page.files.topLevelItemCount())] == [entry.alias for entry in entries]
 assert page.save_button.isEnabled()
 QtWidgets.QFileDialog.getSaveFileName=lambda *args,**kwargs:(str(base/"support.zip"),"ZIP")
@@ -162,8 +166,11 @@ rows[5]=DiagnosticRow("profile","fail","signed_out","link_again")
 linked=[]; ui._on_link_again=lambda:linked.append(True)
 page.run_button.click(); support.settle(rows=rows); app.processEvents()
 assert page.rows["profile"][1].isVisible()
+page.copy_button.click(); support.settle(rows=rows); app.processEvents(); page.poll()
+assert "Failed" in page.rows["profile"][0].text() and page.rows["profile"][1].isVisible()
 entries=tuple(PreviewEntry(name,10,"0"*64,0,False,"ok") for name in ("diagnostics.txt","state-summary.json"))
 page.bundle_button.click(); support.settle(entries=entries,rows=rows); app.processEvents(); page.poll()
+assert "Failed" in page.rows["profile"][0].text() and page.rows["profile"][1].isVisible()
 QtWidgets.QFileDialog.getSaveFileName=lambda *args,**kwargs:(str(base/"support.zip"),"ZIP")
 def saved(nonce,destination,delivered):
     support.calls.append(("save",nonce,destination))

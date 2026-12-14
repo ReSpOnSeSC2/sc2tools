@@ -171,7 +171,7 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 self.status.setText(_ERRORS["unavailable"])
                 return
             self.run_nonce = nonce
-            if intent in ("check", "review"):
+            if intent == "check":
                 self.reset_rows("Checking…")
             self.status.setText("Preparing the reviewed file list…" if intent == "review" else "Running system check…" if intent == "check" else "Preparing support info…")
             self.poll()
@@ -184,11 +184,13 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 self.clear()
                 return
             if result.code != "ok":
-                if result.kind in ("check", "review"):
+                if result.kind == "check":
                     self.reset_rows("Check incomplete")
                 self.status.setText(_ERRORS.get(result.code, "The support task did not finish. Try again."))
                 return
             self.result = result
+            if result.snapshot is not None and (result.kind == "check" or result.has_checks):
+                self.display_checks(result)
             if result.kind == "copy" and result.snapshot is not None:
                 if self.intent == "email":
                     url = support_mailto(result.snapshot)
@@ -203,36 +205,37 @@ def build_help_page(parent, *, QtCore, QtWidgets, service, deliver, open_help, o
                 for _label, action in self.rows.values():
                     action.hide()
                 self.status.setText("Support bundle saved. Review it before attaching it to a report.")
-            elif result.snapshot is not None:
-                for row in result.snapshot.rows:
-                    label, action = self.rows[row.id]
-                    facts = f" · {row.latency_ms:g} ms" if row.latency_ms is not None else ""
-                    if row.count is not None:
-                        facts += f" · {row.count:,}" + (" MiB free" if row.id == "storage" else "")
-                    state = {"pass": "Ready", "warn": "Needs attention", "fail": "Failed", "unavailable": "Unavailable", "cancelled": "Cancelled"}[row.status]
-                    detail = _CODES.get(row.code, "Review settings")
-                    if state == detail or row.code == "ok":
-                        detail = ""
-                    label.setText(" · ".join(filter(None, (_TITLES[row.id], state, detail))) + facts)
-                    action.setText({"retry": "Retry", "open_settings": "Open Settings", "link_again": "Link again"}.get(row.action, "Retry"))
-                    action.setVisible(row.status in ("warn", "fail", "unavailable") and row.action != "none")
-                details = []
-                for folder in result.folders:
-                    count = "Unavailable" if folder.replay_count is None else f"{folder.replay_count:,}" if folder.complete else f"at least {folder.replay_count:,}"
-                    newest = folder.newest_utc or "unavailable"
-                    details.append(f"Folder {folder.index}: {count} replays; newest {'in scanned sample' if not folder.complete else 'replay'}: {newest}.")
-                self.folder_details.setText("\n".join(details))
-                if result.kind == "review":
-                    self.files.clear()
-                    for entry in result.entries:
-                        QtWidgets.QTreeWidgetItem(self.files, [entry.alias, str(entry.size),
-                            f"{entry.omitted_lines:,}" + (" · capped" if entry.truncated else "")])
-                    self.files.show()
-                    self.save_button.show()
-                    self.status.setText("Review these exact files. Uncertain log text is omitted. Saving keeps this reviewed copy, even if logs later change.")
-                else:
-                    self.status.setText("System check complete. Use each row's action or copy support info for your report.")
+            elif result.kind == "review" and result.snapshot is not None:
+                self.files.clear()
+                for entry in result.entries:
+                    QtWidgets.QTreeWidgetItem(self.files, [entry.alias, str(entry.size),
+                        f"{entry.omitted_lines:,}" + (" · capped" if entry.truncated else "")])
+                self.files.show()
+                self.save_button.show()
+                self.status.setText("Review these exact files. Uncertain log text is omitted. Saving keeps this reviewed copy, even if logs later change.")
+            elif result.kind == "check":
+                self.status.setText("System check complete. Use each row's action or copy support info for your report.")
             self.poll()
+
+        def display_checks(self, result):
+            for row in result.snapshot.rows:
+                label, action = self.rows[row.id]
+                facts = f" · {row.latency_ms:g} ms" if row.latency_ms is not None else ""
+                if row.count is not None:
+                    facts += f" · {row.count:,}" + (" MiB free" if row.id == "storage" else "")
+                state = {"pass": "Ready", "warn": "Needs attention", "fail": "Failed", "unavailable": "Unavailable", "cancelled": "Cancelled"}[row.status]
+                detail = _CODES.get(row.code, "Review settings")
+                if state == detail or row.code == "ok":
+                    detail = ""
+                label.setText(" · ".join(filter(None, (_TITLES[row.id], state, detail))) + facts)
+                action.setText({"retry": "Retry", "open_settings": "Open Settings", "link_again": "Link again"}.get(row.action, "Retry"))
+                action.setVisible(row.status in ("warn", "fail", "unavailable") and row.action != "none")
+            details = []
+            for folder in result.folders:
+                count = "Unavailable" if folder.replay_count is None else f"{folder.replay_count:,}" if folder.complete else f"at least {folder.replay_count:,}"
+                newest = folder.newest_utc or "unavailable"
+                details.append(f"Folder {folder.index}: {count} replays; newest {'in scanned sample' if not folder.complete else 'replay'}: {newest}.")
+            self.folder_details.setText("\n".join(details))
 
         def fix(self, row_id):
             current = service()

@@ -56,10 +56,14 @@ class SupportResult:
     folders: tuple = ()
     entries: tuple[PreviewEntry, ...] = ()
     code: str = "ok"
+    # A support export always contains nine rows, including placeholders when
+    # no check has run for this account and connection.
+    has_checks: bool = False
 
     def __post_init__(self):
         if (type(self.run_nonce) is not int or self.run_nonce <= 0 or type(self.kind) is not str
             or self.kind not in ("check", "copy", "review", "saved") or type(self.code) is not str or self.code not in SERVICE_CODES
+            or type(self.has_checks) is not bool
             or self.snapshot is not None and type(self.snapshot) is not DiagnosticSnapshot
             or type(self.folders) is not tuple or len(self.folders) > 16 or any(type(item) is not FolderSummary for item in self.folders)
             or type(self.entries) is not tuple or len(self.entries) > 13 or any(type(item) is not PreviewEntry for item in self.entries)):
@@ -368,11 +372,11 @@ class SupportService:
                 self._review = nonce, scope, plan
             entries = tuple(PreviewEntry(item.alias, item.size, item.sha256, item.omitted_lines,
                 item.truncated, item.redaction_code) for item in plan.entries)
-            return SupportResult(nonce, kind, snapshot, folders, entries)
+            return SupportResult(nonce, kind, snapshot, folders, entries, has_checks=bool(checks))
         with self._lock:
             if self._nonce == nonce and kind == "check":
                 self._snapshot = scope, snapshot, folders
-        return SupportResult(nonce, kind, snapshot, folders)
+        return SupportResult(nonce, kind, snapshot, folders, has_checks=bool(checks))
 
     def _probe(self, row_id, scope, facts, roots, raw, current, cancelled, deadline):
         try:
