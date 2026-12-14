@@ -23,7 +23,7 @@ const article: HelpArticle = {
     "re-sync",
     "recording failed",
   ],
-  updated: "2026-10-25",
+  updated: "2026-12-13",
   body: [
     {
       type: "paragraph",
@@ -53,7 +53,7 @@ const article: HelpArticle = {
       items: [
         "In the desktop app, open **Settings** and tick **Automatically capture map replays (uses more CPU)** under **Map replay**. It applies straight away.",
         "Each new game is recorded after it ends, before it syncs.",
-        "For games you already synced, run **Re-sync** once. Games with a saved recording aren't recorded again.",
+        "For a saved game, use **Generate accurate playback** on its game page. Re-sync checks analysis and backups without recording playback. Saved recordings are reused.",
       ],
     },
     {

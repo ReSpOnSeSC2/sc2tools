@@ -265,11 +265,13 @@ def test_filtered_upload_counts_as_benign_completion(monkeypatch):
 
 def test_force_start_runs_full_resync():
     calls = []
-    ctl, _api, _w = make_controller(
+    ctl, api, watcher = make_controller(
         pending=1, full_resync=lambda: calls.append(1),
     )
     ctl.handle_start_request({"jobId": "jf", "force": True})
     assert calls == [1]
+    assert watcher.sweep_requests == 0
+    assert api.progress_calls[-1]["done"] and "desktop Agent" in api.progress_calls[-1]["message"]
     ctl.stop()
 
 

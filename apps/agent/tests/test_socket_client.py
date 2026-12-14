@@ -95,6 +95,20 @@ def test_on_macro_falls_back_to_full_resync_for_bulk_request(
     assert full_resync_calls == [None]
 
 
+def test_bulk_macro_uses_admission_even_with_known_paths(tmp_path: Path) -> None:
+    replay = tmp_path / "g.SC2Replay"
+    replay.write_bytes(b"fixture")
+    ids = [f"g{i}" for i in range(8)]
+    _write_state(tmp_path, path_by_game_id={gid: str(replay) for gid in ids})
+    queued, admissions = [], []
+    on_macro, _, _ = make_recompute_handlers(
+        state_dir=tmp_path, queue_resync_for_paths=queued.append,
+        full_resync=lambda: admissions.append(True),
+    )
+    on_macro(ids)
+    assert admissions == [True] and not queued
+
+
 def test_on_macro_no_fallback_when_full_resync_is_none(tmp_path: Path) -> None:
     """If no fallback was wired, on_macro stays silent — no crash."""
     _write_state(tmp_path, path_by_game_id={})

@@ -13,8 +13,6 @@ import pytest
 from sc2tools_agent import runner
 from sc2tools_agent.health import HealthMonitor
 from sc2tools_agent.runner import (
-    _handle_replay_archive_resync,
-    _replay_archive_ack_allowed,
     _surface_replay_archive_prompt,
 )
 from sc2tools_agent.state import AgentState
@@ -89,37 +87,14 @@ def test_surface_replay_archive_prompt_ignores_disabled_or_acknowledged() -> Non
         assert ui.calls == []
 
 
-def test_archive_ack_requires_persisted_all_time_filter() -> None:
-    assert _replay_archive_ack_allowed(AgentState()) is True
-    assert _replay_archive_ack_allowed(AgentState(paused=True)) is False
-    assert _replay_archive_ack_allowed(
-        AgentState(sync_filter_preset="season:67"),
-    ) is False
-    assert _replay_archive_ack_allowed(
-        AgentState(
-            sync_filter_preset="custom",
-            sync_filter_since="2026-08-01",
-        ),
-    ) is False
-
-
-def test_archive_resync_without_live_queue_does_not_ack(
-    tmp_path,
-    monkeypatch,
-) -> None:
-    def unexpected_client(*_args, **_kwargs):
-        raise AssertionError("archive acknowledgement must wait for a queue")
-
-    monkeypatch.setattr("sc2tools_agent.runner.ApiClient", unexpected_client)
-    state = AgentState(
-        device_token="device-token",
-        uploaded={"old.SC2Replay": "game-1"},
-    )
+def test_archive_resync_without_live_queue_preserves_cursor(tmp_path):
+    state = AgentState(device_token="device-token", uploaded={"old.SC2Replay": "game-1"})
     cfg = SimpleNamespace(state_dir=tmp_path, api_base="https://api.test")
-
-    _handle_replay_archive_resync(cfg, state, None)
-
-    assert state.uploaded == {}
+    cell = runner._RuntimeCell()
+    cell.ui = Mock()
+    assert not runner._request_desktop_resync(cfg, state, cell)
+    assert state.uploaded == {"old.SC2Replay": "game-1"}
+    assert cell.ui.on_resync_status.call_args.args[0]["phase"] == "blocked"
 
 
 def _cell_asking_for_resync(sink: Mock) -> Any:
@@ -135,34 +110,25 @@ def _archive_rows(cell: Any) -> list:
     return [row for row in cell.ui.health.snapshot().rows if row.id == "archive"]
 
 
-def test_starting_the_full_resync_clears_the_health_archive_row(
-    tmp_path,
-    monkeypatch,
-) -> None:
+def test_only_completed_resync_clears_the_health_archive_row(tmp_path):
+    from sc2tools_agent.sync_retry import publish_local_hint
     cfg = SimpleNamespace(state_dir=tmp_path, api_base="https://api.test")
-    started = threading.Event()
+    state = AgentState(user_id="fixture", device_token="token")
+    publish_local_hint(state, "fixture")
     cell = _cell_asking_for_resync(Mock())
-    cell.upload = Mock()
+    cell.upload, cell.watcher = Mock(), Mock()
+    cell.upload.history_held.return_value = False
+    cell.watcher.sync_inventory.return_value = []
     assert _archive_rows(cell)[0].sentence.startswith("12 of your 300 saved games")
-    cell.import_ctl = SimpleNamespace(
-        maybe_start_auto_backfill=lambda **_kwargs: started.set(),
-    )
-    runner._request_desktop_resync(cfg, AgentState(), cell)
-    assert started.wait(2)
-    facts = cell.ui.health.facts()
-    assert (facts.archive_missing, facts.archive_total) == (0, 0)
+    api = Mock()
+    api.start_replay_sync.return_value = {"runId": "run", "mode": "incremental", "nextEligibleAt": "2099-01-01T00:00:00Z"}
+    cell.replay_sync = runner.ReplaySyncController(cfg=cfg, state=state, cell=cell,
+                                                   stop_event=threading.Event(), api_factory=lambda **kw: api)
+    assert runner._request_desktop_resync(cfg, state, cell)
+    cell.replay_sync._thread.join(5)
+    api.finish_replay_sync.assert_called_once_with("run", "completed")
+    api.mark_replay_archive_resync_started.assert_called_once()
     assert _archive_rows(cell) == []
-
-    # A Re-sync that never started keeps asking for one.
-    failed, sink = threading.Event(), Mock()
-    sink.show_notice.side_effect = lambda _message: failed.set()
-    cell = _cell_asking_for_resync(sink)
-    monkeypatch.setattr(
-        runner, "_handle_replay_archive_resync", Mock(side_effect=OSError("disk full")),
-    )
-    runner._request_desktop_resync(cfg, AgentState(), cell)
-    assert failed.wait(2)
-    assert cell.ui.health.facts().archive_missing == 12 and _archive_rows(cell)
 
 
 @pytest.mark.parametrize("state,has_queue", [
@@ -175,12 +141,13 @@ def test_incomplete_resync_keeps_the_health_archive_row(tmp_path, state, has_que
     cfg = SimpleNamespace(state_dir=tmp_path, api_base="https://api.test")
     cell = _cell_asking_for_resync(Mock())
     cell.upload = Mock() if has_queue else None
-    finished = threading.Event()
-    cell.import_ctl = SimpleNamespace(
-        maybe_start_auto_backfill=lambda **_kwargs: finished.set(),
-    )
-
+    state.user_id, state.device_token = "owner", "token"
+    cell.watcher = Mock()
+    api = Mock()
+    cell.replay_sync = runner.ReplaySyncController(cfg=cfg, state=state, cell=cell,
+                                                   stop_event=threading.Event(), api_factory=lambda **kw: api)
     runner._request_desktop_resync(cfg, state, cell)
-
-    assert finished.wait(2)
+    cell.replay_sync._thread.join(2)
+    api.start_replay_sync.assert_not_called()
+    api.mark_replay_archive_resync_started.assert_not_called()
     assert cell.ui.health.facts().archive_missing == 12 and _archive_rows(cell)

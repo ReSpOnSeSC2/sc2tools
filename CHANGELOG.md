@@ -524,6 +524,20 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.7
+
+- The desktop Agent checks batches of file hashes against the account's
+  replay history. It analyzes missing or outdated games and queues missing
+  original files separately. The dashboard shows progress and cancellation.
+- The API limits each account to one active re-sync and one start per
+  24 hours. Interrupted runs can resume on the same device. Regular uploads
+  of new games continue. Settings → Backups & data shows account status.
+- Admin → Users → Replay library re-sync can authorize one early check
+  or full reprocess for any account, including the administrator's own.
+  Each approval requires a reason, expires in one hour and is audited.
+- The desktop Help panel distinguishes pending checks from unavailable
+  diagnostics and explains how to run the checks.
+
 ### Agent 0.27.6
 
 - Barcode comparisons now search eligible same-race profiles across the

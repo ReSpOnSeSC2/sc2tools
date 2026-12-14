@@ -8,6 +8,7 @@ import { RequestError } from "@/components/ui/RequestError";
 import { AdminActionCard } from "../../components/AdminActionCard";
 import { SupportSnapshot } from "../../components/SupportSnapshot";
 import { AdminRoleCard } from "../../components/AdminRoleCard";
+import { AdminReplaySync } from "../../components/AdminReplaySync";
 import { AdminPageHeader } from "../../components/AdminPageHeader";
 import { AdminTable, type AdminColumn } from "../../components/AdminTable";
 import { AdminIdCopy } from "../../components/AdminIdCopy";
@@ -55,6 +56,7 @@ function UserDetail({ userId }: { userId: string }) {
       <MetricStat label="Signed up" value={<AdminDate value={data.createdAt} />} caption={data.createdAt ? formatDateTime(new Date(data.createdAt)) : undefined} />
     </div>
     <div className="grid gap-4 lg:grid-cols-2"><AdminRoleCard userId={data.userId} isAdmin={data.isAdmin} grantable={Boolean(data.clerkUserId)} onDone={() => request.mutate()} /><AdminActionCard action="rebuild-opponents" user={{ userId: data.userId, email: data.email, gameCount: data.games.total }} onDone={() => void request.mutate()} /><div className="space-y-2">{wipeGameCount > data.games.total ? <p className="text-caption text-text-muted">The wipe also includes {wipeGameCount - data.games.total} {wipeGameCount - data.games.total === 1 ? "record" : "records"} already pending deletion.</p> : null}<AdminActionCard action="wipe-games" user={{ userId: data.userId, email: data.email, gameCount: wipeGameCount }} onDone={() => void request.mutate()} /></div></div>
+    <AdminReplaySync userId={data.userId} />
     <SupportSnapshot userId={data.userId} />
     <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-h3">Recent opponents</h2><Link className="text-caption text-accent hover:underline" href={`/admin/users/${encodeURIComponent(data.userId)}/opponents`}>View all {compactNumber(data.opponents.total)} →</Link></div><AdminTable columns={opponents} rows={data.opponents.top} rowKey={row => row.pulseId} rowHref={row => row.pulseId ? opponentHref(row.pulseId) : undefined} caption="Recent opponents" empty={<Card padded>No opponents yet.</Card>} /></section>
     <section className="space-y-3"><h2 className="text-h3">Recent games</h2><AdminTable columns={games} rows={data.recentGames || []} rowKey={row => row.gameId} rowHref={row => row.opponent.pulseId ? `${opponentHref(row.opponent.pulseId)}?game=${encodeURIComponent(row.gameId)}` : undefined} caption="Recent games" empty={<Card padded>No games yet.</Card>} /></section>

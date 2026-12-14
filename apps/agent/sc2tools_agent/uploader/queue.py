@@ -32,6 +32,7 @@ from ..api_client import (
 from ..errors import classify
 from ..game_activity import on_battery
 from ..config import AgentConfig
+from ..recent_games import parse_time
 from ..replay_pipeline import CloudGame
 from ..analysis_provenance import AnalysisProvenance, UNKNOWN_PROVENANCE
 from ..state import AgentState, _STATE_SAVE_LOCK, save_state
@@ -240,6 +241,20 @@ class ReanalysisUpload:
     """
     transient: bool
     settle: Callable[[str], None]
+    # Only server-admitted history sweeps carry these. A targeted repair
+    # from reanalysisJobs is a different operation with its own admission.
+    replay_sync_run_id: Optional[str] = None
+    active: Optional[Callable[[], bool]] = None
+
+
+def _replay_sync_id(job):
+    return job.reanalysis.replay_sync_run_id if job.reanalysis else None
+
+
+def _sync_retired(job):
+    if _replay_sync_id(job) is None:
+        return False
+    return not job.reanalysis.active or not job.reanalysis.active()
 
 
 def _settle_reanalysis(jobs, outcome: str) -> None:
@@ -325,6 +340,7 @@ class UploadQueue:
             queue.PriorityQueue()
         )
         self._queue_sequence = itertools.count()
+        self._sync_batch_lock = threading.Lock()
         self._network_gate = _NetworkRequestGate(
             _NETWORK_CONCURRENCY_LIMIT,
         )
@@ -670,6 +686,54 @@ class UploadQueue:
     def archive_pending_count(self) -> int:
         """Number of accepted originals still awaiting private storage."""
         return self._archive_journal.pending_count(owner=self._archive_owner(self._upload_context()))
+
+    def record_sync_matches(self, matches, *, current_guard, excluded=()):
+        """Reconcile one manifest batch locally, without posting game data.
+
+        A verified original may have no local cursor (new PC or renamed
+        file). Journal any missing backups before marking it synchronized.
+        Already-current paths require no state file rewrite.
+        """
+        # The manifest worker already verified each candidate. A previous
+        # index may point at a renamed file or at a retired replay folder.
+        by_game = {}
+        for path, gid, _ in matches:
+            if gid:
+                by_game.setdefault(gid, []).append(str(path))
+        with self._lock, _STATE_SAVE_LOCK:
+            context = self._upload_context()
+            if not current_guard() or not self._upload_context_current(context):
+                return False
+            owner = self._archive_owner(context)
+            tasks = [ReplayArchiveTask(path, gid, owner) for path, gid, archive in matches if archive]
+            if tasks:
+                self._archive_journal.enqueue_many(tasks)
+            changed = False
+            now_iso = datetime.now(timezone.utc).isoformat()
+            for path, gid, _ in matches:
+                key = str(path)
+                previous = self._state.uploaded.get(key)
+                if parse_time(previous) is None:
+                    self._state.uploaded[key] = now_iso
+                    changed = True
+            for gid, candidates in by_game.items():
+                if self._state.path_by_game_id.get(gid) not in candidates:
+                    self._state.path_by_game_id[gid] = candidates[0]
+                    changed = True
+            for path in excluded:
+                key = str(path)
+                if key not in self._state.uploaded and key not in self._pending_paths:
+                    # An untracked, deleted or quarantined replay must not be
+                    # picked up by the normal watcher immediately after a scan.
+                    self._state.uploaded[key] = "skipped:excluded"
+                    changed = True
+            if changed:
+                save_state(self._cfg.state_dir, self._state)
+        for task in tasks:
+            self._schedule_archive_task(task)
+        if tasks:
+            self._notify_archive_pending()
+        return True
 
     def _notify_archive_pending(self) -> None:
         count = self.archive_pending_count()
@@ -1538,6 +1602,11 @@ class UploadQueue:
                 _rank, _sequence, first_job = first_item
             except queue.Empty:
                 continue
+            if _sync_retired(first_job):
+                self._release_pending([first_job])
+                _settle_reanalysis([first_job], "cancelled")
+                source_q.task_done()
+                continue
             if self.is_paused():
                 # Re-enqueue and sleep; never lose work because we paused.
                 try:
@@ -1593,9 +1662,9 @@ class UploadQueue:
                                 break
                             item = source_q.get(timeout=remaining)
                         _rank, _sequence, job = item
-                        if _rank == 0:
-                            # A live replay arrived after this normal batch
-                            # started assembling. Leave it at the head for
+                        if _rank == 0 or _replay_sync_id(job) != _replay_sync_id(first_job):
+                            # Never couple live work or another authorization
+                            # scope to this batch. Leave it at the head for
                             # the next request rather than coupling it to
                             # historical work. Balance the get/put task
                             # accounting while preserving its sequence.
@@ -1685,7 +1754,7 @@ class UploadQueue:
                                 "upload_rejected %s: %s",
                                 job.file_path.name, exc,
                             )
-                            if _keeps_marker(job):
+                            if _keeps_marker(job) and _replay_sync_id(job) is None:
                                 self._state.uploaded[str(job.file_path)] = "rejected"
                         save_state(self._cfg.state_dir, self._state)
                         for job in batch:
@@ -1745,6 +1814,20 @@ class UploadQueue:
                 for _ in batch:
                     source_q.task_done()
 
+    @contextmanager
+    def _sync_batch_slot(self, run_id):
+        # One admitted history POST at a time. Never take a network slot
+        # or occupy a second worker while waiting behind another batch.
+        if run_id is None:
+            yield
+            return
+        if not self._sync_batch_lock.acquire(blocking=False):
+            raise _PausedBeforeNetwork()
+        try:
+            yield
+        finally:
+            self._sync_batch_lock.release()
+
     def _upload_batch(self, batch: List[UploadJob], *, context=None) -> None:
         """POST a batch of games as one HTTP request, then mirror the
         per-game ``accepted`` / ``rejected`` arrays back into
@@ -1761,6 +1844,9 @@ class UploadQueue:
         """
         if not batch:
             return
+        run_id = _replay_sync_id(batch[0])
+        if any(_replay_sync_id(job) != run_id for job in batch):
+            raise ValueError("mixed_replay_sync_batch")
         context = context or self._upload_context()
         batch = self._owned_upload_jobs(batch, context)
         if not batch:
@@ -1855,7 +1941,7 @@ class UploadQueue:
             with self._lock, _STATE_SAVE_LOCK:
                 self._require_upload_context(context)
                 for job in invalid_jobs:
-                    if _keeps_marker(job):
+                    if _keeps_marker(job) and run_id is None:
                         self._state.uploaded[str(job.file_path)] = "rejected"
                 save_state(self._cfg.state_dir, self._state)
                 for job in invalid_jobs:
@@ -1883,15 +1969,28 @@ class UploadQueue:
         # path uniform. Tests that pin to ``upload_concurrency=1``
         # and ``upload_batch_size=1`` to assert single-game behaviour
         # see one ``upload_games_batch`` call with a 1-element list.
-        with self._network_gate.hold(ingest_priority):
+        with self._sync_batch_slot(run_id), self._network_gate.hold(ingest_priority):
             if self.is_paused() or (ingest_priority > 0 and self._history_held_for_match()):
                 raise _PausedBeforeNetwork()
             try:
                 self._require_upload_context(context)
                 summary_owner = context.owner
-                result = context.api.upload_games_batch(payloads)
+                if run_id is None:
+                    result = context.api.upload_games_batch(payloads)
+                elif any(_sync_retired(job) for job in batch):
+                    self._release_pending(batch)
+                    _settle_reanalysis(batch, "cancelled")
+                    return
+                else:
+                    result = context.api.upload_games_batch(payloads, replay_sync_run_id=run_id)
             except ApiError as exc:
                 self._require_upload_context(context)
+                if run_id is not None and exc.code == "replay_sync_inactive":
+                    self._release_pending(batch)
+                    _settle_reanalysis(batch, "inactive")
+                    return
+                if run_id is not None and exc.code == "replay_sync_batch_busy":
+                    raise ReplayIngestBusy(exc.retry_after_seconds or 3) from exc
                 if 400 <= exc.status < 500 and exc.status not in (401, 403, 408, 429):
                     raise _ServerRejectedError(str(exc)) from exc
                 raise
@@ -2032,7 +2131,7 @@ class UploadQueue:
                         retryable_jobs.append((job, err_msg))
                         continue
                     terminal_paths.add(path_str)
-                    if _keeps_marker(job):
+                    if _keeps_marker(job) and run_id is None:
                         self._state.uploaded[path_str] = "rejected"
                     rejected_jobs.append((job, err_msg))
             if accepted_jobs or rejected_jobs:
@@ -2177,8 +2276,7 @@ class UploadQueue:
     def _payload_for_job(self, job: UploadJob) -> Dict[str, Any]:
         """Build one payload and attach legacy IDs for resumed artifacts.
 
-        Full Re-sync intentionally clears ``state.uploaded`` but preserves
-        ``path_by_game_id``. Agents predating resume detection may therefore
+        Re-sync preserves ``path_by_game_id``. Agents predating resume detection may
         have one or more cloud gameIds pointing at this exact local file. Send
         those aliases with the marker so the API can quarantine legacy rows
         even if parser-version changes caused the newly derived ID to drift.

@@ -253,6 +253,8 @@ const { buildBotLabRouter } = require("./routes/botLab");
 const { buildObsSourcesRouter } = require("./routes/obsSources");
 const { buildSyncHealthActionsRouter } = require("./routes/syncHealthActions");
 const { buildReanalysisRouter } = require("./routes/reanalysis");
+const { buildReplaySyncRouter } = require("./routes/replaySync");
+const { ReplaySyncPlanner } = require("./services/replaySyncPlanner");
 const { buildReplayWatchRouter } = require("./routes/replayWatch");
 const { ReanalysisService } = require("./services/reanalysis");
 const {
@@ -903,6 +905,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   const practice = new PracticeLogService(deps.db, { gameDetails });
   const macroBackfill = new MacroBackfillService(deps.db, { io: deps.io });
   const reanalysis = new ReanalysisService({ db: deps.db, io: deps.io, pairings, notifications, logger: deps.logger });
+  const replaySync = new ReplaySyncPlanner(deps.db, { pairings, replayFiles });
   const imports = new ImportService(deps.db, { io: deps.io, notifications, logger: deps.logger });
   const spatial = new SpatialService(deps.db);
   // The GitHub feed makes an `agent-v*` tag push a complete release:
@@ -1174,6 +1177,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     perGame,
     macroBackfill,
     reanalysis,
+    replaySync,
     imports,
     spatial,
     agentVersion,
@@ -1483,6 +1487,7 @@ function mountAdminRoutes(app, deps, services, adminClerkIds, auth, isAdmin) {
   app.use(
     SERVICE.ROUTE_PREFIX,
     buildAdminRouter({
+      replaySync: services.replaySync,
       buildStudio: { studio: services.buildStudio, policies: services.presetPolicies },
       classifierQuality: services.classifierQuality,
       announcements: services.announcements,
@@ -1687,6 +1692,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   app.use("/v1/devices/obs", buildObsSourcesRouter({ auth, io: deps.io }));
   app.use("/v1/me/sync-health", buildSyncHealthActionsRouter({ auth, users: deps.db.users, pairings: services.pairings, io: deps.io }));
   app.use("/v1/me/reanalysis", buildReanalysisRouter({ auth, reanalysis: services.reanalysis }));
+  app.use("/v1/replay-sync", buildReplaySyncRouter({ auth, planner: services.replaySync }));
   app.use("/v1/me/replay-watch", buildReplayWatchRouter({ auth, io: deps.io, deviceTokens: deps.db.deviceTokens, pairings: services.pairings }));
   app.use(SERVICE.ROUTE_PREFIX, buildPlaybackArtifactsRouter({ playbackArtifacts: services.playbackArtifacts, auth }));
   app.use(SERVICE.ROUTE_PREFIX, buildSessionsRouter({ sessionHistory: services.sessionHistory, auth }));
@@ -1915,6 +1921,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   app.use(
     SERVICE.ROUTE_PREFIX,
     buildGamesRouter({
+      replaySync: services.replaySync,
       games: services.games,
       gameContext: services.gameContext,
       gameExecution: services.gameExecution,
@@ -2004,18 +2011,19 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
   );
   app.use(
     SERVICE.ROUTE_PREFIX,
-    buildPerGameRouter({ perGame: services.perGame, auth, io: deps.io }),
+    buildPerGameRouter({ perGame: services.perGame, auth, io: deps.io, replaySync: services.replaySync }),
   );
   app.use(
     SERVICE.ROUTE_PREFIX,
     buildMacroBackfillRouter({
+      replaySync: services.replaySync,
       macroBackfill: services.macroBackfill,
       auth,
     }),
   );
   app.use(
     SERVICE.ROUTE_PREFIX,
-    buildImportsRouter({ imports: services.imports, auth }),
+    buildImportsRouter({ imports: services.imports, auth, replaySync: services.replaySync }),
   );
   app.use(
     SERVICE.ROUTE_PREFIX,

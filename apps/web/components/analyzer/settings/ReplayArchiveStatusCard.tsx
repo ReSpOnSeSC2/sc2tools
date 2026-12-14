@@ -157,17 +157,17 @@ function ArchiveStatus({ status }: { status: ReplayArchiveStatus }) {
               </p>
               {status.resyncRequestedAt && !status.archiveComplete ? (
                 <p className="text-caption text-text-dim">
-                  Full re-sync started {fmtAgo(status.resyncRequestedAt)}.
+                  Last archive re-sync requested {fmtAgo(status.resyncRequestedAt)}.
                 </p>
               ) : null}
             </div>
           </div>
           <LinkButton
-            href="/download"
+            href={presentation.guide ? "/help/desktop-app-import#resync" : "/download"}
             variant={status.requiresResync ? "primary" : "secondary"}
             size="sm"
             className="min-h-11 flex-shrink-0"
-            iconLeft={<Download className="h-4 w-4" aria-hidden />}
+            iconLeft={presentation.guide ? undefined : <Download className="h-4 w-4" aria-hidden />}
           >
             {presentation.actionLabel}
           </LinkButton>
@@ -211,9 +211,8 @@ function ArchiveStatus({ status }: { status: ReplayArchiveStatus }) {
               />
             </div>
             <p className="text-caption text-text-dim">
-              Originals stay private to your account. The browser cannot start
-              a full folder scan; run Re-sync replay library from the desktop
-              agent when prompted.
+              Originals stay private to your account. Start a library check in the desktop app.
+              Games with current analysis can still need an original file.
             </p>
           </div>
         ) : null}
@@ -277,15 +276,16 @@ function archivePresentation(status: ReplayArchiveStatus): {
   badge: string;
   badgeVariant: BadgeVariant;
   actionLabel: string;
+  guide?: boolean;
   tone: "success" | "warning" | "accent";
   Icon: typeof Cloud;
 } {
   if (status.requiresResync) {
     return {
-      title: "Full re-sync required",
+      title: "Check for missing originals",
       description:
         `${formatNumber(status.missingGames)} saved ${status.missingGames === 1 ? "game is" : "games are"} missing the original file. `
-        + "Install the latest agent, choose All time, then click Re-sync replay library once. Files still on this PC will upload without duplicating games.",
+        + "Install the latest agent, choose All time, then click Re-sync replay library once. Missing backups queue separately from analysis.",
       badge: "Action needed",
       badgeVariant: "warning",
       actionLabel: "Download latest agent",
@@ -318,12 +318,13 @@ function archivePresentation(status: ReplayArchiveStatus): {
     };
   }
   return {
-    title: "Full re-sync started",
+    title: "Some originals are still missing",
     description:
-      "Keep the desktop agent open while it checks local replay files. Originals no longer on this PC may remain unavailable; you do not need to restart the scan just for those files.",
-    badge: "Scanning / partial",
+      "Keep the desktop agent open to finish queued backups. If the missing originals are no longer on this PC, you do not need to restart the scan just for those files.",
+    badge: "Partial",
     badgeVariant: "cyan",
     actionLabel: "View re-sync guide",
+    guide: true,
     tone: "accent",
     Icon: Cloud,
   };

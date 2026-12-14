@@ -73,6 +73,7 @@ from .health import HealthMonitor, classify_boot_error
 from .health_notices import HealthNotices, TITLE as HEALTH_NOTICE_TITLE
 from .recent_games import parse_time
 from .reanalysis import replay_socket_callbacks
+from .replay_sync import ReplaySyncController
 from .pro_replays import ProReplayLibrary
 from .milestone_notices import MilestoneNotices
 from .relaunch import AgentRelaunch, remember_launch_environ, take_restart_marker
@@ -567,9 +568,7 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
         owner_epoch=replay_ticket(state).epoch,
         api=api,
         watcher=watcher,
-        full_resync=lambda: _handle_replay_archive_resync(
-            cfg, state, upload,
-        ),
+        full_resync=lambda: _request_desktop_resync(cfg, state, recovery_cell),
         list_folders=lambda: [
             str(p) for p in _discover_replay_folders(cfg, state)
         ],
@@ -603,13 +602,7 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
             queue_resync_for_paths=lambda paths: _queue_replays_for_resync(
                 state, upload, paths, log, state_dir=cfg.state_dir,
             ),
-            # Same semantics as the GUI's Re-sync button: drop the
-            # uploaded cursor and have the watcher re-walk every replay
-            # folder so spatial extracts (and any other newly-added
-            # outputs) get backfilled on a fresh parse.
-            full_resync=lambda: _handle_replay_archive_resync(
-                cfg, state, upload,
-            ),
+            full_resync=lambda: _request_desktop_resync(cfg, state, recovery_cell),
         )
         socket_client = SocketClient(
             base_url=cfg.api_base,
@@ -677,6 +670,8 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
             stream_service.start()
         _release_engine_skips(cfg, state, log)
         upload.start()
+        recovery_cell.replay_sync = ReplaySyncController(cfg=cfg, state=state, cell=recovery_cell, stop_event=stop_event)
+        recovery_cell.replay_sync.request(recover=True)
         watcher.start()
         # Register the startup sweep as a visible import job when the
         # un-uploaded backlog is large (first run / long offline gap).
@@ -744,6 +739,8 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
             live_transport.shutdown()
         if recovery_cell.socket_client:
             recovery_cell.socket_client.stop()
+        if recovery_cell.replay_sync:
+            recovery_cell.replay_sync.close()
         if import_ctl:
             import_ctl.stop()
         if heartbeat:
@@ -950,6 +947,7 @@ def _run_with_gui(
         synced_count_provider=lambda: count_synced(state),
         on_pause=lambda paused: _handle_pause(cfg, state, cell.upload, paused, ui=cell.ui),
         on_resync=lambda: _request_desktop_resync(cfg, state, cell),
+        on_resync_cancel=lambda: cell.replay_sync and cell.replay_sync.cancel(),
         on_choose_folder=lambda picked: _handle_choose_folder_gui(
             cfg, state, picked, cell, log,
         ),
@@ -1106,6 +1104,8 @@ def _run_with_gui(
         cell.live_transport.shutdown()
     if getattr(cell, "socket_client", None):
         cell.socket_client.stop()
+    if getattr(cell, "replay_sync", None):
+        cell.replay_sync.close()
     if getattr(cell, "import_ctl", None):
         cell.import_ctl.stop()
     if cell.heartbeat:
@@ -1285,9 +1285,7 @@ def _gui_boot_worker(
             owner_epoch=replay_ticket(state).epoch,
             api=api,
             watcher=watcher,
-            full_resync=lambda: _handle_replay_archive_resync(
-                cfg, state, upload,
-            ),
+            full_resync=lambda: _request_desktop_resync(cfg, state, cell),
             list_folders=lambda: [
                 str(p) for p in _discover_replay_folders(cfg, state)
             ],
@@ -1329,9 +1327,7 @@ def _gui_boot_worker(
                 queue_resync_for_paths=lambda paths: _queue_replays_for_resync(
                     state, upload, paths, log, state_dir=cfg.state_dir,
                 ),
-                full_resync=lambda: _handle_replay_archive_resync(
-                    cfg, state, upload,
-                ),
+                full_resync=lambda: _request_desktop_resync(cfg, state, cell),
             )
             def intent_changed(ping):
                 controller = getattr(cell, "build_checkin", None)
@@ -1450,6 +1446,8 @@ def _gui_boot_worker(
         if librarian:
             librarian.start()
         upload.start()
+        cell.replay_sync = ReplaySyncController(cfg=cfg, state=state, cell=cell, stop_event=stop_event)
+        cell.replay_sync.request(recover=True)
         watcher.start()
         # Size the backlog off the boot thread to keep startup responsive.
         threading.Thread(
@@ -1563,19 +1561,6 @@ def _handle_pause(
         if ui is not None:
             ui.on_paused(paused, state.paused_until)
     logging.getLogger(__name__).info("agent_pause_toggled paused=%s", paused)
-
-
-def _handle_resync(
-    cfg: AgentConfig,
-    state: AgentState,
-    upload: Optional[UploadQueue],
-) -> None:
-    with _STATE_SAVE_LOCK:
-        state.uploaded.clear()
-        save_state(cfg.state_dir, state)
-    if upload:
-        upload.request_full_resync()
-    logging.getLogger(__name__).info("agent_resync_requested")
 
 
 def _weekly_report_signal(cell, state):
@@ -1752,29 +1737,13 @@ def _push_feature_facts(ui, state, no_live):
 
 
 def _request_desktop_resync(cfg, state, cell):
-    """The confirmation is on Qt; cursor writes and inventory never are."""
-    if not cell.resync_lock.acquire(blocking=False):
-        return
-
-    def run():
-        try:
-            _handle_replay_archive_resync(cfg, state, cell.upload)
-            if cell.ui and cell.upload is not None and _replay_archive_ack_allowed(state):
-                cell.ui.health.set_archive_status(0, 0)  # the asked-for full Re-sync has started
-            if cell.watcher:
-                cell.watcher.request_immediate_sweep()
-            if cell.recent_history:
-                cell.recent_history.refresh()
-            if cell.import_ctl:
-                cell.import_ctl.maybe_start_auto_backfill(force_display=True)
-        except Exception:
-            logging.getLogger(__name__).warning("desktop_resync_failed")
-            if cell.ui:
-                cell.ui._notice("Could not start Re-sync. Your existing synced games are safe. Try again from Maintenance.")
-        finally:
-            cell.resync_lock.release()
-
-    threading.Thread(target=run, name="sc2tools-desktop-resync", daemon=False).start()
+    """Desktop, tray and cloud requests all go through the same admission."""
+    if cell.replay_sync is not None:
+        return cell.replay_sync.request()
+    if cell.ui:
+        cell.ui.on_resync_status(dict(owner=state.user_id, phase="blocked",
+                                      message="Replay syncing is still starting. Try again shortly."))
+    return False
 
 
 def _retry_desktop_replays(cfg, state, cell, paths, reason, log):
@@ -1789,69 +1758,6 @@ def _retry_desktop_replays(cfg, state, cell, paths, reason, log):
     log.info("desktop_replay_retry_requested count=%d", len(retried))
     if cell.ui:
         cell.ui._notice(f"Retry requested for {len(retried):,} replay files. Your saved import date filter still applies.")
-
-
-def _handle_replay_archive_resync(
-    cfg: AgentConfig,
-    state: AgentState,
-    upload: Optional[UploadQueue],
-) -> None:
-    """Start a real full sweep, then acknowledge this versioned backfill.
-
-    The local request is made first. The acknowledgement runs off the UI
-    thread and only persists server-side when replay storage is enabled; a
-    rolling-deploy 404/503 is deliberately a quiet no-op.
-    """
-    _handle_resync(cfg, state, upload)
-    if upload is None:
-        logging.getLogger(__name__).info(
-            "replay_archive_resync_ack_skipped reason=queue_unavailable",
-        )
-        return
-    if not state.device_token:
-        return
-    if not _replay_archive_ack_allowed(state):
-        logging.getLogger(__name__).info(
-            "replay_archive_resync_ack_skipped reason=active_sync_filter",
-        )
-        return
-    api = ApiClient(base_url=cfg.api_base, device_token=state.device_token)
-
-    def _acknowledge() -> None:
-        try:
-            marked = api.mark_replay_archive_resync_started(
-                agent_version=__version__,
-            )
-            logging.getLogger(__name__).info(
-                "replay_archive_resync_acknowledged marked=%s",
-                marked,
-            )
-        except Exception as exc:  # noqa: BLE001
-            # The local full sweep is already in motion. A failed optional
-            # acknowledgement must not stop uploads; the dashboard can ask
-            # again on the next launch.
-            logging.getLogger(__name__).warning(
-                "replay_archive_resync_ack_failed err=%s",
-                exc,
-            )
-
-    threading.Thread(
-        target=_acknowledge,
-        name="sc2tools-replay-archive-ack",
-        daemon=True,
-    ).start()
-
-
-def _replay_archive_ack_allowed(state: AgentState) -> bool:
-    """Only a running, All-time sweep can satisfy the archive backfill."""
-    if state.paused:
-        return False
-    active_filter = SyncFilter.from_state(
-        preset=state.sync_filter_preset,
-        since_iso=state.sync_filter_since,
-        until_iso=state.sync_filter_until,
-    )
-    return not active_filter.is_active()
 
 
 def _surface_replay_archive_prompt(
@@ -3953,7 +3859,7 @@ class _RuntimeCell:
     __slots__ = (
         "api", "recovery", "pairing_controls", "activity_gate", "update_scheduler", "stream_service",
         "recent_history", "support", "replay_librarian",
-        "resync_lock",
+        "replay_sync",
         "gui",
         "tray",
         "console",
@@ -3982,7 +3888,7 @@ class _RuntimeCell:
         self.reanalysis = None
         self.recent_history = self.replay_librarian = None
         self.support = None
-        self.resync_lock = threading.Lock()
+        self.replay_sync = None
         self.stream_service = None
         self.activity_gate = None
         self.update_scheduler = None
@@ -4326,6 +4232,12 @@ class _Multiplexer:
         self.health.set_pending(count)
         for s in self._sinks:
             s.on_pending(count)
+
+    def on_resync_status(self, status):
+        for sink in self._sinks:
+            callback = getattr(sink, "on_resync_status", None)
+            if callable(callback):
+                callback(status)
 
     def on_replay_archive_status(
         self,

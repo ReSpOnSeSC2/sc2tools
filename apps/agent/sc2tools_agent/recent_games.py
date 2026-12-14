@@ -22,6 +22,7 @@ SKIP_REASONS = {
     "resumed_replay": ("A replay resumed with Take Command", "Synthetic results are excluded from records"),
     "no_result": ("No final game result was recorded", "A completed match is needed"),
     "unsupported_replay": ("This replay format isn't supported", "Check for an agent update"),
+    "excluded": ("This game is excluded from sync", "Check your saved games on the website"),
     "analysis_failed": ("Analysis stopped while reading this replay", "Check the Activity log and agent updates"),
     "playback_budget_exceeded": ("Detailed playback exceeded its resource limit", "Review Map replay capture in Settings and the Activity log"),
 }

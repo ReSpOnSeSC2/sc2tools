@@ -133,7 +133,7 @@ def test_rule_sentences_are_plain_and_specific():
         ("uploads", facts(last_upload_at=NOW - 7200), "Last upload 2 h ago."),
         ("uploads", facts(last_upload_at=NOW - 3 * 86400), "Last upload 3 days ago."),
         ("archive", facts(archive_missing=1, archive_total=9),
-         "1 of your 9 saved games needs one full Re-sync to back up its replay file."),
+         "1 of your 9 saved games needs one Re-sync to back up its replay file."),
         ("filter", facts(filter_label="Season 67"), "Only games from Season 67 sync."),
         ("paused", facts(paused=True), "Sync is paused, so new replays wait until you resume."),
         ("paused", facts(paused=True, paused_until=NOW + 3600),

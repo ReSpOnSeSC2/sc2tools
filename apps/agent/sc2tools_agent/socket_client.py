@@ -16,13 +16,13 @@ For the per-game events we look the .SC2Replay up by gameId in the
 upload state, re-parse it, and push the new payload up — same code
 path Resync uses but scoped to one (or a handful of) games.
 
-``resync:request`` is the explicit "rebuild EVERYTHING" signal the
+``resync:request`` is the explicit history reconciliation signal the
 cloud emits when the web app's Map Intel surfaces a "Request resync"
 on a user whose existing uploads predate the spatial-extract feature.
 We can't infer that from a per-game event because pre-v0.4.x state
 files lack the ``path_by_game_id`` reverse index, so any list of
 gameIds resolves to zero local files; the dedicated event sidesteps
-that by triggering a full upload-queue resync directly.
+that by requesting a server-authorized hash comparison.
 
 Auth is the existing device token (the agent's REST bearer). The
 cloud joins the socket into the user's room so the events fan-out
@@ -482,6 +482,8 @@ class SocketClient:
 
         @sio.on("resync:request")
         async def _on_resync(payload: Optional[Dict[str, Any]]) -> None:  # noqa: ARG001
+            if self._stop.is_set():
+                return
             # The cloud emits this whenever the user clicks "Request
             # resync" on a Map Intel surface (and any future "rebuild
             # everything" UX). A free-form ``reason`` string may ride
@@ -682,21 +684,17 @@ def make_recompute_handlers(
     successful upload.
 
     The ``full_resync`` callable, when provided, runs the same flow
-    the GUI's "Re-sync" button does (clear ``state.uploaded`` and
-    request a watcher rediscovery). It's invoked directly by
-    ``resync:request`` and also as a fallback when ``on_macro``
-    resolves zero local files for a bulk request — the bulk-with-zero
-    case is the canonical "old agent state, no path_by_game_id"
-    signature, and silently skipping it is what made the Map Intel
-    "Request resync" feel broken for users with pre-v0.4 uploads.
+    the GUI's "Re-sync" button does. Explicit requests and legacy bulk
+    recomputes require the same server admission even with a populated
+    reverse index. Small targeted repairs remain independent.
     """
-    # Threshold for the on_macro fallback. The cloud emits a per-game
+    # Threshold for the bulk route. The cloud emits a per-game
     # `macro:recompute_request` for single-button "Recompute this game"
     # clicks too — those should NEVER trigger a full resync just because
     # the one game is missing from path_by_game_id (the user may have
     # deleted the .SC2Replay file). 5+ gameIds in one event almost
     # always means the cloud's bulk backfill flow, where a full resync
-    # is the right answer when nothing matches locally.
+    # requires admission before accessing the local library.
     BULK_THRESHOLD = 5
     from .replay_capture import configure_observation_cache
     configure_observation_cache(state_dir)
@@ -728,6 +726,9 @@ def make_recompute_handlers(
         return out
 
     def on_macro(game_ids: List[str], *, replay_fidelity=None, report_status=None, requested=False):
+        if replay_fidelity != "engine" and len(game_ids) >= BULK_THRESHOLD:
+            on_full_resync("bulk_macro_recompute")
+            return
         paths = _resolve_paths(game_ids)
         if replay_fidelity == "engine":
             if len(game_ids) != 1 or len(paths) != 1 or not paths[0].is_file():
@@ -804,24 +805,6 @@ def make_recompute_handlers(
                 queue_resync_for_paths(paths)
             except Exception:  # noqa: BLE001
                 log.exception("macro_recompute_queue_failed")
-            return
-        # No local matches. Fall back to a full resync ONLY when the
-        # request looks like a bulk backfill (>= BULK_THRESHOLD games
-        # asked for) and we have a callable for it. This rescues users
-        # whose state.path_by_game_id is empty (older agent versions)
-        # without hijacking single-game recomputes.
-        if (
-            full_resync is not None
-            and len(game_ids) >= BULK_THRESHOLD
-        ):
-            log.info(
-                "macro_recompute_bulk_no_matches count=%d falling_back=full_resync",
-                len(game_ids),
-            )
-            try:
-                full_resync()
-            except Exception:  # noqa: BLE001
-                log.exception("macro_recompute_full_resync_failed")
             return
         log.info(
             "macro_recompute_no_local_replays count=%d", len(game_ids),

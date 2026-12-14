@@ -44,7 +44,7 @@ const BASE = {
 } as const;
 
 describe("ReplayArchiveStatusCard", () => {
-  it("shows honest coverage and the latest-agent full re-sync action", () => {
+  it("shows honest coverage and the latest-agent archive recovery action", () => {
     useApiMock.mockReturnValue({
       data: { ...BASE, bucket: "must-never-render" },
       isLoading: false,
@@ -53,7 +53,7 @@ describe("ReplayArchiveStatusCard", () => {
 
     render(<ReplayArchiveStatusCard />);
 
-    expect(screen.getByText("Full re-sync required")).toBeTruthy();
+    expect(screen.getByText("Check for missing originals")).toBeTruthy();
     expect(screen.getByTestId("archive-archived-count").textContent).toBe("7");
     expect(screen.getByTestId("archive-missing-count").textContent).toBe("2");
     expect(screen.getByRole("progressbar", { name: "Replay archive coverage" }).getAttribute("aria-valuenow")).toBe("7");
@@ -90,7 +90,7 @@ describe("ReplayArchiveStatusCard", () => {
     expect(screen.getByText("Archive up to date")).toBeTruthy();
     expect(screen.getByText(/Every saved game has its original replay archived privately/i)).toBeTruthy();
     expect(screen.getByTestId("archive-coverage").textContent).toBe("100%");
-    expect(screen.queryByText("Full re-sync required")).toBeNull();
+    expect(screen.queryByText("Check for missing originals")).toBeNull();
     expect(screen.getByRole("link", { name: "Check for agent updates" })).toBeTruthy();
   });
 
@@ -108,10 +108,11 @@ describe("ReplayArchiveStatusCard", () => {
 
     render(<ReplayArchiveStatusCard />);
 
-    expect(screen.getAllByText("Full re-sync started").length).toBeGreaterThan(0);
+    expect(screen.getByText("Some originals are still missing")).toBeTruthy();
+    expect(screen.getByText(/Last archive re-sync requested/)).toBeTruthy();
     expect(screen.getByText(/you do not need to restart the scan/i)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Download latest agent" })).toBeNull();
-    expect(screen.getByRole("link", { name: "View re-sync guide" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View re-sync guide" }).getAttribute("href")).toBe("/help/desktop-app-import#resync");
   });
 
   it("does not present disabled or malformed status as zero archive usage", () => {

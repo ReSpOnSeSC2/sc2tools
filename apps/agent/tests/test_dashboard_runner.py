@@ -29,26 +29,27 @@ def test_real_history_bridge_initial_inventory_runs_on_its_own_thread(tmp_path):
 
 
 def test_manual_resync_dispatch_returns_while_disk_work_waits_and_is_single_flight(tmp_path, monkeypatch):
-    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    from sc2tools_agent.replay_sync import _SyncRun
+    entered, release = threading.Event(), threading.Event()
     calls = []
     def resync(*_args):
         calls.append(threading.current_thread().name)
         entered.set()
         assert release.wait(3)
-    monkeypatch.setattr(runner, "_handle_replay_archive_resync", resync)
+    monkeypatch.setattr(_SyncRun, "run", resync)
     cell = runner._RuntimeCell()
     cell.watcher = Mock()
-    cell.import_ctl = SimpleNamespace(maybe_start_auto_backfill=lambda **kw: (calls.append(kw), finished.set()))
-    runner._request_desktop_resync(_cfg(tmp_path), AgentState(), cell)
+    cfg, state = _cfg(tmp_path), AgentState()
+    cell.replay_sync = runner.ReplaySyncController(cfg=cfg, state=state, cell=cell, stop_event=threading.Event())
     try:
+        assert runner._request_desktop_resync(cfg, state, cell)
         assert entered.wait(1)
-        runner._request_desktop_resync(_cfg(tmp_path), AgentState(), cell)
+        assert not runner._request_desktop_resync(cfg, state, cell)
         assert calls == ["sc2tools-desktop-resync"]
     finally:
         release.set()
-    assert finished.wait(2)
-    assert calls[-1] == {"force_display": True}
-    cell.watcher.request_immediate_sweep.assert_called_once()
+        cell.replay_sync.close()
+    cell.watcher.request_immediate_sweep.assert_not_called()
 
 
 def test_every_game_notifications_are_opt_in_live_only_deduplicated_and_owner_fenced():

@@ -46,8 +46,11 @@ def test_native_help_has_nine_rows_no_automatic_probe_and_cancellation_retains_b
     run_gui_check(tmp_path, GUI_SUPPORT + r'''
 assert win._PAGE_KEYS[win._stack.currentIndex()] == "help"
 assert win._stack.count() == 7 and len(page.rows) == 9 and support.calls == []
+assert "Run system check" in page.status.text()
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 page.run_button.click()
 assert support.calls == ["check"] and support.busy
+assert all("Checking…" in label.text() for label,action in page.rows.values())
 page.cancel_button.click()
 assert "Cancelling" in page.status.text() and not page.run_button.isEnabled()
 assert not page.copy_button.isEnabled() and not page.bundle_button.isEnabled()
@@ -55,7 +58,27 @@ page.start("check")
 assert support.calls == ["check"]
 support.settle(); app.processEvents(); page.poll()
 assert page.run_button.isEnabled() and "Cancelled" in page.status.text()
-assert all("Unavailable" in label.text() for label,action in page.rows.values())
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
+win.hide()
+''')
+
+
+def test_help_only_marks_actual_unavailable_probe_after_running(tmp_path):
+    run_gui_check(tmp_path, GUI_SUPPORT + r'''
+ui.set_support_service(None)
+page.poll()
+assert not page.run_button.isEnabled() and "Waiting" in page.status.text()
+ui.set_support_service(support)
+page.poll()
+assert page.run_button.isEnabled() and "Run system check" in page.status.text()
+rows=[DiagnosticRow(key,"pass","ok") for key in ROW_IDS]
+rows[ROW_IDS.index("obs")]=DiagnosticRow("obs","unavailable","unavailable","retry")
+page.run_button.click(); support.settle(rows=rows); app.processEvents(); page.poll()
+assert page.rows["obs"][0].text().count("Unavailable") == 1
+assert page.rows["obs"][1].isVisible()
+assert all("Ready" in label.text() for key,(label,_) in page.rows.items() if key != "obs")
+page.rows["obs"][1].click(); support.settle(); app.processEvents(); page.poll()
+assert all("Ready" in label.text() and not action.isVisible() for label,action in page.rows.values())
 win.hide()
 ''')
 
@@ -69,7 +92,7 @@ support.invalidate()
 app.processEvents(); page.poll()
 assert app.clipboard().text() == "unchanged synthetic clipboard"
 assert page.result is None and page.files.topLevelItemCount() == 0
-assert all("Unavailable" in label.text() for label,action in page.rows.values())
+assert all("Not checked yet" in label.text() for label,action in page.rows.values())
 assert not support.is_current(old.run_nonce)
 win.hide()
 ''')
@@ -126,7 +149,8 @@ assert "Folder 1: 2 replays" in page.folder_details.text() and "2026-11-02T12:00
 assert page.rows["profile"][1].text()=="Link again"
 page.rows["profile"][1].click(); assert linked==[True]
 win._go_to_page("settings")
-assert page.result is None and all("Unavailable" in label.text() for label,action in page.rows.values())
+assert page.result is None and all("Not checked yet" in label.text() for label,action in page.rows.values())
+assert "Run system check" in page.status.text()
 win.hide()
 ''')
 

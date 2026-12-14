@@ -3,7 +3,7 @@ import type { HelpArticle } from "@/lib/help/types";
 const article: HelpArticle = {
   slug: "reanalyze",
   title: "Re-analyze old games after an update",
-  summary: "Refresh older build labels and add replay details from newer analysis engines without a full Re-sync.",
+  summary: "Refresh older build labels and add replay details from newer analysis engines without scanning your replay library.",
   category: "account-data",
   audience: "player",
   signedInOnly: true,
@@ -37,7 +37,7 @@ const article: HelpArticle = {
       "**No replay file**: the replay is no longer on this PC and is not in your replay archive, so that game cannot be re-analyzed. It keeps its current analysis.",
       "**Failed**: the replay could not be read or uploaded. You can start the same group again later.",
     ] },
-    { type: "paragraph", text: "Re-analysis never runs a full Re-sync and never records StarCraft II. Downloaded archive copies are deleted from the PC as soon as they have been read." },
+    { type: "paragraph", text: "Re-analysis does not start a [replay library check](/help/desktop-app-import#resync) or record StarCraft II. Downloaded archive copies are deleted from the PC as soon as they have been read." },
   ],
   related: ["repair-my-data", "backups-and-export", "stay-up-to-date"],
 };

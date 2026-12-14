@@ -10,7 +10,7 @@ export function ResyncNotice() {
   const doctor = useApi<DoctorResp>(isLoaded && isSignedIn ? "/v1/me/doctor" : null);
   if (!isLoaded || !isSignedIn || doctor.error || !doctor.data?.warnings?.some((warning) => warning.id === "replay_archive_incomplete")) return null;
   return <div role="note" className="max-w-2xl rounded-md border border-accent/35 bg-accent/10 px-4 py-3 text-body text-text">
-    <strong>Already using the agent?</strong> Install the latest version, choose <strong>All time</strong> for the replay filter, then click <strong>Re-sync replay library</strong> once. That one scan rebuilds cloud analysis and archives every original still available on this PC; it does not duplicate games.
+    <strong>Already using the agent?</strong> Install the latest version, choose <strong>All time</strong> for the replay filter, then click <strong>Re-sync replay library</strong> once. It checks for missing games, older analysis and missing backups. Current analysis is normally skipped. You can start one manual re-sync per account every 24 hours.
   </div>;
 }
 export function InstalledAgentVersion() {

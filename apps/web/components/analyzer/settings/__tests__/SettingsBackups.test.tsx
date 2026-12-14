@@ -46,6 +46,9 @@ const SNAPSHOT = {
 
 function renderBackups(items: unknown[] = [SNAPSHOT]) {
   useApiMock.mockImplementation((path: string) => {
+    if (path === "/v1/replay-sync/status") return {
+      data: { nextEligibleAt: null, activeRun: null, override: null }, mutate: mutateMock,
+    };
     if (path.startsWith("/v1/games/hidden")) return { data: { items: [], nextCursor: null }, isLoading: false, error: null, mutate: mutateMock };
     if (path === "/v1/me/backups") {
       return { data: { items }, isLoading: false, error: null, mutate: mutateMock };

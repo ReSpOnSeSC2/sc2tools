@@ -227,6 +227,7 @@ function tagClassificationPipeline(decision) {
     : null;
   /** @type {Record<string, unknown>} */
   const set = {
+    _replaySyncTagPending: "$$REMOVE",
     _schemaVersion: expectedVersion(COLLECTIONS.GAMES),
     myBuild: unlessOverride(
       "$buildIntent.build.name",

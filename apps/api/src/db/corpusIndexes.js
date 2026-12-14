@@ -48,4 +48,24 @@ async function startFingerprintIndexes(ctx, logger) {
   }
 }
 
-module.exports = { CORPUS_UPDATED_AT_INDEX, startCorpusStampIndex, startFingerprintIndexes };
+const SYNC_HASH_INDEXES = Object.freeze([
+  { field: "playSignatureSha256", name: "sync_owner_analysis_hash" },
+  { field: "replayFile.sha256", name: "sync_owner_original_hash" },
+]);
+
+/** Hash lookups are always owner-scoped and may hit either the analysis
+ * hash or the verified original from an older upload. Build off the boot path.
+ * @param {Pick<import('./connect').DbContext,'games'>} ctx
+ * @param {import('pino').Logger|null} logger
+ */
+async function startReplaySyncIndexes(ctx, logger) {
+  try {
+    await ctx.games.createIndexes(SYNC_HASH_INDEXES.map(({ name, field }) => ({
+      name, key: { userId: 1, [field]: 1 }, partialFilterExpression: { [field]: { $exists: true } },
+    })), { timeoutMS: 0 });
+  } catch {
+    logger?.warn({ code: "replay_sync_indexes_failed" }, "background_index_failed");
+  }
+}
+
+module.exports = { CORPUS_UPDATED_AT_INDEX, startCorpusStampIndex, startFingerprintIndexes, startReplaySyncIndexes, SYNC_HASH_INDEXES };

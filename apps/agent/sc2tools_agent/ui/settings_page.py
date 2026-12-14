@@ -616,10 +616,10 @@ def build_settings_page(
     capture_v.addWidget(window._replay_capture_feedback)
     capture_help = QtWidgets.QLabel(
         "Automatically records detailed movement, attacks, spells and creep "
-        "for new and re-synced replays. Uses StarCraft II in the background "
+        "for new replays. Uses StarCraft II in the background "
         "and substantial CPU for several minutes per replay. Saved recordings "
-        "are reused. For games already synced, use Re-sync once. When off, "
-        "Generate accurate playback on the website records one replay."
+        "are reused. For a saved game, use Generate accurate playback on "
+        "the website. Re-sync does not record map replays."
     )
     capture_help.setObjectName("muted")
     capture_help.setWordWrap(True)
@@ -750,12 +750,17 @@ def build_settings_page(
 
     maintenance = QtWidgets.QGroupBox("Maintenance")
     maintenance_layout = QtWidgets.QVBoxLayout(maintenance)
-    warning = QtWidgets.QLabel("Re-sync rebuilds your local upload cursor and revisits your replay library.")
+    warning = QtWidgets.QLabel(
+        "Check for missing games, outdated analysis and missing backups. "
+        "Current games normally skip analysis. One manual re-sync per account every 24 hours."
+    )
     warning.setWordWrap(True)
     maintenance_layout.addWidget(warning)
     window._resync_btn.setText("Re-sync replay library…")
-    window._resync_btn.setObjectName("dangerButton")
+    window._resync_btn.setObjectName("primary")
     maintenance_layout.addWidget(window._resync_btn)
+    from .resync_status import build_resync_panel
+    maintenance_layout.addWidget(build_resync_panel(window, QtCore=QtCore, QtWidgets=QtWidgets))
     v.addWidget(maintenance)
     v.addStretch(1)
     scroller.setWidget(page)

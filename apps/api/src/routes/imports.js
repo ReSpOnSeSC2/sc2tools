@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const { blockRepeatScan } = require("./replaySync");
 
 /**
  * /v1/import/{scan,start,cancel,status,cores,extract-identities,
@@ -15,6 +16,7 @@ const express = require("express");
  *
  * @param {{
  *   imports: import('../services/types').ImportService,
+ *   replaySync?: import("../services/replaySyncPlanner").ReplaySyncPlanner,
  *   auth: import('express').RequestHandler,
  * }} deps
  */
@@ -34,6 +36,7 @@ function buildImportsRouter(deps) {
   router.post("/import/start", async (req, res, next) => {
     try {
       const userId = requireAuth(req).userId;
+      if (req.body?.force && await blockRepeatScan(deps.replaySync, userId, res)) return;
       res.status(202).json(await deps.imports.start(userId, req.body || {}));
     } catch (err) {
       next(err);

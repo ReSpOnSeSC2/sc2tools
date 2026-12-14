@@ -25,10 +25,10 @@ window covers API base URL, log level, replay folder override,
 auto-start on Windows login, and "start minimised to tray".
 
 For detailed map playback, enable **Settings → Map replay → Automatically
-capture map replays**. The agent records new and re-synced games with
+capture map replays**. The agent records new games with
 StarCraft II before uploading them, including movement, attacks, spells and
-creep. This can use substantial CPU for several minutes per replay. For games
-already synced, use **Re-sync** once; compatible saved recordings are reused.
+creep. This can use substantial CPU for several minutes per replay. Re-sync
+does not record playback. Compatible saved recordings are reused.
 Leave the setting off to sync standard analysis only. The website's
 **Generate accurate playback** button can record one game on demand with
 either setting, using agent 0.16.11 or newer.
@@ -294,8 +294,34 @@ queued files are already part of that inventory and are not counted twice.
 The import card shows counts and measured throughput; ETA appears only after
 enough samples and is hidden while paused or waiting for a connection. **Only
 import this season** applies just that saved filter. **View on website** opens
-your dashboard. Manual **Settings → Maintenance → Re-sync replay library…**
-  uses the same progress card, including when cloud progress reporting is offline.
+your dashboard.
+
+### Incremental library re-sync
+
+Resume syncing, set the date range to **All time** and save. Open
+**Settings → Maintenance → Re-sync replay library…** and confirm. The app
+checks local files against saved analysis. Missing games and games analyzed
+by an older parser need processing. Current games skip analysis. Missing
+original replay files can queue for private backup independently.
+
+The server permits one active run per account across PCs. The 24-hour
+wait begins when the run starts, including a run that fails or is cancelled.
+New game syncing continues normally. The website's **Settings → Backups & data**
+shows active runs and the next eligible time.
+
+Dashboard and Maintenance show the scan phase, files checked, current
+games, successful uploads, queued backups, skipped files and errors. A
+completed check can still have backups waiting. **Cancel re-sync** preserves
+completed work. If a run stalls, check the initiating PC and contact support.
+
+For troubleshooting and migrations, an administrator can open
+**Admin → Users**, select the account (including their own), and approve one
+early incremental check or one forced reprocess. Enter an audit reason and
+confirm. Explicitly superseding an active run invalidates its authorization.
+The approval expires in one hour and is used when the desktop app starts
+the next run.
+
+### Skipped games and desktop notifications
 
 In **Replays → Recent games → Skipped**, older markers have an unknown date and appear
 only under All dates. **Retry these** for an unresolved player, unreadable replay,

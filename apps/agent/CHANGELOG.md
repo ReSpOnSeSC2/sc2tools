@@ -2,6 +2,25 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.7
+
+### Changed
+
+- **Settings → Maintenance → Re-sync replay library** now checks replay
+  fingerprints in batches before opening the analyzer. Renamed files with
+  current analysis can be skipped. Missing backups queue separately.
+- Follow progress, cancel a run, or resume an interrupted check on the
+  same PC. One manual re-sync can run per account every 24 hours, measured
+  from the start. New games continue syncing during that wait.
+- Administrators can approve an early incremental check or one full
+  reprocessing run in **Admin → Users → Replay library re-sync**.
+
+### Fixed
+
+- **Help and troubleshooting** now shows which diagnostics have yet to run,
+  which are in progress and which actually failed. Choose **Run system
+  check** to see results.
+
 ## 0.27.6
 
 ### Added

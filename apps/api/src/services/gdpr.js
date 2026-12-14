@@ -44,6 +44,7 @@ const GDPR_CLASSIFICATION = Object.freeze({
   PLAYER_IDENTITY_SUBMISSIONS: "purge_only", PLAYER_IDENTITY_DIRECTORY: "global", REVIEW_REQUESTS: "user_scoped",
   REVIEW_COMMENTS: "user_scoped", REVIEW_KARMA_EVENTS: "purge_only", REVIEW_BLOCKS: "purge_only", NOTIFICATIONS: "purge_only",
   BROWSER_INGEST_DAILY: "ttl_ephemeral", GUIDE_SAMPLES: "purge_only", GUIDE_STATS: "global", GUIDE_NOTES: "global",
+  REPLAY_SYNC_SESSIONS: "ttl_ephemeral", REPLAY_SYNC_AUDIT: "purge_only",
   JOB_RUNS: "global", ADMIN_AUDIT: "purge_only", CLASSIFIER_QUALITY: "global",
   PULSE_BALANCE_CURRENT: "global", PULSE_BALANCE_DAILY: "global",
   PULSE_BALANCE_ARCHIVE: "global",
@@ -124,6 +125,9 @@ const PURGE_ONLY_COLLECTIONS = [
   // Short-lived browser-ingest quota counters: operational state, never
   // exported or restored, but still keyed to the account.
   ["browserIngestDaily", "userId"],
+  ["replaySyncSessions", "userId"],
+  ["replaySyncAudit", "userId"],
+  ["replaySyncAudit", "adminId"],
   // Build check-in live records (TTL): in-flight game state that a restore
   // must never replay. Bound answers already live on games.buildIntent.
   ["buildIntentLive", "userId"],

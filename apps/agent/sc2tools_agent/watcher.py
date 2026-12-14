@@ -537,6 +537,7 @@ class ReplayWatcher:
         self._history_backlog: deque[tuple[Path, float]] = deque()
         self._history_lock = threading.Lock()
         self._history_drain_lock = threading.Lock()
+        self._sync_inventory = threading.Event()
         self._sweep_lock = threading.Lock()
         self._history_last_refresh = 0.0
         self._history_refresh_generation = 0
@@ -846,6 +847,29 @@ class ReplayWatcher:
             env_folder=self._cfg.replay_folder,
         )
 
+    def set_sync_inventory(self, active: bool) -> None:
+        """Only hold the historical parse lane. Watchdog and fresh games keep priority."""
+        if active:
+            self._sync_inventory.set()
+        else:
+            self._sync_inventory.clear()
+
+    def sync_inventory(self):
+        for root in self._discover_roots():
+            for path, mtime in _walk_replays(root):
+                if not self._librarian_moved(path):
+                    yield path, mtime
+
+    def sync_path_busy(self, path, mtime):
+        """A replay being written or already parsed belongs to the regular lane."""
+        key = str(path)
+        if key not in self._state.uploaded and _is_fresh_replay_mtime(mtime):
+            return True
+        with self._inflight_lock:
+            if key in self._inflight:
+                return True
+        return self._upload.is_pending(path) or self._librarian_moved(path)
+
     def _update_roots(self, found: list[Path], *, replace: bool) -> bool:
         """Adopt ``found`` as the watched roots; return whether they changed.
 
@@ -1124,7 +1148,7 @@ class ReplayWatcher:
             return
         try:
             while not self._stop.is_set():
-                if getattr(self._state, "paused", False) or self._background_held():
+                if self._sync_inventory.is_set() or getattr(self._state, "paused", False) or self._background_held():
                     return
                 pending_depth = self._ingest_pending_count()
                 if pending_depth >= _UPLOAD_QUEUE_SOFT_LIMIT:
