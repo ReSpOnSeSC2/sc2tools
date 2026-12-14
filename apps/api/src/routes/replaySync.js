@@ -149,11 +149,11 @@ function registerAdminReplaySync(router, planner) {
 async function blockRepeatScan(planner, userId, res) {
   if (!planner) return false;
   const { activeRun, nextEligibleAt, override } = await planner.sessions.status(userId);
+  if (activeRun) return sendSyncError(res, { code: "replay_sync_active", status: 409, nextEligibleAt });
   if (override || !nextEligibleAt) return false;
   return sendSyncError(res, {
-    code: activeRun ? "replay_sync_active" : "replay_sync_cooldown",
-    status: activeRun ? 409 : 429, nextEligibleAt,
-    retryAfterSeconds: activeRun ? undefined : Math.max(1, Math.ceil((Date.parse(nextEligibleAt) - Date.now()) / 1000)),
+    code: "replay_sync_cooldown", status: 429, nextEligibleAt,
+    retryAfterSeconds: Math.max(1, Math.ceil((Date.parse(nextEligibleAt) - Date.now()) / 1000)),
   });
 }
 

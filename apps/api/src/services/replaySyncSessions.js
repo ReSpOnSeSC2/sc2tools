@@ -34,7 +34,9 @@ function token(value) {
 /** @param {Row|null} row @param {Date} now */
 function view(row, now) {
   const next = row?.nextEligibleAt > now ? row?.nextEligibleAt : null;
-  const run = next && row?.run && !row.run.outcome ? row.run : null;
+  // The cooldown limits *starts*. A live device can keep its current run
+  // beyond that date. A silent device only reserves recovery until then.
+  const run = row?.run && !row.run.outcome && (next || row.run.expiresAt > now) ? row.run : null;
   const grant = row?.override?.expiresAt > now ? row?.override : null;
   return {
     nextEligibleAt: next?.toISOString() ?? null,
@@ -68,8 +70,8 @@ function checkOverride(row, now, supersedeRunId) {
 /**
  * One row per account. A start, recovery or admin grant compares the version
  * read before the decision. A new document competes on Mongo's unique _id.
- * A lease authorizes only an exact (owner, device, run) and never outlives
- * its original cooldown. Mongo TTL is housekeeping, never admission control.
+ * Only heartbeats for the exact (owner, device, run) extend a live lease.
+ * Mongo TTL is housekeeping, never admission control.
  */
 class ReplaySyncSessions {
   /**
@@ -101,7 +103,7 @@ class ReplaySyncSessions {
    * the winner. The optional deadline prevents an expired grant being spent
    * by a request that sat in a driver queue.
    * @param {string} userId @param {Row|null} previous @param {Row} fields @param {Date} now
-   * @param {string} [deadline] @param {string} [supersedeRunId]
+   * @param {string|Row} [deadline] @param {string} [supersedeRunId]
    */
   async claim(userId, previous, fields, now, deadline, supersedeRunId) {
     const state = stampVersion({
@@ -117,12 +119,23 @@ class ReplaySyncSessions {
         throw error;
       }
     }
+    // Check time again at the write, after any audit I/O. A fast API
+    // clock must not displace a lease that Mongo still considers live.
+    const at = this.customClock ? new Date(this.clock()) : "$$NOW";
+    const rules = [];
+    if (deadline) rules.push({ $gt: [deadline, at] });
+    if (!supersedeRunId && previous.run && !previous.run.outcome) {
+      rules.push({ $lte: ["$run.expiresAt", at] });
+    }
+    if (fields.run && !deadline && previous.nextEligibleAt) {
+      rules.push({ $lte: ["$nextEligibleAt", at] });
+    }
     const result = await this.sessions.updateOne({
       _id: userId,
       // A heartbeat can race a deliberate admin revocation. Only a different
       // run or a terminal outcome invalidates that precise precondition.
       ...(supersedeRunId ? { "run.id": supersedeRunId, "run.outcome": null } : { revision: previous.revision }),
-      ...(deadline ? { $expr: { $gt: [deadline, this.customClock ? now : "$$NOW"] } } : {}),
+      ...(rules.length ? { $expr: { $and: rules } } : {}),
     }, { $set: state });
     return result.matchedCount === 1;
   }
@@ -148,7 +161,7 @@ class ReplaySyncSessions {
       }
       if (state.activeRun && !state.activeRun.stalled) {
         if (resume) return leaseView(/** @type {Row} */ (row));
-        throw reject(409, "replay_sync_active", row?.nextEligibleAt, row?.run.expiresAt - +now);
+        throw reject(409, "replay_sync_active", state.nextEligibleAt ? row?.nextEligibleAt : null, row?.run.expiresAt - +now);
       }
       if (!resume && !state.override && state.nextEligibleAt) {
         throw reject(429, "replay_sync_cooldown", row?.nextEligibleAt, row?.nextEligibleAt - +now);
@@ -164,7 +177,7 @@ class ReplaySyncSessions {
         // Internal per-game idempotency key across lease rotations.
         key: resume ? row?.run.key : randomUUID(),
         id: randomUUID(), device, request, engineVersion, startedAt: resume ? row?.run.startedAt : now, updatedAt: now,
-        expiresAt: new Date(Math.min(+now + this.leaseMs, +nextEligibleAt)),
+        expiresAt: new Date(+now + this.leaseMs),
         mode: resume ? row?.run.mode : state.override?.mode ?? "incremental",
         auditId: resume ? row?.run.auditId : state.override ? row?.override.auditId : null,
       };
@@ -238,7 +251,10 @@ class ReplaySyncSessions {
     const row = await this.sessions.findOneAndUpdate(this.activeFilter(userId, input, now), [
       { $set: {
         revision: randomUUID(), "run.updatedAt": { $max: ["$run.updatedAt", at] },
-        "run.expiresAt": { $min: ["$nextEligibleAt", { $max: ["$run.expiresAt", { $add: [at, this.leaseMs] }] }] },
+        "run.expiresAt": { $max: ["$run.expiresAt", { $add: [at, this.leaseMs] }] },
+        // Keep the session and its replay-protection receipts off the TTL
+        // queue even when a large library takes several days to finish.
+        expireAt: { $max: ["$expireAt", { $add: [at, this.leaseMs + DAY] }] },
       } },
     ], { returnDocument: "after" });
     if (!row) throw reject(409, "replay_sync_inactive");
@@ -294,7 +310,10 @@ class ReplaySyncSessions {
       override: { auditId, mode, expiresAt },
       ...(supersedeRunId ? { run: { ...row?.run, outcome: "superseded", updatedAt: now } } : {}),
     };
-    const granted = await this.claim(userId, row, fields, now, supersedeRunId ? "$nextEligibleAt" : undefined, supersedeRunId);
+    // Mirror view() at commit time. The exact run is supersedable while
+    // either its live lease or its stalled recovery window still exists.
+    const deadline = supersedeRunId ? { $max: ["$nextEligibleAt", "$run.expiresAt"] } : undefined;
+    const granted = await this.claim(userId, row, fields, now, deadline, supersedeRunId);
     await this.annotate(auditId, { granted });
     if (!granted) {
       const current = await this.sessions.findOne({ _id: userId });
