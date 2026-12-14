@@ -112,13 +112,43 @@ test("a crash can be recovered only by the same device and request, with one new
   expect(await service.assertActive(USER, lease(renewed))).toEqual(renewed);
 });
 
-test("resumption, heartbeats and pending completion cannot exceed 24h from the original start", async () => {
+test("an existing capped lease crosses the cooldown on its next heartbeat without rotating ownership", async () => {
+  const run = await service.start(USER, A);
+  time += DAY - 60_000;
+  // Reproduce a live pre-deployment document, with just a minute left.
+  await db.replaySyncSessions.updateOne({ userId: USER }, {
+    $set: { "run.updatedAt": new Date(time), "run.expiresAt": new Date(run.nextEligibleAt) },
+  });
+  const renewed = await instance().heartbeat(USER, lease(run));
+  expect(renewed).toEqual({ ...run, expiresAt: iso(DAY - 60_000 + LEASE) });
+  const batch = await service.acquireBatch(USER, lease(run));
+  time += 60_000;
+  expect(await instance().status(USER)).toEqual({
+    activeRun: { id: run.runId, startedAt: iso(0), updatedAt: iso(DAY - 60_000), stalled: false },
+    nextEligibleAt: null, override: null,
+  });
+  expect(await instance().start(USER, A)).toEqual(renewed);
+  await expect(instance().start(USER, B)).rejects.toMatchObject({ ...ACTIVE, nextEligibleAt: null });
+  await expect(service.heartbeat(USER, { ...lease(run), deviceId: B.deviceId })).rejects.toMatchObject(INACTIVE);
+  await expect(service.assertActive(USER, { ...lease(run), batchId: batch.batchId })).resolves.toEqual(renewed);
+  await expect(service.complete(USER, { ...lease(run), outcome: "completed" })).rejects.toMatchObject(BUSY);
+  await service.releaseBatch(USER, batch);
+  const end = { ...lease(run), outcome: "completed" };
+  const idle = { activeRun: null, nextEligibleAt: null, override: null };
+  expect(await service.complete(USER, end)).toEqual(idle);
+  expect(await instance().complete(USER, end)).toEqual(idle);
+  await expect(service.start(USER, A)).rejects.toMatchObject(INACTIVE);
+  expect((await instance().start(USER, B)).nextEligibleAt).toBe(iso(2 * DAY));
+});
+
+test("a recovered run can cross 24h, but a missed lease after that frees the slot", async () => {
   const run = await service.start(USER, A);
   time += DAY - 60_000;
   const resumed = await service.start(USER, A);
-  expect(resumed.expiresAt).toBe(run.nextEligibleAt);
-  time += 59999;
-  expect((await service.heartbeat(USER, lease(resumed))).expiresAt).toBe(iso(DAY));
+  expect(resumed.expiresAt).toBe(iso(DAY - 60_000 + LEASE));
+  expect(resumed.nextEligibleAt).toBe(run.nextEligibleAt);
+  time += LEASE - 1;
+  await expect(service.start(USER, B)).rejects.toMatchObject(ACTIVE);
   time++;
   expect(await service.status(USER)).toEqual({ activeRun: null, nextEligibleAt: null, override: null });
   await expect(service.heartbeat(USER, lease(resumed))).rejects.toMatchObject(INACTIVE);
@@ -126,8 +156,47 @@ test("resumption, heartbeats and pending completion cannot exceed 24h from the o
   const next = await service.start(USER, B);
   expect(next.runKey).not.toBe(run.runKey);
   expect(next.mode).toBe("incremental");
-  expect(next.nextEligibleAt).toBe(iso(2 * DAY));
+  expect(next.nextEligibleAt).toBe(iso(2 * DAY - 60_000 + LEASE));
   await expect(service.complete(USER, { ...lease(resumed), outcome: "completed" })).rejects.toMatchObject(INACTIVE);
+});
+
+test("a multi-day forced run retains its original grant and outlives the original Mongo cleanup time", async () => {
+  await service.override(USER, ADMIN);
+  const run = await service.start(USER, A);
+  const original = await db.replaySyncSessions.findOne({ userId: USER });
+  // Accelerate the clock, keeping gaps strictly shorter than the lease.
+  for (let i = 0; i < 3 * DAY; i += 12 * 60_000) {
+    time += 12 * 60_000;
+    const renewed = await service.heartbeat(USER, lease(run));
+    expect(renewed).toMatchObject({ runKey: run.runKey, runId: run.runId, mode: "force", nextEligibleAt: iso(DAY) });
+  }
+  const stored = await db.replaySyncSessions.findOne({ userId: USER });
+  expect(+original?.expireAt).toBeLessThan(time);
+  expect(+stored?.expireAt).toBeGreaterThanOrEqual(time + LEASE + DAY);
+  expect(stored?.requests).toEqual(original?.requests);
+  expect(stored?.run.auditId).toBe(original?.run.auditId);
+  await expect(instance().start(USER, B)).rejects.toMatchObject(ACTIVE);
+  await expect(service.override(USER, ADMIN)).rejects.toMatchObject(ACTIVE);
+  const grant = await service.override(USER, { ...ADMIN, mode: "incremental", supersedeRunId: run.runId });
+  expect(grant.nextEligibleAt).toBeNull();
+  expect(grant.activeRun).toBeNull();
+  await expect(service.heartbeat(USER, lease(run))).rejects.toMatchObject(INACTIVE);
+  await expect(service.start(USER, A)).rejects.toMatchObject(INACTIVE);
+  expect((await service.start(USER, B)).mode).toBe("incremental");
+});
+
+test("an admin review that outlives the extended lease cannot leave a grant for a stale run", async () => {
+  await service.start(USER, A);
+  time += DAY - 1000;
+  const resumed = await service.start(USER, A);
+  time += LEASE - 1;
+  const save = db.replaySyncAudit.insertOne.bind(db.replaySyncAudit);
+  jest.spyOn(db.replaySyncAudit, "insertOne").mockImplementationOnce(async doc => {
+    time++;
+    return save(doc);
+  });
+  await expect(service.override(USER, { ...ADMIN, supersedeRunId: resumed.runId })).rejects.toMatchObject(INACTIVE);
+  expect((await instance().start(USER, B)).mode).toBe("incremental");
 });
 
 test.each(["completed", "failed", "cancelled"])("%s is terminal and preserves the account cooldown", async outcome => {

@@ -78,6 +78,39 @@ test("admission binds the account and paired device, cooldown covers a cancelled
   expect((await submit(undefined, game(1)).expect(202)).body.accepted[0].created).toBe(true);
 });
 
+test("a connected 0.27.7 Agent keeps working beyond the start cooldown while all competing entry points stay blocked", async () => {
+  const first = (await call("start", start()).expect(200)).body;
+  const { runId } = first;
+  // Simulate an older live run using real Mongo time. Its original cleanup
+  // deadline is approaching and its 24-hour wait has already elapsed.
+  const now = Date.now();
+  const hour = 3_600_000;
+  const elapsed = new Date(now - 23 * hour);
+  await harness.db.replaySyncSessions.updateOne({ userId: owner }, { $set: {
+    "run.startedAt": new Date(now - 47 * hour), nextEligibleAt: elapsed, expireAt: new Date(now + hour),
+  } });
+  const renewed = (await call("heartbeat", { runId }).expect(200)).body;
+  expect(renewed).toMatchObject({ runId, mode: first.mode, nextEligibleAt: elapsed.toISOString() });
+  expect((await harness.db.replaySyncSessions.findOne({ userId: owner })).expireAt.getTime()).toBeGreaterThan(now + 24 * hour);
+  const visible = (await status().expect(200)).body;
+  expect(visible).toMatchObject({ nextEligibleAt: null, activeRun: { id: runId, stalled: false } });
+  const adminView = await request(harness.app).get("/v1/" + adminPath(owner)).set(headers("admin")).expect(200);
+  expect(adminView.body).toEqual(visible);
+  for (const res of [
+    await call("start", start(), second).expect(409),
+    await post("import/start", { force: true }, login).expect(409),
+    await post("macro/backfill/start", { force: true }, login).expect(409),
+  ]) expect(res.body.error).toMatchObject({ code: "replay_sync_active", nextEligibleAt: null });
+  await override(approval).expect(409);
+  expect((await manifest(runId, [1]).expect(200)).body.items[0].action).toBe("parse");
+  expect((await submit(runId, game(1)).expect(202)).body.accepted[0].created).toBe(true);
+  expect((await manifest(runId, [1]).expect(200)).body.items[0].action).toBe("current");
+  await call("finish", { runId, outcome: "completed" }).expect(200);
+  const next = (await call("start", start(), second).expect(200)).body;
+  expect(next.runId).not.toBe(runId);
+  await call("heartbeat", { runId }).expect(409);
+});
+
 test("manifest screens only the owner, recognizes renamed originals, protects excluded games, repairs archives without analysis", async () => {
   const { runId } = (await call("start", start()).expect(200)).body;
   const row = n => ({ userId: owner, ingestSource: "agent", ...game(n) });

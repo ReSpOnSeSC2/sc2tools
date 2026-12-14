@@ -11,6 +11,12 @@ corresponding GitHub Release.
 
 ## [Unreleased]
 
+### Replay library
+
+- A connected desktop Agent can finish a library re-sync even if it takes
+  several days. The 24-hour wait applies to starting another run. Only one
+  run can be active per account.
+
 ### Humdingers
 
 - Humdingers, the browser RPG the site's creator is making as a spiritual

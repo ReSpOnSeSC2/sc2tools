@@ -306,6 +306,10 @@ original replay files can queue for private backup independently.
 
 The server permits one active run per account across PCs. The 24-hour
 wait begins when the run starts, including a run that fails or is cancelled.
+Large libraries can keep syncing past 24 hours while the Agent stays connected.
+Keep the Agent open and the PC awake. If the Agent stops checking in for
+15 minutes after the wait ends, the server frees the slot. Start another
+incremental check to pick up missing work without reprocessing current games.
 New game syncing continues normally. The website's **Settings → Backups & data**
 shows active runs and the next eligible time.
 
