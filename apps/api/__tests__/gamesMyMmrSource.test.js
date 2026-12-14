@@ -151,7 +151,59 @@ describe("GamesService opponent rating provenance", () => {
   });
 });
 
+describe("GamesService player signature storage", () => {
+  test("re-sync stores both private perspectives without exposing metadata or authorizing a replay archive", async () => {
+    const signature = { version: 3, windowSec: 600,
+      actions: { activeSeconds: 60, events: 42, commands: 20, cameraMoves: 12,
+        selectionChanges: 10, queuedCommands: 3, repeatCommands: 2,
+        pace: { apm: 160, spm: 10, source: "sc2" } } };
+    const update = game({
+      myToonHandle: "1-S2-1-1234", myDisplayName: "ExamplePlayer",
+      playSignatureSha256: "a".repeat(64), myPlaySignature: signature,
+      opponent: { pulseId: "1-S2-1-4321", playSignature: structuredClone(signature) },
+    });
+    update.opponent.playSignature.actions.pace.apm = 320;
+    await service.upsert("u1", game());
+    expect(await service.upsert("u1", update)).toBe(false);
+    await service.upsert("u1", game({ myDisplayName: "x".repeat(81),
+      playSignatureSha256: "bad", myPlaySignature: { arbitrary: true } }));
+    const stored = await db.games.findOne({ userId: "u1", gameId: "g1" });
+    expect(stored).toMatchObject({ myDisplayName: "ExamplePlayer", playSignatureSha256: "a".repeat(64),
+      myPlaySignature: signature, opponent: update.opponent });
+    expect(stored.replayFile).toBeUndefined();
+    const { items } = await service.list("u1", { limit: 10 });
+    expect(items).toHaveLength(1);
+    expect(JSON.stringify(items)).not.toMatch(/playSignature|myDisplayName|ExamplePlayer|myPlaySignature/i);
+  });
+});
+
 describe("GamesService opponent identity signature storage", () => {
+  test("re-sync repairs cosmetic-only v3 rows from current upload data and keeps the signature private", async () => {
+    const signature = { version: 3, windowSec: 600,
+      actions: { activeSeconds: 60, events: 42, commands: 20, cameraMoves: 12,
+        selectionChanges: 10, queuedCommands: 3, repeatCommands: 2 },
+      build: { milestones: [{ atSec: 0, name: "BeaconArmy" }] } };
+    const opponent = { pulseId: "barcode-target", playSignature: signature };
+    await service.upsert("u1", game({ opponent }));
+    await service.upsert("u1", game({ opponent, durationSec: 60, apm: 310,
+      oppBuildLog: ["[0:00] BeaconArmy", "[0:47] Gateway"],
+      apmCurve: { v: 3, window_sec: 30, has_data: true, players: [
+        { pid: 1, is_me: true, avg_apm: 310 },
+        { pid: 2, is_me: false, avg_apm_source: "sc2", avg_apm: 163,
+          samples: [{ t: 0, apm: 160, spm: 20 }, { t: 30, apm: 166, spm: 30 }] },
+      ] },
+    }));
+    const stored = await db.games.findOne({ userId: "u1", gameId: "g1" });
+    expect(stored.opponent.playSignature.actions.pace).toEqual({ apm: 163, spm: 25, source: "sc2" });
+    expect(stored.opponent.playSignature.build.milestones).toEqual([{ atSec: 45, name: "Gateway" }]);
+    expect(signature.actions.pace).toBeUndefined();
+    expect(signature.build.milestones[0].name).toBe("BeaconArmy");
+    expect(stored.apmCurve).toBeUndefined();
+    expect(stored.oppBuildLog).toBeUndefined();
+    const { items: [publicRow] } = await service.list("u1", { limit: 10 });
+    expect(publicRow.opponent).not.toHaveProperty("playSignature");
+  });
+
   test("re-sync replaces legacy evidence on the same row and preserves server identity", async () => {
     const legacy = { version: 1, windowSec: 600,
       build: { milestones: [{ atSec: 70, name: "Gateway" }] } };

@@ -27,12 +27,17 @@ const article: HelpArticle = {
     "retry",
     "diagnostics",
     "barcode",
+    "fingerprint",
+    "hotkeys",
+    "control groups",
+    "APM",
+    "SPM",
     "identity",
     "smurf",
     "public profile",
     "community profile",
   ],
-  updated: "2026-10-28",
+  updated: "2026-12-13",
   body: [
     { type: "heading", text: "Finding opponents and saving rivals", anchor: "finding-opponents" },
     { type: "paragraph", text: "Open [Opponents](/app/opponents) to compare Rivalries beside your verified MMR impact. Nemesis has the lowest 95% Wilson upper bound among opponents with at least four decided games; Favourite has the highest lower bound. These bounds temper small records. Most played counts meetings, while Hot rematch requires at least two recorded meetings in the past seven days. The cards respect the current filters and grouping; incomplete recent coverage stays unavailable." },
@@ -44,7 +49,7 @@ const article: HelpArticle = {
     { type: "paragraph", text: "The dossier's All replays export follows its analyzer dates, account and other filters, linked-player choice, local map/build/strategy selection, result filter and an explicitly selected analyzed sample. It exports up to 5,000 matching games, newest first, across all table pages; a status message discloses truncation. It shares the replay library's serializer and once-per-minute account limit. Hidden and pending-deletion games are excluded. See [CSV columns](/help/export-csv)." },
     {
       type: "paragraph",
-      text: "Click any row in [Opponents](/app/opponents) to open that player's dossier. It is private to you and built only from your own games against them, filtered by the filter bar like the rest of the analyzer.",
+      text: "Click any row in [Opponents](/app/opponents) to open that player's private dossier. Your games against them follow the analyzer filters. Barcode fingerprinting searches the wider replay database separately.",
     },
     { type: "heading", text: "What's on the page", anchor: "sections" },
     {
@@ -113,7 +118,13 @@ const article: HelpArticle = {
     {
       type: "list",
       items: [
-        "**Possible identity matches** compares this barcode with the players in your own replays: build patterns, control groups and replay actions. These are private leads, never proof, and the panel says how strong the evidence is.",
+        "Choose **Compare barcode fingerprint** beside an unrevealed name to jump to **Possible identity matches**. Results are private scouting leads. A match never links accounts automatically.",
+        "The matcher screens all available same-race profiles across the SC2 Tools replay database and compares up to 64 of the closest profiles in detail. It uses up to 24 recent games per database character alongside your own history. Dashboard dates and map filters do not change the search. A single replay can contribute, even when the player has no public community page. The panel reports the search size and flags a database outage.",
+        "In a live human 1v1, your private scouting brief can show a possible match before your first replay against that account syncs. It uses prior replays, so the current game adds evidence only after import. A tentative SC2Pulse lookup means the account itself is uncertain. A matching display name alone cannot start a search.",
+        "Start with the assessment. A small gap between the top two ranking scores means the leaders are close. A player can be missing from the pool entirely. The pattern match measures similarity, and the optional model estimates are uncalibrated. Neither tells you the chance of a correct identification.",
+        "Switch players in **Replay fingerprint** to compare median rates and slot patterns. Choose **Compare evidence** for the units assigned to each group, commands after recalls, camera bookmark slots, action timing and matchup openings. Compare the game counts on each side. Pooled comparisons omit individual replay examples and uploader information.",
+        "APM measures actions per minute, and SPM measures selections per minute. The matcher compares whole-game rates from compatible sources. Early-game rates, camera jumps and order timing cover up to the first ten minutes. Point and unit orders approximate clicks. Replays omit physical keystrokes, mouse clicks and bindings. Bookmark saves are recorded, while returns to those positions are inferred.",
+        "For missing measurements, update your desktop app and choose **Settings → Maintenance → Re-sync replay library**. See [Importing your replay history](/help/desktop-app-import). You can also [re-import original files in your browser](/help/browser-import) in **Settings → Import** to refresh eligible older games.",
         "Know who it is? Open **Identity & data quality**, select **Know who this is? Suggest an identity**, then pick their known account and explain the match in at least 10 characters. Press **Submit for review**. The form stays collapsed until requested for ordinary accounts.",
         "An administrator checks the evidence. Once approved, the identity shows for everyone. Your submission shows **Awaiting review**, **Approved** or **Not approved**, with a note from the reviewer.",
       ],

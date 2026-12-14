@@ -102,7 +102,10 @@ _PLAY_SIGNATURE_BUILD_MILESTONES = 18
 _PLAY_SIGNATURE_BUILD_LINE_RE = re.compile(
     r"^\[(?P<minutes>\d{1,3}):(?P<seconds>\d{1,2}(?:\.\d+)?)\]\s+(?P<name>.+?)\s*$",
 )
-_PLAY_SIGNATURE_WORKERS = frozenset({"drone", "probe", "scv", "mule"})
+_PLAY_SIGNATURE_NOISE = frozenset({
+    "drone", "probe", "scv", "mule", "egg", "larva", "interceptor", "adeptphaseshift",
+    "forcefield", "kd8charge", "disruptorphased", "autoturret", "pointdefensedrone",
+})
 _PLAY_SIGNATURE_STARTING_BASES = frozenset({
     "hatchery", "lair", "hive", "nexus", "commandcenter",
     "orbitalcommand", "planetaryfortress",
@@ -540,6 +543,11 @@ class CloudGame:
     resumed_replay_game_ids: Optional[List[str]] = None
     # Appended for positional constructor compatibility. Transient API evidence.
     preset_evidence: Optional[Dict[str, Any]] = None
+    # Replay-observed player metadata and private behavior summaries. The
+    # digest identifies the same replay even when the perspective changes.
+    my_play_signature: Optional[Dict[str, Any]] = None
+    my_display_name: Optional[str] = None
+    play_signature_sha256: Optional[str] = None
 
     def to_payload(self) -> Dict[str, Any]:
         # ``earlyBuildLog`` / ``oppEarlyBuildLog`` are intentionally
@@ -586,6 +594,12 @@ class CloudGame:
             out["myLeagueId"] = self.my_league_id
         if self.my_toon_handle:
             out["myToonHandle"] = str(self.my_toon_handle)
+        if self.my_play_signature is not None:
+            out["myPlaySignature"] = self.my_play_signature
+        if self.my_display_name:
+            out["myDisplayName"] = self.my_display_name
+        if self.play_signature_sha256:
+            out["playSignatureSha256"] = self.play_signature_sha256
         if self.player_count is not None:
             out["playerCount"] = int(self.player_count)
         if self.match_format:
@@ -1150,9 +1164,30 @@ def parse_replay_for_cloud_ex(
         ctx,
         opponent_pid=getattr(opp, "pid", None),
         opp_build_log=opp_build_log,
+        apm_curve=apm_curve,
     )
     if play_signature is not None:
         opponent["playSignature"] = play_signature
+    # Index the player's replay character as well as their opponent. Share
+    # the decoded camera stream and APM curve, but never the PIDs or logs.
+    my_signature = None
+    my_name = None
+    my_pid = getattr(me, "pid", None)
+    if (_match_format(ctx) in (None, "1v1") and _player_count(ctx) in (None, 2)
+            and type(my_pid) is int and my_pid > 0 and my_pid != getattr(opp, "pid", None)
+            and getattr(me, "handle", None)):
+        my_signature = _compute_player_play_signature(
+            ctx, player_pid=my_pid, build_log=my_build_log, apm_curve=apm_curve, is_me=True,
+        )
+        # Never use an account login, path or local alias as the ladder name.
+        name = _sanitize_name(getattr(me, "name", "") or "")
+        if name and len(name) <= 80 and not re.search(r"[\x00-\x1f\x7f]", name):
+            my_name = name
+    # sc2reader already hashes the original file during load. This is a
+    # dedupe hint only, never a marker that a replay backup exists.
+    replay_hash = getattr(getattr(ctx, "raw", None), "filehash", None)
+    if not isinstance(replay_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", replay_hash):
+        replay_hash = None
 
     # One-line INFO summary of what we're about to ship. Lets the user
     # confirm at a glance whether the rich payload (macroBreakdown +
@@ -1229,6 +1264,9 @@ def parse_replay_for_cloud_ex(
         my_mmr=my_mmr,
         my_league_id=getattr(me, "league_id", None),
         my_toon_handle=my_toon_handle,
+        my_play_signature=my_signature,
+        my_display_name=my_name,
+        play_signature_sha256=replay_hash,
         player_count=_player_count(ctx),
         match_format=_match_format(ctx),
         is_ladder_game=is_ladder,
@@ -1359,8 +1397,23 @@ def _compute_opponent_play_signature(
     *,
     opponent_pid: Any,
     opp_build_log: Any,
+    apm_curve: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Return a bounded opponent behavior signature for identity matching.
+    """Compatibility entry point for the opponent and offline corpus audit."""
+    return _compute_player_play_signature(
+        ctx, player_pid=opponent_pid, build_log=opp_build_log, apm_curve=apm_curve, is_me=False,
+    )
+
+
+def _compute_player_play_signature(
+    ctx: Any,
+    *,
+    player_pid: Any,
+    build_log: Any,
+    apm_curve: Optional[Dict[str, Any]],
+    is_me: bool,
+) -> Optional[Dict[str, Any]]:
+    """Return a bounded player behavior signature for identity matching.
 
     Fixed-size group, timing and command aggregates accompany at most eighteen
     build milestones. Missing evidence families stay absent. Replay commands
@@ -1373,7 +1426,7 @@ def _compute_opponent_play_signature(
     try:
         behavior = extract_behavior_signature(
             getattr(ctx, "raw", None),
-            opponent_pid=opponent_pid,
+            opponent_pid=player_pid,
             game_length_sec=getattr(ctx, "length_seconds", None),
         )
     except Exception as exc:  # noqa: BLE001 - optional evidence must not lose a replay
@@ -1381,10 +1434,20 @@ def _compute_opponent_play_signature(
         behavior = {}
     replay = getattr(ctx, "raw", None)
     length = getattr(ctx, "length_seconds", None)
+    if behavior.get("actions"):
+        try:
+            # Reuse the existing upload pass. Offline replay audits also call
+            # this function directly and can build the same curve from ctx.
+            curve = apm_curve if apm_curve is not None else _compute_apm_curve(ctx)
+            pace = _signature_pace(curve, player_pid, length, is_me=is_me)
+            if pace is not None:
+                behavior["actions"]["pace"] = pace
+        except Exception as exc:  # noqa: BLE001 - optional pace must not lose other evidence
+            log.warning("play_signature_pace_failed: %s", exc)
     if behavior.get("controlGroups"):
         try:
             membership = extract_group_membership_signature(
-                replay, opponent_pid=opponent_pid, game_length_sec=length,
+                replay, opponent_pid=player_pid, game_length_sec=length,
             )
             if membership:
                 behavior["controlGroups"].update(membership)
@@ -1394,13 +1457,13 @@ def _compute_opponent_play_signature(
         try:
             fps, active_seconds = _clock(replay, length)
             camera = extract_camera_signature(
-                replay, opponent_pid=opponent_pid, fps=fps, active_seconds=active_seconds,
+                replay, opponent_pid=player_pid, fps=fps, active_seconds=active_seconds,
             )
             if camera is not None:
                 behavior["camera"] = camera
         except Exception as exc:  # noqa: BLE001 - independent optional channel
             log.warning("play_signature_camera_failed: %s", exc)
-    build = _build_milestone_signature(opp_build_log)
+    build = _build_milestone_signature(build_log)
     if not behavior and build is None:
         return None
     signature: Dict[str, Any] = {
@@ -1411,6 +1474,42 @@ def _compute_opponent_play_signature(
     if build is not None:
         signature["build"] = build
     return signature
+
+
+def _signature_pace(curve: Any, player_pid: Any, length: Any, *, is_me: bool = False) -> Optional[Dict[str, Any]]:
+    """Whole-game actions and selections per minute, matching web/lib/apm.ts.
+
+    Match the canonical player slot and perspective flag together. The uploader's
+    slim-row APM is never the opponent's. Duration weighting handles a partial
+    last window and SC2's average keeps SPM on the player's own clock.
+    """
+    if not curve or curve.get("v") != APM_CURVE_VERSION or type(player_pid) is not int:
+        return None
+    matches = [row for row in curve.get("players", []) if row.get("pid") == player_pid]
+    if len(matches) != 1 or matches[0].get("is_me") is not is_me:
+        return None
+    row = matches[0]
+    apm, source = row.get("avg_apm"), row.get("avg_apm_source")
+    if source not in (APM_SOURCE_SC2, APM_SOURCE_EVENTS) or type(apm) not in (int, float) or not 0 < apm <= _APM_SCHEMA_MAX:
+        return None
+    pace = {"apm": apm, "source": source}
+    samples = row.get("samples") or []
+    actions = selections = 0.0
+    for i, sample in enumerate(samples):
+        rates = (sample.get("apm"), sample.get("spm"))
+        if not all(type(n) in (int, float) and math.isfinite(n) and n >= 0 for n in rates):
+            return pace
+        end = samples[i + 1]["t"] if i + 1 < len(samples) else int(length)
+        span = end - sample["t"]
+        if span <= 0:
+            return pace
+        actions += rates[0] * span
+        selections += rates[1] * span
+    if actions > 0:
+        spm = round(apm * selections / actions, 1)
+        if 0 <= spm <= _APM_SCHEMA_MAX:
+            pace["spm"] = spm
+    return pace
 
 
 def _control_group_signature(
@@ -1464,11 +1563,14 @@ def _build_milestone_signature(lines: Any) -> Optional[Dict[str, Any]]:
             )
         except (TypeError, ValueError):
             continue
-        if at_sec < 0 or at_sec > _PLAY_SIGNATURE_WINDOW_SEC:
+        # At game start tracker events describe the starting state, UI
+        # beacons and cosmetic rewards. These alone can exhaust the budget.
+        if at_sec <= 2.5 or at_sec > _PLAY_SIGNATURE_WINDOW_SEC or float(match.group("seconds")) >= 60:
             continue
         name = re.sub(r"\s+", " ", match.group("name")).strip()[:64]
         key = re.sub(r"[^a-z0-9]+", "", name.lower())
-        if not key or key in _PLAY_SIGNATURE_WORKERS:
+        if (not key or key in _PLAY_SIGNATURE_NOISE or key.endswith("cocoon")
+                or key.startswith(("beacon", "reward", "spray", "changeling", "broodling", "locustmp"))):
             continue
         # Every replay starts with the main structure.  Its t=0 entry carries
         # no identity information, but later expansions of the same token do.

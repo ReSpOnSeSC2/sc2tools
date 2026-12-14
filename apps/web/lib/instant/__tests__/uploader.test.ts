@@ -141,6 +141,60 @@ describe("uploadGames: existence check", () => {
   });
 });
 
+describe("uploadGames: signature-only re-import", () => {
+  const query = "/v1/games/exists?fingerprints=1";
+  const endpoint = "/v1/games/fingerprints";
+  function parsed(count: number, padding = "") {
+    const signature = { version: 3, actions: { flow: Array(25).fill(1) }, padding };
+    return games(count).map(({ gameId }) => ({ gameId, json: JSON.stringify({
+      gameId, playerCount: 2, matchFormat: "1v1", myRace: "Zerg", myToonHandle: "1-S2-1-101",
+      myPlaySignature: signature, myDisplayName: "Current", playSignatureSha256: "a".repeat(64),
+      opponent: { toonHandle: "1-S2-1-202", race: "Terran", playSignature: signature, strategy: "Never send" },
+      myBuild: "Never send", buildLog: ["Never send"], mapPlayback: { details: "Never send" },
+    }) }));
+  }
+  const allStale: Handler = ({ body }) => json(200, { existing: existsIds(body), staleFingerprints: existsIds(body) });
+
+  it("refreshes only existing stale IDs after fresh uploads and never re-uploads full replays", async () => {
+    const api = mockApi({
+      [query]: () => json(200, { existing: ["g1", "g2"], staleFingerprints: ["g1", "g0", "unknown"] }),
+      "/v1/games": acceptAll, [endpoint]: () => json(200, { updated: 1 }),
+    });
+    const summary = await uploadGames(parsed(3), deps(api.fetchImpl));
+    expect(summary.skippedExisting).toEqual(["g1", "g2"]);
+    expect(api.calls.map((call) => call.path)).toEqual([query, "/v1/games", endpoint]);
+    expect(idsIn(api.calls[1].body)).toEqual(["g0"]);
+    expect(idsIn(api.calls[2].body)).toEqual(["g1"]);
+    expect(JSON.stringify(api.calls[2].body)).not.toContain("Never send");
+    expect(api.maxInFlight()).toBe(1);
+  });
+
+  it("bounds request sizes by game count and UTF-8 bytes", async () => {
+    for (const padding of ["", "名".repeat(7_000)]) {
+      const api = mockApi({ [query]: allStale, [endpoint]: () => json(200, { updated: 1 }) });
+      await uploadGames(parsed(19, padding), deps(api.fetchImpl));
+      const requests = api.calls.filter((call) => call.path === endpoint);
+      expect(requests.flatMap((call) => idsIn(call.body))).toEqual(parsed(19).map((game) => game.gameId));
+      for (const { body } of requests) {
+        expect(idsIn(body).length).toBeLessThanOrEqual(8);
+        expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(256 * 1024);
+      }
+    }
+  });
+
+  it("never falls back to full ingest on refresh failures or on a server lacking refresh support", async () => {
+    for (const response of [new Error("offline"), json(429, {}), json(404, {})]) {
+      const api = mockApi({ [query]: allStale, [endpoint]: () => response });
+      const summary = await uploadGames(parsed(10), deps(api.fetchImpl));
+      expect(summary.skippedExisting).toHaveLength(10);
+      expect(api.calls.map((call) => call.path)).toEqual([query, endpoint]);
+    }
+    const original = mockApi({ [query]: () => json(200, { existing: ["g0"] }) });
+    await uploadGames(parsed(1), deps(original.fetchImpl));
+    expect(original.calls).toHaveLength(1);
+  });
+});
+
 describe("uploadGames: batching", () => {
   it("uploads one batch at a time with a fresh token per batch", async () => {
     const api = mockApi({ "/v1/games/exists": noneExist, "/v1/games": acceptAll });

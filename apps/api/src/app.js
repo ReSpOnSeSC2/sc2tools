@@ -615,9 +615,8 @@ function makeServices(deps, clerk, adminClerkIds) {
       scoutingForecast,
     },
   );
-  // Private unresolved-barcode matcher. It reads compact behavior evidence
-  // only from this user's own replay history; keeping it separate prevents an
-  // expensive candidate scan from ever slowing the core opponent dossier.
+  // Share race indexes across authenticated comparisons. Ordinary dossier
+  // loads never have to wait for this search.
   const opponentIdentityMatcher = new OpponentIdentityMatcherService(deps.db, {
     logger: deps.logger,
     pulseLinks,
@@ -1880,6 +1879,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
     buildOpponentsRouter({
       opponents: services.opponents,
       identityMatcher: services.opponentIdentityMatcher,
+      liveGameBroker: services.liveGameBroker,
       overlayLive: services.overlayLive,
       community: services.community,
       auth,

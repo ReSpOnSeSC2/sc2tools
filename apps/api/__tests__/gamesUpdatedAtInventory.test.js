@@ -76,6 +76,7 @@ const REVIEWED = [
   ["services/gameStatsCustomBuildDefinitionSave.js updateMany updateMany", 1, "forwards buildIntentAttribution's stamped renames"],
   ["services/gameStatsOpponentGame.js applyOpponentGameMutation updateOne", 1, "opponent.region only, not projected"],
   ["services/games.js quarantineResumedReplay updateOne", 1, "inserts a row that starts quarantined, outside the corpus"],
+  ["services/games.js refreshFingerprints bulkWrite", 1, "private signatures, game character name and dedupe digest only, outside the analysis projection"],
   ["services/gdpr.js _drainOpponentBuildOrderWriters updateMany", 1, "build-order lease residue"],
   ["services/notes.js _repairNoteCount updateOne", 1, "private game-note count, not projected"],
   ["services/notes.js _createGameNote updateOne", 2, "private game-note count slot and its release, not projected"],

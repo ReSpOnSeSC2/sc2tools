@@ -37,6 +37,14 @@ const ingest = (token, games) => request(harness.app)
   .post("/v1/games")
   .set("authorization", `Bearer ${token}`)
   .send({ games });
+const stale = (token, gameIds) => request(harness.app)
+  .post("/v1/games/exists?fingerprints=1")
+  .set("authorization", `Bearer ${token}`)
+  .send({ gameIds });
+const refresh = (token, games) => request(harness.app)
+  .post("/v1/games/fingerprints")
+  .set("authorization", `Bearer ${token}`)
+  .send({ games });
 
 beforeAll(async () => {
   harness = await startHarness("sc2tools_test_games_exists");
@@ -170,5 +178,86 @@ describe("POST /v1/games/exists - validation, auth and limits", () => {
     // Another user is unaffected.
     const other = await exists("browser-token", body);
     expect(other.status).toBe(200);
+  });
+});
+
+describe("one-time browser fingerprint repair", () => {
+  function signature(events) {
+    return { version: 3, windowSec: 600, actions: {
+      activeSeconds: 600, events, commands: events, repeatCommands: 0, selectionChanges: 0,
+      cameraMoves: 0, queuedCommands: 0, flow: [...Array(24).fill(0), events - 1],
+      rapidIntervals: Array(12).fill(0),
+    } };
+  }
+  function patch(game) {
+    const { gameId, myRace, myToonHandle, opponent: { toonHandle, race } } = game;
+    return { gameId, myRace, myToonHandle, myDisplayName: "$owner", myPlaySignature: signature(128),
+      playSignatureSha256: "b".repeat(64), opponent: { toonHandle, race, playSignature: signature(79) } };
+  }
+
+  test("updates only stale evidence, once, without overwriting owner edits or touching details", async () => {
+    const game = sampleGame(10);
+    expect((await ingest("browser-token", [game])).status).toBe(202);
+    const userId = await userIdForClerk(harness.db, "clerk_user_browser");
+    const filter = { userId, gameId: game.gameId };
+    await harness.db.games.updateOne(filter, { $set: {
+      myBuild: "My saved build", "opponent.strategy": "Manual classification",
+      "opponent.playSignature": { version: 1, windowSec: 600, build: { milestones: [{ atSec: 0, name: "Beacon" }] } },
+      buildIntent: { status: "confirmed", note: "private" },
+    } });
+    const before = await harness.db.games.findOne(filter);
+    const details = await harness.db.gameDetails.findOne(filter);
+    const ids = [game.gameId];
+    expect((await stale("browser-token", ids)).body).toEqual({ existing: ids, staleFingerprints: ids });
+    expect((await exists("browser-token", { gameIds: ids })).body).toEqual({ existing: ids });
+    const fresh = patch(game);
+    const saved = await refresh("browser-token", [fresh]);
+    expect(saved.status).toBe(200);
+    expect(saved.headers["cache-control"]).toBe("no-store");
+    expect(saved.body).toEqual({ updated: 1 });
+    expect((await stale("browser-token", ids)).body).toEqual({ existing: ids, staleFingerprints: [] });
+    expect((await refresh("browser-token", [{ ...fresh, myDisplayName: "different" }])).body).toEqual({ updated: 0 });
+    expect(await harness.db.games.findOne(filter)).toEqual({
+      ...before, myDisplayName: fresh.myDisplayName, myPlaySignature: fresh.myPlaySignature,
+      playSignatureSha256: fresh.playSignatureSha256, opponent: { ...before.opponent, playSignature: fresh.opponent.playSignature },
+    });
+    expect(await harness.db.gameDetails.findOne(filter)).toEqual(details);
+  });
+
+  test("requires ownership, matching players, races and archived file, and never inserts or restores a game", async () => {
+    const game = sampleGame(11);
+    expect((await ingest("browser-token", [game])).status).toBe(202);
+    const userId = await userIdForClerk(harness.db, "clerk_user_browser");
+    const filter = { userId, gameId: game.gameId };
+    const fresh = patch(game);
+    expect((await refresh("other-browser-token", [fresh])).body).toEqual({ updated: 0 });
+    expect((await refresh("browser-token", [patch(sampleGame(12))])).body).toEqual({ updated: 0 });
+    expect(await harness.db.games.countDocuments({})).toBe(1);
+    for (const change of [{ myRace: "Zerg" }, { myToonHandle: "1-S2-1-333" },
+      { opponent: { ...fresh.opponent, toonHandle: "1-S2-1-444" } }]) {
+      expect((await refresh("browser-token", [{ ...fresh, ...change }])).body).toEqual({ updated: 0 });
+    }
+    for (const condition of [{ "replayFile.sha256": "a".repeat(64) }, { matchFormat: "team" }, { playerCount: 4 },
+      { isResumedFromReplay: true }, { excluded: true }, { _deletionPending: true }, { _deleted: true }]) {
+      await harness.db.games.updateOne(filter, { $set: condition });
+      expect((await refresh("browser-token", [fresh])).body).toEqual({ updated: 0 });
+      await harness.db.games.updateOne(filter, { $unset: condition });
+    }
+    expect((await harness.db.games.findOne(filter)).myPlaySignature).toBeUndefined();
+  });
+
+  test("rejects extra fields, inconsistent totals, oversized batches, duplicates and non-browser callers", async () => {
+    await ingest("browser-token", [sampleGame(13)]);
+    const userId = await userIdForClerk(harness.db, "clerk_user_browser");
+    const fresh = patch(sampleGame(13));
+    const deviceToken = await insertDeviceToken(harness.db, userId);
+    expect((await refresh(deviceToken, [fresh])).status).toBe(403);
+    const invalid = signature(100);
+    invalid.actions.flow[24] = 101;
+    for (const body of [[], [fresh, fresh], [{ ...fresh, userId }], [{ ...fresh, buildLog: [] }],
+      [{ ...fresh, myPlaySignature: invalid }], [{ ...fresh, opponent: { ...fresh.opponent, playSignature: invalid } }],
+      Array.from({ length: 9 }, (_, index) => patch(sampleGame(index)))]) {
+      expect((await refresh("browser-token", body)).status).toBe(400);
+    }
   });
 });

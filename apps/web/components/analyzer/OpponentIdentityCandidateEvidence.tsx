@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 
-import { Badge } from "@/components/ui";
+import { Badge, SegmentedControl } from "@/components/ui";
+import { formatNumber } from "@/lib/i18n/format";
 import type {
   BuildOrderMatchEvidence,
   ActionMatchEvidence,
@@ -10,25 +11,55 @@ import type {
   ControlGroupOpeningStep,
   IdentityCandidate,
 } from "./OpponentIdentityCandidates";
-import { formatNumber } from "@/lib/i18n/format";
-import styles from "./OpponentIdentityCandidates.module.css";
 
 /** Expandable, evidence-by-evidence explanation for one identity lead. */
 export function CandidateEvidenceDetails({
   id,
   candidate,
+  databaseTargetGames = candidate.sample.databaseTargetGames ?? 0,
   showReplayActions = false,
 }: {
   id: string;
   candidate: IdentityCandidate;
+  databaseTargetGames?: number;
   showReplayActions?: boolean;
 }) {
   const build = candidate.evidence.buildOrders;
   const control = candidate.evidence.controlGroups;
   const actions = candidate.evidence.actions;
+  const databaseOnly = candidate.source === "community";
+  const pooled = databaseOnly || Boolean(candidate.sample.databaseGames || databaseTargetGames);
+  const [section, setSection] = useState("all");
+  const hasActions = Boolean(showReplayActions || actions);
+  const visible = section === "actions" && !hasActions ? "all" : section;
   return (
     <div id={id} className="mt-4 border-t border-border pt-4">
-      <div className={`${styles.details} grid gap-3`}>
+      <SegmentedControl
+        label="Evidence to show"
+        value={visible}
+        onChange={setSection}
+        className="!rounded-xl sm:!rounded-full"
+        options={[
+          { value: "all", label: "All" },
+          { value: "groups", label: "Groups" },
+          ...(hasActions ? [{ value: "actions", label: "Actions" }] : []),
+          { value: "builds", label: "Builds" },
+        ]}
+      />
+      <p className="my-3 text-micro leading-relaxed text-text-muted">
+        Target is the barcode. Candidate is {candidate.name || "the selected opponent"}.
+        Logical groups and game actions come from the replay. Physical keystrokes,
+        keyboard layout, and custom key bindings are not recorded.
+      </p>
+      {pooled ? (
+        <p className="my-3 rounded-lg bg-bg-elevated p-3 text-micro leading-relaxed text-text-muted">
+          <strong className="text-text">Replay database contribution</strong>
+          {" · "}{finiteCount(databaseTargetGames)} of {finiteCount(candidate.sample.targetGames)} barcode games
+          {" · "}{finiteCount(candidate.sample.databaseGames ?? (databaseOnly ? candidate.sample.candidateGames : 0))} of {finiteCount(candidate.sample.candidateGames)} candidate games.
+          {" "}Pooled comparisons omit individual replay examples and uploader information.
+        </p>
+      ) : null}
+      {visible === "all" || visible === "builds" ? (
         <EvidenceDetailCard
           icon={<ListChecks className="h-4 w-4" aria-hidden />}
           title="Build-order pattern"
@@ -74,7 +105,9 @@ export function CandidateEvidenceDetails({
             </>
           ) : null}
         </EvidenceDetailCard>
+      ) : null}
 
+      {visible === "all" || visible === "groups" ? (
         <EvidenceDetailCard
           icon={<Keyboard className="h-4 w-4" aria-hidden />}
           title="Control-group habits"
@@ -95,14 +128,14 @@ export function CandidateEvidenceDetails({
                 : ""}
             </p>
           ) : null}
+          <SlotComparison evidence={control} />
           <MembershipComparison evidence={control} />
-          <OpeningComparison examples={control?.openingExamples} />
+          {!pooled ? <OpeningComparison examples={control?.openingExamples} /> : null}
           <DimensionComparison dimensions={control?.dimensions} title="Control-group measurements" />
         </EvidenceDetailCard>
-      </div>
+      ) : null}
 
-      {showReplayActions || actions ? (
-        <div className="mt-3">
+      {hasActions && (visible === "all" || visible === "actions") ? (
           <EvidenceDetailCard
             icon={<Activity className="h-4 w-4" aria-hidden />}
             title="Replay-action habits"
@@ -111,13 +144,7 @@ export function CandidateEvidenceDetails({
             <CameraComparison habits={actions?.cameraHabits} />
             <DimensionComparison dimensions={actions?.dimensions} title="Replay-action measurements" />
           </EvidenceDetailCard>
-        </div>
       ) : null}
-
-      <p className="mt-3 text-micro leading-relaxed text-text-dim">
-        Logical groups and game actions come from the replay. Physical keystrokes,
-        keyboard layout, and custom key bindings are not recorded.
-      </p>
 
       <div className="mt-3 flex flex-col gap-2 rounded-lg border border-border bg-bg-elevated/25 p-3 sm:flex-row sm:items-start sm:justify-between">
         <p className="text-caption leading-relaxed text-text-muted">
@@ -158,6 +185,48 @@ type DetailEvidence =
   | null
   | undefined;
 
+function SlotComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | null }) {
+  if (!evidence?.slotHabits?.length) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-micro leading-relaxed text-text-muted">
+        Games count any recorded use of a group. Recall share averages its proportion
+        of recalls in games with recall data. Commands show the most common decoded
+        actions within two seconds of recalling that group.
+      </p>
+      <div className="mt-2 rounded-lg border border-border">
+        <table className="w-full table-fixed text-left text-micro [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+          <caption className="border-b border-border bg-bg-elevated px-3 py-2 text-left font-semibold text-text">
+            Control-group recalls and follow-up commands
+          </caption>
+          <ComparisonHead label="Group" />
+          <tbody className="divide-y divide-border">
+            {evidence.slotHabits.slice(0, 10).map(slot => (
+              <tr key={slot.slot}>
+                <th scope="row" className="py-2 align-top font-semibold">{slot.slot}</th>
+                <SlotActivity games={slot.targetGames} share={slot.targetRecallShare} abilities={slot.targetAbilities} />
+                <SlotActivity games={slot.candidateGames} share={slot.candidateRecallShare} abilities={slot.candidateAbilities} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function SlotActivity({ games, share, abilities }: { games: number; share: number | null; abilities: string[] }) {
+  return (
+    <td className="py-2 text-right align-top tabular-nums text-text-muted">
+      <span className="block font-semibold text-text">
+        {Number.isFinite(share) ? `${formatPercent(share)} of recalls` : "No recall data"}
+      </span>
+      <span>{games} {games === 1 ? "game" : "games"}</span>
+      {abilities.length ? <span className="mt-1 block text-text">{abilities.join(", ")}</span> : null}
+    </td>
+  );
+}
+
 function MembershipComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | null }) {
   const samples = evidence?.membershipSamples;
   if (!samples) return null;
@@ -174,7 +243,7 @@ function MembershipComparison({ evidence }: { evidence?: ControlGroupMatchEviden
           : ""}
       </p>
       {habits.length ? (
-        <div className="mt-2 overflow-x-auto rounded-lg border border-border">
+        <EvidenceTableScroll label="Group membership comparison">
           <table className="w-full text-left text-micro">
             <caption className="border-b border-border bg-bg-elevated/30 px-3 py-2 text-left font-semibold text-text">
               Units and buildings assigned to groups
@@ -200,7 +269,7 @@ function MembershipComparison({ evidence }: { evidence?: ControlGroupMatchEviden
               ))}
             </tbody>
           </table>
-        </div>
+        </EvidenceTableScroll>
       ) : (
         <p className="mt-2 text-micro text-text-dim">No decoded assignment habits are available to display.</p>
       )}
@@ -230,10 +299,10 @@ function OpeningComparison({ examples }: { examples?: ControlGroupMatchEvidence[
   if (!examples) return null;
   return (
     <section className="mt-3 rounded-lg border border-border p-3" aria-label="Opening group examples">
-      <h5 className="text-micro font-semibold text-text">Opening group examples</h5>
+      <h6 className="text-micro font-semibold text-text">Opening group examples</h6>
       <p className="mt-1 text-micro leading-relaxed text-text-dim">
         Recorded assignments and recalls from the newest replay with decoded opening actions on each side.
-        These are individual game examples; repeated habits are summarized above.
+        These are individual game examples. Repeated habits are summarized above.
       </p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         <OpeningSequence label="Target opening" steps={examples.target} />
@@ -246,7 +315,7 @@ function OpeningComparison({ examples }: { examples?: ControlGroupMatchEvidence[
 function OpeningSequence({ label, steps }: { label: string; steps: ControlGroupOpeningStep[] }) {
   return (
     <div>
-      <h6 className="text-micro font-semibold text-text-muted">{label}</h6>
+      <p className="text-micro font-semibold text-text-muted">{label}</p>
       {steps.length ? (
         <ol className="mt-1 space-y-2 text-micro" aria-label={label}>
           {steps.slice(0, 12).map((step, index) => (
@@ -284,12 +353,12 @@ function CameraComparison({ habits }: { habits?: ActionMatchEvidence["cameraHabi
       <p className="text-micro leading-relaxed text-text-dim">
         Camera bookmark evidence: {finiteCount(habits.targetSamples)} target games ·{" "}
         {finiteCount(habits.candidateSamples)} candidate games. Slots 0–7 are replay
-        identifiers. A return to a saved position is inferred from camera movement;
+        identifiers. A return to a saved position is inferred from camera movement and
         it does not confirm a hotkey press or identify a physical key. Typical
         first times are medians across games where the bookmark was saved.
       </p>
       {habits.slots.length ? (
-        <div className="mt-2 overflow-x-auto rounded-lg border border-border">
+        <EvidenceTableScroll label="Camera slot comparison">
           <table className="w-full text-left text-micro">
             <caption className="border-b border-border bg-bg-elevated/30 px-3 py-2 text-left font-semibold text-text">
               Camera bookmark slots
@@ -311,7 +380,7 @@ function CameraComparison({ habits }: { habits?: ActionMatchEvidence["cameraHabi
               ))}
             </tbody>
           </table>
-        </div>
+        </EvidenceTableScroll>
       ) : (
         <p className="mt-2 text-micro text-text-dim">
           {habits.targetSamples || habits.candidateSamples
@@ -368,11 +437,11 @@ function EvidenceDetailCard({
 }) {
   const highlights = evidence?.highlights || [];
   return (
-    <section className="min-w-0 rounded-xl border border-border bg-bg-elevated/25 p-4">
+    <section className="mt-3 min-w-0 [overflow-wrap:anywhere] sm:rounded-xl sm:border sm:border-border sm:p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2 text-accent-cyan">
           {icon}
-          <h4 className="text-caption font-semibold text-text">{title}</h4>
+          <h5 className="text-caption font-semibold text-text">{title}</h5>
         </div>
         <span className="flex-none font-display text-body font-bold tabular-nums text-accent-cyan">
           {evidence ? formatPercent(evidence.score) : "—"}
@@ -423,6 +492,15 @@ function EvidenceDetailCard({
   );
 }
 
+function EvidenceTableScroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- arrow keys scroll the wide comparison table at small widths and high zoom.
+    <div role="region" aria-label={label} tabIndex={0} className="mt-3 overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      {children}
+    </div>
+  );
+}
+
 function DimensionComparison({
   dimensions,
   title,
@@ -433,7 +511,7 @@ function DimensionComparison({
   if (!dimensions?.length) return null;
 
   return (
-    <div className="mt-3 overflow-x-auto rounded-lg border border-border">
+    <EvidenceTableScroll label={`${title} comparison`}>
       <table className="w-full text-left text-micro">
         <caption className="border-b border-border bg-bg-elevated/30 px-3 py-2 text-left font-semibold text-text">
           {title}
@@ -467,7 +545,7 @@ function DimensionComparison({
           ))}
         </tbody>
       </table>
-    </div>
+    </EvidenceTableScroll>
   );
 }
 
@@ -481,7 +559,7 @@ function DimensionValue({ value, unit, samples }: {
   return (
     <>
       {available ? <span className="whitespace-nowrap">{formatDimensionValue(value, unit)}</span> : null}
-      <span className={`whitespace-nowrap ${available ? "mt-0.5 block text-[0.625rem] text-text-dim" : ""}`}>
+      <span className={`whitespace-nowrap ${available ? "mt-0.5 block text-micro text-text-dim" : ""}`}>
         {count === 0 ? "No samples" : `${count} ${count === 1 ? "game" : "games"}`}
       </span>
     </>
@@ -525,7 +603,13 @@ function friendlyCaveat(caveat: string): string {
     case "control_groups_only_no_build_match":
       return "Build-order evidence was unavailable for one side, so this lead relies on control-group habits.";
     case "single_target_replay":
-      return "Only one target replay contributed evidence; treat this lead as especially tentative.";
+      return "Only one target replay contributed evidence. Treat this lead as especially tentative.";
+    case "single_candidate_replay":
+      return "Only one candidate replay contributed evidence. Repeated games would show which habits persist.";
+    case "conflicting_habits":
+      return "Some habits differ substantially. Check the group assignments, camera bookmarks and action timing before relying on this lead.";
+    case "partial_mechanics":
+      return "Some input measurements are missing. Re-sync older replays from both profiles to improve coverage.";
     case "labels_only_build_evidence":
       return "Build similarity is based on shared strategy labels without comparable opening timings. Common strategies are weak identity evidence.";
     case "legacy_control_group_signature":
@@ -539,7 +623,7 @@ function friendlyCaveat(caveat: string): string {
     case "inconsistent_behavior":
       return "Behavior varies between the available games, reducing confidence in a consistent player pattern.";
     case "ambiguous_candidates":
-      return "Other candidates have similarly close patterns; these results do not distinguish one player clearly.";
+      return "Other candidates have similarly close patterns. The comparison does not distinguish one player clearly.";
     case "limited_candidate_search":
       return "The comparison reached a search limit, so another matching player may be outside the evidence examined.";
     default:

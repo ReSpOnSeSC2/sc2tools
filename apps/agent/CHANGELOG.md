@@ -2,6 +2,16 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.6
+
+### Added
+
+- The desktop app now measures replay habits for both players in a 1v1.
+  Barcode comparisons can use control groups, camera bookmarks, targeted
+  orders, selection speed and action timing across the replay database.
+  Choose **Settings → Maintenance → Re-sync replay library** to include
+  these measurements for older replays still on disk.
+
 ## 0.27.5
 
 ### Fixed

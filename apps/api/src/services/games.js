@@ -5,6 +5,8 @@ const { LIVE_GAME_MATCH, STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { withUpdatedAt } = require("../util/corpusUpdatedAt");
 const crypto = require("crypto");
 const { sanitizePlaySignature } = require("../validation/playSignature");
+const { enrichUploadedPlaySignature } = require("./opponentSignatureUpload");
+const { STALE_FINGERPRINT, fingerprintRefreshOperation } = require("./gameFingerprintRefresh");
 const { ObjectId } = require("mongodb");
 const { LIMITS, COLLECTIONS, INGEST_PROVENANCE } = require("../config/constants");
 const { expectedVersion, stampVersion } = require("../db/schemaVersioning");
@@ -102,6 +104,10 @@ const GAME_SLIM_FIELDS = new Set([
   "myMmrSource",
   "myLeagueId",
   "myToonHandle",
+  // Private matching fields, intentionally excluded from list projections.
+  "myDisplayName",
+  "myPlaySignature",
+  "playSignatureSha256",
   "top3Leaks",
   "groupsUsed",
   "cameraReturnsPerMin",
@@ -439,6 +445,7 @@ class GamesService {
     // re-uploads and must survive them; $setting the whole parent
     // object would erase the marker and retry Pulse misses forever.
     const slimSet = buildSlimSet(doc);
+    enrichUploadedPlaySignature(slimSet, heavy);
     applyAnalysisProvenance(slimSet, unset, options?.replaceAnalysis === true);
     const protectOpponentMmr = normalizeOpponentMmrProvenance(slimSet);
     if (
@@ -838,6 +845,32 @@ class GamesService {
       )
       .toArray();
     return rows.map((row) => String(row.gameId));
+  }
+
+  /** Signed-in browser opt-in only. The ordinary existence check remains
+   * covered by the userId/gameId index.
+   * @param {string} userId @param {string[]} gameIds */
+  async staleFingerprintIds(userId, gameIds) {
+    if (!gameIds.length) return [];
+    const rows = await this.db.games.find({
+      ...STALE_FINGERPRINT, userId, gameId: { $in: gameIds },
+      myToonHandle: { $type: "string" }, "opponent.pulseId": { $type: "string" },
+    }, { projection: { _id: 0, gameId: 1 }, maxTimeMS: 2000 }).toArray();
+    return rows.map((row) => String(row.gameId));
+  }
+
+  /** Metadata repair only. The caller validates the batch before dispatch.
+   * Keep owner deletion fences, revision and stats transactions intact.
+   * @param {string} userId @param {Record<string,any>[]} games */
+  async refreshFingerprints(userId, games) {
+    const owner = await this.gameStatsWrites.capture(userId);
+    const gameIds = games.map((game) => game.gameId);
+    const ops = games.map((game) => fingerprintRefreshOperation(userId, game));
+    const result = await gameWrite(this.userRevision, userId, () =>
+      this.gameStatsWrites.write(owner, (session) =>
+        this.db.games.bulkWrite(ops, { ...(session ? { session } : {}), ordered: true }),
+      { selection: { gameIds } }), (write) => write.modifiedCount > 0);
+    return result.modifiedCount;
   }
 
   /**
@@ -2032,6 +2065,11 @@ function normalizeSlimField(key, value) {
 
 /** @type {Array<[string, (value: unknown) => unknown]>} */
 const SLIM_FIELD_NORMALIZER_ENTRIES = [
+  ["myPlaySignature", sanitizePlaySignature],
+  ["myDisplayName", (value) => typeof value === "string" && value.trim() && value.length <= 80
+    && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : undefined],
+  ["playSignatureSha256", (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
+    ? value : undefined],
   ["spatial", sanitizeSpatial],
   ["top3Leaks", sanitizeTopLeakArray],
   ["groupsUsed", (value) => boundedInteger(value, 0, 10)],

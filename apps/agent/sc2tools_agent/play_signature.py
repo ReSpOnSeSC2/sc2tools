@@ -8,6 +8,7 @@ are deliberately labelled observations, never keystrokes or effective APM.
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any
@@ -25,6 +26,8 @@ def replay_phases(active_seconds: int):
 # intervals are observations too; they must not disappear from the cadence.
 INTERVAL_BOUNDS = (0.15, 0.35, 0.65, 1.5, 4.0)
 _GROUP_ACTIONS = ("set", "add", "recall", "stealSet", "stealAdd", "clear")
+# Row and column order for the v3 logical action transition matrix.
+_RECALL, _ASSIGN, _SELECT, _TARGET, _ORDER = range(5)
 
 
 def _names(event: Any) -> tuple[str, ...]:
@@ -160,6 +163,46 @@ def _top_counts(counts: Counter, limit: int) -> list[dict]:
     return [{"name": name, "count": min(99999, count)} for name, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]]
 
 
+class _Targeting:
+    """Point/unit orders and target updates are the replay's click proxy.
+
+    A same-frame command-manager repeat is not another target. Retain only
+    the gap distribution and coarse distance moved within rapid pairs, never
+    raw positions, target identities, or a claim about physical mouse input.
+    """
+
+    _DISTANCE_BOUNDS = (0, 0.5, 1.5, 4, 12)
+
+    def __init__(self) -> None:
+        self.counts = {"point": 0, "unit": 0, "updates": 0}
+        self.intervals = [0] * 6
+        self.distances = [0] * 6
+        self.last_time: float | None = None
+        self.last_point: tuple[float, float] | None = None
+
+    def observe(self, event: Any, sec: float, *, update: bool) -> None:
+        kind = getattr(event, "ability_type", None)
+        if kind not in ("TargetPoint", "TargetUnit"):
+            return
+        self.counts["point" if kind == "TargetPoint" else "unit"] += 1
+        self.counts["updates"] += int(update)
+        x, y = getattr(event, "x", None), getattr(event, "y", None)
+        point = (x, y) if all(type(n) in (float, int) and 0 <= n <= 4096 for n in (x, y)) else None
+        if self.last_time is not None:
+            gap = sec - self.last_time
+            _histogram_add(self.intervals, gap)
+            if 0 <= gap <= 0.35 + 1e-9 and point is not None and self.last_point is not None:
+                distance = math.dist(self.last_point, point)
+                self.distances[bisect_left(self._DISTANCE_BOUNDS, distance)] += 1
+        self.last_time, self.last_point = sec, point
+
+    def summary(self) -> dict | None:
+        total = self.counts["point"] + self.counts["unit"]
+        if not 0 < total <= 99999 or sum(self.intervals) != total - 1:
+            return None
+        return {**self.counts, "intervals": self.intervals, "burstDistances": self.distances}
+
+
 def extract_behavior_signature(
     replay: Any, *, opponent_pid: Any, game_length_sec: Any, whole_game: bool = False,
 ) -> dict:
@@ -197,6 +240,10 @@ def extract_behavior_signature(
     last_slot_recall: dict[int, float] = {}
     transitions: Counter = Counter()
     abilities: Counter = Counter()
+    targeting = _Targeting()
+    flow, rapid_intervals = [0] * 25, [0] * 12
+    previous_input: tuple[int, float] | None = None
+    ordered_inputs = True
     followups: dict[int, dict] = {}
     total_group_events = 0
 
@@ -212,6 +259,7 @@ def extract_behavior_signature(
         names = _names(event)
         action = control_group_action(event)
         cadence_event = False
+        input_kind = None
         if action is not None:
             slot = _slot(event)
             if slot is None:
@@ -237,6 +285,7 @@ def extract_behavior_signature(
             else:
                 pending_recall = None
             if action != "clear":
+                input_kind = _RECALL if action == "recall" else _ASSIGN
                 action_phase["controlGroups"] += 1
                 cadence_event = True
                 actions["events"] += 1
@@ -245,6 +294,7 @@ def extract_behavior_signature(
             # deltas nor active selection changes establish command attribution.
             pending_recall = None
             if getattr(event, "control_group", None) == 10:
+                input_kind = _SELECT
                 actions["selectionChanges"] += 1
                 action_phase["selectionChanges"] += 1
                 actions["events"] += 1
@@ -266,8 +316,14 @@ def extract_behavior_signature(
             cadence_event = True
         elif any(name.startswith("updatetarget") for name in names):
             # Updates do not carry a newly decoded command identity.
+            if not whole_game:
+                targeting.observe(event, sec, update=True)
+            if getattr(event, "ability_type", None) in ("TargetPoint", "TargetUnit"):
+                input_kind = _TARGET
             pending_recall = None
         elif "commandevent" in names or any(name in names for name in ("basiccommandevent", "targetpointcommandevent", "targetunitcommandevent", "datacommandevent")):
+            if not whole_game:
+                targeting.observe(event, sec, update=False)
             actions["commands"] += 1
             actions["events"] += 1
             action_phase["commands"] += 1
@@ -279,6 +335,7 @@ def extract_behavior_signature(
                 if whole_game:
                     action_phase["queuedCommands"] += 1
             target = {"None": "none", "TargetPoint": "point", "TargetUnit": "unit", "Data": "data"}.get(getattr(event, "ability_type", None))
+            input_kind = _TARGET if target in ("point", "unit") else _ORDER
             if target is not None:
                 actions["targetCommands"][target] += 1
             ability = _ability_name(event)
@@ -304,6 +361,20 @@ def extract_behavior_signature(
             if last_action is not None:
                 _histogram_add(intervals, sec - last_action)
             last_action = sec
+        # Unlike legacy cadence, count an update as a target observation,
+        # include active selections, and skip command-manager repeats. Pair
+        # only adjacent inputs so long pauses never imply an association.
+        if not whole_game and input_kind is not None:
+            if previous_input is not None:
+                gap = sec - previous_input[1]
+                if gap < 0:
+                    ordered_inputs = False
+                elif gap <= 2 + 1e-9:
+                    flow[5 * previous_input[0] + input_kind] += 1
+                    if gap <= 0.5 + 1e-9:
+                        # Normalize real-time gaps to Faster-speed game loops.
+                        rapid_intervals[round(gap * 22.4)] += 1
+            previous_input = (input_kind, sec)
 
     result: dict = {}
     # Never clip independent counts into mutually inconsistent evidence.
@@ -336,5 +407,11 @@ def extract_behavior_signature(
             actions["cameraIntervals"] = camera_intervals
         if abilities:
             actions["abilityUsage"] = _top_counts(abilities, 12)
+        target_summary = targeting.summary()
+        if target_summary:
+            actions["targeting"] = target_summary
+        if ordered_inputs and 0 < sum(flow) <= 99999 and (target_summary or not targeting.counts["updates"]):
+            actions["flow"] = flow
+            actions["rapidIntervals"] = rapid_intervals
         result["actions"] = actions
     return result

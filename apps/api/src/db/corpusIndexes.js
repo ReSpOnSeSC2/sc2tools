@@ -28,4 +28,24 @@ function startCorpusStampIndex(ctx, logger) {
   return { settled, status: name => name === CORPUS_UPDATED_AT_INDEX ? state : null };
 }
 
-module.exports = { CORPUS_UPDATED_AT_INDEX, startCorpusStampIndex };
+/** Both perspectives use a race prefix for indexing and a character lookup
+ * for the final comparison. These partial indexes do not delay server boot.
+ * @param {Pick<import('./connect').DbContext,'games'>} ctx
+ * @param {import('pino').Logger|null} logger
+ */
+async function startFingerprintIndexes(ctx, logger) {
+  const name = "games_fingerprint";
+  try {
+    await ctx.games.createIndexes([
+      { name: name + "_opponent", key: { "opponent.race": 1, "opponent.pulseId": 1, date: -1 },
+        partialFilterExpression: { "opponent.playSignature.version": { $exists: true } } },
+      { name: name + "_player", key: { myRace: 1, myToonHandle: 1, date: -1 },
+        partialFilterExpression: { "myPlaySignature.version": { $exists: true } } },
+    ], { timeoutMS: 0 });
+    logger?.info({ index: name }, "background_index_ready");
+  } catch {
+    logger?.warn({ index: name, code: "fingerprint_indexes_failed" }, "background_index_failed");
+  }
+}
+
+module.exports = { CORPUS_UPDATED_AT_INDEX, startCorpusStampIndex, startFingerprintIndexes };

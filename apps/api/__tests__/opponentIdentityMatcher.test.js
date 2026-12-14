@@ -801,6 +801,9 @@ function mockCursor(rows) {
     async toArray() {
       return rows.slice(0, limit);
     },
+    async *[Symbol.asyncIterator]() {
+      yield* rows.slice(0, limit);
+    },
   };
 }
 

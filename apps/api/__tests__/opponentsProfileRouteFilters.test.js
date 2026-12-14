@@ -43,7 +43,7 @@ describe("GET /opponents/:pulseId analyzer scope", () => {
 });
 
 describe("GET /opponents/:pulseId/identity-candidates", () => {
-  function makeRoute(findCandidates) {
+  function makeRoute(findCandidates, liveGameBroker) {
     const auth = (req, _res, next) => {
       req.auth = { userId: "identity-owner" };
       next();
@@ -52,6 +52,7 @@ describe("GET /opponents/:pulseId/identity-candidates", () => {
     app.use(buildOpponentsRouter({
       opponents: {},
       identityMatcher: { findCandidates },
+      liveGameBroker,
       auth,
     }));
     return app;
@@ -88,6 +89,24 @@ describe("GET /opponents/:pulseId/identity-candidates", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: { code: "not_found" } });
+  });
+
+  test("uses the caller's broker state and discards results if the match changes mid-request", async () => {
+    const game = { gameKey: "current", opponent: { toonHandle: "1-S2-1-1234" } };
+    const latest = jest.fn(() => game);
+    const findCandidates = jest.fn(async () => ({ status: "ready" }));
+    const isTrustedDeviceGame = jest.fn((owner, key) => latest(owner)?.gameKey === key);
+    const app = makeRoute(findCandidates, { latest, isTrustedDeviceGame });
+    const path = "/opponents/1-S2-1-1234/identity-candidates?live=1&userId=someone&race=Z";
+    expect((await request(app).get(path)).status).toBe(200);
+    expect(latest).toHaveBeenCalledWith("identity-owner");
+    expect(findCandidates).toHaveBeenCalledWith("identity-owner", "1-S2-1-1234", expect.objectContaining({ live: game }));
+    expect(isTrustedDeviceGame).toHaveBeenCalledWith("identity-owner", "current");
+    latest.mockReturnValueOnce(game).mockReturnValueOnce(game).mockReturnValueOnce({ gameKey: "next" });
+    expect((await request(app).get(path)).status).toBe(404);
+    isTrustedDeviceGame.mockReturnValueOnce(false);
+    expect((await request(app).get(path)).status).toBe(404);
+    expect(findCandidates).toHaveBeenCalledTimes(2);
   });
 
   test("fails closed when the matcher is not wired", async () => {

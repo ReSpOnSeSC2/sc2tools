@@ -23,6 +23,10 @@ from .play_signature import MAX_REPLAY_SECONDS, WINDOW_SEC, _clock, _histogram_a
 
 log = logging.getLogger(__name__)
 _CACHE_ATTRIBUTE = "_sc2tools_camera_signature_events"
+# Camera targets are encoded as 1/256 map units. Large position changes
+# capture screen-switching habits independently of bookmark usage. They
+# can also arise from minimap navigation or double-tapped control groups.
+_SCREEN_JUMP = 10 * 256
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +132,10 @@ def _summarize_camera_records(
     result: dict = {"activeSeconds": active_seconds, "events": 0, "saves": 0, "positionUpdates": 0,
                    "returns": 0, "slots": [], "saveOrder": [], "phases": phases}
     last_position = None
+    previous_update = None
+    last_jump: float | None = None
+    screen_jumps = 0
+    screen_intervals = [0] * 6
     last_return: tuple[int, float] | None = None
     last_slot_return: dict[int, float] = {}
     return_intervals = [0] * 6
@@ -164,6 +172,12 @@ def _summarize_camera_records(
             # A zoom/rotation update without target says nothing about a return.
             continue
         result["positionUpdates"] += 1
+        if not whole_game and previous_update is not None and math.dist(record.target, previous_update) >= _SCREEN_JUMP:
+            screen_jumps += 1
+            if last_jump is not None:
+                _histogram_add(screen_intervals, seconds - last_jump)
+            last_jump = seconds
+        previous_update = record.target
         if record.target == last_position:
             continue
         if whole_game and last_position is not None:
@@ -200,6 +214,9 @@ def _summarize_camera_records(
     if whole_game:
         for phase in phases:
             phase["slots"] = sorted(phase["slots"].values(), key=lambda slot: slot["slot"])
+    elif result["positionUpdates"] >= 2 and sum(screen_intervals) == max(0, screen_jumps - 1):
+        result["screenJumps"] = screen_jumps
+        result["screenIntervals"] = screen_intervals
     if any(return_intervals):
         result["returnIntervals"] = return_intervals
     if transitions:

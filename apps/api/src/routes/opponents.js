@@ -12,6 +12,7 @@ const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
  * @param {{
  *   opponents: import('../services/types').OpponentsService,
  *   identityMatcher?: import('../services/opponentIdentityMatcher').OpponentIdentityMatcherService,
+ *   liveGameBroker?: Pick<import('../services/liveGameBroker').LiveGameBroker, 'latest'|'isTrustedDeviceGame'>,
  *   auth: import('express').RequestHandler,
  *   pulseIntel?: import('../services/pulseOpponentIntel').PulseOpponentIntelService,
  *   resolvePulseCharacterId?: (userId: string, pulseId: string) => Promise<string|null|undefined>,
@@ -44,11 +45,9 @@ function buildOpponentsRouter(deps) {
     }
   });
 
-  // Private behavioral identity leads for an unresolved barcode. The matcher
-  // searches only this caller's own known opponents, hard-gates on race, and
-  // returns an explicit other/unknown probability alongside at most five
-  // candidates. Kept out of the main dossier response so ordinary profiles
-  // never pay for the bounded candidate scan.
+  // The barcode must be in the caller's history or active match. Search the
+  // same-race replay database in a separate request, returning at most five
+  // comparisons with an explicit unknown-player hypothesis.
   router.get(
     "/opponents/:pulseId/identity-candidates",
     async (req, res, next) => {
@@ -59,12 +58,19 @@ function buildOpponentsRouter(deps) {
           res.status(503).json({ error: { code: "feature_unavailable" } });
           return;
         }
+        const live = req.query.live === "1";
+        const current = live ? deps.liveGameBroker?.latest(auth.userId) : null;
+        const key = typeof current?.gameKey === "string" ? current.gameKey : null;
+        if (live && (!key || !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
+          res.status(404).json({ error: { code: "not_found" } });
+          return;
+        }
         const result = await deps.identityMatcher.findCandidates(
           auth.userId,
           String(req.params.pulseId),
-          { limit: parseLimit(req.query.limit) },
+          { limit: parseLimit(req.query.limit), ...(live ? { live: current ?? null } : {}) },
         );
-        if (!result) {
+        if (!result || (key && !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
           res.status(404).json({ error: { code: "not_found" } });
           return;
         }

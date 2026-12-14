@@ -9,6 +9,20 @@ const array = (items, maxItems, minItems = 0) => ({ type: "array", items, maxIte
 const count = integer(99999);
 const time = { type: "number", minimum: 0, maximum: 600 };
 const histogram = array(count, 6, 6);
+// Optional v3 additions. Existing v3 rows have no timing or distance
+// histograms for successive targets, so absence must survive round trips.
+const actionFields = {
+  pace: object({
+    apm: { type: "number", exclusiveMinimum: 0, maximum: 5000 },
+    source: { enum: ["sc2", "events"] },
+    spm: { type: "number", minimum: 0, maximum: 5000 },
+  }, ["apm", "source"]),
+  targeting: object({
+    point: count, unit: count, updates: count, intervals: histogram, burstDistances: histogram,
+  }, ["point", "unit", "updates", "intervals", "burstDistances"]),
+  flow: array(count, 25, 25),
+  rapidIntervals: array(count, 12, 12),
+};
 const unit = object({ name: { type: "string", minLength: 1, maxLength: 64, pattern: "\\S" }, count: integer(99999, 1) }, ["name", "count"]);
 const assignment = object({ atSec: time, action: { enum: ["set", "add", "stealSet", "stealAdd"] }, units: array(unit, 8, 1) }, ["atSec", "action", "units"]);
 const groupMembershipFields = {
@@ -19,6 +33,7 @@ const groupMembershipFields = {
 };
 const cameraSchema = object({
   activeSeconds: integer(600, 1), events: count, saves: count, positionUpdates: count, returns: count,
+  screenJumps: count, screenIntervals: histogram,
   slots: array(object({ slot: integer(7), saves: integer(9999, 1), firstSaveSec: time,
     returns: integer(9999), firstReturnSec: time, returnIntervals: histogram }, ["slot", "saves", "firstSaveSec", "returns"]), 8),
   phases: array(object({ startSec: { enum: [0, 120, 300] }, endSec: integer(600, 1), saves: count, returns: count }, ["startSec", "endSec", "saves", "returns"]), 3),
@@ -30,9 +45,64 @@ const cameraSchema = object({
 const unique = (values, key) => new Set(values.map(key)).size === values.length;
 /** @param {any[]} values @returns {boolean} */
 const validTypes = (values) => unique(values, (row) => row.name);
+/** @param {number[]} counts */
+const total = (counts) => counts.reduce((sum, value) => sum + value, 0);
+
+/**
+ * The targeting stream extends the full point/unit orders with target
+ * updates. Repeated commands carry no target of their own. Only two
+ * adjacent observations within 350 ms can contribute a burst distance.
+ * @param {any} actions
+ */
+function validTargeting(actions) {
+  const targets = actions?.targeting;
+  if (!targets) return true;
+  const orders = actions.targetCommands;
+  const size = targets.point + targets.unit;
+  return !!orders && size > 0 && size <= 99999
+    && orders.point <= targets.point && orders.unit <= targets.unit
+    && orders.point + orders.unit + targets.updates === size
+    && orders.none + orders.point + orders.unit + orders.data <= actions.commands - actions.repeatCommands
+    && total(targets.intervals) === size - 1
+    && total(targets.burstDistances) <= targets.intervals[0] + targets.intervals[1];
+}
+
+/**
+ * No input may contribute to more than one outgoing or incoming pair.
+ * The matrix excludes cameras and repetitions, and counts updates only
+ * once. Each rapid gap must also be present in the two-second matrix.
+ * @param {any} actions
+ * @param {any} control
+ */
+function validFlow(actions, control) {
+  if (!actions?.flow && !actions?.rapidIntervals) return true;
+  const { flow, rapidIntervals, targeting, commands, repeatCommands, selectionChanges } = actions;
+  if (!flow || !rapidIntervals) return false;
+  const pairs = total(flow);
+  const inputs = actions.events - actions.cameraMoves - repeatCommands + (targeting?.updates || 0);
+  if (!pairs || pairs > 99999 || pairs >= inputs || total(rapidIntervals) > pairs) return false;
+  const groups = actions.events - actions.cameraMoves - commands - selectionChanges;
+  const recalls = control ? total(control.slots.map((/** @type {any} */ slot) => slot.recall)) : 0;
+  if (control && groups !== recalls
+    + total(control.slots.map((/** @type {any} */ slot) => slot.set + slot.add))) return false;
+  const aimed = targeting ? targeting.point + targeting.unit
+    : (actions.targetCommands?.point || 0) + (actions.targetCommands?.unit || 0);
+  const other = commands - repeatCommands + (targeting?.updates || 0) - aimed;
+  const bounds = [control ? recalls : groups, groups - recalls, selectionChanges, aimed, other];
+  const incoming = [0, 0, 0, 0, 0];
+  const outgoing = [0, 0, 0, 0, 0];
+  for (let i = 0; i < flow.length; i += 1) {
+    outgoing[Math.floor(i / 5)] += flow[i];
+    incoming[i % 5] += flow[i];
+  }
+  return [incoming, outgoing].every((counts) =>
+    counts[0] + counts[1] <= groups && bounds.every((max, i) => counts[i] <= max));
+}
+
 /** @param {Record<string, any>} signature @returns {boolean} */
 function validV3Semantics(signature) {
   const control = signature.controlGroups;
+  if (!validTargeting(signature.actions) || !validFlow(signature.actions, control)) return false;
   if (control) {
     const coverage = control.membershipCoverage;
     const assignments = control.unitAssignments || [];
@@ -58,9 +128,17 @@ function validV3Semantics(signature) {
       if (row.slots[0] >= row.slots[1] || row.firstAtSec > control.activeSeconds || !validTypes(row.unitTypes)) return false;
     }
   }
-  const camera = signature.camera;
-  if (!camera) return true;
-  if (camera.activeSeconds > signature.windowSec || camera.events < camera.saves + camera.positionUpdates
+  return !signature.camera || validCamera(signature.camera, signature.windowSec);
+}
+
+/** @param {any} camera @param {number} windowSec */
+function validCamera(camera, windowSec) {
+  if (camera.screenJumps !== undefined || camera.screenIntervals !== undefined) {
+    if (camera.screenJumps === undefined || !camera.screenIntervals || camera.positionUpdates < 2
+      || camera.screenJumps >= camera.positionUpdates
+      || total(camera.screenIntervals) !== Math.max(0, camera.screenJumps - 1)) return false;
+  }
+  if (camera.activeSeconds > windowSec || camera.events < camera.saves + camera.positionUpdates
     || camera.returns > camera.positionUpdates || !unique(camera.slots, (row) => row.slot)
     || camera.slots.reduce((/** @type {number} */ sum, /** @type {any} */ row) => sum + row.saves, 0) !== camera.saves
     || camera.slots.reduce((/** @type {number} */ sum, /** @type {any} */ row) => sum + row.returns, 0) !== camera.returns
@@ -87,4 +165,4 @@ function validV3Semantics(signature) {
   return true;
 }
 
-module.exports = { groupMembershipFields, cameraSchema, validV3Semantics };
+module.exports = { actionFields, groupMembershipFields, cameraSchema, validV3Semantics };

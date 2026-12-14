@@ -34,6 +34,12 @@ export type IdentityMatchTarget = {
   membershipGames?: number;
   cameraGames?: number;
   actionGames?: number;
+  paceGames?: number;
+  targetingGames?: number;
+  screenGames?: number;
+  flowGames?: number;
+  /** Additional barcode observations from the replay database. */
+  communityGames?: number;
   signatureVersion?: number;
   evidenceMode?: EvidenceMode;
   matchup?: string | null;
@@ -76,6 +82,16 @@ export type BehavioralEvidence = {
 
 export type ControlGroupMatchEvidence = BehavioralEvidence & {
   matchedSlots: number[];
+  slotHabits?: Array<{
+    slot: number;
+    targetGames: number;
+    candidateGames: number;
+    /** Average per-replay share. Null means there were no decoded recalls. */
+    targetRecallShare: number | null;
+    candidateRecallShare: number | null;
+    targetAbilities: string[];
+    candidateAbilities: string[];
+  }>;
   advancedSamples?: { target: number; candidate: number };
   membershipSamples?: { target: number; candidate: number };
   membershipHabits?: Array<{
@@ -120,7 +136,11 @@ export type ActionMatchEvidence = BehavioralEvidence & {
 };
 
 export type IdentityCandidate = {
+  source?: "history" | "community";
+  /** A database match may lack a public community page. */
+  communityProfileAvailable?: boolean;
   rank: number;
+  rankScore?: number;
   pulseId: string;
   pulseCharacterId: string | null;
   name: string;
@@ -139,6 +159,8 @@ export type IdentityCandidate = {
     candidateGames: number;
     targetEvidenceGames: number;
     candidateEvidenceGames: number;
+    databaseGames?: number;
+    databaseTargetGames?: number;
   };
   evidence: {
     coverage: number;
@@ -163,6 +185,12 @@ export type OpponentIdentityCandidatesResponse = {
   otherLikelihood: number;
   scope: {
     source: string;
+    community?: {
+      status: "searched" | "unavailable";
+      profiles: number;
+      compared: number;
+      games: number;
+    };
     searchedOpponents: number;
     searchedGames: number;
     truncated: boolean;
@@ -171,6 +199,8 @@ export type OpponentIdentityCandidatesResponse = {
   assessment?: {
     status: "insufficient" | "ambiguous" | "lead";
     reason: string;
+    /** Gap between the two highest ranking scores. */
+    gap?: number | null;
   };
 };
 

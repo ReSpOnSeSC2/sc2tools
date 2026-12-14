@@ -112,6 +112,24 @@ it("provides one page heading and a sticky section navigation without a duplicat
   expect(within(screen.getByRole("navigation", { name: "Dossier sections" })).getByRole("link", { name: "Brief" }).getAttribute("aria-current")).toBe("true");
   expect(screen.queryByRole("link", { name: "All opponents" })).toBeNull();
   expect(screen.queryByText(/Build tendencies/)).toBeNull();
+  expect(screen.queryByRole("link", { name: "Compare barcode fingerprint" })).toBeNull();
+});
+
+it("exposes a fingerprint jump for unresolved barcodes even with a Pulse ID", () => {
+  harness.api.mockImplementation((path: string | null) => path?.startsWith("/v1/opponents/target?")
+    ? { data: { ...profile, name: "IIIIIlllll", mmr: 4100 }, isLoading: false, mutate: harness.retry } : { data: undefined });
+  render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  const jump = screen.getByRole("link", { name: "Compare barcode fingerprint" });
+  expect(jump.getAttribute("href")).toBe("#dossier-identity");
+  expect(screen.getByText("Identity & data quality").closest("details")?.open).toBe(true);
+});
+
+it("opens the identity section on a direct scouting link after profile load", async () => {
+  window.history.replaceState(null, "", "/app/opponents/target#dossier-identity");
+  const view = render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  expect(screen.getByText("Identity & data quality").closest("details")?.open).toBe(true);
+  expect(document.activeElement).toBe(view.container.querySelector("#dossier-identity"));
 });
 it("shows busy analysis retries and distinguishes a missing history record", () => {
   harness.retry.mockResolvedValue(undefined);

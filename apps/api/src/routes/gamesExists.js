@@ -22,6 +22,7 @@
 const rateLimitModule = require("express-rate-limit");
 const { BoundedRateLimitStore } = require("../middleware/boundedRateLimitStore");
 const { validateGamesExistsRequest } = require("../validation/gamesExists");
+const { validFingerprintRefresh } = require("../services/gameFingerprintRefresh");
 const { LIMITS } = require("../config/constants");
 
 const rateLimit = /** @type {any} */ (rateLimitModule).default || rateLimitModule;
@@ -33,7 +34,7 @@ const GAMES_EXISTS_MAX_PER_WINDOW = 60;
 const GAMES_EXISTS_LIMITER_MAX_KEYS = 4096;
 
 /**
- * @typedef {{ existingGameIds(userId: string, gameIds: string[]): Promise<string[]> }} ExistingGamesLookup
+ * @typedef {Pick<import("../services/types").GamesService, "existingGameIds"|"staleFingerprintIds"|"refreshFingerprints">} ExistingGamesLookup
  */
 
 /**
@@ -48,7 +49,8 @@ const GAMES_EXISTS_LIMITER_MAX_KEYS = 4096;
  * @param {{ games: ExistingGamesLookup }} deps
  */
 function registerGamesExistsRoute(router, deps) {
-  const limiter = rateLimit({
+  /** @param {string} purpose */
+  const limiter = (purpose) => rateLimit({
     windowMs: GAMES_EXISTS_WINDOW_MS,
     max: GAMES_EXISTS_MAX_PER_WINDOW,
     standardHeaders: true,
@@ -56,18 +58,29 @@ function registerGamesExistsRoute(router, deps) {
     store: new BoundedRateLimitStore({ maxEntries: GAMES_EXISTS_LIMITER_MAX_KEYS }),
     // Internal account UUID (never a credential); IP only as a fallback.
     keyGenerator: (/** @type {import('express').Request} */ req) =>
-      `games-exists:${req.auth?.userId || req.ip || "anon"}`,
+      `games-${purpose}:${req.auth?.userId || req.ip || "anon"}`,
     message: { error: { code: "rate_limited", message: "rate_limited" } },
   });
   router.post(
     "/games/exists",
     noStore,
     requireClerkSession,
-    limiter,
+    limiter("exists"),
     (req, res, next) => {
       handleGamesExists(req, res, deps.games).catch(next);
     },
   );
+  // A separate limit prevents optional metadata repair affecting ordinary
+  // dedupe checks or consuming a user's new replay upload budget.
+  router.post("/games/fingerprints", noStore, requireClerkSession, limiter("fingerprints"),
+    (req, res, next) => {
+      if (!req.auth || !deps.games.refreshFingerprints) return res.sendStatus(404);
+      if (!validFingerprintRefresh(req.body)) {
+        return res.status(400).json({ error: { code: "invalid_fingerprints" } });
+      }
+      deps.games.refreshFingerprints(req.auth.userId, req.body.games)
+        .then((updated) => res.status(200).json({ updated })).catch(next);
+    });
 }
 
 /**
@@ -119,7 +132,15 @@ async function handleGamesExists(req, res, games) {
   }
   const requested = Array.from(new Set(validation.value.gameIds));
   const found = new Set(await games.existingGameIds(auth.userId, requested));
-  res.status(200).json({ existing: requested.filter((id) => found.has(id)) });
+  const existing = requested.filter((id) => found.has(id));
+  if (req.query.fingerprints === "1" && games.staleFingerprintIds && existing.length) {
+    // A failed metadata lookup must never cause existing replays to be
+    // uploaded in full. Older callers retain the exact original response.
+    const staleFingerprints = await games.staleFingerprintIds(auth.userId, existing).catch(() => []);
+    res.status(200).json({ existing, staleFingerprints });
+    return;
+  }
+  res.status(200).json({ existing });
 }
 
 module.exports = {

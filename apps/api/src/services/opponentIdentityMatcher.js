@@ -1,6 +1,8 @@
 "use strict";
 
-const { STATS_GAME_MATCH } = require("../util/gameVisibility");
+const { regionFromToonHandle } = require("../util/regionFromToonHandle");
+const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames } = require("./communityFingerprints");
+const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 
 const { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera, hasIncompatibleLegacySteals } = require("./opponentBehavior");
 const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIntentShape");
@@ -30,6 +32,10 @@ const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIn
  *   advancedControlGroupGames: number,
  *   membershipGames: number,
  *   cameraGames: number,
+ *   paceGames: number,
+ *   targetingGames: number,
+ *   screenGames: number,
+ *   flowGames: number,
  *   signatureVersion: number,
  *   evidenceMode: string,
  * }} EvidenceSummary
@@ -41,10 +47,10 @@ const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIn
  *
  * Scope and privacy
  * -----------------
- * Candidate names come only from the signed-in user's own ``opponents`` and
- * ``games`` rows. Behavioral deanonymization is sensitive; this service never
- * searches another user's plaintext opponent history and never powers the
- * public community profile.
+ * Only the signed-in user's own unresolved opponents can be queried.
+ * The same-race search uses both player positions across the database,
+ * including single observations. Only aggregated results are returned.
+ * Neither a shared replay nor contributor details can appear in a lead.
  *
  * Evidence
  * --------
@@ -73,14 +79,22 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v3";
+const METHODOLOGY_VERSION = "behavior_match_v4";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
+// Keep legacy evidence coverage comparable across upgrades. Ranking gives
+// much less weight to matchup-specific openings than to repeatable inputs.
 /** @type {Readonly<Record<string, number>>} */
-const COMPONENT_WEIGHTS = Object.freeze({
+const COVERAGE_WEIGHTS = Object.freeze({
   buildOrders: 0.20,
   controlGroups: 0.55,
   actions: 0.25,
+});
+/** @type {Readonly<Record<string, number>>} */
+const COMPONENT_WEIGHTS = Object.freeze({
+  buildOrders: 0.05,
+  controlGroups: 0.55,
+  actions: 0.40,
 });
 
 /** @type {Readonly<Record<RaceCode, string>>} */
@@ -88,7 +102,7 @@ const RACE_NAMES = Object.freeze({ P: "Protoss", T: "Terran", Z: "Zerg" });
 
 class OpponentIdentityMatcherService {
   /**
-   * @param {{opponents: import('mongodb').Collection, games: import('mongodb').Collection}} db
+   * @param {{opponents: import('mongodb').Collection, games: import('mongodb').Collection, communityReports?: import('mongodb').Collection}} db
    * @param {{
    *   now?: () => Date,
    *   logger?: any,
@@ -98,6 +112,9 @@ class OpponentIdentityMatcherService {
    */
   constructor(db, opts = {}) {
     this.db = db;
+    this.community = db.communityReports
+      ? new CommunityFingerprints({ games: db.games, communityReports: db.communityReports }, isBarcodeLikeName)
+      : null;
     this.now = typeof opts.now === "function" ? opts.now : () => new Date();
     this.logger = opts.logger || null;
     this.pulseLinks = opts.pulseLinks || null;
@@ -109,17 +126,29 @@ class OpponentIdentityMatcherService {
   /**
    * @param {string} userId
    * @param {string} pulseId
-   * @param {{limit?: number}} [opts]
+   * @param {{limit?: number, live?: LooseRecord|null}} [opts]
    * @returns {Promise<Record<string, any>|null>}
    */
   async findCandidates(userId, pulseId, opts = {}) {
-    const cleanPulseId = cleanString(pulseId);
-    if (!cleanPulseId) return null;
+    const requestId = cleanString(pulseId);
+    if (!requestId) return null;
     const limit = clampResultLimit(opts.limit);
-    const targetDoc = await this.db.opponents.findOne(
+    const live = opts.live;
+    const cleanPulseId = live === undefined ? requestId : await resolveLiveTarget(this.db.games, live, requestId);
+    if (!cleanPulseId) return null;
+    const liveCharacter = live && requestId.startsWith("pulse-") ? requestId.slice(6) : null;
+    const stored = await this.db.opponents.findOne(
       { userId, pulseId: cleanPulseId },
       { projection: IDENTITY_DOCUMENT_PROJECTION },
     );
+    if (liveCharacter && stored?.pulseCharacterId && stored.pulseCharacterId !== liveCharacter) return null;
+    const targetDoc = live ? {
+      ...stored, pulseId: cleanPulseId, race: live.opponent.race,
+      pulseCharacterId: liveCharacter || stored?.pulseCharacterId,
+      displayNameSample: live.opponent.name,
+      revealedName: readableName(stored?.revealedName) || readableName(live.opponent.revealedName)
+        || readableName(stored?.displayNameSample),
+    } : stored;
     if (!targetDoc) return null;
 
     const eligibility = identityEligibility(targetDoc);
@@ -143,20 +172,20 @@ class OpponentIdentityMatcherService {
     };
     if (!eligibility.eligible) return base;
 
-    const allTargetGames = await this._targetGames(userId, targetDoc);
-    // The newest replay is authoritative for race. Opponent aggregates store
+    const allTargetGames = distinctGames(await this._targetGames(userId, targetDoc));
+    // A current game takes precedence, then the newest replay. Aggregates store
     // only one last-known race, so preferring that row would contaminate a
     // race-switching/Random player's signature with games from another race.
     const replayRace = allTargetGames
       .map((game) => canonicalRace(game?.opponent?.race))
       .find(Boolean) || null;
-    const targetRace = replayRace || canonicalRace(targetDoc.race);
-    const targetGames = replayRace
-      ? allTargetGames.filter(
-          (game) => canonicalRace(game?.opponent?.race) === targetRace,
-        )
-      : allTargetGames;
+    const targetRace = canonicalRace(live?.opponent?.race)
+      || replayRace || (allTargetGames.length ? null : canonicalRace(targetDoc.race));
+    const targetGames = allTargetGames.filter(
+      (game) => targetRace && canonicalRace(game?.opponent?.race) === targetRace,
+    );
     const target = targetSummary(targetDoc, targetGames, targetRace);
+    if (liveCharacter) target.livePulseCharacterId = liveCharacter;
     if (!targetRace) {
       return {
         ...base,
@@ -169,16 +198,23 @@ class OpponentIdentityMatcherService {
       };
     }
 
-    const targetEvidence = summarizeEvidence(targetGames);
-    if (targetEvidence.buildGames === 0 && targetEvidence.controlGroupGames === 0 && targetEvidence.actionGames === 0) {
+    const shared = await this._communitySearch(targetRace, cleanPulseId, targetGames);
+    const pooledTarget = poolGames(targetGames, shared?.pooled || []);
+    const combined = pooledTarget.games;
+    const targetEvidence = summarizeEvidence(combined);
+    target.communityGames = pooledTarget.additional;
+    const community = shared ? { status: shared.status, profiles: shared.profiles,
+      compared: 0, games: shared.games } : null;
+    const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
+    if (!targetEvidence.buildGames && !targetEvidence.controlGroupGames && !targetEvidence.actionGames) {
       return {
         ...base,
         status: "insufficient_data",
+        scope: { ...base.scope, source, ...(community ? { community } : {}) },
         target: { ...target, ...targetEvidence },
         insufficiency: {
           code: "target_signature_missing",
-          message:
-            "Re-sync this replay to extract build and control-group evidence.",
+          message: "Run a full Re-sync with the latest desktop app to extract this opponent’s replay habits.",
         },
       };
     }
@@ -188,7 +224,7 @@ class OpponentIdentityMatcherService {
       targetDoc,
     );
     const links = await this._candidateLinks(
-      [...candidateDocsResult.documents, targetDoc],
+      [...candidateDocsResult.documents, targetDoc, ...(shared?.candidates || [])],
     );
     const groups = buildCandidateGroups(
       candidateDocsResult.documents,
@@ -196,62 +232,66 @@ class OpponentIdentityMatcherService {
       links,
       targetRace,
     );
-    if (groups.length === 0) {
-      return {
-        ...base,
-        status: "no_candidates",
-        target: { ...target, ...targetEvidence },
-        insufficiency: {
-          code: "known_same_race_profiles_missing",
-          message: `No readable ${RACE_NAMES[targetRace]} profiles are available in your replay history yet.`,
-        },
-        scope: {
-          ...base.scope,
-          searchedOpponents: 0,
-          truncated: candidateDocsResult.truncated,
-        },
-      };
-    }
-
     const scan = await this._candidateGames(userId, targetRace, groups);
     const comparableGroups = groups.filter((group) => group.games.length > 0);
-    const targetFacingRace = canonicalRace(targetGames[0]?.myRace);
+    const targetFacingRace = live ? canonicalRace(live.user?.race) : canonicalRace(targetGames[0]?.myRace);
+    const merged = mergeProfiles(groups, shared?.candidates || [], combined, targetDoc, links, targetRace, shared?.faced);
     /** @type {Array<Record<string, any>>} */
     const scored = [];
-    for (const group of comparableGroups) {
-      const score = scoreCandidate(
-        targetGames,
-        group.games,
-        targetFacingRace,
-      );
-      if (!score || score.patternMatch < MIN_CREDIBLE_PATTERN_MATCH) continue;
-      scored.push({
-        ...publicCandidateIdentity(group),
-        ...score,
-      });
+    const targetKeys = new Set();
+    distinctGames(combined, targetKeys);
+    for (const [index, { group, database, owned }] of merged.entries()) {
+      // Yield between CPU-heavy comparisons on large personal histories.
+      if (index && index % 16 === 0) await new Promise((resolve) => setImmediate(resolve));
+      const history = distinctGames(group.games, new Set(targetKeys));
+      const extra = distinctGames(database, new Set(targetKeys));
+      const pooled = poolGames(history, extra);
+      if (!pooled.games.length) continue;
+      const score = scoreCandidate(combined, pooled.games, targetFacingRace);
+      if (!score) continue;
+      if (community && database.length) community.compared++;
+      if (score.patternMatch < MIN_CREDIBLE_PATTERN_MATCH) continue;
+      score.sample.databaseGames = pooled.additional;
+      score.sample.databaseTargetGames = target.communityGames;
+      if ((pooled.usedDatabase || pooledTarget.usedDatabase) && score.evidence.controlGroups) {
+        delete score.evidence.controlGroups.openingExamples;
+      }
+      const identity = publicCandidateIdentity(group);
+      if (!owned) {
+        identity.pulseCharacterId = null;
+        identity.gamesInProfile = score.sample.candidateGames;
+      }
+      scored.push({ source: owned ? "history" : "community", ...identity, ...score });
     }
+    const scope = {
+      source, searchedOpponents: comparableGroups.length, searchedGames: scan.games,
+      truncated: candidateDocsResult.truncated || scan.truncated,
+      ...(community ? { community } : {}),
+    };
 
     if (scored.length === 0) {
       return {
         ...base,
         status: "no_candidates",
         target: { ...target, ...targetEvidence },
-        insufficiency: {
+        insufficiency: !groups.length && !community?.compared ? {
+          code: "known_same_race_profiles_missing",
+          message: `No readable ${RACE_NAMES[targetRace]} profiles are available in the searched history yet.`,
+        } : {
           code: "comparable_evidence_missing",
           message:
             "Known same-race opponents exist, but none has enough comparable replay evidence yet.",
         },
-        scope: {
-          source: "your_replay_history",
-          searchedOpponents: comparableGroups.length,
-          searchedGames: scan.games,
-          truncated: candidateDocsResult.truncated || scan.truncated,
-        },
+        scope,
       };
     }
 
     scored.sort(candidateSort);
-    const assessment = assessCandidates(scored, candidateDocsResult.truncated || scan.truncated);
+    const assessment = assessCandidates(scored, scope.truncated || shared?.status === "unavailable");
+    if (shared?.status === "unavailable" && assessment.status === "lead") {
+      assessment.status = "insufficient";
+      assessment.reason = "Only your history was compared. Retry the database search before relying on a lead.";
+    }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
     const top = scored.slice(0, limit).map((candidate, index) => ({
@@ -285,13 +325,21 @@ class OpponentIdentityMatcherService {
       // Known candidates below the visible top five. Kept separate from the
       // explicit unknown hypothesis so the probability display is auditable.
       otherLikelihood: round4(clamp01(hiddenCandidateMass)),
-      scope: {
-        source: "your_replay_history",
-        searchedOpponents: comparableGroups.length,
-        searchedGames: scan.games,
-        truncated: candidateDocsResult.truncated || scan.truncated,
-      },
+      scope,
     };
+  }
+
+  /** @param {RaceCode} race @param {string} pulseId @param {LooseRecord[]} games */
+  async _communitySearch(race, pulseId, games) {
+    if (!this.community) return null;
+    try {
+      const result = await this.community.search(raceVariants(race), pulseId, games);
+      return result ? { status: "searched", ...result } : null;
+    } catch {
+      // No private query inputs, contributor IDs or names in operational logs.
+      this.logger?.warn?.({ race }, "opponent_fingerprint_community_unavailable");
+      return { status: "unavailable", profiles: 0, games: 0, candidates: [], pooled: [], faced: new Set() };
+    }
   }
 
   /**
@@ -306,7 +354,7 @@ class OpponentIdentityMatcherService {
       .find(
         {
           userId,
-          ...STATS_GAME_MATCH, isResumedFromReplay: { $ne: true },
+          ...MATCHABLE_GAME,
           $or: identity,
         },
         { projection: MATCH_GAME_PROJECTION },
@@ -399,20 +447,22 @@ class OpponentIdentityMatcherService {
       });
     }
     if (identityClauses.length === 0) return { games: 0, truncated: false };
-    const rows = await this.db.games
+    const rows = this.db.games
       .find(
         {
           userId,
-          ...STATS_GAME_MATCH, isResumedFromReplay: { $ne: true },
+          ...MATCHABLE_GAME,
           "opponent.race": { $in: raceVariants(race) },
           $or: identityClauses,
         },
         { projection: MATCH_GAME_PROJECTION },
       )
       .sort({ date: -1 })
-      .limit(CANDIDATE_GAME_SCAN_LIMIT + 1)
-      .toArray();
-    for (const game of rows.slice(0, CANDIDATE_GAME_SCAN_LIMIT)) {
+      .limit(CANDIDATE_GAME_SCAN_LIMIT + 1);
+    let games = 0;
+    for await (const game of rows) {
+      if (games === CANDIDATE_GAME_SCAN_LIMIT) return { games, truncated: true };
+      games++;
       const charId = cleanString(game?.opponent?.pulseCharacterId);
       const candidatePulseId = cleanString(game?.opponent?.pulseId);
       const group = (charId && byCharacter.get(charId))
@@ -420,10 +470,7 @@ class OpponentIdentityMatcherService {
       if (!group || group.games.length >= GAMES_PER_CANDIDATE_LIMIT) continue;
       group.games.push(game);
     }
-    return {
-      games: Math.min(rows.length, CANDIDATE_GAME_SCAN_LIMIT),
-      truncated: rows.length > CANDIDATE_GAME_SCAN_LIMIT,
-    };
+    return { games, truncated: false };
   }
 }
 
@@ -442,9 +489,40 @@ const IDENTITY_DOCUMENT_PROJECTION = Object.freeze({
   lastSeen: 1,
 });
 
+/** Prefer an exact toon. Current desktop builds can instead supply a Pulse
+ * search result. Even the highest search score is provisional. Require
+ * independent replay evidence for the character, spelling, race and region.
+ * @param {import("mongodb").Collection} games
+ * @param {LooseRecord|null} live @param {string} requestId @returns {Promise<string|null>} */
+async function resolveLiveTarget(games, live, requestId) {
+  const race = canonicalRace(live?.opponent?.race);
+  if (!live || !race || !cleanString(live.gameKey) || live.synthetic || live.isReplay || live.isObserver
+    || !["match_loading", "match_started", "match_in_progress"].includes(live.phase)
+    || !isBarcodeLikeName(live.opponent.name) || readableName(live.opponent.revealedName)) return null;
+  if (live.players != null && (!Array.isArray(live.players) || live.players.length !== 2
+    || live.players.some((/** @type {LooseRecord} */ p) => p?.type !== "user"))) return null;
+  const { toonHandle, profile, name } = live.opponent;
+  if (toonHandle) return /^\d+-S2-\d+-\d+$/.test(requestId) && toonHandle === requestId ? requestId : null;
+  if (!/^pulse-[1-9]\d{0,19}$/.test(requestId) || profile?.confidence !== 1
+    || !Number.isSafeInteger(profile.pulse_character_id) || requestId.slice(6) !== String(profile.pulse_character_id)
+    || cleanString(profile.battle_tag)?.split("#")[0] !== name
+    || (profile.top_race && canonicalRace(profile.top_race) !== race)) return null;
+  const region = profile.region === "US" ? "NA" : profile.region;
+  if (!["NA", "EU", "KR", "CN"].includes(region)) return null;
+  const ids = await games.distinct("opponent.pulseId", {
+    ...MATCHABLE_GAME, "opponent.pulseCharacterId": requestId.slice(6),
+    "opponent.displayName": name, "opponent.race": { $in: raceVariants(race) },
+    "opponent.pulseId": /^\d+-S2-\d+-\d+$/,
+  }, { maxTimeMS: 1500 });
+  return ids.length === 1 && regionFromToonHandle(ids[0]) === region ? ids[0] : null;
+}
+
 const MATCH_GAME_PROJECTION = Object.freeze({
   _id: 0,
   gameId: 1,
+  myToonHandle: 1,
+  "replayFile.sha256": 1,
+  playSignatureSha256: 1,
   date: 1,
   myRace: 1,
   gameBuild: 1,
@@ -491,8 +569,9 @@ function identityEligibility(doc) {
  * @returns {LooseRecord}
  */
 function targetSummary(doc, games, forcedRace) {
-  const race = forcedRace || canonicalRace(doc?.race)
-    || canonicalRace(games[0]?.opponent?.race);
+  const race = forcedRace === undefined
+    ? canonicalRace(doc?.race) || canonicalRace(games[0]?.opponent?.race)
+    : forcedRace;
   return {
     pulseId: cleanString(doc?.pulseId),
     name: cleanString(doc?.displayNameSample),
@@ -513,7 +592,14 @@ function summarizeEvidence(games) {
   let advancedControlGroupGames = 0;
   let membershipGames = 0;
   let cameraGames = 0;
+  let paceGames = 0;
+  let targetingGames = 0;
+  let screenGames = 0;
+  let flowGames = 0;
+  let signatureVersion = 0;
   for (const game of games) {
+    const signature = game?.opponent?.playSignature;
+    if ([1, 2, 3].includes(signature?.version)) signatureVersion = Math.max(signatureVersion, signature.version);
     if (gameHasBuildEvidence(game)) buildGames += 1;
     if (validControlGroups(game?.opponent?.playSignature?.controlGroups)) {
       controlGroupGames += 1;
@@ -521,7 +607,12 @@ function summarizeEvidence(games) {
       if (game?.opponent?.playSignature?.version === 3
         && game.opponent.playSignature.controlGroups.membershipCoverage?.decodedAssignments > 0) membershipGames += 1;
     }
-    const signature = game?.opponent?.playSignature;
+    if (signature?.version === 3) {
+      if (signature.actions?.pace?.apm > 0) paceGames += 1;
+      if (signature.actions?.targeting) targetingGames += 1;
+      if (typeof signature.camera?.screenJumps === "number") screenGames += 1;
+      if (signature.actions?.flow?.length === 25) flowGames += 1;
+    }
     if (signature?.version === 3 && validCamera(signature.camera)) cameraGames += 1;
     if (signature?.version >= 2 && (validActions(signature.actions) || (signature.version === 3 && validCamera(signature.camera)))) actionGames += 1;
   }
@@ -532,7 +623,11 @@ function summarizeEvidence(games) {
     advancedControlGroupGames,
     membershipGames,
     cameraGames,
-    signatureVersion: 3,
+    signatureVersion,
+    paceGames,
+    targetingGames,
+    screenGames,
+    flowGames,
     evidenceMode: actionGames > 0
       ? (buildGames > 0 || controlGroupGames > 0 ? "behavioral" : "actions_only")
       : buildGames > 0 && controlGroupGames > 0
@@ -639,15 +734,62 @@ function publicCandidateIdentity(group) {
 }
 
 /**
+ * Preserve an owned dossier as the link destination while pooling its
+ * database samples and any linked aliases into a single comparison.
+ * @param {CandidateGroup[]} groups @param {LooseRecord[]} profiles
+ * @param {LooseRecord[]} target @param {LooseRecord} targetDoc
+ * @param {Map<string,CharacterLink>} links @param {RaceCode} race
+ * @param {Set<string>} [faced]
+ */
+function mergeProfiles(groups, profiles, target, targetDoc, links, race, faced = new Set()) {
+  const excludedToons = new Set([targetDoc.pulseId, targetDoc.toonHandle, ...faced,
+    ...target.flatMap((g) => [g.opponent?.pulseId, g.myToonHandle])]);
+  const targetToons = new Set([targetDoc.pulseId, targetDoc.toonHandle, ...target.map(g => g.opponent?.pulseId)].filter(Boolean));
+  for (const profile of profiles) {
+    if (profile.games.some((/** @type {LooseRecord} */ g) => targetToons.has(g.myToonHandle))) excludedToons.add(profile.pulseId);
+  }
+  const excludedIds = new Set([targetDoc.pulseCharacterId, ...target.map((g) => g.opponent?.pulseCharacterId)]);
+  const excludedLinks = new Set([...excludedIds].map((id) => linkGroupKey(links.get(id))).filter(Boolean));
+  for (const group of groups) {
+    if ([...group.pulseIds].some(id => excludedToons.has(id))) excludedLinks.add(group.key);
+  }
+  const merged = groups.filter((group) =>
+    !excludedLinks.has(group.key) && ![...group.pulseIds].some((id) => excludedToons.has(id))
+    && ![...group.characterIds].some((id) => excludedIds.has(id)))
+    .map((group) => ({ group, owned: true, database: /** @type {LooseRecord[]} */ ([]) }));
+  const byKey = new Map(merged.map((item) => [item.group.key, item]));
+  const byToon = new Map();
+  for (const item of merged) for (const id of item.group.pulseIds) byToon.set(id, item);
+  const docs = profiles.map((profile) => ({
+    pulseId: profile.pulseId, displayNameSample: profile.name, race,
+    pulseCharacterId: profile.pulseCharacterId, region: regionFromToonHandle(profile.pulseId),
+    samples: profile.games,
+  }));
+  for (const group of buildCandidateGroups(docs, targetDoc, links, race)) {
+    if (excludedLinks.has(group.key) || [...group.pulseIds].some((id) => excludedToons.has(id))
+      || [...group.characterIds].some((id) => excludedIds.has(id))) continue;
+    let item = byKey.get(group.key) || [...group.pulseIds].map((id) => byToon.get(id)).find(Boolean);
+    if (!item) {
+      item = { group, owned: false, database: [] };
+      merged.push(item);
+    }
+    item.database.push(...group.docs.flatMap((doc) => doc.samples));
+  }
+  return merged;
+}
+
+/**
  * @param {LooseRecord[]} targetGames
  * @param {LooseRecord[]} candidateGames
  * @param {RaceCode|null} targetFacingRace
  * @returns {LooseRecord|null}
  */
 function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
-  targetGames = distinctGames(targetGames);
-  const targetIds = new Set(targetGames.map((game) => cleanString(game.gameId)).filter(Boolean));
-  candidateGames = distinctGames(candidateGames).filter((game) => !targetIds.has(cleanString(game.gameId)));
+  const race = targetGames.map((g) => canonicalRace(g.opponent?.race)).find(Boolean);
+  const sameRace = (/** @type {LooseRecord} */ game) => !race || canonicalRace(game.opponent?.race) === race;
+  const seen = new Set();
+  targetGames = distinctGames(targetGames.filter(sameRace), seen);
+  candidateGames = distinctGames(candidateGames.filter(sameRace), seen);
   const buildOrders = buildOrderComponent(
     targetGames,
     candidateGames,
@@ -657,17 +799,9 @@ function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
   const actions = actionComponent(targetGames, candidateGames);
   /** @type {Record<string, LooseRecord|null>} */
   const components = { buildOrders, controlGroups, actions };
-  let weighted = 0;
-  let availableWeight = 0;
-  for (const [key, component] of Object.entries(components)) {
-    if (!component || !Number.isFinite(component.score)) continue;
-    const weight = COMPONENT_WEIGHTS[key];
-    weighted += component.score * weight;
-    availableWeight += weight;
-  }
-  if (availableWeight <= 0) return null;
-  const patternMatch = clamp01(weighted / availableWeight);
-  const coverage = clamp01(availableWeight);
+  const fit = combineComponents(components);
+  if (!fit) return null;
+  const { patternMatch, rankScore, coverage } = fit;
   /** @type {ComponentSample[]} */
   const componentSamples = Object.entries(components).flatMap(
     ([key, component]) => component
@@ -685,12 +819,6 @@ function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
     ...componentSamples.map((row) => row.candidate),
   );
   const reliability = evidenceReliability(componentSamples, coverage);
-  // Rank behavioral fit by the quality of what was observed. Sample depth
-  // belongs in confidence/likelihood, not the ordering: otherwise a heavily
-  // sampled lookalike outranks a much closer player with one stored replay.
-  const observationQuality = componentSamples.reduce((sum, row) =>
-    sum + row.weight * clamp01(row.quality ?? 1), 0) / availableWeight;
-  const rankScore = patternMatch * (0.5 + 0.5 * observationQuality);
   return {
     patternMatch: round4(patternMatch),
     rankScore: round6(rankScore),
@@ -715,8 +843,38 @@ function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
       coverage: round4(coverage),
     },
     caveats: [...candidateCaveats(buildOrders, controlGroups, targetSamples, actions),
+      ...(candidateSamples <= 1 ? ["single_candidate_replay"] : []),
       ...(hasIncompatibleLegacySteals(targetGames, candidateGames) ? ["legacy_steal_events_reprocess"] : [])],
   };
+}
+
+/**
+ * Preserve a pure fit score for the evidence view. A near-perfect match on
+ * a single family (e.g. one common opening) should never displace a close
+ * multi-family match. Depth primarily affects confidence, so a veteran with
+ * hundreds of games has no built-in advantage over a newer opponent.
+ * @param {Record<string, LooseRecord|null>} components
+ */
+function combineComponents(components) {
+  let fit = 0;
+  let quality = 0;
+  let coverage = 0;
+  let total = 0;
+  for (const [key, component] of Object.entries(components)) {
+    if (!component || !Number.isFinite(component.score)) continue;
+    const measured = clamp01(component.reliability);
+    const weight = COMPONENT_WEIGHTS[key] * (key === "buildOrders" ? measured : 1);
+    coverage += COVERAGE_WEIGHTS[key];
+    fit += component.score * weight;
+    quality += measured * weight;
+    total += weight;
+  }
+  if (!total) return null;
+  const patternMatch = clamp01(fit / total);
+  const { controlGroups, actions } = components;
+  const breadth = controlGroups && actions ? 1 : controlGroups ? 0.73 : actions ? 0.55 : 0.32;
+  const rankScore = patternMatch * breadth * (0.9 + 0.1 * quality / total);
+  return { patternMatch, rankScore, coverage: clamp01(coverage) };
 }
 
 /**
@@ -843,10 +1001,14 @@ function validMilestones(rows) {
   for (const row of rows.slice(0, 18)) {
     const name = cleanString(row?.name);
     const atSec = finiteNumber(row?.atSec);
-    if (!name || atSec === null || atSec < 0 || atSec > 600) continue;
-    out.push({ name, key: canonicalBuildToken(name), atSec });
+    if (!name || atSec === null || atSec <= 0 || atSec > 600) continue;
+    // Older agents filled all 18 entries with frame-zero reward and beacon
+    // upgrades. These are race defaults or cosmetics, never build choices.
+    const key = canonicalBuildMilestone(name, atSec);
+    if (!key) continue;
+    out.push({ name, key, atSec });
   }
-  return out.filter((row) => row.key);
+  return out;
 }
 
 /**
@@ -1110,17 +1272,18 @@ function confidenceBand({
   patternMatch,
   componentSamples,
 }) {
-  const everyComponentDeep = componentSamples.every(
+  const mechanics = componentSamples.filter((row) => row.weight !== COMPONENT_WEIGHTS.buildOrders);
+  const everyComponentDeep = mechanics.length === 2 && mechanics.every(
     (row) => row.target >= 4 && row.candidate >= 5 && finiteOr(row.quality, 1) >= 0.65,
   );
   if (
     everyComponentDeep
-    && coverage >= 0.99
-    && patternMatch >= 0.72
+    && patternMatch >= 0.78
   ) return "high";
   const reliability = evidenceReliability(componentSamples, coverage);
   if (
-    targetSamples >= 2
+    mechanics.length === 2
+    && targetSamples >= 2
     && candidateSamples >= 3
     && reliability >= 0.28
   ) {
@@ -1151,6 +1314,22 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
     || controlGroups.candidateEvents / controlGroups.candidateSamples < 80)) caveats.push("sparse_control_group_events");
   if (actions && (actions.targetEvents / actions.targetSamples < 200
     || actions.candidateEvents / actions.candidateSamples < 200)) caveats.push("sparse_action_events");
+  if (controlGroups || actions) {
+    const values = new Map([...(controlGroups?.dimensions || []), ...(actions?.dimensions || [])]
+      .filter((d) => d.score !== null).map((d) => [d.key, d.score]));
+    // Distinguish genuine disagreements from a missing family, a short
+    // observation or a single change of build.
+    if (!values.has("slot_recall_intervals") || !values.has("action_intervals")
+      || !values.has("phase_0") || !values.has("action_phase_0")) caveats.push("partial_mechanics");
+    const conflicts = [
+      values.get("slot_recall_intervals") < 0.50,
+      values.get("opening_group_sequence") < 0.15,
+      values.get("rapid_intervals") < 0.76 || values.get("action_intervals") < 0.78,
+      values.get("camera_saved_slots") < 0.25 && values.get("screen_rate") < 0.55,
+      values.get("flow") < 0.68,
+    ];
+    if (conflicts.filter(Boolean).length >= 2) caveats.push("conflicting_habits");
+  }
   if ([controlGroups, actions].some((component) => component &&
     [component.consistency?.target, component.consistency?.candidate].some((v) => typeof v === "number" && v < 0.5))) {
     caveats.push("inconsistent_behavior");
@@ -1159,36 +1338,53 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
   return caveats;
 }
 
-/** @param {LooseRecord[]} games @returns {LooseRecord[]} */
-function distinctGames(games) {
-  const seen = new Set();
-  return games.filter((game) => {
-    const id = cleanString(game?.gameId);
-    if (!id) return true;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-}
-
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
   const best = candidates[0];
   const next = candidates[1];
-  const ambiguous = Boolean(next && best.rankScore - next.rankScore < 0.03);
+  const gap = next ? round6(best.rankScore - next.rankScore) : null;
+  const sparse = best?.confidence === "low";
+  // A high combined score can hide two different players winning the two
+  // mechanical comparisons. Check every credible rival, even beyond the
+  // visible five. Avoid a veto by a nearly empty trace or a legacy summary.
+  const contested = Boolean(best?.evidence?.controlGroups && best.evidence.actions
+    && candidates.slice(1).some((rival) => {
+      const { controlGroups, actions } = rival.evidence || {};
+      if (!controlGroups || !actions || rival.caveats.includes("partial_mechanics")
+        || rival.caveats.includes("sparse_control_group_events") || rival.caveats.includes("sparse_action_events")) return false;
+      return best.evidence.controlGroups.score - controlGroups.score < 0.03
+        || best.evidence.actions.score - actions.score < 0.01;
+    }));
+  const ambiguous = contested || (gap !== null && gap < (sparse ? 0.07 : 0.05));
   for (const candidate of candidates) {
     if (ambiguous) candidate.caveats.push("ambiguous_candidates");
     if (truncated) candidate.caveats.push("limited_candidate_search");
-    if ((ambiguous || truncated) && candidate.confidence === "high") candidate.confidence = "medium";
+    if ((ambiguous || truncated || candidate.caveats.includes("conflicting_habits")
+      || candidate.caveats.includes("partial_mechanics")) && candidate.confidence === "high") candidate.confidence = "medium";
   }
-  if (best.confidence === "low" || best.evidenceQuality < 0.28) {
-    return { status: "insufficient", reason: "More independent replays with detailed behavior are needed before an identity lead can be distinguished reliably." };
+  if (!best || best.patternMatch < 0.75 || best.rankScore < 0.72) {
+    return { status: "insufficient", gap, reason: "No player shows a close enough match across replay habits. The opponent may be missing from the search." };
   }
-  if (best.patternMatch < 0.72 || best.rankScore < 0.58) {
-    return { status: "insufficient", reason: "The searched players do not show a sufficiently close and well-supported behavioral match." };
+  if (ambiguous) return { status: "ambiguous", gap, reason: contested
+    ? "Another player matches at least one major habit nearly as well or better. Group use and replay actions need to point to the same player."
+    : "Several players have similar habits. Their scores are too close to distinguish them reliably." };
+  if (best.caveats.includes("conflicting_habits") || best.caveats.includes("inconsistent_behavior")) {
+    return { status: "insufficient", gap, reason: "Important habits disagree or vary between games. More replays may clarify the pattern." };
   }
-  if (ambiguous) return { status: "ambiguous", reason: "Several players have similarly strong evidence; the current replay history does not distinguish them." };
-  return { status: "lead", reason: "One candidate has a stronger behavioral lead in the searched history. This is not a verified identity." };
+  const { controlGroups: controls, actions } = best.evidence || {};
+  const supported = controls?.candidateSamples >= 3 && actions?.candidateSamples >= 3
+    && controls.score >= 0.72 && actions.score >= 0.82 && !best.caveats.some((/** @type {string} */ key) =>
+      ["partial_mechanics", "sparse_control_group_events", "sparse_action_events", "legacy_control_group_signature"].includes(key));
+  // A single rich target can justify a tentative scouting lead only against
+  // a repeated profile and clear alternatives. Confidence stays low.
+  const threshold = (sparse ? 0.82 : 0.79) + (truncated ? 0.025 : 0) + (gap === null ? 0.05 : 0);
+  if (!supported || best.rankScore < threshold || best.evidenceQuality < (sparse ? 0.22 : 0.28)
+    || (sparse && (gap === null || candidates.length < 3))) {
+    return { status: "insufficient", gap, reason: "A lead needs consistent group and action patterns, several replays for the candidate and enough separation from other players." };
+  }
+  return { status: "lead", gap, reason: sparse
+    ? "The replay habits stand out against a repeated profile. This lead is tentative because the sample is small."
+    : "Group habits and replay actions agree across multiple games. The closest player is an unverified scouting lead." };
 }
 
 /**
@@ -1223,6 +1419,7 @@ function opponentIdentityClauses(doc) {
 function canonicalRace(value) {
   const raw = cleanString(value);
   if (!raw) return null;
+  if (!/^(?:p|protoss|t|terran|z|zerg)$/i.test(raw)) return null;
   const first = raw[0].toUpperCase();
   return first === "P" || first === "T" || first === "Z" ? first : null;
 }
@@ -1265,20 +1462,6 @@ function readableName(value) {
 function isBarcodeLikeName(value) {
   const clean = cleanString(value);
   return Boolean(clean && /^[Il1i|ⅠΙＩｌｉ１｜]+$/u.test(clean));
-}
-
-/**
- * @param {unknown} value
- * @returns {string}
- */
-function canonicalBuildToken(value) {
-  const raw = cleanString(value);
-  if (!raw) return "";
-  const withoutAction = raw.replace(
-    /^(?:Build|Train|Morph|Research)(?=[A-Z])/,
-    "",
-  );
-  return withoutAction.toLocaleLowerCase("en-US").replace(/[^a-z0-9]+/g, "");
 }
 
 /**
@@ -1420,6 +1603,8 @@ module.exports = {
   identityEligibility,
   isBarcodeLikeName,
   scoreCandidate,
+  candidateSort,
+  MIN_CREDIBLE_PATTERN_MATCH,
   assessCandidates,
   attachOpenSetLikelihoods,
   milestoneSequenceSimilarity,

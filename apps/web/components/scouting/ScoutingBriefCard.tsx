@@ -9,10 +9,11 @@ import { privateScouting, projectDockScouting } from "@/lib/liveScouting";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { ScoutingFacts } from "./ScoutingFacts";
 import { ScoutingNotePopover } from "./ScoutingNotePopover";
+import { LiveFingerprintHint } from "./LiveFingerprintHint";
 import { formatNumber } from "@/lib/i18n/format";
 
 export function ScoutingBriefCard({ live, unavailable = false, large = false, onRetry }: { live: LiveGameEnvelope | null; unavailable?: boolean; large?: boolean; onRetry?: () => void }) {
-  const { userId } = useAuth();
+  const { userId, isLoaded, isSignedIn } = useAuth();
   const data = projectDockScouting(live), details = privateScouting(live);
   const [expanded, setExpanded] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -34,6 +35,10 @@ export function ScoutingBriefCard({ live, unavailable = false, large = false, on
       {!large && live?.phase === "match_in_progress" ? <Button variant="ghost" size="sm" aria-expanded={!compact} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>{compact ? "Brief" : "Collapse brief"}</Button> : null}
       {!large ? <Link href="/app/live" className="ml-auto inline-flex min-h-11 shrink-0 items-center px-2 text-caption font-semibold text-accent underline">Second screen</Link> : null}
     </div>
+    {isLoaded && isSignedIn && userId && live ? (
+      <LiveFingerprintHint key={`${userId}:${live.gameKey}`} live={live}
+        dossierId={details.writable ? details.pulseId : null} compact={compact} />
+    ) : null}
     <div id={detailsId} hidden={compact} className="mt-3 space-y-4">
       <div className="flex flex-wrap gap-2 text-caption text-text-muted">{data.aka && data.aka !== data.name ? <span>AKA {data.aka}</span> : null}<span>{data.mmr === null ? "MMR unavailable" : `${formatNumber(data.mmr)} MMR`}</span>{data.league ? <span>· {data.league}</span> : null}{data.rival ? <span className="font-semibold text-text">{data.rival}</span> : null}{data.rematch ? <span className="font-semibold text-text">Rematch</span> : null}</div>
       {!data.enriched ? <div role="status" className="space-y-2 text-body text-text-muted"><p>{unavailable ? "Scouting history unavailable. The next update may recover it." : data.name ? "Looking up your shared history…" : "Pulse lookup pending…"}</p>{unavailable && onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>Retry scouting</Button> : <div aria-label="Loading scouting history" className="h-3 max-w-sm animate-pulse rounded bg-bg-elevated" />}</div> : <ScoutingFacts data={data} compactOnPhone={!large} />}

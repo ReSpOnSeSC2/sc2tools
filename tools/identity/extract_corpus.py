@@ -11,6 +11,7 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
+import re
 from itertools import islice
 from pathlib import Path
 import sys
@@ -33,15 +34,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replay_dir", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--public-tournament", action="store_true",
+                        help="Include a hashed event nickname for offline comparison with a public pro roster")
+    parser.add_argument("--index", type=Path, help="Optional new file for replay-time barcode labels")
     parser.add_argument("--limit", type=int, default=60, help="Maximum full event parses (2-1000)")
     parser.add_argument("--max-files", type=int, default=5000, help="Maximum metadata/header scans (2-20000)")
     args = parser.parse_args()
+    if args.index and (args.index.exists() or args.index.resolve() == args.output.resolve()):
+        parser.error("Specify a new index path separate from the corpus")
     if not args.replay_dir.is_dir() or not 2 <= args.limit <= 1000 or not 2 <= args.max_files <= 20000:
         parser.error("Replay directory must exist; limit 2-1000 and max-files 2-20000")
 
     counters: Counter[str] = Counter()
     metadata = []
     hashes = set()
+    matches = set()
     toon_counts: Counter[str] = Counter()
     paths = sorted(islice(args.replay_dir.rglob("*.SC2Replay"), args.max_files + 1))
     for index, path in enumerate(paths):
@@ -66,9 +73,17 @@ def main() -> None:
             if any(not toon or race not in ("Terran", "Protoss", "Zerg") for toon, race in labels):
                 counters["missingIdentityOrRace"] += 1
                 continue
+            # Two players can export the same match as different files. Their
+            # timestamps and participating accounts still identify one game.
+            timestamp = int(replay.unix_timestamp)
+            match = (timestamp, tuple(sorted(toon for toon, _ in labels)))
+            if match in matches:
+                counters["duplicateMatches"] += 1
+                continue
+            matches.add(match)
             toon_counts.update({toon for toon, _ in labels})
             metadata.append({"path": path, "hash": replay_hash, "labels": labels,
-                             "timestamp": int(replay.unix_timestamp)})
+                             "timestamp": timestamp})
         except Exception as exc:
             counters["metadataErrors"] += 1
             print(f"Metadata parse failed ({type(exc).__name__}): {path.name}", file=sys.stderr)
@@ -76,7 +91,7 @@ def main() -> None:
             print(f"Metadata scanned: {counters['filesScanned']}", file=sys.stderr)
 
     owner = None
-    if toon_counts:
+    if toon_counts and not args.public_tournament:
         most_common, appearances = toon_counts.most_common(1)[0]
         if appearances >= max(3, len(metadata) * 0.5):
             owner = most_common
@@ -99,7 +114,7 @@ def main() -> None:
             break
         selected[item["hash"]] = item
 
-    rows = []
+    rows, observations = [], []
     for index, item in enumerate(selected.values()):
         try:
             replay = sc2reader.load_replay(str(item["path"]), load_level=4)
@@ -117,7 +132,8 @@ def main() -> None:
                 if toon == owner:
                     continue
                 signature = _compute_opponent_play_signature(
-                    SimpleNamespace(raw=replay, length_seconds=length),
+                    SimpleNamespace(raw=replay, length_seconds=length,
+                                    opponent=player, me=players[1 - p_index]),
                     opponent_pid=player.pid,
                     opp_build_log=build_log_lines(first_events if p_index == 0 else second_events, cutoff_seconds=None),
                 )
@@ -126,10 +142,19 @@ def main() -> None:
                     continue
                 rows.append({
                     "label": digest(toon), "replayHash": item["hash"],
+                    **({"nameHash": digest(str(player.name)),
+                        "barcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))}
+                       if args.public_tournament else {}),
                     "timestamp": item["timestamp"], "race": player.play_race,
                     "facingRace": players[1 - p_index].play_race,
                     "durationSec": round(length), "signature": signature,
                 })
+                if args.index:
+                    observations.append({
+                        "label": digest(toon), "replayHash": item["hash"], "race": player.play_race,
+                        "timestamp": item["timestamp"], "inCorpus": True,
+                        "isBarcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip())),
+                    })
             counters["replaysExtracted"] += 1
         except Exception as exc:
             counters["extractionErrors"] += 1
@@ -139,8 +164,14 @@ def main() -> None:
     output = {"formatVersion": 1, "source": "real_sc2_replays", "selection": "repeated_opponent_accounts_first",
               "dominantAccountExcluded": owner is not None, "counters": dict(counters),
               "selectedReplays": len(selected), "rows": rows}
+    if args.public_tournament:
+        output["source"] = "public_sc2_replays"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if args.index:
+        args.index.parent.mkdir(parents=True, exist_ok=True)
+        with args.index.open("x", encoding="utf-8") as stream:
+            json.dump(observations, stream, separators=(",", ":"))
     print(json.dumps({**dict(counters), "rows": len(rows), "output": str(args.output.resolve())}))
 
 

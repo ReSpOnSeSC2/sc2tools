@@ -4,6 +4,7 @@ import { useChromeBreadcrumb } from "@/components/chrome/ChromeContext";
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { Fingerprint } from "lucide-react";
 import type { ScoutingBriefProfile, TimingHistoryFilter } from "@/lib/dossierTypes";
 import type { OpponentProfileResp } from "./ProfileView.types";
 import { MergedToonsChip, MergedIdentitiesLine, ProfilePulseLine, PublicProfileLink } from "./DossierHeaderDetails";
@@ -16,7 +17,7 @@ import { DossierOnView } from "./DossierOnView";
 import { DossierIdentitySection } from "./DossierIdentitySection";
 import { dossierIsBusy, useDossierBusyRetry } from "./useDossierBusyRetry";
 import { DossierFilterBar } from "./DossierFilterBar";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { useToastOptional } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { isOpponentKey } from "@/lib/opponentCache";
@@ -275,6 +276,16 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-h2 font-semibold">{data.name || "unnamed"}</h1>
             <DossierRivalStar pulseId={data.pulseId || pulseId} name={data.name || "unnamed opponent"} />
+            {identityCandidatesEnabled ? (
+              <a
+                href="#dossier-identity"
+                onClick={() => setIdentityOpen(true)}
+                className={buttonClasses({ variant: "secondary", size: "sm", className: "min-h-11" })}
+              >
+                <Fingerprint className="h-4 w-4 text-accent-cyan" aria-hidden />
+                Compare barcode fingerprint
+              </a>
+            ) : null}
             <RevealedChip
               size="md"
               name={data.globalIdentity?.displayName || data.revealedName}
