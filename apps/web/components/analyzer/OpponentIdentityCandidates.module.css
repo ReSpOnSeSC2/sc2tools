@@ -16,15 +16,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
 }
 
-@container identity-candidate (min-width: 13rem) {
-  .summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @container identity-candidate (min-width: 32rem) {
   .summary {
-    grid-template-columns: minmax(0, 1fr) minmax(6.5rem, auto) minmax(7rem, auto);
+    grid-template-columns: minmax(0, 1fr) minmax(9.5rem, auto);
     align-items: center;
   }
 
@@ -36,14 +30,14 @@
     text-align: right;
   }
 
-  .details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .score > p:first-child {
+    justify-content: flex-end;
   }
 }
 
 @container identity-candidate (min-width: 44rem) {
   .summary {
-    grid-template-columns: minmax(0, 1.1fr) 7.5rem 8rem auto;
+    grid-template-columns: minmax(0, 1fr) minmax(9.5rem, auto) auto;
   }
 
   .evidence {

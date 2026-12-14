@@ -1,0 +1,148 @@
+"use client";
+
+import Link from "next/link";
+import { Fingerprint } from "lucide-react";
+import { OpponentDatabaseSearchNotice } from "@/components/analyzer/OpponentDatabaseSearchNotice";
+import type { IdentityCandidate, OpponentIdentityCandidatesResponse } from "@/components/analyzer/OpponentIdentityCandidates.types";
+import type { LiveGameEnvelope } from "@/components/overlay/types";
+import { useApi } from "@/lib/clientApi";
+import { liveScoutingActive } from "@/lib/liveScouting";
+import { isBarcodeName } from "@/lib/sc2pulse";
+
+type LiveComparison = OpponentIdentityCandidatesResponse & {
+  target: { livePulseCharacterId?: string };
+};
+
+function isToon(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 80 && /^\d+-S2-\d+-\d+$/.test(value);
+}
+
+function knownRace(value: unknown) {
+  if (typeof value !== "string") return null;
+  switch (value.trim().toLowerCase()) {
+    case "p": case "protoss": return "Protoss";
+    case "t": case "terran": return "Terran";
+    case "z": case "zerg": return "Zerg";
+    default: return null;
+  }
+}
+
+/** Pulse is a tentative lookup even with full name, region and race agreement.
+ * A tie lowers the agent's confidence. The server also verifies the active
+ * game and requires a single matching account in the replay database. */
+function pulseLookup(opponent: NonNullable<LiveGameEnvelope["opponent"]>) {
+  const profile = opponent.profile;
+  const id = profile?.pulse_character_id;
+  if (profile?.confidence !== 1 || typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0
+    || typeof profile.battle_tag !== "string" || profile.battle_tag.split("#", 1)[0] !== opponent.name?.trim()
+    || (profile.top_race && knownRace(profile.top_race) !== knownRace(opponent.race))
+    || typeof profile.region !== "string" || !/^(US|NA|EU|KR|CN)$/.test(profile.region)) return null;
+  return String(id);
+}
+
+/** Only the owner card mounts this. Display-name history never supplies an id. */
+export function LiveFingerprintHint({ live, dossierId, compact }: {
+  live: LiveGameEnvelope & { isObserver?: boolean }; dossierId: string | null; compact: boolean;
+}) {
+  if (!liveScoutingActive(live) || live.synthetic || live.isObserver
+    || typeof live.gameKey !== "string" || !live.gameKey.trim()
+    || !Array.isArray(live.players) || live.players.length !== 2
+    || !live.players.every(player => player?.type === "user")) return null;
+
+  const opponent = live.opponent;
+  const history = live.streamerHistory;
+  const race = knownRace(opponent?.race);
+  if (!opponent || !race || !isBarcodeName(opponent.name)) return null;
+  const revealed = [opponent.revealedName, history?.oppRevealedName]
+    .some(name => typeof name === "string" && name.trim() && !isBarcodeName(name));
+  if (revealed || (history?.oppRace && knownRace(history.oppRace) !== race)
+    || (history?.opponentNotesWritable && (!dossierId || history.opponentIdentityMatched !== true))) return null;
+
+  const toon = opponent.toonHandle;
+  if (toon != null && !isToon(toon)) return null;
+  const cid = toon ? null : pulseLookup(opponent);
+  if (!toon && !cid) return null;
+  if (history?.oppPulseId && (!isToon(history.oppPulseId) || (toon && history.oppPulseId !== toon))) return null;
+  const lookup = toon ?? `pulse-${cid}`;
+  const expectedToon = toon ?? dossierId ?? (history?.opponentIdentityMatched ? history.oppPulseId : null);
+  // The fragment scopes SWR to one game without sending gameKey or player names to the API.
+  const path = `/v1/opponents/${lookup}/identity-candidates?live=1#${encodeURIComponent(live.gameKey)}`;
+  return <PriorReplayMatch key={path} path={path} cid={cid} expectedToon={expectedToon}
+    dossierId={dossierId} race={race} compact={compact} />;
+}
+
+function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }: {
+  path: string; cid: string | null; expectedToon?: string | null; dossierId: string | null; race: string; compact: boolean;
+}) {
+  const { data, error, isLoading, isValidating, isPreviousData, mutate } =
+    useApi<LiveComparison>(path, {
+      keepPreviousData: false, revalidateOnFocus: false, revalidateOnReconnect: false,
+      refreshInterval: 0, dedupingInterval: 30_000, shouldRetryOnError: false,
+    }, { timeoutMs: 15_000 });
+  if (isPreviousData || data?.status === "not_eligible") return null;
+  if (data && (!isToon(data.target?.pulseId) || (expectedToon && data.target.pulseId !== expectedToon)
+    || (cid && data.target.livePulseCharacterId !== cid) || data.eligibility?.eligible !== true
+    || data.eligibility.isBarcode !== true)) return null;
+  const busy = isLoading || isValidating;
+  if (!error && data?.scope?.community?.status === "unavailable") {
+    return <div className="mt-2 rounded-lg border border-warning/30 px-3 py-2">
+      <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} />
+    </div>;
+  }
+  const matchingRace = knownRace(data?.target.race ?? data?.target.raceCode) === race
+    && (!data?.target.raceCode || knownRace(data.target.raceCode) === race);
+  const first = data?.candidates?.[0];
+  const lead = !busy && !error && matchingRace && data?.status === "ready"
+    && data.assessment?.status === "lead" && first?.rank === 1
+    && knownRace(first.race) === race && typeof first.name === "string"
+    && !isBarcodeName(first.name) ? first.name.trim() : "";
+  const missing = error?.status === 404;
+  const retryable = error && !missing;
+  if (compact && !lead && !retryable) return null;
+
+  let message = "Prior replays don’t show a clear match.";
+  if (busy) message = "Comparing prior replays…";
+  else if (retryable) message = "Replay comparison unavailable.";
+  else if (missing || !matchingRace || data?.status === "insufficient_data") message = `Too little prior ${race} replay data.`;
+  else if (data?.assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
+
+  return (
+    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg border border-accent-cyan/30 bg-accent-cyan/5 px-3 text-caption">
+      <div role="status" className="flex min-w-0 flex-[1_1_13rem] items-center gap-2 py-2">
+        <Fingerprint aria-hidden className="h-5 w-5 shrink-0 text-accent-cyan" />
+        <span className="min-w-0 text-text-muted [overflow-wrap:anywhere]">
+          {lead ? <>
+            <strong className="font-semibold text-text">
+              {first?.confidence === "low" ? "Provisional match" : "Possible match"} · <bdi>{lead}</bdi>
+            </strong>
+            {" · "}{cid ? "Tentative SC2Pulse lookup, based on prior replays" : "Unverified, based on prior replays"}
+            {first && !dossierId ? <FitSummary candidate={first} /> : null}
+          </> : message}
+        </span>
+      </div>
+      {retryable && !busy ? (
+        <button type="button" className="min-h-11 font-semibold text-accent underline" onClick={() => void mutate()}>
+          Retry comparison
+        </button>
+      ) : !busy && !missing && dossierId ? (
+        <Link href={`/app/opponents/${encodeURIComponent(dossierId)}#dossier-identity`} prefetch={false}
+          className="inline-flex min-h-11 items-center font-semibold text-accent underline">
+          Review fingerprint
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** First meetings have no writable dossier. Show the size of both samples
+ * and identify similarity explicitly so nobody reads it as a probability. */
+function FitSummary({ candidate }: { candidate: IdentityCandidate }) {
+  const { targetEvidenceGames: barcode, candidateEvidenceGames: match } = candidate.sample ?? {};
+  const fit = candidate.patternMatch;
+  if (!Number.isFinite(fit) || fit < 0 || fit > 1 || !(barcode > 0) || !(match > 0)) return null;
+  return <span className="mt-1 block tabular-nums">
+    {Math.round(fit * 100)}% pattern similarity · {barcode} barcode {barcode === 1 ? "game" : "games"}
+    {" · "}{match} candidate {match === 1 ? "game" : "games"}
+    {barcode === 1 || match === 1 ? " · Limited evidence" : ""}
+  </span>;
+}

@@ -1,0 +1,266 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SWRConfig } from "swr";
+import type { LiveGameEnvelope } from "@/components/overlay/types";
+import { DockScout } from "@/components/dock/DockScout";
+import { ScoutingBriefCard } from "./ScoutingBriefCard";
+
+const auth = vi.hoisted(() => ({
+  userId: "owner", isLoaded: true, isSignedIn: true, getToken: vi.fn(async () => "owner-token"),
+}));
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => auth }));
+
+const fetchMock = vi.fn();
+const pulseId = "1-S2-1-42";
+function live(id = pulseId) {
+  return {
+    type: "liveGameState", phase: "match_loading", capturedAt: 1, gameKey: "match",
+    players: [
+      { name: "Owner", type: "user", race: "Terran", result: "Undecided" },
+      { name: "lIlIll", type: "user", race: "Zerg", result: "Undecided" },
+    ],
+    opponent: { name: "lIlIll", race: "Zerg", toonHandle: id },
+    streamerHistory: {
+      oppName: "lIlIll", oppRace: "Z", oppPulseId: id,
+      opponentIdentityMatched: true, opponentNotesWritable: true,
+    },
+  } satisfies LiveGameEnvelope;
+}
+
+function result() {
+  return {
+    status: "ready", eligibility: { eligible: true, isBarcode: true },
+    target: { pulseId, race: "Zerg", raceCode: "Z" }, assessment: { status: "lead" },
+    scope: { community: { status: "searched" } },
+    candidates: [{ rank: 1, race: "Zerg", name: "ExampleOpponent", patternMatch: 0.87,
+      sample: { targetEvidenceGames: 1, candidateEvidenceGames: 6 } }],
+  };
+}
+
+function pulseLive() {
+  return {
+    ...live(), streamerHistory: undefined,
+    opponent: { name: "lIlIll", race: "Zerg",
+      profile: { confidence: 1, pulse_character_id: 123, battle_tag: "lIlIll#4321", region: "US" } },
+  } satisfies LiveGameEnvelope;
+}
+
+function pulseResult() {
+  return { ...result(), target: { ...result().target, livePulseCharacterId: "123" } };
+}
+
+function card(value: LiveGameEnvelope, large = false) {
+  return <SWRConfig value={{ provider: () => new Map() }}>
+    <ScoutingBriefCard live={value} large={large} />
+  </SWRConfig>;
+}
+
+beforeEach(() => {
+  auth.userId = "owner";
+  auth.isSignedIn = true;
+  auth.isLoaded = true;
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("private live barcode comparison", () => {
+  it("checks prior replays once per active account and keeps a lead visible in the compact brief", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(result()));
+    const view = render(card(live()));
+    expect(screen.getByText("Comparing prior replays…")).toBeTruthy();
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    expect(screen.getByText(/Unverified, based on prior replays/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Review fingerprint" });
+    expect(link.getAttribute("href")).toBe(`/app/opponents/${pulseId}#dossier-identity`);
+    for (let t = 1; t <= 8; t++) view.rerender(card({ ...live(), phase: "match_in_progress", displayTime: t }));
+    expect(screen.getByText("ExampleOpponent").closest("[hidden]")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/v1\/opponents\/1-S2-1-42\/identity-candidates\?live=1#match$/);
+    expect(fetchMock.mock.calls[0][1].headers.authorization).toBe("Bearer owner-token");
+    view.rerender(card({ ...live(), opponent: { ...live().opponent, revealedName: "Confirmed" } }));
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+  });
+
+  it("searches on first sight of an exact account without linking a nonexistent dossier", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(result()));
+    const view = render(card({ ...live(), streamerHistory: undefined }));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    expect(screen.getByText(/87% pattern similarity · 1 barcode game · 6 candidate games · Limited evidence/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();
+    view.rerender(card({ ...live(), streamerHistory: { ...live().streamerHistory, opponentNotesWritable: false } }));
+    expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();
+    expect(screen.getByText("ExampleOpponent")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("scopes a tentative Pulse lookup to the match and requires a fresh result for a rematch", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(pulseResult())).mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    const view = render(card(pulseLive()));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    expect(screen.getByText(/Tentative SC2Pulse lookup, based on prior replays/)).toBeTruthy();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/v1\/opponents\/pulse-123\/identity-candidates\?live=1#match$/);
+    expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();
+    expect(document.body.textContent).not.toContain(pulseId);
+    view.rerender(card({ ...pulseLive(), gameKey: "Owner#2|lIlIll|2000" }));
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    expect(await screen.findByText("Too little prior Zerg replay data.")).toBeTruthy();
+    expect(fetchMock.mock.calls[1][0]).toMatch(/live=1#Owner%232%7ClIlIll%7C2000$/);
+    expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+  });
+
+  it("links an existing dossier only after both the Pulse id and the owned handle agree", async () => {
+    const value = { ...pulseLive(), streamerHistory: live().streamerHistory };
+    fetchMock.mockResolvedValueOnce(Response.json(pulseResult()));
+    const view = render(card(value));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Review fingerprint" }).getAttribute("href"))
+      .toBe("/app/opponents/1-S2-1-42#dossier-identity");
+    view.rerender(card({ ...value, streamerHistory: live("1-S2-1-78").streamerHistory }));
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();
+  });
+
+  it.each([
+    { livePulseCharacterId: undefined }, { livePulseCharacterId: "999" }, { pulseId: "name-only" },
+  ])("suppresses a mismatched Pulse result %#", async patch => {
+    const response = pulseResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...response, target: { ...response.target, ...patch } }));
+    render(card(pulseLive()));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByText("Comparing prior replays…")).toBeNull());
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+  });
+
+  it("never fetches for name-only history, tied Pulse matches, partial tags or unusable regions, even with a writable dossier", async () => {
+    const value = pulseLive();
+    const view = render(card({ ...value, opponent: { ...value.opponent, profile: undefined }, streamerHistory: live().streamerHistory }));
+    for (const patch of [
+      { confidence: 0.5 }, { confidence: 0.99 }, { confidence: undefined },
+      { pulse_character_id: 0 }, { pulse_character_id: 12.5 }, { pulse_character_id: Number.MAX_SAFE_INTEGER + 1 },
+      { battle_tag: "lilill#4321" }, { battle_tag: "lIlI#4321" }, { battle_tag: undefined },
+      { region: "PTR" }, { region: undefined }, { top_race: "Protoss" },
+    ]) {
+      const opponent = { ...value.opponent, profile: { ...value.opponent.profile, ...patch } };
+      view.rerender(card({ ...value, opponent }));
+      view.rerender(card({ ...value, opponent, streamerHistory: live().streamerHistory }));
+    }
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never fetches a fingerprint for a stale account, unverified history, reveal, unknown race, replay or signed-out owner", async () => {
+    const value = live();
+    const opp = (patch: Partial<LiveGameEnvelope["opponent"]>) => ({ ...value, opponent: { ...value.opponent, ...patch } });
+    const history = (patch: Partial<LiveGameEnvelope["streamerHistory"]>) =>
+      ({ ...value, streamerHistory: { ...value.streamerHistory, ...patch } });
+    const excluded: Array<LiveGameEnvelope & { isObserver?: boolean }> = [
+      opp({ name: "Readable" }), opp({ race: "Random" }), opp({ race: "Pending" }),
+      opp({ race: undefined }), opp({ toonHandle: "1-S2-1-555" }), opp({ revealedName: "Known" }),
+      history({ oppRevealedName: "Known" }), history({ oppPulseId: "malformed" }),
+      opp({ toonHandle: "../test" }), opp({ toonHandle: undefined }), history({ opponentIdentityMatched: false }),
+      history({ opponentIdentityMatched: undefined }), history({ oppName: "IIII" }),
+      history({ oppRace: "T" }), { ...value, isReplay: true }, { ...value, phase: "menu" },
+      { ...value, gameKey: " " }, { ...value, gameKey: undefined },
+      { ...value, synthetic: true }, { ...value, isObserver: true },
+      { ...value, players: undefined }, { ...value, players: [...value.players, value.players[0]] },
+      { ...value, players: [value.players[0], { ...value.players[1], type: "computer" }] },
+    ];
+    const view = render(card(excluded[0]));
+    for (const entry of excluded) view.rerender(card(entry));
+    auth.isSignedIn = false;
+    view.rerender(card(value));
+    auth.isSignedIn = true;
+    auth.isLoaded = false;
+    view.rerender(card(value));
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Comparing prior replays/)).toBeNull();
+  });
+
+  it("keeps candidate names and lookup activity out of the Dock", async () => {
+    render(<DockScout live={live()} lastUpdatedAt={Date.now()} />);
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/fingerprint/i)).toBeNull();
+    expect(document.body.textContent).not.toContain(pulseId);
+  });
+
+  it.each([
+    ["ambiguous", "ready", /Several players/],
+    ["insufficient", "ready", /don’t show a clear match/],
+    ["lead", "insufficient_data", /Too little prior Zerg/],
+    ["lead", "no_candidates", /don’t show a clear match/],
+  ] as const)("withholds a name for %s / %s", async (assessment, status, copy) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result(), status, assessment: { status: assessment } }));
+    render(card(live(), true));
+    expect(await screen.findByText(copy)).toBeTruthy();
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+  });
+
+  it.each([
+    { target: { pulseId: "1-S2-1-43", race: "Zerg" } },
+    { target: { pulseId, race: "Protoss", raceCode: "P" } },
+    { target: { pulseId, race: "Zerg", raceCode: "T" } },
+    { status: "not_eligible" },
+    { eligibility: { eligible: false, isBarcode: true } },
+    { candidates: [{ rank: 1, name: "ExampleOpponent", race: "Protoss" }] },
+  ])("suppresses incompatible server results %#", async patch => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result(), ...patch }));
+    render(card(live(), true));
+    await waitFor(() => expect(screen.queryByText("Comparing prior replays…")).toBeNull());
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+  });
+
+  it("never leaves an earlier account's lead on screen while a second lookup is pending", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(result())).mockImplementation(() => new Promise(() => {}));
+    const view = render(card(live()));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    view.rerender(card(live("1-S2-1-43")));
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    expect(screen.getByText("Comparing prior replays…")).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    auth.userId = "second-owner";
+    view.rerender(card(live()));
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+
+  it("allows manual retry without replacing the scouting brief", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 503 })).mockResolvedValueOnce(Response.json(result()));
+    render(card(live(), true));
+    expect(await screen.findByText("Replay comparison unavailable.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("withholds a partial database lead even in compact mode and retries without a second clock tick", async () => {
+    const cold = { ...result(), scope: { community: { status: "unavailable" } } };
+    fetchMock.mockResolvedValueOnce(Response.json(cold)).mockResolvedValueOnce(Response.json(result()));
+    vi.useFakeTimers();
+    await act(async () => { render(card({ ...live(), phase: "match_in_progress" })); });
+    expect(screen.getByRole("button", { name: "Retry database search" })).toBeTruthy();
+    expect(screen.getByText(/Possible identities stay hidden/)).toBeTruthy();
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("ExampleOpponent")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("supports a manual retry of a first encounter and deactivates its timer when the match ends", async () => {
+    const cold = { ...pulseResult(), scope: { community: { status: "unavailable" } } };
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(cold)));
+    vi.useFakeTimers();
+    const view = render(card(pulseLive()));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry database search" })); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    view.rerender(card({ ...pulseLive(), phase: "menu" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

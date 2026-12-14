@@ -1,0 +1,111 @@
+"use strict";
+
+// A full-pool product check, separate from the player-disjoint benchmark.
+// The only server this command can connect to is its own loopback fixture.
+process.env.MONGOMS_RUNTIME_DOWNLOAD = "false";
+const fs = require("node:fs");
+const { createRequire } = require("node:module");
+const { parseArgs } = require("node:util");
+const { combine } = require("./evaluate_public.cjs");
+const api = createRequire(require.resolve("../../apps/api/package.json"));
+const { MongoMemoryServer } = api("mongodb-memory-server");
+const { connect } = api("./src/db/connect");
+const { OpponentIdentityMatcherService } = api("./src/services/opponentIdentityMatcher");
+
+function fixture({ corpus, manifest }) {
+  const labels = [...new Set(corpus.rows.map(r => r.label))].sort();
+  const handles = new Map(labels.map((id, i) => [id, "1-S2-1-" + (10000000 + i)]));
+  const hidden = new Set(corpus.rows.filter(r => r.barcode).map(r => r.label));
+  const name = label => hidden.has(label) ? "lIlIllIl" : "Player" + handles.get(label).slice(7);
+  const queries = new Map(), files = new Map();
+  for (const link of manifest.links) {
+    if (!hidden.has(link.barcode) || hidden.has(link.known)) throw new Error("Expected observed aliases");
+    if (!queries.has(link.barcode)) queries.set(link.barcode, new Set());
+    queries.get(link.barcode).add(handles.get(link.known));
+  }
+  // Never feed the identity links, actual names or a Pulse resolver to the
+  // matcher. Preserve both perspectives in a single game when available.
+  for (const row of corpus.rows) {
+    if (!files.has(row.replayHash)) files.set(row.replayHash, []);
+    files.get(row.replayHash).push(row);
+  }
+  const games = [];
+  for (const rows of files.values()) {
+    const [opp, self] = rows;
+    if (rows.length > 2 || (self && (self.race !== opp.facingRace || self.facingRace !== opp.race
+      || self.timestamp !== opp.timestamp || self.durationSec !== opp.durationSec))) throw new Error("Inconsistent replay");
+    games.push({
+      gameId: "audit-game-" + games.length, date: new Date(opp.timestamp * 1000),
+      durationSec: opp.durationSec, playerCount: 2, matchFormat: "1v1",
+      userId: "audit-source-" + (self ? handles.get(self.label) : "local"),
+      myRace: opp.facingRace, ...(self ? { myDisplayName: name(self.label),
+        myPlaySignature: self.signature, myToonHandle: handles.get(self.label) } : {}),
+      opponent: { pulseId: handles.get(opp.label), displayName: name(opp.label),
+        race: opp.race, playSignature: opp.signature },
+    });
+  }
+  const cases = [];
+  for (const [label, expected] of queries) {
+    const latest = corpus.rows.find(r => r.label === label);
+    if (!latest || !corpus.rows.some(r => r.race === latest.race && expected.has(handles.get(r.label)))) continue;
+    cases.push({ pulseId: handles.get(label), expected, race: latest.race });
+  }
+  if (!cases.length) throw new Error("No observed queries");
+  return { games, cases };
+}
+
+async function evaluate(db, { games, cases }) {
+  await db.games.insertMany(games);
+  const matcher = new OpponentIdentityMatcherService(db);
+  let top1 = 0, top5 = 0, leads = 0, wrongLeads = 0;
+  const pools = [];
+  for (const { pulseId, expected, race } of cases) {
+    // Simulate an active first encounter with an exact character and no
+    // local history. Only pooled replay measurements can produce a result.
+    const live = { gameKey: "audit", phase: "match_in_progress",
+      players: [{ type: "user" }, { type: "user" }],
+      opponent: { name: "lIlIllIl", toonHandle: pulseId, race } };
+    const result = await matcher.findCandidates("audit-caller", pulseId, { live });
+    const community = result?.scope?.community;
+    if (community?.status !== "searched" || result.target.games || !result.target.communityGames
+      || result.candidates.some(c => c.source !== "community")
+      || JSON.stringify(result).includes("audit-")) throw new Error("Invalid live search");
+    pools.push(community.profiles);
+    const first = expected.has(result.candidates[0]?.pulseId);
+    if (first) top1++;
+    if (result.candidates.some(c => expected.has(c.pulseId))) top5++;
+    if (result.assessment?.status === "lead") {
+      leads++;
+      if (!first) wrongLeads++;
+    }
+  }
+  return { games: games.length, queries: cases.length, top1, top5, leads, wrongLeads,
+    sameRaceProfiles: [Math.min(...pools), Math.max(...pools)] };
+}
+
+async function main() {
+  const { positionals, values } = parseArgs({ options: { "allow-same-account": { type: "boolean" } }, allowPositionals: true });
+  if (positionals.length < 4) throw new Error("Missing inputs");
+  const [roster, ladder, index, ...events] = positionals.map(f => JSON.parse(fs.readFileSync(f, "utf8")));
+  const input = combine(roster, ladder, index, events, { allowSameAccount: !!values["allow-same-account"] });
+  const data = fixture(input);
+  const server = await MongoMemoryServer.create({ instance: { ip: "127.0.0.1" } });
+  try {
+    const db = await connect({ uri: server.getUri(), dbName: "observed_audit", awaitBackgroundIndexes: true });
+    try {
+      const report = await evaluate(db, data);
+      process.stdout.write(JSON.stringify({ ...input.summary, ...report }, null, 2) + "\n");
+    } finally {
+      await db.close();
+    }
+  } finally {
+    await server.stop();
+  }
+}
+
+if (require.main === module) main().catch(() => {
+  process.stderr.write("Observed live audit failed. Check the roster, ladder, index, event extracts and local test MongoDB binary.\n");
+  process.exitCode = 1;
+});
+
+module.exports = { fixture, evaluate };

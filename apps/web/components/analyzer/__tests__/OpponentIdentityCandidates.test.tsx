@@ -1,24 +1,10 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const harness = vi.hoisted(() => ({
-  useApi: vi.fn(),
-  dbRev: 7,
-}));
+const harness = vi.hoisted(() => ({ useApi: vi.fn(), dbRev: 7 }));
 
-vi.mock("@/lib/clientApi", () => ({
-  useApi: (...args: unknown[]) => harness.useApi(...args),
-}));
-
-vi.mock("@/lib/filterContext", () => ({
-  useFilters: () => ({ dbRev: harness.dbRev }),
-}));
+vi.mock("@/lib/clientApi", () => ({ useApi: harness.useApi }));
+vi.mock("@/lib/filterContext", () => ({ useFilters: () => ({ dbRev: harness.dbRev }) }));
 
 import {
   OpponentIdentityCandidates,
@@ -26,10 +12,7 @@ import {
   type OpponentIdentityCandidatesResponse,
 } from "../OpponentIdentityCandidates";
 
-function candidate(
-  rank = 1,
-  overrides: Partial<IdentityCandidate> = {},
-): IdentityCandidate {
+function candidate(rank = 1, overrides: Partial<IdentityCandidate> = {}): IdentityCandidate {
   return {
     rank,
     pulseId: rank === 1 ? "candidate/a" : `candidate-${rank}`,
@@ -43,12 +26,7 @@ function candidate(
     patternMatch: rank === 1 ? 0.91 : 0.78 - rank * 0.02,
     confidence: rank === 1 ? "high" : "medium",
     evidenceQuality: rank === 1 ? 0.84 : 0.62,
-    sample: {
-      targetGames: 6,
-      candidateGames: 12,
-      targetEvidenceGames: 5,
-      candidateEvidenceGames: 9,
-    },
+    sample: { targetGames: 6, candidateGames: 12, targetEvidenceGames: 5, candidateEvidenceGames: 9 },
     evidence: {
       coverage: 1,
       buildOrders: {
@@ -88,7 +66,7 @@ function response(
       reasons: ["pulse_unresolved", "mmr_missing"],
     },
     target: {
-      pulseId: "barcode/target",
+      pulseId: "target",
       name: "IIlIlI",
       race: "Terran",
       raceCode: "T",
@@ -125,6 +103,53 @@ function apiResult(
   };
 }
 
+function detailedCandidate(rank: number, apm: number) {
+  const base = candidate(rank);
+  const rate = (key: string, targetValue: number, candidateValue: number, score: number) => ({
+    key, label: key, targetValue, candidateValue, score,
+    unit: "per_minute", targetSamples: 3, candidateSamples: 6,
+  });
+  return candidate(rank, {
+    source: "history",
+    evidence: {
+      ...base.evidence,
+      controlGroups: {
+        ...base.evidence.controlGroups!,
+        slotHabits: [{
+          slot: 0, targetGames: 3, candidateGames: 5,
+          targetRecallShare: 1, candidateRecallShare: 0.75,
+          targetAbilities: ["TrainMarine"], candidateAbilities: ["TrainSCV"],
+        }, {
+          slot: 1, targetGames: 0, candidateGames: 6,
+          targetRecallShare: 0, candidateRecallShare: 0.25,
+          targetAbilities: [], candidateAbilities: [],
+        }],
+      },
+      actions: {
+        score: 0.9, targetSamples: 3, candidateSamples: 6, highlights: [],
+        dimensions: [
+          rate("apm", 327, apm, 0.99), rate("spm", 58, 56, 0.96),
+          rate("screen_rate", 0, 10.8, 0.09), rate("target_rate", 45, 43, 0.94),
+          { key: "flow", label: "Action sequences", score: null, targetSamples: 0, candidateSamples: 6 },
+        ],
+        cameraHabits: {
+          targetSamples: 0, candidateSamples: 6, returnAttribution: "position_only",
+          slots: [{ slot: 7, targetGames: 0, candidateGames: 3 }],
+        },
+      },
+    },
+    caveats: ["single_candidate_replay", "conflicting_habits", "partial_mechanics"],
+  });
+}
+
+const communityScope = {
+  source: "replay_history_and_community",
+  searchedOpponents: 12,
+  searchedGames: 145,
+  truncated: false,
+  community: { status: "searched" as const, profiles: 3500, compared: 22, games: 10125 },
+};
+
 beforeEach(() => {
   harness.dbRev = 7;
   harness.useApi.mockReset();
@@ -145,33 +170,23 @@ describe("OpponentIdentityCandidates", () => {
 
     expect(harness.useApi).toHaveBeenCalledWith(null, {
       revalidateOnFocus: false,
+      keepPreviousData: false,
+      shouldRetryOnError: false,
     });
     expect(container.firstChild).toBeNull();
   });
 
   it("uses an encoded, database-revision-scoped endpoint", () => {
-    render(
-      <OpponentIdentityCandidates
-        pulseId="barcode/target"
-        enabled
-        race="Terran"
-      />,
-    );
+    render(<OpponentIdentityCandidates pulseId="barcode/target" enabled race="Terran" />);
 
     expect(harness.useApi).toHaveBeenCalledWith(
       "/v1/opponents/barcode%2Ftarget/identity-candidates#7",
-      { revalidateOnFocus: false },
+      { revalidateOnFocus: false, keepPreviousData: false, shouldRetryOnError: false },
     );
   });
 
   it("renders ranked leads with separate scores, unknown, and outside-top-five mass", () => {
-    render(
-      <OpponentIdentityCandidates
-        pulseId="barcode/target"
-        enabled
-        race="Terran"
-      />,
-    );
+    render(<OpponentIdentityCandidates pulseId="target" enabled race="Terran" />);
 
     expect(screen.getByText("Possible identity matches")).toBeTruthy();
     expect(screen.getByText("Experimental")).toBeTruthy();
@@ -180,8 +195,12 @@ describe("OpponentIdentityCandidates", () => {
 
     const row = screen.getByTestId("identity-candidate-row");
     expect(within(row).getByText("Clem")).toBeTruthy();
-    expect(within(row).getByText("Estimated likelihood")).toBeTruthy();
-    expect(within(row).getByText("42%")).toBeTruthy();
+    expect(within(row).queryByText("Estimated likelihood")).toBeNull();
+    const estimates = screen.getByText("Model estimates · uncalibrated");
+    expect(estimates.closest("details")?.open).toBe(false);
+    fireEvent.click(estimates);
+    expect(screen.getByRole("columnheader", { name: "Estimated likelihood" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "42%" })).toBeTruthy();
     expect(within(row).getByText("Pattern match")).toBeTruthy();
     expect(within(row).getByText("91%")).toBeTruthy();
     expect(
@@ -334,7 +353,7 @@ describe("OpponentIdentityCandidates", () => {
     expect(screen.getByLabelText("Identity evidence assessment").textContent)
       .toContain("Evidence is too limited to identify a player");
     expect(screen.getByText(/Only one target replay is available/)).toBeTruthy();
-    expect(screen.getByText(/1 detailed control-group games/)).toBeTruthy();
+    expect(screen.getByText(/1 detailed control-group game ·/)).toBeTruthy();
     expect(screen.getByText("Build labels only · no comparable opening timings")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "Replay-action habits 72%" })).toBeTruthy();
 
@@ -615,6 +634,202 @@ describe("OpponentIdentityCandidates", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Refreshing evidence",
     );
+  });
+
+  it("never renders a retained comparison for another opponent", () => {
+    const mutate = vi.fn();
+    harness.useApi.mockReturnValue(apiResult(response(), { mutate }));
+    render(<OpponentIdentityCandidates pulseId="another" enabled />);
+    expect(screen.queryByTestId("identity-candidate-row")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("did not match");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps stale comparisons visibly marked only for the same profile", () => {
+    const mutate = vi.fn();
+    harness.useApi.mockReturnValue(apiResult(response(), { error: { message: "Timeout" }, mutate }));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByRole("alert").textContent).toContain("previous comparison");
+    expect(screen.getByTestId("identity-candidate-row")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes on demand and hides retained results after loss of access", () => {
+    const mutate = vi.fn();
+    harness.useApi.mockReturnValue(apiResult(response(), { mutate }));
+    const view = render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh search" }));
+    expect(mutate).toHaveBeenCalledOnce();
+    harness.useApi.mockReturnValue(apiResult(response(), { error: { status: 404, message: "Opponent unavailable" }, mutate }));
+    view.rerender(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.queryByTestId("identity-candidate-row")).toBeNull();
+  });
+
+  it("compares rates and slot distributions, retaining the selected identity through a rerank", () => {
+    const first = detailedCandidate(1, 315.6), second = detailedCandidate(2, 221.1);
+    const data = response({
+      methodologyVersion: "behavior_match_v4",
+      target: { ...response().target, signatureVersion: 3, paceGames: 3, targetingGames: 2, screenGames: 0, flowGames: 3 },
+      assessment: { status: "ambiguous", reason: "Near tie.", gap: 0.012 },
+      candidates: [first, second],
+    });
+    harness.useApi.mockReturnValue(apiResult(data));
+    const view = render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByText(/1.2 points apart/)).toBeTruthy();
+    const pace = screen.getByRole("table", { name: "Median events per minute" });
+    expect(within(pace).getByText("Actions (APM)")).toBeTruthy();
+    expect(within(pace).getByText("Selections (SPM)")).toBeTruthy();
+    expect(within(pace).getByText("315.6")).toBeTruthy();
+    expect(within(pace).getByText("Orders + retargets")).toBeTruthy();
+    expect(within(pace).getByText("0")).toBeTruthy();
+    const groups = screen.getByRole("table", { name: /Share of group recalls/ });
+    expect(within(groups).getByText("75")).toBeTruthy();
+    expect(within(groups).getByText("25")).toBeTruthy();
+    const camera = screen.getByRole("table", { name: /Games with a camera save/ });
+    expect(within(camera).getAllByText("—")).toHaveLength(8);
+    expect(within(camera).getByText("50")).toBeTruthy();
+    expect(screen.getAllByText("Most similar habit")).toHaveLength(2);
+    expect(screen.getAllByText("Least similar habit")).toHaveLength(2);
+    const select = screen.getByRole("combobox", { name: "Compare barcode with" });
+    fireEvent.change(select, { target: { value: second.pulseId } });
+    expect(within(pace).getByText("221.1")).toBeTruthy();
+    harness.useApi.mockReturnValue(apiResult({ ...data, candidates: [{ ...second, rank: 1 }, { ...first, rank: 2 }] }));
+    view.rerender(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(within(pace).getByText("221.1")).toBeTruthy();
+    harness.useApi.mockReturnValue(apiResult({ ...data, candidates: [first] }));
+    view.rerender(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(within(pace).getByText("315.6")).toBeTruthy();
+    expect(screen.getByText(/3 games with pace data/)).toBeTruthy();
+  });
+
+  it("shows per-slot commands and lets the keyboard switch evidence families", () => {
+    harness.useApi.mockReturnValue(apiResult(response({ candidates: [detailedCandidate(1, 312)] })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    fireEvent.click(screen.getByRole("button", { name: "Compare evidence" }));
+    const groups = screen.getByRole("table", { name: /follow-up commands/ });
+    expect(within(groups).getByText("TrainMarine")).toBeTruthy();
+    expect(within(groups).getByText("TrainSCV")).toBeTruthy();
+    expect(within(groups).getByText("0% of recalls")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Groups" }));
+    expect(screen.queryByRole("table", { name: "Replay-action measurements" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Groups" }), { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Actions" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("table", { name: /follow-up commands/ })).toBeNull();
+    expect(screen.getByRole("table", { name: "Replay-action measurements" })).toBeTruthy();
+    expect(screen.getByText(/Only one candidate replay/)).toBeTruthy();
+    expect(screen.getByText(/Some habits differ/)).toBeTruthy();
+    expect(screen.getByText(/Some input measurements/)).toBeTruthy();
+  });
+
+  it("labels a one-game lead as provisional and keeps older early-game rates separate", () => {
+    const player = detailedCandidate(1, 310);
+    player.confidence = "low";
+    player.evidence.actions!.dimensions = [
+      { key: "apm", label: "APM", score: null, targetSamples: 0, candidateSamples: 0 },
+      { key: "input_rate", label: "Early actions", score: 0.7, targetSamples: 1, candidateSamples: 4,
+        targetValue: 180, candidateValue: 210, unit: "per_minute" },
+    ];
+    harness.useApi.mockReturnValue(apiResult(response({
+      target: { ...response().target, games: 1, signatureVersion: 3, paceGames: 0 },
+      assessment: { status: "lead", gap: 0.12, reason: "Small sample." },
+      candidates: [player],
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByText("Provisional lead · Clem")).toBeTruthy();
+    expect(screen.getByText("Low evidence")).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Median events per minute" });
+    expect(within(table).queryByText("Actions (APM)")).toBeNull();
+    expect(within(table).getByText("Early actions")).toBeTruthy();
+    expect(within(table).getByText("180")).toBeTruthy();
+    fireEvent.click(screen.getByText(/Re-sync help/));
+    expect(screen.getByRole("link", { name: "Replay import help" }).getAttribute("href")).toBe("/help/desktop-app-import");
+    expect(screen.getByRole("link", { name: "re-import them in your browser" }).getAttribute("href")).toBe("/help/browser-import");
+  });
+
+  it("shows database measurements but omits individual examples and unconfirmed public links", () => {
+    const shared = { ...detailedCandidate(1, 417.5), source: "community" as const, rankScore: 0.81 };
+    shared.sample.targetGames = 21;
+    shared.sample.databaseTargetGames = 15;
+    shared.sample.databaseGames = 12;
+    shared.evidence.controlGroups!.openingExamples = {
+      target: [{ action: "set", slot: 1, atSec: 6, units: [{ name: "IndividualObservation", count: 1 }] }],
+      candidate: [],
+    };
+    harness.useApi.mockReturnValue(apiResult(response({
+      target: { ...response().target, communityGames: 15 },
+      candidates: [shared],
+      scope: communityScope,
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByText(/10,125 game samples screened across 3,500 same-race/)).toBeTruthy();
+    expect(screen.getByText(/22 compared in detail/)).toBeTruthy();
+    expect(screen.getByText(/15 additional barcode games/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Replay fingerprint" })).toBeTruthy();
+    const row = screen.getByTestId("identity-candidate-row");
+    expect(within(row).getByText("Replay database")).toBeTruthy();
+    expect(within(row).queryByText(/MMR/)).toBeNull();
+    expect(within(row).getByText("Ranking score 81.0 / 100")).toBeTruthy();
+    expect(within(row).getByText("Build-order pattern")).toBeTruthy();
+    expect(screen.getByText("417.5")).toBeTruthy();
+    fireEvent.click(within(row).getByRole("button", { name: "Compare evidence" }));
+    expect(screen.getByText("TrainMarine")).toBeTruthy();
+    expect(screen.getByText(/15 of 21 barcode games/)).toBeTruthy();
+    expect(screen.getByText(/12 of 12 candidate games/)).toBeTruthy();
+    expect(screen.queryByText(/IndividualObservation/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Opening group examples" })).toBeNull();
+    expect(within(row).getByRole("progressbar", { name: "Control-group habits 96%" })).toBeTruthy();
+    expect(within(row).queryByRole("link")).toBeNull();
+  });
+
+  it("uses the combined target sample while distinguishing history limits from database screening", () => {
+    harness.useApi.mockReturnValue(apiResult(response({
+      target: { ...response().target, games: 1, communityGames: 7 },
+      scope: { ...communityScope, truncated: true },
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.queryByText(/Only one target replay is available/)).toBeNull();
+    expect(screen.getByText(/limit in your own replay history/)).toBeTruthy();
+    fireEvent.click(screen.getByText("How identity matching works"));
+    expect(screen.getByText(/up to 64 of the closest profiles/).textContent).toContain("up to 24 recent games");
+  });
+
+  it("links eligible public profiles and lets a player inspect pooled history without exposing examples", () => {
+    const shared = { ...detailedCandidate(1, 417.5), source: "community" as const, communityProfileAvailable: true };
+    const known = detailedCandidate(2, 275.1);
+    known.sample.databaseGames = 8;
+    known.evidence.controlGroups!.openingExamples = { target: [], candidate: [] };
+    harness.useApi.mockReturnValue(apiResult(response({
+      scope: communityScope,
+      candidates: [shared, known],
+      target: { ...response().target, communityGames: 4 },
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByText("History + database")).toBeTruthy();
+    expect(screen.getByText("417.5")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: known.pulseId } });
+    expect(screen.getByText("275.1")).toBeTruthy();
+    expect(screen.queryByText("417.5")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Clem community profile" }).getAttribute("href")).toBe("/community/opponents/candidate%2Fa");
+    fireEvent.click(screen.getAllByRole("button", { name: "Compare evidence" })[1]);
+    expect(screen.getByText(/8 of 12 candidate games/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Opening group examples" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open Player 2 opponent dossier" }).getAttribute("href")).toBe("/app/opponents/candidate-2");
+  });
+
+  it("offers retry when database search is unavailable while retaining history", () => {
+    const mutate = vi.fn();
+    const data = response({ scope: {
+      ...response().scope, community: { ...communityScope.community, status: "unavailable" },
+    } });
+    harness.useApi.mockReturnValue(apiResult(data, { mutate }));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByRole("status").textContent).toContain("Only your replay history was searched");
+    expect(screen.getByTestId("identity-candidate-row")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry database search" }));
+    expect(mutate).toHaveBeenCalledOnce();
   });
 
   it("renders nothing when the backend rejects a readable profile", () => {

@@ -103,7 +103,13 @@ function slotVector(row, fields) {
   const out = Array(10 * fields.length).fill(0);
   for (const slot of (Array.isArray(row.slots) ? row.slots : []).slice(0, 10)) {
     if (!slotId(slot?.slot)) continue;
-    fields.forEach((field, i) => { out[slot.slot * fields.length + i] += count(slot[field]); });
+    fields.forEach((field, i) => {
+      // The protocol stores steal operations as subsets of set/add. When
+      // comparing their separate frequencies, count each input exactly once.
+      const subset = field === "set" ? "stealSet" : field === "add" ? "stealAdd" : null;
+      const steals = subset && fields.includes(subset) ? count(slot[subset]) : 0;
+      out[slot.slot * fields.length + i] += Math.max(0, count(slot[field]) - steals);
+    });
   }
   return normalize(out);
 }
@@ -173,11 +179,12 @@ function advancedControlDimensions(left, right) {
   const b = right.filter((r) => r.version >= 2);
   const dims = [vectorDimension(a, b, (r) => r.slots.every((/** @type {Row} */ s) => typeof s.stealSet === "number" && typeof s.stealAdd === "number" && typeof s.clear === "number")
     ? slotVector(r, ["set", "add", "stealSet", "stealAdd", "clear"]) : null,
-    "group_updates", "Set, add, steal and clear by slot", 0.10),
-  vectorDimension(a, b, (r) => histogram(r.recallIntervals), "recall_intervals", "Time between group recalls", 0.10)];
+    "group_updates", "Set, add, steal and clear by slot", 0.13),
+  vectorDimension(a, b, (r) => histogram(r.recallIntervals), "recall_intervals", "Time between group recalls", 0.12),
+  scalarDimension(a, b, stealShare, "steal_share", "Assignments using steal", 0.06, "ratio", 0.15)];
   for (const start of [0, 120, 300]) {
     dims.push(vectorDimension(a, b, (r) => { const p = fullPhase(r, start); return p ? observedPhase(slotVector(p, ["set", "add", "recall", "stealSet", "stealAdd"]), 50) : null; },
-      `phase_${start}`, `Group usage at ${start / 60}–${start === 0 ? 2 : start === 120 ? 5 : 10} minutes`, 0.06));
+      `phase_${start}`, `Group usage at ${start / 60}–${start === 0 ? 2 : start === 120 ? 5 : 10} minutes`, start === 0 ? 0.11 : 0.05));
   }
   // First use is compared only for slots observed on both sides, not absent
   // slots treated as time zero. The slot-distribution dimension covers those.
@@ -197,10 +204,21 @@ function advancedControlDimensions(left, right) {
       slot.recallIntervals.forEach((/** @type {unknown} */ value, /** @type {number} */ i) => { values[slot.slot * 6 + i] += count(value); });
     }
     return normalize(values);
-  }, "slot_recall_intervals", "Recall rhythm for each group", 0.08));
+  }, "slot_recall_intervals", "Recall rhythm for each group", 0.32));
   dims.push(vectorDimension(a, b, followupVector, "group_commands", "Commands and queue use after each group recall", 0.10));
   dims.push(abilityDimension(a, b, true));
   return dims;
+}
+/** @param {Row} row @returns {number|null} */
+function stealShare(row) {
+  let steals = 0;
+  let assignments = 0;
+  for (const slot of row.slots) {
+    if (typeof slot.stealSet !== "number" || typeof slot.stealAdd !== "number") return null;
+    steals += count(slot.stealSet) + count(slot.stealAdd);
+    assignments += count(slot.set) + count(slot.add);
+  }
+  return assignments >= 3 ? Math.min(1, steals / assignments) : null;
 }
 /** @param {Row} row @returns {number[]|null} */
 function followupVector(row) {
@@ -241,12 +259,14 @@ function abilityDimension(left, right, bySlot) {
 /** @param {Row[]} rows @param {number} slot @returns {string[]} */
 function primaryGroupAbilities(rows, slot) {
   const totals = new Map();
-  for (const row of rows.filter((r) => r.version >= 2)) {
-    const matching = [...abilities(row, true)].filter(([key]) => key.startsWith(`${slot}:`));
-    const total = matching.reduce((n, [, value]) => n + value, 0);
-    for (const [key, value] of matching) {
-      const name = key.slice(key.indexOf(":") + 1);
-      totals.set(name, (totals.get(name) || 0) + value / total);
+  for (const row of rows) {
+    if (row.version < 2 || !Array.isArray(row.commandFollowup)) continue;
+    const matching = row.commandFollowup.find((/** @type {Row} */ s) => s.slot === slot)?.abilities;
+    if (!Array.isArray(matching)) continue;
+    const total = matching.reduce((n, item) => n + count(item.count), 0);
+    for (const item of matching) {
+      if (!count(item.count) || typeof item.name !== "string") continue;
+      totals.set(item.name, (totals.get(item.name) || 0) + item.count / total);
     }
   }
   return [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 2).map(([name]) => name);
@@ -304,8 +324,8 @@ function controlGroupComponent(targetGames, candidateGames) {
   const dimensions = [
     vectorDimension(a, b, (r) => slotVector(r, ["recall"]), "recall_slots", "Preferred recall slots", 0.14),
     vectorDimension(a, b, (r) => slotVector(r, ["set", "add", "recall"]), "slot_actions", "Set, add and recall by slot", 0.10),
-    vectorDimension(rhythmA, rhythmB, transitionVector, "transitions", "Switching between groups", 0.07),
-    scalarDimension(rhythmA, rhythmB, doubleTapRate, "double_tap", "Consecutive same-group recall rate", 0.05, "ratio", 0.2),
+    vectorDimension(rhythmA, rhythmB, transitionVector, "transitions", "Switching between groups", 0.12),
+    scalarDimension(rhythmA, rhythmB, doubleTapRate, "double_tap", "Consecutive same-group recall rate", 0.04, "ratio", 0.045),
     scalarDimension(a, b, (r) => Math.max(0, count(r.events) - (r.version >= 2 ? r.slots.reduce((/** @type {number} */ sum, /** @type {Row} */ s) => sum + count(s.clear), 0) : 0))
       * 60 / Math.max(1, count(r.activeSeconds)), "event_rate", "Control-group actions per minute", 0.04, "per_minute"),
     ...advancedControlDimensions(a, b),
@@ -316,14 +336,25 @@ function controlGroupComponent(targetGames, candidateGames) {
   const recall = (/** @type {Row[]} */ rows) => averageVector(rows.map((r) => slotVector(r, ["recall"])).filter((r) => r !== null));
   const av = recall(a); const bv = recall(b);
   const top = (/** @type {number[]} */ values) => values.map((v, i) => ({ v, i })).filter((r) => r.v > 0).sort((x, y) => y.v - x.v).slice(0, 3).map((r) => r.i);
+  const slotHabits = Array.from({ length: 10 }, (_, slot) => {
+    const used = (/** @type {Row} */ r) => r.slots.some((/** @type {Row} */ s) =>
+      s.slot === slot && count(s.set) + count(s.add) + count(s.recall) > 0);
+    return {
+      slot, targetGames: a.filter(used).length, candidateGames: b.filter(used).length,
+      targetRecallShare: av.length ? round(av[slot]) : null,
+      candidateRecallShare: bv.length ? round(bv[slot]) : null,
+      targetAbilities: primaryGroupAbilities(a, slot),
+      candidateAbilities: primaryGroupAbilities(b, slot),
+    };
+  });
   const commandHighlights = [...new Set([...top(av), ...top(bv)])].slice(0, 3).flatMap((slot) => {
-    const targetAbilities = primaryGroupAbilities(a, slot);
-    const candidateAbilities = primaryGroupAbilities(b, slot);
+    const { targetAbilities, candidateAbilities } = slotHabits[slot];
     if (!targetAbilities.length || !candidateAbilities.length) return [];
     return [`Group ${slot} commands after recall: target ${targetAbilities.join(", ")}; candidate ${candidateAbilities.join(", ")}`];
   });
   return { ...result, highlights: [...commandHighlights, ...result.highlights].slice(0, 6),
     ...membershipDetails(a, b),
+    slotHabits: slotHabits.filter((s) => s.targetGames || s.candidateGames),
     matchedSlots: top(av).filter((slot) => top(bv).includes(slot)),
     advancedSamples: { target: a.filter(hasAdvancedControls).length, candidate: b.filter(hasAdvancedControls).length } };
 }
@@ -374,7 +405,7 @@ function membershipDistribution(left, right, shared) {
   return vectorDimension(left, right, (r) => {
     const values = membershipVector(r, shared);
     return values ? normalize(keys.map((key) => values.get(key) || 0)) : null;
-  }, shared ? "shared_unit_groups" : "assigned_unit_groups", shared ? "Same units assigned to multiple groups" : "Unit and building types assigned to each group", shared ? 0.12 : 0.20);
+  }, shared ? "shared_unit_groups" : "assigned_unit_groups", shared ? "Same units assigned to multiple groups" : "Unit and building types assigned to each group", shared ? 0.065 : 0.16);
 }
 /** @param {Row} step @returns {string} */
 function setupToken(step) {
@@ -382,18 +413,25 @@ function setupToken(step) {
 }
 /** @param {Row[]} left @param {Row[]} right @returns {number} */
 function openingSimilarity(left, right) {
-  const a = left.slice(0, 24); const b = right.slice(0, 24);
+  // Early setup is repeatable even when the rest of the build changes.
+  // A long midgame must not dilute the opening or force unrelated steps
+  // into alignment. Weight matched steps and the denominator identically.
+  const prepare = (/** @type {Row[]} */ steps) => steps.slice(0, 24).map((step) => ({
+    key: setupToken(step), at: step.atSec, weight: 1 / (1 + step.atSec / 40),
+  }));
+  const a = prepare(left); const b = prepare(right);
   if (!a.length || !b.length) return 0;
   let previous = Array(b.length + 1).fill(0);
   for (const step of a) {
     const next = [0];
     for (let j = 0; j < b.length; j += 1) {
-      const match = setupToken(step) === setupToken(b[j]) ? Math.exp(-Math.abs(step.atSec - b[j].atSec) / 5) : 0;
+      const match = step.key === b[j].key
+        ? Math.min(step.weight, b[j].weight) * Math.exp(-Math.abs(step.at - b[j].at) / 5) : 0;
       next.push(Math.max(previous[j + 1], next[j], previous[j] + match));
     }
     previous = next;
   }
-  return 2 * previous[b.length] / (a.length + b.length);
+  return 2 * previous[b.length] / [...a, ...b].reduce((sum, step) => sum + step.weight, 0);
 }
 /** @param {Row[]} left @param {Row[]} right @returns {Dimension[]} */
 function membershipDimensions(left, right) {
@@ -401,7 +439,7 @@ function membershipDimensions(left, right) {
   const openingA = a.filter((r) => r.openingSequence?.length > 0).slice(0, 4);
   const openingB = b.filter((r) => r.openingSequence?.length > 0).slice(0, 4);
   return [membershipDistribution(left, right, false), membershipDistribution(left, right, true), {
-    key: "opening_group_sequence", label: "Opening group setup order and timing", weight: 0.18,
+    key: "opening_group_sequence", label: "Opening group setup order and timing", weight: 0.25,
     targetSamples: openingA.length, candidateSamples: openingB.length,
     score: openingA.length && openingB.length ? round(mean(openingA.flatMap((x) => openingB.map((y) => openingSimilarity(x.openingSequence, y.openingSequence))))) : null,
   }];
@@ -457,14 +495,16 @@ function cameraDimensions(left, right) {
     for (const slot of r.camera.slots) values[slot.slot] += count(slot.saves);
     if (!count(r.camera.saves)) values[8] = 1;
     return normalize(values);
-  }, "camera_saved_slots", "Saved camera bookmark slots", 0.10),
+  }, "camera_saved_slots", "Saved camera bookmark slots", 0.15),
   vectorDimension(a, b, (r) => {
     if (!r.camera.saveOrder?.length) return null;
     const values = Array(64).fill(0);
     r.camera.saveOrder.forEach((/** @type {number} */ slot, /** @type {number} */ index) => { values[index * 8 + slot] = 1; });
     return normalize(values);
-  }, "camera_save_order", "Camera bookmark setup order", 0.05),
-  vectorDimension(a, b, (r) => histogram(r.camera.returnIntervals), "camera_return_intervals", "Rhythm of observed returns to saved positions", 0.03),
+  }, "camera_save_order", "Camera bookmark setup order", 0.075),
+  scalarDimension(a, b, (r) => r.camera.saves ? rate(r.camera.returns, r.camera.activeSeconds) : null,
+    "bookmark_rate", "Returns to saved positions per minute", 0.055, "per_minute"),
+  vectorDimension(a, b, (r) => histogram(r.camera.returnIntervals), "camera_return_intervals", "Rhythm of observed returns to saved positions", 0.045),
   vectorDimension(a, b, (r) => {
     const values = Array(48).fill(0);
     for (const slot of r.camera.slots) {
@@ -472,7 +512,7 @@ function cameraDimensions(left, right) {
       slot.returnIntervals.forEach((/** @type {unknown} */ value, /** @type {number} */ i) => { values[slot.slot * 6 + i] += count(value); });
     }
     return normalize(values);
-  }, "camera_slot_return_intervals", "Observed return rhythm for each camera bookmark", 0.03),
+  }, "camera_slot_return_intervals", "Observed return rhythm for each camera bookmark", 0.08),
   vectorDimension(a, b, (r) => {
     const values = Array(64).fill(0);
     for (const t of r.camera.transitions || []) values[t.from * 8 + t.to] += count(t.count);
@@ -483,6 +523,87 @@ function cameraDimensions(left, right) {
       `camera_first_save_${slot}`, `First save of camera bookmark ${slot}`, 0.005, "seconds", 15));
   }
   return dimensions;
+}
+
+/** @param {unknown} total @param {unknown} seconds @returns {number|null} */
+function rate(total, seconds) {
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0 || !count(seconds)) return null;
+  return total * 60 / count(seconds);
+}
+
+/** @param {Row[]} a @param {Row[]} b @returns {Dimension[]} */
+function paceDimensions(a, b) {
+  // A reported whole-game APM, an event estimate, and the bounded logical
+  // action window have different clocks and counting rules. Never substitute
+  // one for another or use game.apm (which belongs to the uploader).
+  const sources = ["sc2", "events"];
+  const has = (/** @type {Row[]} */ rows, /** @type {string} */ source) =>
+    rows.some((r) => r.version === 3 && r.pace?.source === source);
+  const common = sources.find((source) => has(a, source) && has(b, source));
+  const source = common || sources.find((s) => has(a, s)) || sources.find((s) => has(b, s));
+  const compatible = (/** @type {Row} */ r) => r.version === 3 && !!source && r.pace?.source === source;
+  const left = a.filter(compatible); const right = b.filter(compatible);
+  const measured = (/** @type {unknown} */ v) => typeof v === "number" && v >= 0 && v <= 5000 ? v : null;
+  const sourceLabel = source === "events" ? "event estimate" : "SC2 replay";
+  return [
+    scalarDimension(left, right, (r) => measured(r.pace.apm), "apm", `Whole-game APM (${sourceLabel})`, 0.10, "per_minute"),
+    scalarDimension(left, right, (r) => measured(r.pace.spm), "spm", "Whole-game selections per minute", 0.085, "per_minute"),
+    scalarDimension(a, b, (r) => rate(r.events - r.cameraMoves, r.activeSeconds),
+      "input_rate", "Observed actions per minute excluding camera", 0.07, "per_minute"),
+    scalarDimension(a, b, (r) => rate(r.selectionChanges, r.activeSeconds),
+      "selection_rate", "Active selection changes per minute", 0.06, "per_minute"),
+    scalarDimension(a, b, (r) => rate(r.targetCommands?.point + r.targetCommands?.unit, r.activeSeconds),
+      "target_command_rate", "Point and unit orders per minute without updates", 0.04, "per_minute"),
+  ];
+}
+
+/** @param {Row[]} a @param {Row[]} b @returns {Dimension[]} */
+function sequenceDimensions(a, b) {
+  // The five input classes are recall, assignment, selection, target and
+  // other order. Keep the joint distribution so two players with the same
+  // APM and the same action mix can have very different transition patterns.
+  const distribution = (/** @type {Row} */ row, /** @type {string} */ key, /** @type {number} */ bins) => {
+    const values = row[key];
+    if (row.version !== 3 || !Array.isArray(values) || values.length !== bins) return null;
+    return values.reduce((n, v) => n + count(v), 0) >= 40 ? normalize(values) : null;
+  };
+  return [
+    vectorDimension(a, b, (r) => distribution(r, "flow", 25), "flow",
+      "Sequence of groups, selections and orders", 0.24),
+    vectorDimension(a, b, (r) => distribution(r, "rapidIntervals", 12), "rapid_intervals",
+      "Timing of rapid actions", 0.21),
+  ];
+}
+
+/** @param {Row[]} a @param {Row[]} b @returns {Dimension[]} */
+function targetingDimensions(a, b) {
+  const rich = (/** @type {Row} */ r) => r.version === 3 && r.targeting;
+  const left = a.filter(rich); const right = b.filter(rich);
+  const targets = (/** @type {Row} */ r) => r.targeting.point + r.targeting.unit;
+  // A handful of rapid pairs or camera changes cannot characterize cadence.
+  const rhythm = (/** @type {unknown} */ values) =>
+    Array.isArray(values) && values.reduce((n, v) => n + count(v), 0) >= 10 ? histogram(values) : null;
+  return [
+    scalarDimension(left, right, (r) => rate(targets(r), r.activeSeconds), "target_rate",
+      "Point and unit orders including updates per minute", 0.07, "per_minute"),
+    scalarDimension(left, right, (r) => targets(r) >= 10 ? r.targeting.updates / targets(r) : null,
+      "target_updates", "Target update share", 0.05, "ratio", 0.16),
+    vectorDimension(left, right, (r) => rhythm(r.targeting.intervals),
+      "target_intervals", "Time between targeted orders and updates", 0.10),
+    vectorDimension(left, right, (r) => rhythm(r.targeting.burstDistances),
+      "burst_distances", "Distance between rapid targets", 0.12),
+    scalarDimension(a, b, (r) => rate(r.camera?.screenJumps, r.camera?.activeSeconds),
+      "screen_rate", "Large camera jumps per minute", 0.09, "per_minute"),
+    vectorDimension(a, b, (r) => rhythm(r.camera?.screenIntervals),
+      "screen_intervals", "Time between large camera jumps", 0.08),
+  ];
+}
+
+/** @param {Row} row @param {number} start @returns {number|null} */
+function phaseInputRate(row, start) {
+  const phase = fullPhase(row, start);
+  if (!phase) return null;
+  return rate(phase.commands + phase.selectionChanges + phase.controlGroups, phase.endSec - phase.startSec);
 }
 /** @param {Row[]} left @param {Row[]} right @returns {Row} */
 function cameraDetails(left, right) {
@@ -507,17 +628,23 @@ function actionComponent(targetGames, candidateGames) {
   const a = observations(targetGames, "actions"); const b = observations(candidateGames, "actions");
   if (!a.length || !b.length) return null;
   const dimensions = [
-    vectorDimension(a, b, actionMix, "action_mix", "Commands, selection changes and camera events", 0.16),
+    vectorDimension(a, b, actionMix, "action_mix", "Commands, selection changes and camera events", 0.075),
     vectorDimension(a, b, (r) => histogram(r.actionIntervals), "action_intervals", "Time between commands and group actions", 0.22),
     vectorDimension(a, b, (r) => histogram(r.cameraIntervals), "camera_intervals", "Time between camera events", 0.10),
-    vectorDimension(a, b, (r) => normalize(["none", "point", "unit", "data"].map((key) => count(r.targetCommands?.[key]))), "command_targets", "Command target types", 0.10),
-    scalarDimension(a, b, (r) => fraction(r, "queuedCommands", "commands"), "queued_commands", "Queued command share", 0.07, "ratio", 0.15),
+    vectorDimension(a, b, (r) => normalize(["none", "point", "unit", "data"].map((key) => count(r.targetCommands?.[key]))), "command_targets", "Command target types", 0.04),
+    scalarDimension(a, b, (r) => fraction(r, "queuedCommands", "commands"), "queued_commands", "Queued command share", 0.07, "ratio", 0.055),
     scalarDimension(a, b, (r) => fraction(r, "repeatCommands", "commands"), "repeated_commands", "Repeated command share", 0.07, "ratio", 0.2),
     scalarDimension(a, b, (r) => typeof r.commands === "number" ? count(r.commands) * 60 / Math.max(1, count(r.activeSeconds)) : null, "command_rate", "Command events per minute", 0.08, "per_minute"),
     abilityDimension(a, b, false),
     ...cameraDimensions(a, b),
+    ...paceDimensions(a, b),
+    ...targetingDimensions(a, b),
+    ...sequenceDimensions(a, b),
   ];
   for (const start of [0, 120, 300]) {
+    dimensions.push(scalarDimension(a, b, (r) => phaseInputRate(r, start),
+      `input_phase_${start}`, `Observed actions per minute at ${start / 60}–${start === 0 ? 2 : start === 120 ? 5 : 10} minutes`,
+      start === 0 ? 0.09 : 0.035, "per_minute"));
     dimensions.push(vectorDimension(a, b, (r) => { const p = fullPhase(r, start); return p ? observedPhase(actionMix(p), 3) : null; },
       `action_phase_${start}`, `Action mix at ${start / 60}–${start === 0 ? 2 : start === 120 ? 5 : 10} minutes`, 0.04));
   }

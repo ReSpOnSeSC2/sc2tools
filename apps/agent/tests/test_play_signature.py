@@ -138,6 +138,22 @@ def test_build_signature_keeps_discriminative_bounded_milestones():
     assert len(_build_milestone_signature(dense)["milestones"]) == 18
 
 
+def test_build_milestones_skip_starting_roster_cosmetics_and_actors_before_applying_limit():
+    from sc2tools_agent.replay_pipeline import _build_milestone_signature
+
+    startup = [f"[0:00] BeaconCustom{i}" for i in range(20)]
+    noise = startup + [
+        "[0:00] Overlord", "[0:01] Nexus", "[0:09] RewardDanceColossus",
+        "[0:11] SprayProtoss", "[0:15] BEACONARMY", "[0:60] Stalker",
+        "[0:21] Probe", "[0:22] SCV", "[0:25] Larva", "[0:31] Egg",
+        "[2:30] RavagerCocoon", "[3:51] AdeptPhaseShift",
+    ]
+    assert _build_milestone_signature(noise) is None
+    assert _build_milestone_signature(noise + ["[4:22] FleetBeacon"]) == {
+        "milestones": [{"atSec": 260, "name": "FleetBeacon"}],
+    }
+
+
 def test_signature_degrades_to_whichever_evidence_family_exists():
     from sc2tools_agent.replay_pipeline import _compute_opponent_play_signature
 
@@ -194,6 +210,109 @@ def _event(name, second, **values):
 def _command(second, *, ability="TrainMarine", ability_id=100, queued=False):
     return _event("BasicCommandEvent", second, ability_name=ability,
                   ability_id=ability_id, ability_type="None", flag={"queued": queued})
+
+
+def test_target_rhythm_keeps_target_updates_without_double_counting_same_frame_repeats():
+    from sc2tools_agent.play_signature import extract_behavior_signature
+
+    events = [
+        _event("TargetPointCommandEvent", 1, ability_type="TargetPoint", x=2, y=3),
+        _event("UpdateTargetPointCommandEvent", 1.1, ability_type="TargetPoint", x=2, y=3),
+        _event("CommandManagerStateEvent", 1.1),
+        _event("UpdateTargetUnitCommandEvent", 1.45, ability_type="TargetUnit", x=2.5, y=3),
+        _event("TargetUnitCommandEvent", 1.6, ability_type="TargetUnit", x=4, y=3),
+        _event("TargetPointCommandEvent", 1.7, ability_type="TargetPoint", x=8, y=3),
+        _event("TargetPointCommandEvent", 1.8, ability_type="TargetPoint", x=20, y=3),
+        _event("TargetPointCommandEvent", 2, ability_type="TargetPoint", x=33, y=3),
+        _event("TargetPointCommandEvent", 2.1, ability_type="TargetPoint", x=float("nan"), y=3),
+        _event("TargetUnitCommandEvent", 2.2, ability_type="TargetUnit", x=12, y=14),
+        _event("TargetUnitCommandEvent", 2.3, player=SimpleNamespace(pid=1), ability_type="TargetUnit"),
+        _event("TargetUnitCommandEvent", 7, ability_type="TargetUnit", x=45, y=16),
+        _event("UpdateTargetPointCommandEvent", 601, ability_type="TargetPoint", x=10, y=2),
+    ]
+    actions = extract_behavior_signature(_replay(events), opponent_pid=2, game_length_sec=600)["actions"]
+    assert actions["targetCommands"] == {"point": 5, "unit": 3, "none": 0, "data": 0}
+    assert actions["repeatCommands"] == 1
+    # Missing spatial evidence cannot fabricate a match or bridge adjacent
+    # events. Older action counts continue to omit updates.
+    assert actions["targeting"] == {
+        "point": 6, "unit": 4, "updates": 2,
+        "intervals": [6, 2, 0, 0, 0, 1], "burstDistances": [1, 1, 1, 1, 1, 1],
+    }
+
+
+def test_missing_or_invalid_target_telemetry_does_not_poison_existing_actions():
+    from sc2tools_agent.play_signature import extract_behavior_signature
+
+    for events in (
+        [_command(1)],
+        [_event("TargetPointCommandEvent", sec, ability_type="TargetPoint") for sec in (2, 1)],
+        [_command(1)] + [_event("UpdateTargetUnitCommandEvent", 2, ability_type="TargetUnit")] * 100000,
+    ):
+        actions = extract_behavior_signature(_replay(events), opponent_pid=2, game_length_sec=600)["actions"]
+        assert "targeting" not in actions
+        assert actions["commands"] >= 1
+
+
+def test_action_flow_pairs_adjacent_logical_inputs_and_keeps_zero_frame_pairs():
+    from sc2tools_agent.play_signature import extract_behavior_signature
+
+    events = [
+        _event("GetControlGroupEvent", 1, control_group=1),
+        _event("SetControlGroupEvent", 1, control_group=2),
+        _event("CameraEvent", 1.05),
+        _event("SelectionEvent", 1.1, control_group=10),
+        _event("SelectionEvent", 1.2, control_group=0),
+        _event("TargetPointCommandEvent", 1.6, ability_type="TargetPoint"),
+        _event("UpdateTargetUnitCommandEvent", 1.75, ability_type="TargetUnit"),
+        _event("CommandManagerStateEvent", 1.75),
+        _event("DeleteControlGroupEvent", 1.8, control_group=1),
+        _command(3.75),
+        _event("GetControlGroupEvent", 5.76, control_group=1),
+        _event("GetControlGroupEvent", 6, control_group=1, player=SimpleNamespace(pid=1)),
+    ]
+    result = extract_behavior_signature(_replay(events), opponent_pid=2, game_length_sec=600)
+    assert result["actions"]["flow"] == [
+        0, 1, 0, 0, 0,  # recall -> assignment
+        0, 0, 1, 0, 0,  # assignment -> active selection
+        0, 0, 0, 1, 0,  # selection -> target
+        0, 0, 0, 1, 1,  # target -> update, then order
+        0, 0, 0, 0, 0,  # gap over two seconds
+    ]
+    assert result["actions"]["rapidIntervals"] == [1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1]
+
+
+def test_action_flow_omits_nonchronological_and_overflow_evidence():
+    from sc2tools_agent.play_signature import extract_behavior_signature
+
+    for events in (
+        [_command(1), _command(2), _command(1.5)],
+        [_command(1)] * 50000 + [_event("UpdateTargetPointCommandEvent", 1, ability_type="TargetPoint")] * 50001,
+    ):
+        actions = extract_behavior_signature(_replay(events), opponent_pid=2, game_length_sec=600)["actions"]
+        assert "flow" not in actions
+        assert "rapidIntervals" not in actions
+
+
+def test_signature_pace_requires_unique_player_and_complete_spm_windows():
+    from sc2tools_agent.replay_pipeline import _signature_pace
+
+    row = {"pid": 2, "avg_apm_source": "events", "avg_apm": 200, "is_me": False,
+           "samples": [{"t": 0, "apm": 300, "spm": 50}, {"t": 30, "apm": 100, "spm": 15}]}
+    curve = {"v": 3, "players": [dict(row, pid=1, is_me=True), row]}
+    assert _signature_pace(curve, 2, 50) == {"apm": 200, "source": "events", "spm": 32.7}
+    assert _signature_pace(curve, 1, 50, is_me=True) == _signature_pace(curve, 2, 50)
+    assert _signature_pace(curve, 2, 50, is_me=True) is None
+    assert _signature_pace(curve, 1, 50) is None
+    assert _signature_pace(curve, 3, 50) is None
+    assert _signature_pace(dict(curve, players=[row, row]), 2, 50) is None
+    assert _signature_pace(dict(curve, v=1), 2, 50) is None
+    for value in (0, -1, float("nan"), float("inf"), "100", True, 5001):
+        assert _signature_pace({"v": 3, "players": [dict(row, avg_apm=value)]}, 2, 50) is None
+    row["samples"][0]["spm"] = row["samples"][1]["spm"] = 0
+    assert _signature_pace(curve, 2, 50)["spm"] == 0
+    del row["samples"][1]["spm"]
+    assert _signature_pace(curve, 2, 50) == {"apm": 200, "source": "events"}
 
 
 def test_steal_semantics_take_precedence_over_subclass_and_clear_is_not_a_keypress():
@@ -349,6 +468,15 @@ def test_real_replay_signature_agrees_with_decoded_event_counts():
         assert signature["actions"]["commands"] == sum(counts[name] for name in ("BasicCommandEvent", "TargetPointCommandEvent", "TargetUnitCommandEvent", "DataCommandEvent", "CommandManagerStateEvent"))
         assert signature["actions"]["cameraMoves"] == counts["CameraEvent"]
         assert signature["actions"]["repeatCommands"] == counts["CommandManagerStateEvent"]
+        targets = signature["actions"]["targeting"]
+        assert targets["point"] == counts["TargetPointCommandEvent"] + counts["UpdateTargetPointCommandEvent"]
+        assert targets["unit"] == counts["TargetUnitCommandEvent"] + counts["UpdateTargetUnitCommandEvent"]
+        assert targets["updates"] == counts["UpdateTargetPointCommandEvent"] + counts["UpdateTargetUnitCommandEvent"]
+        assert sum(targets["intervals"]) == targets["point"] + targets["unit"] - 1
+        assert sum(targets["burstDistances"]) == sum(targets["intervals"][:2]) > 0
+        assert len(signature["actions"]["flow"]) == 25
+        assert len(signature["actions"]["rapidIntervals"]) == 12
+        assert sum(signature["actions"]["flow"]) > sum(signature["actions"]["rapidIntervals"]) > 0
         assert signature["controlGroups"]["activeSeconds"] == 470
         assert signature["controlGroups"]["phases"][-1]["endSec"] == 470
         assert signature["controlGroups"]["commandFollowup"]

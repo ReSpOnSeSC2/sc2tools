@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
-  CircleHelp,
+  Fingerprint,
   Users,
   RefreshCw,
   ShieldQuestion,
@@ -16,18 +16,20 @@ import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
+import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
+import { MethodologyDetails } from "./OpponentIdentityMethodology";
+import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
+import { formatNumber } from "@/lib/i18n/format";
 import styles from "./OpponentIdentityCandidates.module.css";
 
 import type { EvidenceMode, EvidenceConfidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
-import { formatDateTime, formatNumber } from "@/lib/i18n/format";
 export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvidence, BehaviorMatchDimension, ControlGroupMatchEvidence, ControlGroupOpeningStep, ActionMatchEvidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 
 /**
  * Private, probabilistic identity leads for an unresolved barcode opponent.
  *
  * The matcher is intentionally a separate request: ordinary opponent profiles
- * never pay for its bounded database scan. The server limits the search to the
- * signed-in user's own same-race replay history.
+ * never pay for its database scan. Pooled comparisons show aggregates only.
  */
 export function OpponentIdentityCandidates({
   pulseId,
@@ -38,14 +40,18 @@ export function OpponentIdentityCandidates({
   const path = enabled
     ? `/v1/opponents/${encodeURIComponent(pulseId)}/identity-candidates#${dbRev}`
     : null;
-  const { data, error, isLoading, isValidating, mutate } =
+  const { data: result, error, isLoading, isValidating, mutate } =
     useApi<OpponentIdentityCandidatesResponse>(path, {
       revalidateOnFocus: false,
+      keepPreviousData: false,
+      shouldRetryOnError: false,
     });
+  const inaccessible = error && [401, 403, 404, 410].includes(error.status);
+  const data = !inaccessible && result?.target.pulseId === pulseId ? result : undefined;
 
   if (!enabled || data?.status === "not_eligible") return null;
 
-  const displayRace = data?.target.race || race || null;
+  const displayRace = data ? data.target.race : race || null;
   const refreshing = Boolean(data && isValidating);
 
   return (
@@ -54,28 +60,35 @@ export function OpponentIdentityCandidates({
       aria-labelledby="identity-candidates-title"
       data-testid="opponent-identity-candidates"
     >
-      <IdentityPanelHeader race={displayRace} refreshing={refreshing} />
-      <Card.Body>
+      <IdentityPanelHeader
+        race={displayRace}
+        refreshing={refreshing}
+        onRefresh={data && !error && data.scope.community?.status !== "unavailable" ? () => void mutate() : undefined}
+      />
+      <Card.Body className="space-y-4">
+        {error && data ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-caption text-warning">
+            Showing the previous comparison. The latest update failed.
+            <Button variant="secondary" size="sm" className="min-h-11" disabled={refreshing} onClick={() => void mutate()}>
+              Retry comparison
+            </Button>
+          </div>
+        ) : null}
+        {!error && data?.scope.community?.status === "unavailable" ? (
+          <OpponentDatabaseSearchNotice key={path} refreshing={refreshing} retry={mutate} />
+        ) : null}
         {isLoading && !data ? (
           <CandidatesSkeleton />
-        ) : error && !data ? (
-          <LoadError
-            message={error.message}
-            onRetry={() => void mutate()}
-          />
+        ) : !data && (result || error) ? (
+          <LoadError message={error?.message || "The comparison did not match the current opponent."} onRetry={() => void mutate()} />
         ) : data?.status === "insufficient_data" ? (
           <UnavailableState response={data} kind="insufficient" />
         ) : data?.status === "no_candidates" ? (
           <UnavailableState response={data} kind="empty" />
         ) : data?.status === "ready" && data.candidates.length > 0 ? (
-          <ReadyCandidates response={data} />
+          <ReadyCandidates key={pulseId} response={data} />
         ) : data?.status === "ready" ? (
           <UnavailableState response={data} kind="empty" />
-        ) : error ? (
-          <LoadError
-            message={error.message}
-            onRetry={() => void mutate()}
-          />
         ) : (
           <CandidatesSkeleton />
         )}
@@ -87,9 +100,11 @@ export function OpponentIdentityCandidates({
 function IdentityPanelHeader({
   race,
   refreshing,
+  onRefresh,
 }: {
   race: string | null;
   refreshing: boolean;
+  onRefresh?: () => void;
 }) {
   const resolvedRace = race ? coerceRace(race) : null;
   const tint = resolvedRace ? raceTint(resolvedRace) : null;
@@ -97,7 +112,7 @@ function IdentityPanelHeader({
     <Card.Header className="flex-col items-stretch gap-3 sm:flex-row sm:items-start">
       <div className="flex min-w-0 items-start gap-3">
         <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-accent-cyan/35 bg-accent-cyan/10 text-accent-cyan">
-          <Users className="h-5 w-5" aria-hidden />
+          <Fingerprint className="h-5 w-5" aria-hidden />
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -115,8 +130,7 @@ function IdentityPanelHeader({
             </Badge>
           </div>
           <p className="mt-1 text-caption leading-relaxed text-text-muted">
-            Behavioral leads for an unresolved barcode, never a verified
-            player identity.
+            Results are private. The player may be absent from the search.
           </p>
         </div>
       </div>
@@ -143,6 +157,10 @@ function IdentityPanelHeader({
             <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden />
             Refreshing evidence…
           </span>
+        ) : onRefresh ? (
+          <Button variant="ghost" size="sm" className="min-h-11" iconLeft={<RefreshCw className="h-3.5 w-3.5" aria-hidden />} onClick={onRefresh}>
+            Refresh search
+          </Button>
         ) : null}
       </div>
     </Card.Header>
@@ -217,7 +235,7 @@ function UnavailableState({
   const fallback =
     kind === "insufficient"
       ? "No build-order, control-group, or replay-action pattern can be compared yet."
-      : "No opponent in your replay history has enough comparable evidence yet.";
+      : "No searched player has enough comparable evidence yet.";
 
   return (
     <div className="space-y-4">
@@ -234,7 +252,10 @@ function UnavailableState({
         title={title}
         description={response.insufficiency?.message || fallback}
       />
-      <UnverifiedNotice response={response} />
+      {response.insufficiency?.code === "known_same_race_profiles_missing" ? (
+        <p className="text-caption text-text-muted">Sync more games against named players of the same race to build a comparison pool.</p>
+      ) : <ReprocessHint />}
+      <MethodologyDetails response={response} />
     </div>
   );
 }
@@ -245,45 +266,63 @@ function ReadyCandidates({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const candidates = response.candidates.slice(0, 5);
+  const { assessment } = response;
+  const lead = assessment?.status === "lead";
   return (
     <div className="space-y-4">
-      <TargetEvidenceSummary response={response} />
-
-      {response.assessment ? (
-        <div
-          className="rounded-lg border border-border bg-bg-elevated/40 p-3 text-caption leading-relaxed text-text-muted"
+      {assessment ? (
+        <section
+          className={`rounded-lg border-l-4 bg-bg-elevated p-3 text-caption leading-relaxed text-text-muted ${lead ? "border-accent-cyan" : "border-warning"}`}
           aria-label="Identity evidence assessment"
         >
-          <p className="font-semibold text-text">
-            {response.assessment.status === "insufficient"
+          <p className="font-display text-body font-bold text-text [overflow-wrap:anywhere]">
+            {assessment.status === "insufficient"
               ? "Evidence is too limited to identify a player"
-              : response.assessment.status === "ambiguous"
+              : assessment.status === "ambiguous"
                 ? "Several players remain plausible"
-                : "Behavioral lead found"}
+                : `${candidates[0].confidence === "low" ? "Provisional lead" : "Closest behavioral lead"} · ${candidates[0].name || "Unnamed opponent"}`}
           </p>
-          <p className="mt-1">{response.assessment.reason}</p>
-        </div>
+          <p className="mt-1">{assessment.reason}</p>
+          {typeof assessment.gap === "number" && Number.isFinite(assessment.gap) && candidates.length > 1 ? (
+            <p className="mt-1 text-micro tabular-nums">
+              The top two ranking scores are {(assessment.gap * 100).toFixed(1)} points apart on a 100-point scale.
+            </p>
+          ) : null}
+        </section>
       ) : null}
 
+      <TargetEvidenceSummary response={response} />
+      <OpponentFingerprintComparison candidates={candidates} />
+      <UnverifiedNotice />
       <ol className="space-y-3" aria-label="Ranked possible identity matches">
         {candidates.map((candidate, index) => (
-          <li key={candidate.pulseId}>
+          <li key={`${candidate.source}-${candidate.pulseId}`}>
             <CandidateCard
               candidate={candidate}
-              featured={index === 0}
+              featured={index === 0 && lead}
+              databaseTargetGames={candidate.sample.databaseTargetGames ?? response.target.communityGames ?? 0}
               showReplayActions={(response.target.signatureVersion ?? 1) >= 2}
             />
           </li>
         ))}
       </ol>
 
-      <UnknownCandidate
-        unknownLikelihood={response.unknownLikelihood}
-        otherLikelihood={response.otherLikelihood}
-      />
-      <UnverifiedNotice response={response} />
+      <ModelEstimates response={response} />
       <MethodologyDetails response={response} />
     </div>
+  );
+}
+
+function ReprocessHint() {
+  return (
+    <p className="text-caption leading-relaxed text-text-muted">
+      To add missing measurements, update the desktop app and choose{" "}
+      <strong className="text-text">Settings → Maintenance → Re-sync replay library</strong>.
+      If you have the original files, you can also{" "}
+      <Link className="text-accent underline" href="/help/browser-import">re-import them in your browser</Link>{" "}
+      under Settings → Import to refresh eligible older games.{" "}
+      <Link className="text-accent underline" href="/help/desktop-app-import">Replay import help</Link>
+    </p>
   );
 }
 
@@ -293,46 +332,65 @@ function TargetEvidenceSummary({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const { target, scope } = response;
-  const mode = evidenceModeLabel(target.evidenceMode);
+  const needsUpdate = response.status === "ready" && ((target.signatureVersion ?? 1) < 3 || target.paceGames === 0);
   return (
     <section
-      className="rounded-xl border border-accent/25 bg-gradient-to-br from-accent/10 via-bg-surface to-bg-elevated/50 p-4"
+      className="space-y-2"
       aria-label="Identity comparison scope"
     >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <p className="text-caption font-semibold text-text">
-            Compared against your own replay history
-          </p>
-          <p className="mt-1 text-micro leading-relaxed text-text-muted">
-            {mode}. Candidates are restricted to {target.race || "the same race"}
-            {target.matchup
-              ? `; build-order evidence is matched within ${target.matchup}`
-              : ""}. Dashboard date and map filters do not change identity
-            evidence.
+      {scope.community?.status === "searched" ? (
+        <div className="flex items-start gap-2 text-caption leading-relaxed text-text-muted">
+          <Users className="mt-1 h-4 w-4 flex-none text-accent-cyan" aria-hidden />
+          <p>
+            <strong className="text-text">SC2 Tools replay database</strong>
+            {" · "}{formatNumber(finiteCount(scope.community.games))} game {scope.community.games === 1 ? "sample" : "samples"} screened across{" "}
+            {formatNumber(finiteCount(scope.community.profiles))} same-race {scope.community.profiles === 1 ? "profile" : "profiles"}.
+            {" "}{formatNumber(finiteCount(scope.community.compared))} compared in detail.
+            {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, "additional barcode")} from the database.` : ""}
           </p>
         </div>
-        <dl className="grid min-w-0 grid-cols-1 gap-2 text-center sm:grid-cols-3 lg:flex-none">
-          <MiniStat label="Target games" value={target.games} />
-          <MiniStat label="Profiles" value={scope.searchedOpponents} />
-          <MiniStat label="Games scanned" value={scope.searchedGames} />
+      ) : !scope.community && response.status !== "insufficient_data" ? (
+        <p className="text-caption text-text-muted">Compared against your own replay history.</p>
+      ) : null}
+      <div className="flex flex-col gap-2 lg:flex-row-reverse lg:items-start lg:justify-between">
+        <dl className="grid min-w-0 grid-cols-3 gap-2 text-center lg:flex-none">
+          <MiniStat label="Your barcode games" value={target.games} />
+          <MiniStat label="History profiles" value={scope.searchedOpponents} />
+          <MiniStat label="History games" value={scope.searchedGames} />
         </dl>
+        <details className="text-caption text-text-muted">
+          <summary className="min-h-11 cursor-pointer rounded-lg py-2.5 font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            Evidence coverage{target.matchup ? ` · ${target.matchup} openings` : ""}
+            {needsUpdate ? " · Re-sync help" : ""}
+          </summary>
+          <div className="space-y-1 border-l-2 border-border pl-3 text-micro leading-relaxed">
+            <p>{evidenceModeLabel(target.evidenceMode)}. Dashboard date and map filters do not affect this search.</p>
+            {target.communityGames ? <p>These counts include your barcode games and the additional games from the replay database.</p> : null}
+            {(target.signatureVersion ?? 1) >= 2 ? <p>
+              {gameCount(target.buildGames, "build-order")} ·{" "}
+              {gameCount(target.controlGroupGames, "control-group")} ·{" "}
+              {gameCount(target.advancedControlGroupGames, "detailed control-group")} ·{" "}
+              {gameCount(target.actionGames, "replay-action")}.
+            </p> : null}
+            {(target.signatureVersion ?? 1) >= 3 ? (
+              <p>
+                Decoded group membership: {gameCount(target.membershipGames)} ·{" "}
+                camera bookmark evidence: {gameCount(target.cameraGames)}.
+              </p>
+            ) : null}
+            {typeof target.paceGames === "number" ? (
+              <p>
+                {gameCount(target.paceGames)} with pace data ·{" "}
+                {finiteCount(target.targetingGames)} with targeting data ·{" "}
+                {finiteCount(target.screenGames)} with camera movement data ·{" "}
+                {finiteCount(target.flowGames)} with action sequences.
+              </p>
+            ) : null}
+            {response.status === "ready" ? <ReprocessHint /> : null}
+          </div>
+        </details>
       </div>
-      {(target.signatureVersion ?? 1) >= 2 ? (
-        <p className="mt-3 text-micro leading-relaxed text-text-muted">
-          Target evidence: {finiteCount(target.buildGames)} build-order games ·{" "}
-          {finiteCount(target.controlGroupGames)} control-group games ·{" "}
-          {finiteCount(target.advancedControlGroupGames)} detailed control-group games ·{" "}
-          {finiteCount(target.actionGames)} replay-action games.
-        </p>
-      ) : null}
-      {(target.signatureVersion ?? 1) >= 3 ? (
-        <p className="mt-1 text-micro leading-relaxed text-text-muted">
-          Decoded group membership: {finiteCount(target.membershipGames)} games ·{" "}
-          camera bookmark evidence: {finiteCount(target.cameraGames)} games.
-        </p>
-      ) : null}
-      {target.games === 1 ? (
+      {finiteCount(target.games) + finiteCount(target.communityGames) === 1 ? (
         <p className="mt-3 text-micro leading-relaxed text-warning">
           Only one target replay is available. More games are needed to distinguish
           consistent habits from a single game&apos;s strategy.
@@ -340,8 +398,7 @@ function TargetEvidenceSummary({
       ) : null}
       {scope.truncated ? (
         <p className="mt-3 border-t border-border pt-3 text-micro text-warning">
-          The safety scan limit was reached. Results cover the newest bounded
-          evidence, not every historical replay.
+          The search reached its limit in your own replay history. Some older games or profiles may be missing there.
         </p>
       ) : null}
     </section>
@@ -350,8 +407,8 @@ function TargetEvidenceSummary({
 
 function MiniStat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-bg-surface/70 px-2 py-2 sm:min-w-[4.5rem]">
-      <dt className="text-[0.625rem] uppercase tracking-wider text-text-dim">
+    <div className="flex min-w-0 flex-col justify-between rounded-lg border border-border bg-bg-surface px-2 py-2 sm:min-w-[4.5rem]">
+      <dt className="text-micro leading-tight text-text-muted">
         {label}
       </dt>
       <dd className="mt-0.5 font-display text-caption font-bold tabular-nums text-text">
@@ -364,10 +421,12 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 function CandidateCard({
   candidate,
   featured,
+  databaseTargetGames,
   showReplayActions,
 }: {
   candidate: IdentityCandidate;
   featured: boolean;
+  databaseTargetGames: number;
   showReplayActions: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -378,7 +437,9 @@ function CandidateCard({
   const displayRank = Number.isFinite(candidate.rank)
     ? Math.max(1, Math.round(candidate.rank))
     : 1;
-  const href = `/app/opponents/${encodeURIComponent(candidate.pulseId)}`;
+  const databaseOnly = candidate.source === "community";
+  const canOpen = !databaseOnly || candidate.communityProfileAvailable === true;
+  const href = `${databaseOnly ? "/community" : "/app"}/opponents/${encodeURIComponent(candidate.pulseId)}`;
 
   return (
     <article
@@ -397,7 +458,7 @@ function CandidateCard({
         />
       ) : null}
 
-      <div className={`${styles.summary} grid min-w-0 gap-4`}>
+      <div className={`${styles.summary} grid min-w-0 gap-3`}>
         <div className={`${styles.profile} flex min-w-0 items-start gap-3`}>
           <span
             className={[
@@ -412,13 +473,16 @@ function CandidateCard({
           </span>
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h3
+              <h4
                 className="max-w-full truncate font-display text-body font-bold text-text"
                 title={candidate.name}
               >
                 {candidate.name || "Unnamed opponent"}
-              </h3>
+              </h4>
               <EvidenceBadge confidence={candidate.confidence} />
+              <Badge variant={databaseOnly ? "accent" : "neutral"} size="sm">
+                {databaseOnly ? "Replay database" : candidate.sample.databaseGames ? "History + database" : "Your history"}
+              </Badge>
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-text-muted">
               {candidateRace && tint ? (
@@ -432,39 +496,29 @@ function CandidateCard({
                 </span>
               ) : null}
               {candidate.region ? <span>{candidate.region}</span> : null}
-              {validPositive(candidate.mmr) ? (
+              {!databaseOnly && validPositive(candidate.mmr) ? (
                 <span className="tabular-nums">
                   {formatNumber(Math.round(candidate.mmr as number))} MMR
                 </span>
               ) : null}
-              <span className="tabular-nums">
-                {formatNumber(finiteCount(candidate.gamesInProfile))} profile games
-              </span>
+              <span className="tabular-nums">{gameCount(candidate.sample.candidateGames, "candidate")}</span>
             </p>
           </div>
         </div>
 
-        <ScoreTile
-          label="Estimated likelihood"
-          value={candidate.likelihood}
-          tone="signal"
-        />
-        <ScoreTile
-          label="Pattern match"
-          value={candidate.patternMatch}
-          tone="cyan"
-        />
+        <div className={`${styles.score} min-w-0 text-caption tabular-nums`}>
+          <p className="flex flex-wrap items-center gap-2 font-semibold">
+            <span>Pattern match</span>
+            <span className="font-display text-h4 font-bold">{formatPercent(candidate.patternMatch)}</span>
+          </p>
+          <p className="text-micro text-text-muted">
+            {typeof candidate.rankScore === "number" && Number.isFinite(candidate.rankScore)
+              ? `Ranking score ${(candidate.rankScore * 100).toFixed(1)} / 100`
+              : `${gameCount(candidate.sample.targetEvidenceGames, "target")} · ${gameCount(candidate.sample.candidateEvidenceGames, "candidate")}`}
+          </p>
+        </div>
 
         <div className={`${styles.evidence} grid min-w-0 gap-2`}>
-          <EvidenceBar
-            label="Build-order pattern"
-            score={candidate.evidence.buildOrders?.score}
-            targetSamples={candidate.evidence.buildOrders?.targetSamples}
-            candidateSamples={candidate.evidence.buildOrders?.candidateSamples}
-            detail={candidate.evidence.buildOrders?.detailLevel === "labels_only"
-              ? "Build labels only · no comparable opening timings"
-              : undefined}
-          />
           <EvidenceBar
             label="Control-group habits"
             score={candidate.evidence.controlGroups?.score}
@@ -479,13 +533,22 @@ function CandidateCard({
               candidateSamples={candidate.evidence.actions?.candidateSamples}
             />
           ) : null}
+          <EvidenceBar
+            label="Build-order pattern"
+            score={candidate.evidence.buildOrders?.score}
+            targetSamples={candidate.evidence.buildOrders?.targetSamples}
+            candidateSamples={candidate.evidence.buildOrders?.candidateSamples}
+            detail={candidate.evidence.buildOrders?.detailLevel === "labels_only"
+              ? "Build labels only · no comparable opening timings"
+              : undefined}
+          />
         </div>
 
         <div className={`${styles.actions} flex flex-wrap items-center gap-2`}>
           <button
             type="button"
             aria-expanded={expanded}
-            aria-controls={detailId}
+            aria-controls={expanded ? detailId : undefined}
             onClick={() => setExpanded((current) => !current)}
             className="inline-flex min-h-[44px] flex-auto items-center justify-center gap-1.5 rounded-full border border-line bg-bg-surface px-4 text-center font-display text-caption font-bold text-text shadow-hard transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
@@ -495,19 +558,20 @@ function CandidateCard({
               aria-hidden
             />
           </button>
-          <Link
+          {canOpen ? <Link
             href={href}
-            aria-label={`Open ${candidate.name || "candidate"} opponent dossier`}
+            aria-label={`Open ${candidate.name || "candidate"} ${databaseOnly ? "community profile" : "opponent dossier"}`}
             className="inline-flex min-h-[44px] flex-auto items-center justify-center gap-1.5 rounded-full border border-transparent px-4 text-center font-display text-caption font-bold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Open dossier
+            {databaseOnly ? "Community profile" : "Open dossier"}
             <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden />
-          </Link>
+          </Link> : null}
         </div>
       </div>
 
+      <MeasurementHighlights candidate={candidate} />
       {expanded ? (
-        <CandidateEvidenceDetails id={detailId} candidate={candidate} showReplayActions={showReplayActions} />
+        <CandidateEvidenceDetails id={detailId} candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />
       ) : null}
     </article>
   );
@@ -531,28 +595,29 @@ function EvidenceBadge({ confidence }: { confidence: EvidenceConfidence }) {
   );
 }
 
-function ScoreTile({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone: "signal" | "cyan";
-}) {
+// Show contrasts in recurring habits. A first-use timestamp, common build
+// label, or two empty slots should never be the headline explanation.
+function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) {
+  const { controlGroups, actions } = candidate.evidence;
+  const compared = [...(controlGroups?.dimensions ?? []), ...(actions?.dimensions ?? [])]
+    .filter(row => row.targetSamples && row.candidateSamples && Number.isFinite(row.score)
+      && !/^(first_use_|camera_first_save_|shared_unit_groups|camera_saved_slots)/.test(row.key)
+      && !(row.targetValue === 0 && row.candidateValue === 0))
+    .sort((left, right) => Number(right.score) - Number(left.score));
+  const closest = compared[0], weakest = compared.at(-1);
+  if (!closest || !weakest || closest.score === weakest.score) return null;
   return (
-    <div className={`${styles.score} min-w-0 rounded-lg border border-border bg-bg-elevated/45 px-3 py-2`}>
-      <p className="text-[0.625rem] uppercase tracking-wider text-text-dim">
-        {label}
-      </p>
-      <p
-        className={`mt-0.5 font-display text-h4 font-bold tabular-nums ${
-          tone === "signal" ? "text-signal" : "text-accent-cyan"
-        }`}
-      >
-        {formatPercent(value)}
-      </p>
-    </div>
+    <dl aria-label="Behavioral contrasts" className="mt-3 grid gap-2 text-micro text-text-muted sm:grid-cols-2">
+      {[closest, weakest].map((row, index) => (
+        <div key={row.key}>
+          <dt className="font-semibold text-text">{index ? "Least similar habit" : "Most similar habit"}</dt>
+          <dd className="mt-0.5">
+            {row.label} · {formatPercent(row.score)} similarity
+            <span className="block tabular-nums">{row.targetSamples} target / {row.candidateSamples} candidate games</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -596,148 +661,66 @@ function EvidenceBar({
       ) : (
         <div className="mt-2 h-1.5 rounded-full bg-bg-subtle" aria-hidden />
       )}
-      <p className="mt-1.5 text-[0.625rem] leading-relaxed text-text-dim">
+      <p className="mt-1.5 text-micro leading-relaxed text-text-dim">
         {available
-          ? `${finiteCount(targetSamples)} target games · ${finiteCount(candidateSamples)} candidate games`
+          ? `${gameCount(targetSamples, "target")} · ${gameCount(candidateSamples, "candidate")}`
           : "Not enough comparable evidence"}
       </p>
-      {detail ? <p className="mt-1 text-[0.625rem] leading-relaxed text-warning">{detail}</p> : null}
+      {detail ? <p className="mt-1 text-micro leading-relaxed text-warning">{detail}</p> : null}
     </div>
   );
 }
 
-function UnknownCandidate({
-  unknownLikelihood,
-  otherLikelihood,
-}: {
-  unknownLikelihood: number;
-  otherLikelihood: number;
-}) {
+function ModelEstimates({ response }: { response: OpponentIdentityCandidatesResponse }) {
+  const { unknownLikelihood, otherLikelihood } = response;
   return (
-    <section
-      className="rounded-xl border border-dashed border-border bg-bg-elevated/20 p-4"
-      aria-label="Unlisted identity likelihoods"
-    >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-bg-elevated text-text-muted">
-            <ShieldQuestion className="h-4 w-4" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-caption font-semibold text-text">
-              Unknown player
-            </h3>
-            <p className="mt-0.5 text-micro leading-relaxed text-text-muted">
-              The barcode may belong to someone absent from every known profile
-              compared in your replay history.
-            </p>
-          </div>
-        </div>
-        <div className="flex-none sm:text-right">
-          <p className="font-display text-h4 font-bold tabular-nums text-text">
-            {formatPercent(unknownLikelihood)}
-          </p>
-          <p className="text-[0.625rem] uppercase tracking-wider text-text-dim">
-            Estimated likelihood
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-micro text-text-muted">
-        <p className="leading-relaxed">
-          <span className="font-semibold text-text">Outside top five</span>{" "}
-          <span>Known candidates ranked below the displayed matches.</span>
+    <details className="rounded-xl border border-border text-caption">
+      <summary className="min-h-11 cursor-pointer rounded-xl px-3 py-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        Model estimates · uncalibrated
+      </summary>
+      <div className="space-y-3 border-t border-border p-3 text-text-muted">
+        <p>
+          The model divides its weight between known profiles and a possible unknown player.
+          These shares change with the search pool and replay coverage. They do not measure the chance of a correct identification.
         </p>
-        <span
-          className="flex-none font-display text-caption font-bold tabular-nums text-text-muted"
-          aria-label={`${formatPercent(otherLikelihood)} likelihood across known candidates outside the top five`}
-        >
-          {formatPercent(otherLikelihood)}
-        </span>
+        <table className="w-full text-left">
+          <thead><tr><th scope="col">Profile</th><th scope="col" className="text-right">Estimated likelihood</th></tr></thead>
+          <tbody className="divide-y divide-border">
+            {response.candidates.slice(0, 5).map(candidate => (
+              <tr key={`${candidate.source}-${candidate.pulseId}`}>
+                <th scope="row" className="py-2 font-normal [overflow-wrap:anywhere]">#{candidate.rank} · {candidate.name || "Unnamed opponent"}</th>
+                <td className="text-right tabular-nums">{formatPercent(candidate.likelihood)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot aria-label="Unlisted identity likelihoods" className="border-t border-border">
+            <tr>
+              <th scope="row" className="py-2 font-normal">Unknown player</th>
+              <td className="text-right tabular-nums">{formatPercent(unknownLikelihood)}</td>
+            </tr>
+            <tr>
+              <th scope="row" className="font-normal">Outside top five</th>
+              <td className="text-right tabular-nums" aria-label={`${formatPercent(otherLikelihood)} likelihood across known candidates outside the top five`}>
+                {formatPercent(otherLikelihood)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
-    </section>
+    </details>
   );
 }
 
-function UnverifiedNotice({
-  response,
-}: {
-  response: OpponentIdentityCandidatesResponse;
-}) {
+function UnverifiedNotice() {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 p-3 text-caption leading-relaxed text-text-muted">
+    <div className="flex items-start gap-2 text-caption leading-relaxed text-text-muted">
       <ShieldQuestion className="mt-0.5 h-4 w-4 flex-none text-warning" aria-hidden />
       <p>
         <strong className="text-text">Treat these as scouting leads.</strong>{" "}
-        Estimated likelihood is uncalibrated and includes an unknown-player
-        hypothesis; pattern match measures behavioral closeness. Neither proves
-        identity{response.calibrated ? "." : ", and no profile is linked automatically."}
+        Pattern match measures similarity. Estimated likelihood is uncalibrated
+        and accounts for a possible unknown player. Neither proves identity, and no profile is linked automatically.
       </p>
     </div>
-  );
-}
-
-function MethodologyDetails({
-  response,
-}: {
-  response: OpponentIdentityCandidatesResponse;
-}) {
-  return (
-    <details className="group rounded-xl border border-border bg-bg-elevated/25">
-      <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
-        <CircleHelp className="h-4 w-4 flex-none text-accent-cyan" aria-hidden />
-        <span>How identity matching works</span>
-        <ChevronDown className="ml-auto h-4 w-4 flex-none text-text-dim transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      <div className="space-y-2 border-t border-border px-3 py-4 text-caption leading-relaxed text-text-muted sm:px-4">
-        <p>
-          The matcher compares classified opening sequences and their timings,
-          plus logical control-group habits such as preferred slots, recall
-          rhythm, and activity rate. Missing evidence is omitted instead of
-          treated as a mismatch.
-        </p>
-        {(response.target.signatureVersion ?? 1) >= 2 ? (
-          <p>
-            Detailed replay evidence also compares how groups are assigned and
-            recalled over the game, switching patterns, and recorded action habits.
-            The evidence comparison shows which measurements were available on
-            each side; older replays may need reprocessing to add these details.
-          </p>
-        ) : null}
-        {(response.target.signatureVersion ?? 1) >= 3 ? (
-          <p>
-            Group membership compares units and buildings assigned to logical
-            groups 0–9, including the same unit in multiple groups. Opening
-            examples show recorded assignment and recall order and timing from one replay
-            per side; game counts show how often a membership habit was observed.
-            Camera evidence uses decoded bookmark slots 0–7. Returns to saved
-            positions are inferred from camera movement and do not prove a
-            camera hotkey was pressed.
-          </p>
-        ) : null}
-        <p>
-          Replays record game actions and logical control-group numbers. They do
-          not record physical keystrokes, keyboard layout, or custom key bindings.
-          A matching group number does not establish that players pressed the same key.
-        </p>
-        <p>
-          <strong className="text-text">Pattern match</strong> is direct
-          behavioral similarity. <strong className="text-text">Estimated
-          likelihood</strong> also accounts for evidence quality and competes
-          with every searched candidate and an explicit unknown hypothesis.
-          A shared build label alone provides little identity evidence, and one
-          replay cannot establish a consistent personal pattern.
-          Candidates are ranked by observed behavioral fit and measurement
-          quality; replay counts affect evidence strength and likelihood.
-        </p>
-        <p className="text-micro text-text-dim">
-          Private scope: your replay history only · Method {response.methodologyVersion}
-          {response.generatedAt
-            ? ` · Generated ${formatGeneratedAt(response.generatedAt)}`
-            : ""}
-        </p>
-      </div>
-    </details>
   );
 }
 
@@ -758,12 +741,6 @@ function evidenceModeLabel(mode: EvidenceMode | undefined): string {
   }
 }
 
-function formatGeneratedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "recently";
-  return formatDateTime(date);
-}
-
 function validPositive(value: number | null | undefined): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
@@ -772,6 +749,11 @@ function finiteCount(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, Math.round(value))
     : 0;
+}
+
+function gameCount(value: number | undefined, qualifier = ""): string {
+  const count = finiteCount(value);
+  return `${formatNumber(count)} ${qualifier ? qualifier + " " : ""}${count === 1 ? "game" : "games"}`;
 }
 
 function clamp01(value: number | null | undefined): number {

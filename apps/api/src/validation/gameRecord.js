@@ -177,6 +177,12 @@ const GAME_SCHEMA = {
     // streamer's current 1v1 ladder rating via SC2Pulse without
     // requiring them to paste a numeric pulseCharacterId into Settings.
     myToonHandle: { type: "string", maxLength: 64 },
+    // Both player perspectives share a bounded signature contract. This
+    // client-provided digest is only for replay deduplication, never proof
+    // of a verified replay archive.
+    myDisplayName: { type: "string", minLength: 1, maxLength: 80, pattern: "^[^\\u0000-\\u001f\\u007f]+$" },
+    myPlaySignature: PLAY_SIGNATURE_SCHEMA,
+    playSignatureSha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
     // Legacy slim aliases are still accepted from older agents, but each is
     // explicitly typed so a forward-compatible unknown-field policy cannot
     // turn an allow-listed high-fan-out field into a multi-megabyte object.
@@ -426,6 +432,9 @@ function validateGameRecord(raw) {
   }
   if (value.opponent?.playSignature && !validPlaySignatureSemantics(value.opponent.playSignature)) {
     return { valid: false, errors: ["/opponent/playSignature contains duplicate or inconsistent replay evidence"] };
+  }
+  if (value.myPlaySignature && !validPlaySignatureSemantics(value.myPlaySignature)) {
+    return { valid: false, errors: ["/myPlaySignature contains duplicate or inconsistent replay evidence"] };
   }
   return { valid: true, value };
 }

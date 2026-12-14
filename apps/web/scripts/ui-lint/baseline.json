@@ -200,34 +200,6 @@
       "example": "\"#3ec07a\""
     },
     {
-      "file": "components/analyzer/OpponentIdentityCandidateEvidence.tsx",
-      "rule": "small-arbitrary-text",
-      "signature": "5b0993859eab9470d661f521fda5c3826fd2a24b7bc94991d826b84773935dc4",
-      "count": 1,
-      "example": "\"mt-0.5 block text-[0.625rem] text-text-dim\""
-    },
-    {
-      "file": "components/analyzer/OpponentIdentityCandidates.tsx",
-      "rule": "small-arbitrary-text",
-      "signature": "18ce3ea9194c8a311e37fa18d832dd0e57e9fec4dcdd79c64846dc95ae21cdcb",
-      "count": 1,
-      "example": "\"mt-1 text-[0.625rem] leading-relaxed text-warning\""
-    },
-    {
-      "file": "components/analyzer/OpponentIdentityCandidates.tsx",
-      "rule": "small-arbitrary-text",
-      "signature": "68173019d6426d8248c4d6b5d6472efcaae27f1cd519d2fa5fe9fd8bbed7a2a2",
-      "count": 1,
-      "example": "\"mt-1.5 text-[0.625rem] leading-relaxed text-text-dim\""
-    },
-    {
-      "file": "components/analyzer/OpponentIdentityCandidates.tsx",
-      "rule": "small-arbitrary-text",
-      "signature": "f898c3fdf15f41da20e598282eb818cb2e7357b956b978cbe9c2bd6b7d8e1bc9",
-      "count": 3,
-      "example": "\"text-[0.625rem] uppercase tracking-wider text-text-dim\""
-    },
-    {
       "file": "components/analyzer/OpponentRaceMmr.tsx",
       "rule": "analyzer-header-title",
       "signature": "89132856eb4f8e6ccaaaa151ea3af3747912d1a53778d12fe12bbc48503c67e0",

@@ -1,0 +1,246 @@
+"use strict";
+
+// Local blind evaluation only. Labels define partitions and ground truth.
+// The production screen and scorer receive gameplay and opaque game IDs.
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
+const { parseArgs } = require("node:util");
+const { prepareGroups } = require("./evaluate_corpus.cjs");
+const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
+const { centerVectors, screenDistance } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const {
+  scoreCandidate, candidateSort, assessCandidates, MIN_CREDIBLE_PATTERN_MATCH,
+} = require("../../apps/api/src/services/opponentIdentityMatcher");
+
+const SOURCES = ["reviewed", "pulse_pro", "pulse_account"];
+const CORPORA = ["real_sc2_replays", "public_sc2_replays", "database_signatures"];
+const FOLDS = ["development", "holdout"];
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const isDigest = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+function splitFor(player) {
+  const bucket = Number.parseInt(digest("sc2-alias-split-v1:" + player).slice(0, 8), 16);
+  return bucket % 5 === 0 ? "holdout" : "development";
+}
+
+function readLinks(manifest) {
+  if (!Array.isArray(manifest?.links) || !manifest.links.length) throw new Error("Missing links");
+  const accounts = new Map();
+  const players = new Map();
+  const barcodes = new Set();
+  const known = new Set();
+  for (const link of manifest.links) {
+    if (![link?.barcode, link?.known, link?.player].every(isDigest)
+      || !SOURCES.includes(link.source) || link.barcode === link.known) throw new Error("Invalid alias link");
+    for (const account of [link.barcode, link.known]) {
+      if (accounts.has(account) && accounts.get(account) !== link.player) throw new Error("Conflicting player assignments");
+      accounts.set(account, link.player);
+    }
+    if (barcodes.has(link.known) || known.has(link.barcode)) throw new Error("Conflicting account roles");
+    barcodes.add(link.barcode);
+    known.add(link.known);
+    if (!players.has(link.player)) players.set(link.player, { targets: [], hashes: new Set(), sources: new Set() });
+    players.get(link.player).sources.add(link.source);
+  }
+  return { accounts, players, barcodes };
+}
+
+function evidence(row, gameId) {
+  return {
+    gameId, date: new Date(row.timestamp * 1000), durationSec: row.durationSec, myRace: row.facingRace,
+    opponent: { race: row.race, playSignature: row.signature },
+  };
+}
+
+function center(games) {
+  return centerVectors(games.map((game) => vectorFor(game.opponent.playSignature)).filter(Boolean));
+}
+
+function prepare(corpus, manifest) {
+  if (!CORPORA.includes(corpus?.source) || !Array.isArray(corpus.rows)) throw new Error("Unsupported corpus");
+  const { accounts, players, barcodes } = readLinks(manifest);
+  const { groups, validRows, invalidSignatures, duplicateRows } = prepareGroups(corpus.rows, 1);
+  if (invalidSignatures) throw new Error("Invalid signatures");
+  const hidden = new Set(barcodes);
+  const files = new Map();
+  // Assign a shared replay to one fold only. A barcode perspective has
+  // priority over a reference, and a linked main over a background player.
+  for (const rows of groups.values()) {
+    const label = rows[0].label;
+    const player = accounts.get(label);
+    const owner = player || "background:" + label;
+    const priority = barcodes.has(label) ? 2 : player ? 1 : 0;
+    for (const row of rows) {
+      if (row.barcode !== undefined && typeof row.barcode !== "boolean") throw new Error("Invalid barcode flag");
+      if (row.barcode) hidden.add(label);
+      const file = files.get(row.replayHash);
+      const id = file?.id ?? "game-" + files.size;
+      if (player) players.get(player).hashes.add(id);
+      if (!file || priority > file.priority || (priority === file.priority && label < file.label)) {
+        files.set(row.replayHash, { id, label, priority, fold: splitFor(owner) });
+      }
+    }
+  }
+  const folds = new Map(FOLDS.map((fold) => [fold, { players: [], profiles: [], excludedSharedRows: 0 }]));
+  for (const [player, group] of players) folds.get(splitFor(player)).players.push({ player, ...group });
+  for (const rows of groups.values()) {
+    const { label, race } = rows[0];
+    const player = accounts.get(label) || "background:" + label;
+    const fold = splitFor(player);
+    const pool = folds.get(fold);
+    const target = barcodes.has(label);
+    if (hidden.has(label) && !target) continue;
+    const games = [];
+    for (const row of rows) {
+      const file = files.get(row.replayHash);
+      // All copies of a query game stay out of every candidate profile.
+      // If two barcodes share a game, use it for only one player's query.
+      if (file.fold !== fold || (file.priority === 2 && file.label !== label)) {
+        pool.excludedSharedRows++;
+        continue;
+      }
+      games.push(evidence(row, file.id));
+    }
+    if (!games.length) continue;
+    if (target) players.get(player).targets.push({ games, race, order: digest("tie:" + label) });
+    else {
+      const vector = center(games);
+      if (vector) pool.profiles.push({ player, race, games, vector, order: digest("tie:" + label) });
+    }
+  }
+  return { folds, validRows, duplicateRows };
+}
+
+// Unknown searches remove the whole player before shortlisting. A different
+// account's perspective on any of the removed player's games is removed too.
+function rank(query, profiles, removed) {
+  const shortlist = [];
+  for (const profile of profiles) {
+    if (profile.race !== query.race || profile.player === removed?.player) continue;
+    let { games, vector } = profile;
+    if (removed && games.some((g) => removed.hashes.has(g.gameId))) {
+      games = games.filter((g) => !removed.hashes.has(g.gameId));
+      vector = center(games);
+    }
+    if (!vector) continue;
+    const distance = screenDistance(query.vector, vector);
+    if (Number.isFinite(distance)) shortlist.push({ profile, games, distance });
+  }
+  shortlist.sort((a, b) => a.distance - b.distance || a.profile.order.localeCompare(b.profile.order));
+  const scored = [];
+  for (const { profile, games } of shortlist.slice(0, 64)) {
+    const score = scoreCandidate(query.games, games.slice(0, 24), query.games[0].myRace[0]);
+    if (score && score.patternMatch >= MIN_CREDIBLE_PATTERN_MATCH) scored.push({ profile, score });
+  }
+  scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
+  // Do not concatenate known aliases or reveal the answer to the ranker.
+  // Collapse equivalent profiles only after scoring to count each person once.
+  const people = new Map();
+  for (const { profile, score } of scored) {
+    if (!people.has(profile.player)) people.set(profile.player, score);
+  }
+  const scores = [...people.values()];
+  const lead = scores.length > 0 && assessCandidates(scores, false).status === "lead";
+  return { lead, ranking: [...people.keys()], comparable: shortlist.length };
+}
+
+function metric(count, total) {
+  if (!total) return { count, total, rate: null, wilson95: null };
+  const z = 1.959963984540054;
+  const p = count / total;
+  const denominator = 1 + z * z / total;
+  const center = (p + z * z / (2 * total)) / denominator;
+  const half = z * Math.sqrt((p * (1 - p) + z * z / (4 * total)) / total) / denominator;
+  return { count, total, rate: p, wilson95: [count ? Math.max(0, center - half) : 0,
+    count === total ? 1 : Math.min(1, center + half)] };
+}
+
+function evaluateFold(pool, targetGames, eventNames) {
+  const skipped = { insufficientBarcodeHistory: 0, noSameRaceReference: 0, missingVector: 0 };
+  const provenance = Object.fromEntries(SOURCES.map((source) => [source, 0]));
+  let queries = 0, top1 = 0, top5 = 0, leads = 0, correct = 0, informative = 0;
+  let unknown = 0, unknownLeads = 0;
+  let missedNameMatches = 0, absentNameMatches = 0;
+  for (const group of pool.players) {
+    const targets = group.targets.filter((t) => t.games.length >= targetGames);
+    if (!targets.length) { skipped.insufficientBarcodeHistory++; continue; }
+    const races = new Set(pool.profiles.filter((p) => p.player === group.player).map((p) => p.race));
+    const eligible = targets.filter((t) => races.has(t.race));
+    if (!eligible.length) { skipped.noSameRaceReference++; continue; }
+    // Choose one account/race per person by recency alone, never by fit.
+    eligible.sort((a, b) => b.games[0].date - a.games[0].date || a.order.localeCompare(b.order));
+    const { games, race } = eligible[0];
+    const query = { race, games: games.slice(0, targetGames) };
+    query.vector = center(query.games);
+    if (!query.vector) { skipped.missingVector++; continue; }
+    const present = rank(query, pool.profiles);
+    const absent = rank(query, pool.profiles, group);
+    const index = present.ranking.indexOf(group.player);
+    // Optional post-ranking annotation for public tournaments only. An
+    // unverified event nickname never changes the ranks or the ground truth.
+    if (eventNames) {
+      if (index !== 0 && eventNames.get(present.ranking[0]) === group.player) missedNameMatches++;
+      if (absent.lead && eventNames.get(absent.ranking[0]) === group.player) absentNameMatches++;
+    }
+    queries++;
+    if (present.ranking.length >= 2) informative++;
+    if (index === 0) top1++;
+    if (index >= 0 && index < 5) top5++;
+    if (present.lead) {
+      leads++;
+      if (index === 0) correct++;
+    }
+    if (absent.comparable) {
+      unknown++;
+      if (absent.lead) unknownLeads++;
+    }
+    for (const source of group.sources) provenance[source]++;
+  }
+  return {
+    linkedPlayers: pool.players.length, profiles: pool.profiles.length, excludedSharedRows: pool.excludedSharedRows,
+    skipped, evaluatedBySource: provenance, queries, informativeQueries: informative,
+    known: {
+      top1: metric(top1, queries), top5: metric(top5, queries),
+      leadCoverage: metric(leads, queries), leadPrecision: metric(correct, leads),
+      wrongLeadRate: metric(leads - correct, queries),
+    },
+    unknown: { noComparableProfiles: queries - unknown, leadRate: metric(unknownLeads, unknown) },
+    ...(eventNames ? { unverifiedEventNames: { missedNameMatches, absentNameMatches } } : {}),
+  };
+}
+
+function evaluateAliases(corpus, manifest, { targetGames = 1, split = "holdout", eventNames } = {}) {
+  if (!Number.isInteger(targetGames) || targetGames < 1 || targetGames > 20) throw new Error("Invalid query depth");
+  if (![...FOLDS, "all"].includes(split)) throw new Error("Invalid split");
+  const { folds, validRows, duplicateRows } = prepare(corpus, manifest);
+  const results = {};
+  for (const fold of split === "all" ? FOLDS : [split]) results[fold] = evaluateFold(folds.get(fold), targetGames, eventNames);
+  return {
+    formatVersion: 1, evaluation: "blind_cross_account_retrieval", calibrated: false,
+    source: corpus.source, validRows, duplicateRows, split, targetGames, results,
+  };
+}
+
+if (require.main === module) {
+  try {
+    const { values, positionals } = parseArgs({
+      options: { "target-games": { type: "string" }, split: { type: "string" } }, allowPositionals: true,
+    });
+    const [corpus, manifest, output] = positionals;
+    if (!corpus || !manifest || positionals.length > 3) throw new Error("Invalid arguments");
+    const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+    const report = evaluateAliases(read(corpus), read(manifest), {
+      targetGames: Number(values["target-games"] ?? 1), split: values.split,
+    });
+    const json = JSON.stringify(report, null, 2) + "\n";
+    if (output) fs.writeFileSync(output, json, { flag: "wx" });
+    process.stdout.write(json);
+    if (!Object.values(report.results).some((fold) => fold.queries)) process.exitCode = 1;
+  } catch {
+    // Validation and I/O errors can contain private labels or manifest paths.
+    process.stderr.write("Alias audit failed. Check corpus, links, options and use a new output path.\n");
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { evaluateAliases, splitFor, metric };

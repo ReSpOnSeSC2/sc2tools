@@ -2,7 +2,7 @@
 
 const AjvModule = require("ajv");
 const Ajv = /** @type {any} */ (AjvModule).default || AjvModule;
-const { groupMembershipFields, cameraSchema, validV3Semantics } = require("./playSignatureV3");
+const { actionFields, groupMembershipFields, cameraSchema, validV3Semantics } = require("./playSignatureV3");
 
 /** @param {number} maximum @param {number} [minimum] */
 const integer = (maximum, minimum = 0) => ({ type: "integer", minimum, maximum });
@@ -83,6 +83,7 @@ const v2 = {
 };
 const v3 = {
   ...object({ ...v2.properties, version: { const: 3 }, camera: cameraSchema,
+    actions: object({ ...actions.properties, ...actionFields }, actions.required),
     controlGroups: object({ ...controlV2.properties, ...groupMembershipFields }, controlV2.required),
   }, ["version", "windowSec"]),
   anyOf: [...v2.anyOf, { required: ["camera"] }],

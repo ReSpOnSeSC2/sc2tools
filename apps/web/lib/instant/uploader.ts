@@ -5,7 +5,8 @@
  * guest on the API's single ingest slot:
  *
  *   1. `POST /v1/games/exists` (500 ids per call) drops games the
- *      account already has — no need to spend the upload budget on them.
+ *      account already has. If a fresh parse can restore older fingerprint
+ *      data, send just that metadata after new uploads have settled.
  *   2. Each game's Python-produced JSON is tagged with browser
  *      provenance (its own `engineVersion` when it has one, else the
  *      caller's) and packed into ≤ 50-game / ≤ 4.5 MiB bodies.
@@ -29,6 +30,7 @@
  *   });
  */
 import { BrowserGameTagError, buildUploadBatches, tagBrowserGame } from "./batches";
+import { refreshReplayFingerprints } from "./fingerprintRefresh";
 import {
   FORCE_TOKEN_REFRESH,
   abortableSleep,
@@ -170,7 +172,7 @@ export async function uploadGames(
   const unique = dedupeById(games);
   const ctx = createContext(deps, unique.length);
   report(ctx, "checking");
-  const existing = await findExisting(unique.map((game) => game.gameId), ctx);
+  const { existing, stale } = await findExisting(unique, ctx);
   const fresh: UploadableGame[] = [];
   for (const game of unique) {
     if (!existing.has(game.gameId)) fresh.push(game);
@@ -179,6 +181,9 @@ export async function uploadGames(
   if (!ctx.summary.stoppedReason) {
     report(ctx, "uploading"); // games already stored count as done right away
     await runQueue(tagAll(fresh, deps.engineVersion, ctx), ctx);
+  }
+  if (stale.size && !ctx.summary.stoppedReason) {
+    await refreshReplayFingerprints(unique.filter((game) => stale.has(game.gameId)), ctx);
   }
   ctx.summary.pending = unique.map((game) => game.gameId).filter((id) => !ctx.settled.has(id));
   report(ctx, "done");
@@ -240,7 +245,7 @@ function authHeaders(token: string): Record<string, string> {
 }
 
 type ExistsResult =
-  | { kind: "ok"; existing: string[] }
+  | { kind: "ok"; existing: string[]; stale: Set<string> }
   | { kind: "unavailable" }
   | { kind: "stop"; reason: UploadStopReason };
 
@@ -248,25 +253,31 @@ type ExistsResult =
  * Ids the account already stores. A failing lookup only disables the
  * optimisation (uploads are idempotent upserts), except auth/abort.
  */
-async function findExisting(ids: ReadonlyArray<string>, ctx: Ctx): Promise<Set<string>> {
+async function findExisting(games: ReadonlyArray<UploadableGame>, ctx: Ctx) {
   const existing = new Set<string>();
-  for (let start = 0; start < ids.length; start += EXISTS_CHUNK_SIZE) {
-    const result = await postExists(ids.slice(start, start + EXISTS_CHUNK_SIZE), ctx);
+  const stale = new Set<string>();
+  for (let start = 0; start < games.length; start += EXISTS_CHUNK_SIZE) {
+    const chunk = games.slice(start, start + EXISTS_CHUNK_SIZE);
+    const canRefresh = chunk.some((game) => game.json.includes('"myPlaySignature":'));
+    const result = await postExists(chunk.map((game) => game.gameId), ctx, canRefresh);
     if (result.kind === "stop") {
       ctx.summary.stoppedReason = result.reason;
       break;
     }
     if (result.kind === "unavailable") break;
-    for (const id of result.existing) existing.add(id);
+    for (const id of result.existing) {
+      existing.add(id);
+      if (canRefresh && result.stale.has(id)) stale.add(id);
+    }
   }
-  return existing;
+  return { existing, stale };
 }
 
-async function postExists(chunk: string[], ctx: Ctx): Promise<ExistsResult> {
+async function postExists(chunk: string[], ctx: Ctx, canRefresh: boolean): Promise<ExistsResult> {
   for (let refreshed = false; ; refreshed = true) {
     const auth = await nextToken(ctx, refreshed);
     if ("stop" in auth) return { kind: "stop", reason: auth.stop };
-    const res = await fetchExists(chunk, auth.token, ctx);
+    const res = await fetchExists(chunk, auth.token, ctx, canRefresh);
     if (!(res instanceof Response)) return res;
     if (res.status !== HTTP_UNAUTHORIZED) return readExists(res);
     if (refreshed) return { kind: "stop", reason: "auth" };
@@ -295,9 +306,11 @@ async function fetchExists(
   chunk: string[],
   token: string,
   ctx: Ctx,
+  canRefresh: boolean,
 ): Promise<Response | ExistsResult> {
   try {
-    return await ctx.fetchImpl(joinUrl(ctx.apiBase, "/v1/games/exists"), {
+    const path = canRefresh ? "/v1/games/exists?fingerprints=1" : "/v1/games/exists";
+    return await ctx.fetchImpl(joinUrl(ctx.apiBase, path), {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify({ gameIds: chunk }),
@@ -316,7 +329,10 @@ function parseExistsBody(body: unknown): ExistsResult {
   }
   const list = body.existing;
   if (!Array.isArray(list)) return { kind: "unavailable" };
-  return { kind: "ok", existing: list.filter((id): id is string => typeof id === "string") };
+  const stale = "staleFingerprints" in body && Array.isArray(body.staleFingerprints)
+    ? new Set<string>(body.staleFingerprints.filter((id): id is string => typeof id === "string"))
+    : new Set<string>();
+  return { kind: "ok", existing: list.filter((id): id is string => typeof id === "string"), stale };
 }
 
 /** Tag each game with its own engine version when it has one (stored /try games). */

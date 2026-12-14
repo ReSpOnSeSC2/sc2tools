@@ -113,6 +113,22 @@ def test_empty_observed_stream_differs_from_unavailable_stream():
     assert extract_camera_signature(SimpleNamespace(players=[]), opponent_pid=1, fps=22.4, active_seconds=600) is None
 
 
+def test_screen_jumps_require_two_valid_positions_and_ignore_saves_zoom_and_other_players():
+    assert "screenJumps" not in _summarize([_move(1, (1, 1))])
+    baseline = _summarize([_move(1, (1, 1)), _move(2, (2560, 1))])
+    assert baseline["screenJumps"] == 0
+    assert baseline["screenIntervals"] == [0] * 6
+    result = _summarize([
+        _move(1, (1, 1)), _save(2, 1, (19000, 8000)), _move(3, None),
+        _move(4, (2561, 1)), _move(5, (10000, 5000), user_id=1),
+        _move(6, (1, 1)), _move(7, (1, 1)), _move(8, (1, 2)),
+        _move(46, (1 + 6 * 256, 2 + 8 * 256)), _move(12001, (1, 1)),
+    ])
+    assert result["screenJumps"] == 3
+    assert result["screenIntervals"] == [1, 0, 0, 0, 1, 0]
+    assert result["returns"] == 0
+
+
 @pytest.mark.parametrize("fps", [0, -1, float("nan"), float("inf")])
 def test_invalid_clocks_do_not_create_evidence(fps):
     assert _decode_camera_records(SimpleNamespace(), fps) is None
@@ -170,3 +186,6 @@ def test_real_replay_retains_all_saves_without_mutating_reader_or_main_events():
     assert other["saves"] == 0
     assert other["slots"] == []
     assert other["returns"] == 0
+    assert target["screenJumps"] == 144
+    assert other["screenJumps"] == 55
+    assert sum(other["screenIntervals"]) == 54

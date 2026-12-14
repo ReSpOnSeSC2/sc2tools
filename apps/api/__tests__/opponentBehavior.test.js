@@ -2,7 +2,8 @@
 "use strict";
 
 const { controlGroupComponent, actionComponent } = require("../src/services/opponentBehavior");
-const { scoreCandidate, assessCandidates, attachOpenSetLikelihoods } = require("../src/services/opponentIdentityMatcher");
+const { scoreCandidate, assessCandidates, attachOpenSetLikelihoods, candidateSort } = require("../src/services/opponentIdentityMatcher");
+const { sanitizePlaySignature } = require("../src/validation/playSignature");
 
 // Constructed protocol summaries exercise isolated edge cases. Application
 // features use only replay-extracted data; real corpus evaluation is separate.
@@ -30,6 +31,291 @@ function replay(id, options = {}) {
   } };
 }
 function dimension(component, key) { return component.dimensions.find((row) => row.key === key); }
+
+function richReplay(id, slot = 1) {
+  const game = replay(id, { version: 3, slot });
+  const sig = game.opponent.playSignature;
+  const controls = sig.controlGroups;
+  controls.slots[0].clear = 0;
+  controls.phases[0].slots[0].clear = 0;
+  controls.phases[1].slots[0] = { slot, set: 0, add: 0, recall: 400, stealSet: 0, stealAdd: 0, clear: 0 };
+  Object.assign(sig.actions, {
+    pace: { source: "sc2", apm: 246, spm: 30 },
+    targetCommands: { none: 600, point: 350, unit: 140, data: 10 },
+    targeting: { point: 420, unit: 140, updates: 70, intervals: [120, 170, 100, 60, 45, 64],
+      burstDistances: [60, 30, 25, 5, 5, 5] },
+    flow: [100, ...Array(24).fill(0)], rapidIntervals: [100, ...Array(11).fill(0)],
+  });
+  sig.camera = {
+    activeSeconds: 600, events: 200, positionUpdates: 199, saves: 1, returns: 10,
+    slots: [{ slot: 1, saves: 1, firstSaveSec: 5, returns: 10 }], saveOrder: [1],
+    phases: [{ startSec: 0, endSec: 120, saves: 1, returns: 10 }],
+    screenJumps: 101, screenIntervals: [10, 20, 30, 20, 10, 10],
+  };
+  return game;
+}
+
+function profile(prefix, count, slot = 1) {
+  return Array.from({ length: count }, (_, i) => richReplay(prefix + i, slot));
+}
+
+describe("v4 fingerprint ranking", () => {
+  test.each([
+    ["apm", (s) => { s.actions.pace.apm = 85; }],
+    ["spm", (s) => { s.actions.pace.spm = 5; }],
+    ["flow", (s) => { s.actions.flow.reverse(); }],
+    ["rapid_intervals", (s) => { s.actions.rapidIntervals.reverse(); }],
+    ["target_intervals", (s) => { s.actions.targeting.intervals = [500, 50, 9, 0, 0, 0]; }],
+    ["target_updates", (s) => {
+      Object.assign(s.actions.targeting, { point: 350, updates: 0, intervals: [120, 170, 30, 60, 45, 64] });
+    }],
+    ["burst_distances", (s) => { s.actions.targeting.burstDistances.reverse(); }],
+    ["screen_rate", (s) => { s.camera.screenJumps = 21; s.camera.screenIntervals = [2, 4, 6, 4, 2, 2]; }],
+    ["screen_intervals", (s) => { s.camera.screenIntervals = [100, 0, 0, 0, 0, 0]; }],
+    ["camera_saved_slots", (s) => { s.camera.slots[0].slot = 4; s.camera.saveOrder = [4]; }],
+    ["input_phase_0", (s) => { s.actions.phases[0].commands = 50; }],
+    ["steal_share", (s) => {
+      for (const row of [s.controlGroups.slots[0], s.controlGroups.phases[0].slots[0]]) {
+        row.stealSet = row.stealAdd = 0;
+      }
+    }],
+  ])("changing %s lowers measured similarity and actual rank", (key, alter) => {
+    const query = [richReplay("query")];
+    const close = scoreCandidate(query, [richReplay("same")], "T");
+    const other = richReplay("other");
+    const sig = other.opponent.playSignature;
+    alter(sig);
+    expect(sanitizePlaySignature(sig)).toEqual(sig);
+    const changed = scoreCandidate(query, [other], "T");
+    const family = key === "steal_share" ? "controlGroups" : "actions";
+    expect(dimension(close.evidence[family], key).score).toBe(1);
+    expect(dimension(changed.evidence[family], key).score).toBeLessThan(1);
+    expect(changed.rankScore).toBeLessThan(close.rankScore);
+    expect([changed, close].sort(candidateSort)[0]).toBe(close);
+  });
+
+  test("counts full orders and updates separately and measures pace on the correct clock", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    a.apm = 999; b.apm = 1;
+    const actions = actionComponent([a], [b]);
+    const expected = {
+      apm: 246, spm: 30, input_rate: 230, selection_rate: 30, target_command_rate: 49,
+      target_rate: 56, target_updates: 0.125, screen_rate: 10.1, input_phase_0: 350,
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      expect(dimension(actions, key)).toMatchObject({ targetValue: value, candidateValue: value, score: 1 });
+    }
+    expect(dimension(controlGroupComponent([a], [b]), "steal_share")).toMatchObject({
+      targetValue: 0.65, candidateValue: 0.65, unit: "ratio",
+    });
+  });
+});
+
+describe("v4 measurement availability", () => {
+  test("incompatible whole-game clocks preserve only the selected source and cannot match", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    b.opponent.playSignature.actions.pace.source = "events";
+    const result = actionComponent([a], [b]);
+    for (const key of ["apm", "spm"]) {
+      expect(dimension(result, key)).toMatchObject({ score: null, targetSamples: 1, candidateSamples: 0 });
+      expect(dimension(result, key)).not.toHaveProperty("candidateValue");
+    }
+    delete b.opponent.playSignature.actions.pace;
+    b.apm = 246;
+    expect(dimension(actionComponent([a], [b]), "apm")).toMatchObject({
+      score: null, targetSamples: 1, candidateSamples: 0, targetValue: 246,
+    });
+    expect(dimension(actionComponent([b], [a]), "apm")).toMatchObject({
+      score: null, targetSamples: 0, candidateSamples: 1, candidateValue: 246,
+    });
+  });
+
+  test("prefers comparable SC2 measurements then falls back to comparable event estimates", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    const left = richReplay("left"); const right = richReplay("right");
+    left.opponent.playSignature.actions.pace = { source: "events", apm: 160, spm: 18 };
+    right.opponent.playSignature.actions.pace = { source: "events", apm: 180, spm: 20 };
+    expect(dimension(actionComponent([left, a], [b, right]), "apm")).toMatchObject({
+      score: 1, targetSamples: 1, candidateSamples: 1, targetValue: 246, candidateValue: 246,
+    });
+    expect(dimension(actionComponent([left, a], [right]), "apm")).toMatchObject({
+      targetSamples: 1, candidateSamples: 1, targetValue: 160, candidateValue: 180,
+    });
+  });
+});
+
+describe("v4 sample thresholds", () => {
+  test("observed zeroes differ from absent measurements and an incomplete phase", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    const s = b.opponent.playSignature;
+    s.actions.pace.spm = 0;
+    s.camera.screenJumps = 0;
+    s.camera.screenIntervals.fill(0);
+    Object.assign(s.actions.phases[0], { commands: 0, selectionChanges: 0, controlGroups: 0 });
+    const zero = actionComponent([a], [b]);
+    expect(dimension(zero, "screen_intervals").score).toBeNull();
+    delete s.actions.pace.spm;
+    delete s.camera.screenJumps;
+    delete s.camera.screenIntervals;
+    s.actions.phases[0].endSec = 119;
+    const absent = actionComponent([a], [b]);
+    for (const key of ["spm", "screen_rate", "input_phase_0"]) {
+      expect(dimension(zero, key)).toMatchObject({ candidateSamples: 1, candidateValue: 0 });
+      expect(dimension(zero, key).score).toBeLessThan(0.01);
+      expect(dimension(absent, key)).toMatchObject({ score: null, targetSamples: 1, candidateSamples: 0 });
+    }
+  });
+
+  test("insufficient pairs or assignments cannot masquerade as a matching habit", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    const { actions, controlGroups } = b.opponent.playSignature;
+    actions.flow[0] = actions.rapidIntervals[0] = 39;
+    actions.targeting.burstDistances = [9, 0, 0, 0, 0, 0];
+    Object.assign(controlGroups.slots[0], { set: 1, add: 1, stealSet: 0, stealAdd: 0 });
+    const result = actionComponent([a], [b]);
+    for (const key of ["flow", "rapid_intervals", "burst_distances"]) {
+      expect(dimension(result, key)).toMatchObject({ targetSamples: 1, candidateSamples: 0, score: null });
+    }
+    expect(dimension(controlGroupComponent([a], [b]), "steal_share").score).toBeNull();
+  });
+
+  test.each([[120, 300], [300, 600]])("requires a complete input phase starting at %i seconds", (startSec, endSec) => {
+    const a = richReplay("a"); const b = richReplay("b");
+    const phase = { startSec, endSec, commands: 200, selectionChanges: 60, controlGroups: 40, cameraMoves: 25 };
+    a.opponent.playSignature.actions.phases.push(phase);
+    b.opponent.playSignature.actions.phases.push({ ...phase, endSec: endSec - 1 });
+    const key = `input_phase_${startSec}`;
+    expect(dimension(actionComponent([a], [b]), key)).toMatchObject({
+      targetSamples: 1, candidateSamples: 0, score: null,
+      targetValue: 300 * 60 / (endSec - startSec),
+    });
+    b.opponent.playSignature.actions.phases[1].endSec = endSec;
+    expect(dimension(actionComponent([a], [b]), key).score).toBe(1);
+  });
+});
+
+describe("v4 identity evidence and abstention", () => {
+  test("a single target needs a repeated candidate and separated alternatives for a tentative lead", () => {
+    const query = [richReplay("target")];
+    const best = scoreCandidate(query, profile("known", 5), "T");
+    const alternatives = [5, 6].map((slot) => {
+      const rows = profile("other" + slot, 5, slot);
+      for (const row of rows) row.opponent.playSignature.actions.flow.reverse();
+      return scoreCandidate(query, rows, "T");
+    });
+    expect(assessCandidates([best], false).status).toBe("insufficient");
+    expect(assessCandidates([best, alternatives[0]], false).status).toBe("insufficient");
+    const ranked = [...alternatives, best].sort(candidateSort);
+    expect(assessCandidates(ranked, false).status).toBe("lead");
+    expect(best.confidence).toBe("low");
+    expect(best.caveats).toContain("single_target_replay");
+    const single = scoreCandidate(query, [richReplay("other-single")], "T");
+    expect(single.caveats).toContain("single_candidate_replay");
+    expect(assessCandidates([single, ...alternatives], false).status).toBe("insufficient");
+  });
+
+  test.each([[0.86, 0.71], [0.58, 0.935], [0.58, 0.98]])(
+    "a contender beyond the displayed five can contest one habit (%f, %f)", (controls, actions) => {
+      const candidate = (rankScore, groups, rhythm) => ({
+        patternMatch: 0.93, rankScore, evidenceQuality: 0.86, confidence: "high", caveats: [],
+        evidence: { controlGroups: { score: groups, candidateSamples: 6 }, actions: { score: rhythm, candidateSamples: 6 } },
+      });
+      const best = candidate(0.9, 0.88, 0.94);
+      const others = [0.84, 0.82, 0.78, 0.75].map((score) => candidate(score, 0.8, 0.88));
+      const rival = candidate(0.7, controls, actions);
+      expect(assessCandidates([best, ...others], false).status).toBe("lead");
+      const partial = { ...rival, caveats: ["partial_mechanics"] };
+      expect(assessCandidates([best, ...others, partial], false).status).toBe("lead");
+      expect(assessCandidates([best, ...others, rival], false)).toMatchObject({ status: "ambiguous", gap: 0.06 });
+      expect(best.confidence).toBe("medium");
+      expect(best.caveats).toContain("ambiguous_candidates");
+    });
+
+  test("two contradictory rhythms prevent a lead even with high overall similarity", () => {
+    const a = profile("query", 5); const b = profile("reference", 8);
+    for (const game of b) {
+      const { flow } = game.opponent.playSignature.actions;
+      flow[0] = 65;
+      flow[12] = 35;
+    }
+    const one = scoreCandidate(a, b, "T");
+    expect(one.caveats).not.toContain("conflicting_habits");
+    expect(assessCandidates([one], false).status).toBe("lead");
+    for (const game of b) {
+      const { rapidIntervals } = game.opponent.playSignature.actions;
+      rapidIntervals[0] = 75;
+      rapidIntervals[10] = 25;
+    }
+    const two = scoreCandidate(a, b, "T");
+    expect(two.rankScore).toBeGreaterThan(0.9);
+    expect(two.caveats).toContain("conflicting_habits");
+    expect(assessCandidates([two], false).status).toBe("insufficient");
+    expect(two.confidence).not.toBe("high");
+  });
+
+  test("missing cadence withholds a lead without counting absent data as a disagreement", () => {
+    const a = profile("q", 5); const b = profile("r", 8);
+    for (const game of b) delete game.opponent.playSignature.actions.actionIntervals;
+    const candidate = scoreCandidate(a, b, "T");
+    expect(candidate.rankScore).toBeGreaterThan(0.9);
+    expect(candidate.caveats).toContain("partial_mechanics");
+    expect(candidate.caveats).not.toContain("conflicting_habits");
+    expect(assessCandidates([candidate], false).status).toBe("insufficient");
+  });
+});
+
+describe("v4 matchup and replay isolation", () => {
+  test("cosmetics, workers, temporary units and starting structures cannot supply timed evidence", () => {
+    const a = richReplay("a"); const b = richReplay("b");
+    for (const row of [a, b]) {
+      delete row.opponent.strategy;
+      delete row.opponent.opening;
+      row.opponent.playSignature.build.milestones = [
+        { name: "Gateway", atSec: 0 }, { name: "Nexus", atSec: 15 }, { name: "TrainProbe", atSec: 20 },
+        { name: "BeaconArmy", atSec: 30 }, { name: "RewardEmote", atSec: 32 },
+        { name: "Spray", atSec: 42 }, { name: "RavagerCocoon", atSec: 80 }, { name: "ForceField", atSec: 90 },
+      ];
+    }
+    expect(scoreCandidate([a], [b], "T").evidence.buildOrders).toBeNull();
+    a.opponent.playSignature.build.milestones.push({ name: "BuildNexus", atSec: 115 });
+    b.opponent.playSignature.build.milestones.push({ name: "Nexus", atSec: 115 });
+    expect(scoreCandidate([a], [b], "T").evidence.buildOrders).toMatchObject({
+      detailLevel: "timed_milestones", score: 1,
+      sharedMilestones: [expect.objectContaining({ deltaSec: 0 })],
+    });
+    b.myRace = "Zerg";
+    expect(scoreCandidate([a], [b], "T").evidence.buildOrders).toBeNull();
+  });
+
+  test("identical builds cannot outrank matching controls and actions with a different opening", () => {
+    const a = richReplay("a"); const b = richReplay("b"); const c = richReplay("c", 8);
+    b.opponent.playSignature.build.milestones = [{ name: "Stargate", atSec: 200 }];
+    b.opponent.opening = b.opponent.strategy = "Different opening";
+    const mechanics = scoreCandidate([a], [b], "T");
+    const build = scoreCandidate([a], [c], "T");
+    expect(build.evidence.buildOrders.score).toBe(1);
+    expect(mechanics.evidence.buildOrders.score).toBeLessThan(1);
+    expect(mechanics.rankScore).toBeGreaterThan(build.rankScore);
+  });
+
+  test("removes other races and cross-perspective replay duplicates before both profiles are scored", () => {
+    const query = richReplay("target"); const copy = richReplay("renamed-target", 9);
+    const reference = richReplay("reference"); const duplicate = richReplay("duplicate", 5);
+    query.playSignatureSha256 = "ab".repeat(32);
+    copy.replayFile = { sha256: query.playSignatureSha256.toUpperCase() };
+    reference.replayFile = { sha256: "cd".repeat(32) };
+    duplicate.playSignatureSha256 = reference.replayFile.sha256;
+    reference.opponent.race = "p";
+    const offRace = richReplay("other-race", 4);
+    offRace.opponent.race = "Zerg";
+    const unknown = richReplay("unknown", 3);
+    unknown.opponent.race = "Random";
+    const result = scoreCandidate([query, offRace], [copy, reference, duplicate, offRace, unknown], "T");
+    expect(result.sample).toMatchObject({ targetGames: 1, candidateGames: 1 });
+    expect(result.patternMatch).toBe(1);
+    expect(scoreCandidate([query], [copy, offRace, unknown], "T")).toBeNull();
+  });
+});
 
 describe("detailed replay behavior", () => {
   test("distinguishes when groups are first used despite identical totals", () => {

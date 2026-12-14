@@ -524,6 +524,19 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.6
+
+- Barcode comparisons now search eligible same-race profiles across the
+  replay database. Open an unresolved opponent's dossier to compare control
+  groups, camera bookmarks, orders, action timing and opening builds.
+  The evidence panel shows how many games support each comparison.
+- Live scouting can suggest a player from previous games when the barcode
+  account is available and the evidence points to one candidate. Close
+  calls stay unnamed. A suggestion never links two accounts automatically.
+- Desktop and browser imports collect measurements for both sides of a 1v1.
+  Re-sync the desktop library or reimport original files in the browser to
+  refresh eligible older games.
+
 ### Agent 0.27.5
 
 - Build check-in waits for replay analysis before selecting a suggestion.

@@ -318,6 +318,8 @@ export interface GamesService {
   findMany(userId: string, gameIds: string[]): Promise<object[]>;
   /** Ids from ``gameIds`` with a stored row (quarantined rows included). */
   existingGameIds(userId: string, gameIds: string[]): Promise<string[]>;
+  staleFingerprintIds?: import("./games").GamesService["staleFingerprintIds"];
+  refreshFingerprints?: import("./games").GamesService["refreshFingerprints"];
   upsert(userId: string, game: object & { gameId: string }, admissionOwner?: import("./gameStatsWrites").GameStatsOwner, options?: { replaceAnalysis?: boolean }): Promise<boolean>;
   upsertWithRevision?(
     userId: string,

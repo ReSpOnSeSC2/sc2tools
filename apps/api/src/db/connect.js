@@ -907,11 +907,12 @@ async function ensureIndexes(ctx, opts = {}) {
   const logger = opts.logger || null, guides = startBackgroundIndexBuilds(ctx, logger);
   const search = startPrivateSearchIndex(ctx, logger), corpus = require("./corpusIndexes").startCorpusStampIndex(ctx, logger);
   const classifier = require("./classifierQualityIndexes").startClassifierQualityIndexes(ctx, logger);
+  const fingerprints = require("./corpusIndexes").startFingerprintIndexes(ctx, logger);
   // GuideStats waits on this existing guide-only authority. The unrelated optional
   // search and corpus-stamp builds must not lengthen its bounded readiness wait.
   ctx.backgroundIndexes = guides; ctx.corpusIndexes = corpus;
   ctx.privateSearchIndexes = search; ctx.classifierQualityIndexes = classifier;
-  if (opts.awaitBackground) await Promise.all([guides.settled, search.settled, corpus.settled, classifier.settled]);
+  if (opts.awaitBackground) await Promise.all([guides.settled, search.settled, corpus.settled, classifier.settled, fingerprints]);
   return guides;
 }
 

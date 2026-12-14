@@ -546,5 +546,38 @@ def test_uploaded_game_carries_consistent_apm_and_spq():
     assert payload["apm"] == breakdown["player_stats"]["me"]["apm"] == me_curve["avg_apm"]
     opp_curve = next(p for p in payload["apmCurve"]["players"] if not p["is_me"])
     assert breakdown["player_stats"]["opponent"]["apm"] == opp_curve["avg_apm"] == 362.0
+    signature = payload["opponent"]["playSignature"]
+    assert signature["actions"]["pace"] == {"apm": 362.0, "spm": 53.9, "source": "sc2"}
+    assert signature["actions"]["targeting"]["updates"] == 443
+    assert signature["camera"]["screenJumps"] == 55
+    assert signature["build"]["milestones"][:3] == [
+        {"name": "Overlord", "atSec": 30},
+        {"name": "Hatchery", "atSec": 45},
+        {"name": "Extractor", "atSec": 70},
+    ]
     assert isinstance(payload.get("spq"), float) and payload["spq"] >= 0
     assert payload["spq"] == pytest.approx(breakdown["raw"]["sq"], abs=0.01)
+
+
+def test_signature_tracks_the_same_player_when_the_upload_perspective_flips():
+    import hashlib
+    _require_real_parser()
+    from sc2tools_agent.replay_pipeline import parse_replay_for_cloud_ex
+    from sc2tools_agent.upload_json import compact_json_bytes, GAME_BODY_MAX_BYTES
+
+    expected_hash = hashlib.sha256(FIXTURE_REPLAY.read_bytes()).hexdigest()
+    uploads = []
+    for player in ("ReSpOnSe", "Squirtuoz"):
+        game, reason = parse_replay_for_cloud_ex(
+            FIXTURE_REPLAY, player_handle=player, resolve_pulse=False,
+        )
+        assert reason is None
+        payload = game.to_payload()
+        assert payload["myDisplayName"] == player
+        assert payload["myPlaySignature"]["actions"]["pace"]["apm"] == payload["apm"]
+        assert payload["playSignatureSha256"] == expected_hash
+        assert len(compact_json_bytes({"games": [payload]})) <= GAME_BODY_MAX_BYTES
+        uploads.append(payload)
+    for own, other in (uploads, reversed(uploads)):
+        assert own["myToonHandle"] == other["opponent"]["toonHandle"]
+        assert own["myPlaySignature"] == other["opponent"]["playSignature"]
