@@ -38,7 +38,7 @@ beforeEach(async () => {
   device = await insertDeviceToken(h.db, owner);
 });
 
-test("native parse versions stay slim and owner-readable; browser replacement drops only native identity", async () => {
+test("native parse versions stay slim and owner-readable across browser retries; new browser parses drop native identity", async () => {
   const uploaded = await post(device, native(1));
   expect(uploaded.status).toBe(202);
   expect(uploaded.body.accepted).toEqual([{ gameId: sampleGame(1).gameId, created: true }]);
@@ -48,19 +48,26 @@ test("native parse versions stay slim and owner-readable; browser replacement dr
   const detail = await h.db.gameDetails.findOne({ userId: owner, gameId: sampleGame(1).gameId });
   expect(detail.buildLog).toEqual(["[0:12] Pylon"]);
   expectNoStamps(detail);
-  const replaced = await post("browser-token", sampleGame(1, { ingestSource: "agent", engineVersion: "1.6.11", agentVersion: "0.99.0" }));
-  expect(replaced.status).toBe(202);
-  expect(replaced.body.accepted).toEqual([{ gameId: sampleGame(1).gameId, created: false }]);
-  expect(await row(1)).toMatchObject({ ingestSource: "browser", engineVersion: "1.6.11" });
-  expect(await row(1)).not.toHaveProperty("agentVersion");
+  const spoofed = { ingestSource: "agent", engineVersion: "1.6.11", agentVersion: "0.99.0" };
+  const retried = await post("browser-token", sampleGame(1, spoofed)).expect(202);
+  expect(retried.body.accepted).toEqual([{ gameId: sampleGame(1).gameId, created: false }]);
+  expectNative(await row(1));
+  const inserted = await post("browser-token", sampleGame(11, spoofed)).expect(202);
+  expect(inserted.body.accepted).toEqual([{ gameId: sampleGame(11).gameId, created: true }]);
+  const browser = await row(11);
+  expect(browser).toMatchObject({ ingestSource: "browser", engineVersion: "1.6.11" });
+  expect(browser).not.toHaveProperty("agentVersion");
 });
 
 test.each([
   [{}, undefined, undefined],
   [{ engineVersion: "1.6.10" }, "1.6.10", undefined],
   [{ agentVersion: "0.24.7" }, undefined, "0.24.7"],
-])("explicit route replacement clears independently missing stamps %j", async (versions, engine, agent) => {
+])("a requested device repair clears independently missing stamps %j", async (versions, engine, agent) => {
   expect((await post(device, native(2))).status).toBe(202);
+  // This harness has no socket transport, so authorize the single repair
+  // directly as the macro-breakdown route does before dispatching it.
+  expect(h.services.replaySync.requestRepair(owner, sampleGame(2).gameId)).toBe(true);
   // A payload cannot change the route's explicit full-analysis storage intent.
   const response = await post(device, sampleGame(2, { ...versions, replaceAnalysis: false }));
   expect(response.status).toBe(202);

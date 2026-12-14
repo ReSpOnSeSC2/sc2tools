@@ -1,5 +1,6 @@
 "use strict";
 const { sendSyncError } = require("./replaySync");
+const { lateCheckInGame } = require("../services/buildIntentGuards");
 const { captureSessionPublication } = require("../services/sessionPublication");
 
 const express = require("express");
@@ -651,11 +652,19 @@ function buildGamesRouter(deps) {
         const game = /** @type {any} */ (validation.value);
         const decision = admission?.decide(game) ?? "write";
         if (decision !== "write") {
+          // A late live answer can complete a web check-in independently of
+          // replay processing. Never queue a new check-in from a retry.
+          if (!sync && auth.source === "device" && deps.buildIntents
+            && (decision === "skip" || decision === "metadata")) {
+            const stored = lateCheckInGame(admission?.checkInGame(game.gameId));
+            if (stored) await bindIngestedBuildIntent(deps.buildIntents, req, userId, stored, { created: false, statsOwner });
+          }
           if (decision === "metadata") {
-            // Late character resolution can improve a previously accepted
-            // opponent without replacing analysis or re-running classifiers.
+            // Late character resolution and ratings affect the opponent
+            // aggregate only. Never fetch Pulse again on a duplicate.
             await deps.opponents.refreshMetadata(userId, {
               gameId: game.gameId, pulseId: game.opponent.pulseId, pulseCharacterId: game.opponent.pulseCharacterId,
+              mmr: game.opponent.mmr, leagueId: game.opponent.leagueId,
               toonHandle: game.opponent.toonHandle, displayName: game.opponent.displayName || "",
               race: game.opponent.race || "U", playedAt: new Date(game.date), pulseLookupAttempted: false,
             }, { statsOwner }).catch(() => req.log?.warn("ingest_opponent_metadata_failed"));

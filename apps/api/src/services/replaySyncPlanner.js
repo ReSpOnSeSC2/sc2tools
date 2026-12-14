@@ -217,7 +217,13 @@ class ReplaySyncPlanner {
     const ids = games.map(game => game?.gameId).filter(id => typeof id === "string" && id.length <= 200);
     const rows = ids.length ? await this.db.games.find(
       { userId: auth.userId, gameId: { $in: ids } },
-      { projection: { ...PROJECTION, "opponent.pulseId": 1, "opponent.pulseCharacterId": 1 } },
+      { projection: {
+        ...PROJECTION, date: 1, startedAt: 1, durationSec: 1, matchFormat: 1, playerCount: 1,
+        "opponent.pulseId": 1, "opponent.pulseCharacterId": 1, "opponent.displayName": 1,
+        "opponent.mmr": 1, "opponent.leagueId": 1,
+        "buildIntent.status": 1, "buildIntent.via": 1, "buildIntent.gameKey": 1,
+        hasNotes: { $and: [{ $eq: [{ $type: "$buildIntent.notes" }, "string"] }, { $ne: ["$buildIntent.notes", ""] }] },
+      } },
     ).toArray() : [];
     const existing = new Map(rows.map(row => [row.gameId, row]));
     const unknown = games.filter(game => !existing.has(game?.gameId) && typeof game?.playSignatureSha256 === "string"
@@ -254,19 +260,25 @@ class ReplaySyncPlanner {
       // A failed post-ingest tag must remain retryable after the slim-row
       // write. Only the server can set or clear the pending marker.
       if (row._replaySyncTagPending) return "write";
-      // The first desktop capture may replace a browser import once. Once
-      // desktop analysis exists, legacy or untagged requests can only retry
-      // the original-file backup. Dropping runId cannot force an overwrite.
+      // The first desktop capture may replace a browser import once.
+      // Identical replays skip downstream writes. A new rating or Pulse
+      // identity can refresh the opponent without replacing game analysis.
       if (row.ingestSource === "browser" && auth.source === "device") return "write";
-      if (game.opponent?.pulseCharacterId && row.opponent?.pulseId === game.opponent.pulseId
-        && row.opponent?.pulseCharacterId !== game.opponent.pulseCharacterId) return "metadata";
+      const opp = game.opponent;
+      if (opp?.pulseId && row.opponent?.pulseId === opp.pulseId && (
+        (opp.pulseCharacterId && row.opponent.pulseCharacterId !== opp.pulseCharacterId)
+        || (Number.isFinite(opp.mmr) && row.opponent.mmr !== opp.mmr)
+        || (Number.isFinite(opp.leagueId) && row.opponent.leagueId !== opp.leagueId)
+      )) return "metadata";
       return "skip";
     }
     /** @param {string} gameId */
     function committed(gameId) {
       if (repairs.has(gameId)) requested?.delete(gameId);
     }
-    return { decide, committed, runKey: run?.runKey };
+    /** @param {string} gameId */
+    function checkInGame(gameId) { return existing.get(gameId); }
+    return { decide, committed, checkInGame, runKey: run?.runKey };
   }
 }
 

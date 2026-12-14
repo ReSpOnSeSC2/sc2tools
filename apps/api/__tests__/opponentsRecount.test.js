@@ -167,6 +167,8 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
 
   test("re-upload still refreshes mutable metadata (mmr, lastSeen)", async () => {
     await postGame(SAMPLE_GAME);
+    const stored = await db.games.findOne({ gameId: SAMPLE_GAME.gameId });
+    const details = await db.gameDetails.findOne({ gameId: SAMPLE_GAME.gameId });
     const before = await db.opponents.findOne({
       pulseId: SAMPLE_GAME.opponent.pulseId,
     });
@@ -177,7 +179,9 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
     // ``recordGame`` is skipped.
     const updated = {
       ...SAMPLE_GAME,
-      opponent: { ...SAMPLE_GAME.opponent, mmr: 4600 },
+      result: "Defeat",
+      buildLog: ["[0:17] Gateway"],
+      opponent: { ...SAMPLE_GAME.opponent, mmr: 4600, leagueId: 5 },
     };
     await postGame(updated);
 
@@ -185,6 +189,9 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
       pulseId: SAMPLE_GAME.opponent.pulseId,
     });
     expect(after.mmr).toBe(4600);
+    expect(after.leagueId).toBe(5);
+    expect(await db.games.findOne({ gameId: SAMPLE_GAME.gameId })).toEqual(stored);
+    expect(await db.gameDetails.findOne({ gameId: SAMPLE_GAME.gameId })).toEqual(details);
     // Counters still untouched.
     expect(after.gameCount).toBe(before.gameCount);
     expect(after.wins).toBe(before.wins);

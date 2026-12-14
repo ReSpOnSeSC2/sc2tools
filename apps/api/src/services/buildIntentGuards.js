@@ -26,6 +26,27 @@ const {
 } = require("./buildIntentShape");
 
 /**
+ * A web decision or note can precede the paired agent's live answer. An
+ * otherwise redundant upload can finish that association using the stored
+ * replay's time and opponent. Never use a duplicate's labels, logs, or timing
+ * to choose the live record. The binder rechecks the key when it writes.
+ * @param {Record<string, any>|undefined} row Owner-scoped admission snapshot.
+ */
+function lateCheckInGame(row) {
+  const intent = row?.buildIntent;
+  if (!row?.opponent || !intent || Object.hasOwn(intent, "gameKey")
+    || (row.playerCount != null && row.playerCount !== 2)) return null;
+  const webDecision = intent.via === "web" && ["confirmed", "skipped"].includes(intent.status);
+  const notesOnly = row.hasNotes === true && ["none", "pending"].includes(intent.status);
+  if (!webDecision && !notesOnly) return null;
+  return {
+    gameId: row.gameId, date: row.date, durationSec: row.durationSec, matchFormat: row.matchFormat,
+    startedAt: row.startedAt instanceof Date ? row.startedAt.toISOString() : row.startedAt,
+    opponent: { displayName: row.opponent.displayName },
+  };
+}
+
+/**
  * One axis' classifier decision: write a definition, drop the provenance
  * slug (the label stays), or leave the axis untouched.
  * @typedef {{mode: "set", name: string, slug: string} | {mode: "unset"} | {mode: "keep"}} AxisOutcome
@@ -267,6 +288,7 @@ function tagClassificationPipeline(decision) {
 }
 
 module.exports = {
+  lateCheckInGame,
   OVERRIDE_SLUG_EXPR,
   OPP_OVERRIDE_SLUG_EXPR,
   youClaimFilter,

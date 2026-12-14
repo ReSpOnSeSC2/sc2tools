@@ -35,6 +35,7 @@ beforeEach(() => {
     "/v1/me/doctor": { warnings: [] },
     "/v1/me/sync-health": { checkedAt: "2026-10-26T12:00:00.000Z", reported: false, rows: [], devices: [], rejections: null },
     "/v1/me/backups": { items: [] },
+    "/v1/replay-sync/status": { activeRun: null, nextEligibleAt: null, override: null },
     "/v1/me/replay-archive-status": { enabled: false, totalGames: 0, archivedGames: 0, missingGames: 0, archiveComplete: true, backfillVersion: 0, resyncRequestedAt: null, requiresResync: false },
     "/v1/games/hidden": { items: [], nextCursor: null },
     "/v1/me/reanalysis": { catalogRevision: "0123456789abcdef", cohorts: [], job: null, agent: "offline" },

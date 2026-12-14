@@ -351,6 +351,94 @@ describe("build check-in ingest bind", () => {
     }));
   });
 
+  test("a metadata retry binds the stored replay exactly once without replacing analysis", async () => {
+    const user = await newUser();
+    const game = ingestGame(41);
+    await upload(user, game);
+    await request(h.app).put(`/v1/games/${encodeURIComponent(game.gameId)}/build-intent`)
+      .set("authorization", user.web).send({ action: "skip", notes: "keep this decision" }).expect(200);
+    const before = await gameRow(user, game.gameId);
+    const retry = ingestGame(41, {
+      endMs: Date.now() - DAY_MS, result: "Defeat", myBuild: PHOENIX,
+      buildLog: ["[0:12] Other"], opponent: { ...game.opponent, displayName: "Other", mmr: 4100 },
+    });
+    const key = keyFor(game);
+    const unrelated = keyFor(retry, "Other|Streamer");
+    await register(user, key);
+    await putLive(user, key, { action: "postgame", buildKey: PHOENIX_KEY });
+    await register(user, unrelated, { myRace: "Protoss", oppRace: "Zerg", oppName: "Other" });
+    await putLive(user, unrelated, { action: "postgame", buildKey: ROBO_KEY });
+    h.io.clear();
+    const writes = jest.spyOn(h.services.games, "upsertWithRevision");
+    try {
+      const reply = await upload(user, retry);
+      expect(reply.accepted).toEqual([{ gameId: game.gameId, created: false }]);
+      await upload(user, retry);
+      expect(writes).not.toHaveBeenCalled();
+    } finally {
+      writes.mockRestore();
+    }
+    const after = await gameRow(user, game.gameId);
+    expect(after).toMatchObject({
+      date: before.date, result: before.result, myBuild: before.myBuild,
+      _customBuildRevision: before._customBuildRevision,
+      buildIntent: { status: "skipped", via: "web", notes: "keep this decision", gameKey: key },
+    });
+    expect((await liveRow(user, key)).gameId).toBe(game.gameId);
+    expect((await liveRow(user, unrelated)).gameId).toBeNull();
+    expect(h.io.events("build-intent:changed").map(e => e.payload)).toEqual([{ gameId: game.gameId }]);
+  });
+
+  test("a browser import or an ordinary bulk retry cannot create late check-ins from pending suggestions", async () => {
+    const user = await newUser();
+    const game = ingestGame(42);
+    const other = ingestGame(43, { endMs: Date.now() - 2 * DAY_MS });
+    await upload(user, game, other);
+    const key = keyFor(game);
+    await register(user, key);
+    await putLive(user, key, { action: "postgame", buildKey: ROBO_KEY });
+    const binder = jest.spyOn(h.services.buildIntents, "bindIngestedGame");
+    try {
+      await upload(user, game, other);
+      await request(h.app).put(`/v1/games/${encodeURIComponent(game.gameId)}/build-intent`)
+        .set("authorization", user.web).send({ action: "notes", notes: "saved later" }).expect(200);
+      await request(h.app).post("/v1/games").set("authorization", user.web)
+        .send({ games: [game] }).expect(202);
+      expect(binder).not.toHaveBeenCalled();
+      expect((await liveRow(user, key)).gameId).toBeNull();
+      await upload(user, game, other);
+      expect(binder).toHaveBeenCalledTimes(1);
+      expect((await gameRow(user, game.gameId)).buildIntent).toMatchObject({
+        status: "confirmed", gameKey: key, notes: "saved later",
+      });
+      expect((await gameRow(user, other.gameId)).buildIntent).toBeUndefined();
+    } finally {
+      binder.mockRestore();
+    }
+  });
+
+  test("a web decision arriving during the initial ingest still takes precedence over the live answer", async () => {
+    const user = await newUser();
+    const game = ingestGame(44);
+    const key = keyFor(game);
+    await register(user, key);
+    await putLive(user, key, { action: "postgame", buildKey: PHOENIX_KEY });
+    const original = h.services.buildIntents.bindIngestedGame.bind(h.services.buildIntents);
+    const binder = jest.spyOn(h.services.buildIntents, "bindIngestedGame").mockImplementationOnce(async (...args) => {
+      await request(h.app).put(`/v1/games/${encodeURIComponent(game.gameId)}/build-intent`)
+        .set("authorization", user.web).send({ action: "confirm", buildKey: ROBO_KEY }).expect(200);
+      return original(...args);
+    });
+    try {
+      await upload(user, game);
+      expect((await gameRow(user, game.gameId)).buildIntent).toMatchObject({
+        status: "confirmed", gameKey: key, via: "web", build: { key: ROBO_KEY },
+      });
+    } finally {
+      binder.mockRestore();
+    }
+  });
+
   test("a randomizer roll the replay agrees with is the pending suggestion", async () => {
     const user = await newUser();
     const game = ingestGame(15, { buildLog: ["[0:40] Gateway", "[2:40] Stargate", "[3:25] Stargate"] });
