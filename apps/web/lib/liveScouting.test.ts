@@ -32,6 +32,59 @@ describe("live scouting projection", () => {
     expect(privateScouting(value).note).toBe(""); expect(privateScouting(value).pulseId).toBeNull();
     expect(projectDockScouting(value)?.enriched).toBe(false);
   });
+  it.each(["IIIIIIII", "[Clan] IIlIll", "ＩｌＩｌ#1234", " [XYZ] ||||#123 "])(
+    "ignores the rating and league from a name-based Pulse match for %s", name => {
+      const value = live();
+      value.opponent = { name, profile: { mmr: 6560, confidence: 1, league: "Grandmaster" } };
+      value.streamerHistory = {
+        oppName: name, oppMmr: 6560, oppPulseId: "1-S2-1-42", opponentIdentityMatched: true,
+        headToHead: { wins: 0, losses: 0 },
+      };
+      expect(projectDockScouting(value)).toMatchObject({ mmr: null, league: "", h2h: null });
+      value.opponent.mmr = 5200;
+      expect(projectDockScouting(value)).toMatchObject({ mmr: 5200, league: "", h2h: null });
+    },
+  );
+  it("only falls back to an exact directly observed account for barcode history", () => {
+    const value = live();
+    value.opponent = { name: "IIlIll", toonHandle: "1-S2-1-42", profile: { mmr: 6560 } };
+    value.streamerHistory = { oppName: "IIlIll", oppMmr: 5150, oppPulseId: "1-S2-1-42", opponentIdentityMatched: true };
+    expect(projectDockScouting(value)?.mmr).toBe(5150);
+    for (const conflict of [
+      { oppPulseId: "1-S2-1-43" }, { opponentPulseId: "1-S2-1-43" }, { opponentIdentityMatched: false },
+      { oppName: "llIllI" }, { oppPulseId: undefined },
+    ]) {
+      expect(projectDockScouting({ ...value, streamerHistory: { ...value.streamerHistory, ...conflict } })?.mmr).toBeNull();
+    }
+  });
+  it("requires the actual barcode account before unlocking its private note or dossier", () => {
+    const value = live();
+    value.opponent!.name = value.streamerHistory!.oppName = "IllII";
+    value.streamerHistory!.oppRevealedName = "Prior account";
+    value.streamerHistory!.opponentNotes!.readAloud = true;
+    value.streamerHistory!.privateNotes = {
+      note: { text: "private exact note", tags: [], visibility: "private", readAloud: true },
+      linked: [{ text: "Linked strategy", account: "Other", tags: [], visibility: "private" }],
+    };
+    expect(privateScouting(value)).toMatchObject({ pulseId: null, writable: false, note: "", readAloud: false, recent: [], linkedNotes: [] });
+    expect(projectDockScouting(value)?.aka).toBe("");
+    value.opponent!.toonHandle = "1-S2-1-42";
+    expect(privateScouting(value)).toMatchObject({ pulseId: "1-S2-1-42", writable: true, note: "private exact note", readAloud: true, linkedNotes: [{ text: "Linked strategy" }] });
+    expect(projectDockScouting(value)?.aka).toBe("Prior account");
+  });
+  it("prioritizes a valid match rating over ordinary profiles and rejects mismatched history", () => {
+    const value = live();
+    value.opponent!.mmr = 5200;
+    expect(projectDockScouting(value)?.mmr).toBe(5200);
+    for (const invalid of [0, -1, 99.5, 10000, NaN, Infinity]) {
+      value.opponent!.mmr = invalid;
+      expect(projectDockScouting(value)?.mmr).toBe(4200);
+    }
+    value.opponent!.profile = undefined;
+    value.streamerHistory!.oppMmr = 6560;
+    value.streamerHistory!.opponentIdentityMatched = false;
+    expect(projectDockScouting(value)?.mmr).toBeNull();
+  });
   it("shows the account's own private note and linked notes to the owner, never in the Dock model", () => {
     const value = live();
     value.streamerHistory!.opponentNotes = undefined;

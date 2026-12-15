@@ -237,6 +237,22 @@ describe("GET /v1/chatbot/:token/*", () => {
     expect(res.text).toContain("Last meeting: Win on Goldenaura");
   });
 
+  test("opponent reports the direct current rating and never reads a barcode search guess", async () => {
+    const token = await mintToken("direct");
+    const profile = { pulse_character_id: 777, mmr: 6560, confidence: 1, league: "Grandmaster" };
+    const read = async (opponent) => {
+      built.services.liveGameBroker.publish(userId, {
+        phase: "match_loading", gameKey: "direct", opponent: { race: "Protoss", profile, ...opponent },
+      });
+      const response = await request(chatApp).get(`/v1/chatbot/${token}/opponent`);
+      expect(response.status).toBe(200);
+      return response.text;
+    };
+    expect(await read({ name: "Named", mmr: 5200 })).toContain("5200 MMR");
+    expect(await read({ name: "IIIIIIII", mmr: 5200 })).toContain("5200 MMR");
+    expect(await read({ name: "IIIIIIII" })).not.toMatch(/MMR|Grandmaster/);
+  });
+
   test("opponent — cached post-game payload fallback when no live envelope", async () => {
     const token = await mintToken("postgame");
     // Same cache the games-ingest path stamps via

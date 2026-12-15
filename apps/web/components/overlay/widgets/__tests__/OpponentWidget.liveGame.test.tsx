@@ -97,6 +97,20 @@ describe("OpponentWidget — live envelope path", () => {
     expect(container.textContent).not.toContain("MMR loading…");
   });
 
+  it("does not wait for a Pulse lookup or quote a guessed rating for barcodes", () => {
+    const name = "IIIIIIII";
+    const streamerHistory = { oppName: name, oppRevealedName: "Wrong account", oppPulseId: "1-S2-1-90" };
+    const { container, rerender } = render(
+      <OpponentWidget live={null} liveGame={envelope({ opponent: { name }, streamerHistory })} />,
+    );
+    expect(container.textContent).toContain("MMR unavailable");
+    expect(container.textContent).not.toContain("Wrong account");
+    const opponent = { name, mmr: 5200, profile: { mmr: 6560, confidence: 1 } };
+    rerender(<OpponentWidget live={null} liveGame={envelope({ opponent })} />);
+    expect(container.textContent).toContain("5200 MMR");
+    expect(container.textContent).not.toContain("6560");
+  });
+
   it("falls back to 'MMR unavailable' when Pulse responded but had no MMR", () => {
     // Pulse can return a hit with no team rating row (unranked, banned).
     // Render the panel with the identity but be honest about what's
@@ -249,8 +263,8 @@ describe("OpponentWidget — live envelope path", () => {
     // proNickname. The widget shows "aka THERIDDLER" next to the bars.
     const env = envelope({
       phase: "match_loading",
-      opponent: { name: "llllllllll", race: "Terran" },
-      streamerHistory: { oppRevealedName: "THERIDDLER" },
+      opponent: { name: "llllllllll", race: "Terran", toonHandle: "1-S2-1-90" },
+      streamerHistory: { oppName: "llllllllll", oppPulseId: "1-S2-1-90", oppRevealedName: "THERIDDLER" },
     });
     const { container } = render(
       <OpponentWidget live={null} liveGame={env} />,

@@ -472,6 +472,65 @@ def test_live_identity_never_infers_missing_race_or_mmr_from_history():
     assert context["race"] is None and context["mmr"] is None
 
 
+@pytest.mark.parametrize("name", ["llllllllllll", "[Clan] IlIilI#1234"])
+def test_barcode_profile_cannot_override_current_rating_or_invent_a_first_meeting(companion, name):
+    from sc2tools_agent.ui.companion_speech import build_scouting_report
+
+    page, _, _ = companion
+    page.set_density("compact")
+    live = page._snapshot["liveGame"]
+    live.update(
+        capturedAt=time.time(),
+        opponent={"name": name, "race": "Protoss",
+                  "profile": {"mmr": 6560, "region": "KR", "league": "Grandmaster",
+                              "confidence": 0.4, "pulse_character_id": 99}},
+        streamerHistory={"oppName": name, "oppMmr": 5269, "opponentIdentityMatched": True,
+                         "headToHead": {"wins": 0, "losses": 0}, "oppPulseId": "2-S2-1-456"},
+    )
+    page._update_overlays()
+    active, context = page.live_context()
+    assert active and context["mmr"] is None
+    assert context["region"] is None and context["league"] is None
+    assert "MMR" not in build_scouting_report(context)
+    for card in (page.compact_card, page.overlays["opponent"].identity_card):
+        assert card.identity == {"name": name, "race": "Protoss", "mmr": "—"}
+        assert card.record["text"] == "—"
+        assert "barcode" in card.mmr_label.toolTip()
+    # A pinned report with no confirmed history stays closed by default.
+    assert not page.overlays["scouting"].isVisible()
+    page.compact_card.scouting_button.click()
+    assert page.overlays["scouting"].isVisible()
+    assert "MMR" not in page.overlays["scouting"].subtitle.text()
+    live["opponent"]["mmr"] = 5223
+    page._update_overlays()
+    assert page.compact_card.identity["mmr"] == "5223"
+    assert page.overlays["opponent"].identity_card.identity["mmr"] == "5223"
+    assert "5223 MMR" in page.overlays["scouting"].subtitle.text()
+    assert "5223" in build_scouting_report(page.live_context()[1])
+    assert page.compact_card.record["text"] == "—"
+
+
+def test_live_barcode_history_requires_an_independently_observed_matching_account():
+    name = "llllllllllll"
+    live = {
+        "phase": "match_loading", "capturedAt": time.time(),
+        "opponent": {"name": name, "toonHandle": "2-S2-1-456", "profile": {"mmr": 6560}},
+        "streamerHistory": {"oppName": name, "oppPulseId": "2-S2-1-456", "opponentPulseId": "2-S2-1-789",
+                            "headToHead": {"wins": 2, "losses": 3}, "oppMmr": 5269},
+    }
+    assert "headToHead" not in _live_context({"liveGame": live})[1]
+    live["streamerHistory"]["opponentPulseId"] = "2-S2-1-456"
+    active, context = _live_context({"liveGame": live})
+    assert active and context["headToHead"] == {"wins": 2, "losses": 3}
+    assert context["mmr"] is None
+
+
+def test_live_current_mmr_precedes_an_ordinary_opponents_ladder_profile():
+    _, context = _live_context({"liveGame": {"phase": "match_loading", "capturedAt": time.time(),
+        "opponent": {"name": "Current", "mmr": 5223, "profile": {"mmr": 5269}}}})
+    assert context["mmr"] == 5223
+
+
 @pytest.mark.parametrize("opponent", [{"name": "Current player"}, {"revealedName": "Current player"},
                                       {"name": " ", "revealedName": "Current player"}])
 def test_live_history_name_mismatch_cannot_attach_previous_player_records(opponent):

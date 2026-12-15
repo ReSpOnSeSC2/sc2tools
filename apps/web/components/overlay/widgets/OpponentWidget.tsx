@@ -1,6 +1,6 @@
 "use client";
 
-import { resolveLiveOpponentMmr } from "../liveGameOpponentMmr";
+import { resolveLiveOpponent } from "../liveGameOpponentMmr";
 import { OpponentStreamChip } from "../OpponentStreamChip";
 import type { LiveGameEnvelope, LiveGamePayload } from "../types";
 import {
@@ -112,17 +112,13 @@ export function OpponentWidget({
   const oppName = liveGame.opponent?.name || null;
   const oppRace = liveGame.opponent?.race || null;
   const profile = liveGame.opponent?.profile || null;
+  const { mmr, barcode, history } = resolveLiveOpponent(liveGame);
   // Reveal: agent envelope (rare) → cloud-enriched history (the usual
   // source — stored on the opponents row).
   const oppRevealedName =
     liveGame.opponent?.revealedName
-    || liveGame.streamerHistory?.oppRevealedName
+    || history?.oppRevealedName
     || null;
-  // MMR precedence (Pulse's current rating → the cloud's saved
-  // last-observed MMR → unknown) lives in one place so every surface
-  // that quotes the opponent's rating — this card, the stats ticker,
-  // the voice readout — quotes the same number.
-  const mmr = resolveLiveOpponentMmr(liveGame);
 
   // Empty / unknown opponent (e.g. agent reported MATCH_LOADING with no
   // game_state yet) — render the skeleton outline rather than blank so
@@ -169,7 +165,7 @@ export function OpponentWidget({
         >
           {mmr !== null
             ? `${mmr} MMR`
-            : profile
+            : barcode || profile || liveGame.opponent?.toonHandle
               ? "MMR unavailable"
               : "MMR loading…"}
         </span>

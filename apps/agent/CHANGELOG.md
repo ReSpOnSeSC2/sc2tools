@@ -2,6 +2,17 @@
 
 All notable changes to `@sc2tools/agent` go here. Newest first.
 
+## 0.27.8
+
+### Fixed
+
+- **Live scouting** could show another player's MMR and region when
+  several accounts shared a barcode. The Agent now skips ladder searches
+  for barcodes and uses a rating from the current match when available.
+- **Companion** leaves the record blank when it can't confirm the barcode
+  account. A dash can appear even in ranked games because SC2 sometimes
+  shows a rating on the loading screen without sending it to the Agent.
+
 ## 0.27.7
 
 ### Changed

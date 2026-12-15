@@ -1,5 +1,6 @@
 "use strict";
 const { withEndedGameControl } = require("./liveGameEndedControl");
+const { sanitizeLiveOpponent } = require("./liveOpponent");
 
 const { buildScoutingBrief, overlayEnvelope, scoutingDeviceRoom } = require("./agentScouting");
 const { ScoutingVoiceClaims, validScoutingVoiceGameKey } = require("./scoutingVoiceClaims");
@@ -243,6 +244,7 @@ class LiveGameBroker {
     if (!userId || !envelope || typeof envelope !== "object") return false;
     // This field is cloud-reviewed enrichment, never an agent assertion.
     if ("opponentChannels" in envelope) { envelope = { ...envelope }; delete envelope.opponentChannels; }
+    envelope = sanitizeLiveOpponent(envelope);
     this.counters.published += 1;
     const receivedAt = Date.now();
     const capturedAt = envelope.synthetic !== true

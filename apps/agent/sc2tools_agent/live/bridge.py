@@ -35,7 +35,7 @@ from typing import Any, Callable, Dict, List, Optional
 from ..opponent_identity import unambiguous_toon_handle
 from .event_bus import EventBus
 from .metrics import METRICS
-from .pulse_lookup import PulseClient
+from .pulse_lookup import PulseClient, is_barcode_name
 from .region import is_ladder_region, region_from_toon_handle
 from .types import (
     _normalise_player_name,
@@ -45,6 +45,8 @@ from .types import (
     LiveUIState,
     OpponentProfile,
     envelope_for,
+    live_mmr,
+    live_toon,
     normalise_live_race,
     to_jsonable,
 )
@@ -84,12 +86,22 @@ class _GameContext:
     started_at_ms: int
     opponent_name: Optional[str] = None
     opponent_race: Optional[str] = None
+    opponent_mmr: Optional[int] = None
+    opponent_toon: Optional[str] = None
     user_name: Optional[str] = None
     user_race: Optional[str] = None
     profile: Optional[OpponentProfile] = None
     lookup_token: Optional[object] = None
     last_lifecycle_phase: LiveLifecyclePhase = LiveLifecyclePhase.MATCH_LOADING
     last_emitted_at: float = 0.0
+
+    def clear_opponent(self) -> None:
+        self.opponent_name = None
+        self.opponent_race = None
+        self.opponent_mmr = None
+        self.opponent_toon = None
+        self.profile = None
+        self.lookup_token = None
 
 
 # Type alias for the bridge's output bus.
@@ -184,10 +196,7 @@ class LiveBridge:
                 # the previous identity and its in-flight lookup are stale.
                 self._current.user_name = None
                 self._current.user_race = None
-                self._current.opponent_name = None
-                self._current.opponent_race = None
-                self._current.profile = None
-                self._current.lookup_token = None
+                self._current.clear_opponent()
 
     def set_user_toon_handle(self, handle: Optional[str]) -> None:
         """Update the streamer's toon handle and react to a server /
@@ -347,20 +356,26 @@ class LiveBridge:
             ctx.user_name = user.name or ctx.user_name
             ctx.user_race = _merge_latched_race(ctx.user_race, user.race)
 
-        if opponent is not None:
-            if (
+        if opponent is not None and opponent.name.strip():
+            toon = live_toon(opponent.toon_handle)
+            changed_name = (
                 ctx.opponent_name
-                and _normalise_player_name(ctx.opponent_name)
-                != _normalise_player_name(opponent.name)
-            ):
-                ctx.opponent_race = None
+                and _normalise_player_name(ctx.opponent_name) != _normalise_player_name(opponent.name)
+            )
+            if changed_name or (toon and ctx.opponent_toon and toon != ctx.opponent_toon):
+                ctx.clear_opponent()
+            ctx.opponent_name = opponent.name
+            # Keep a direct rating through later sparse ticks and asynchronous
+            # profile updates, only for this match and this opponent.
+            ctx.opponent_mmr = live_mmr(opponent.mmr) or ctx.opponent_mmr
+            ctx.opponent_toon = toon or ctx.opponent_toon
+            race = _merge_latched_race(ctx.opponent_race, opponent.race)
+            if ctx.opponent_toon or race != ctx.opponent_race:
+                # A name lookup cannot override a directly observed toon
+                # or select a team for an outdated race.
                 ctx.profile = None
                 ctx.lookup_token = None
-            ctx.opponent_name = opponent.name or ctx.opponent_name
-            ctx.opponent_race = _merge_latched_race(
-                ctx.opponent_race,
-                opponent.race,
-            )
+            ctx.opponent_race = race
 
     def _on_match_active(self, event: LiveLifecycleEvent) -> None:
         if event.game_state is None or not event.game_key:
@@ -384,10 +399,11 @@ class LiveBridge:
                 # Same match — just refresh per-event fields.
                 ctx.last_lifecycle_phase = event.phase
                 self._update_context_players(ctx, event.game_state)
-            if ctx.opponent_name and ctx.lookup_token is None:
+            if (ctx.opponent_name and ctx.lookup_token is None
+                    and not ctx.opponent_toon and not is_barcode_name(ctx.opponent_name)):
                 # Loading telemetry may be incomplete, or the player hint
-                # may be repaired mid-game. Resolve as soon as identity is
-                # known, and bind the response to this specific selection.
+                # may be repaired mid-game. Never substitute a name search
+                # for a shared barcode or a directly observed account ID.
                 ctx.lookup_token = object()
                 lookup = dict(
                     game_key=event.game_key,
@@ -413,11 +429,9 @@ class LiveBridge:
     def _on_match_ended(self, event: LiveLifecycleEvent) -> None:
         with self._lock:
             ctx = self._current
-            if (
-                ctx is not None
-                and event.game_state is not None
-                and event.game_key == ctx.game_key
-            ):
+            if ctx is not None and ctx.game_key != event.game_key:
+                ctx = None
+            if ctx is not None and event.game_state is not None:
                 # Stamp the result for transports so the post-game
                 # widget knows whether to render Victory / Defeat
                 # without waiting for the replay parse.
@@ -531,6 +545,10 @@ class LiveBridge:
             "name": ctx.opponent_name,
             "race": ctx.opponent_race,
         }
+        if ctx.opponent_mmr is not None:
+            env["opponent"]["mmr"] = ctx.opponent_mmr
+        if ctx.opponent_toon is not None:
+            env["opponent"]["toonHandle"] = ctx.opponent_toon
         if ctx.profile is not None:
             profile = to_jsonable(ctx.profile)
             # The cloud reads ``opponent.toonHandle`` as the exact account,
@@ -538,7 +556,7 @@ class LiveBridge:
             profile.pop("toon_handle", None)
             env["opponent"]["profile"] = profile
             toon = unambiguous_toon_handle(ctx.profile, ctx.opponent_name)
-            if toon:
+            if toon and not ctx.opponent_toon:
                 # Lets the cloud match the opponent row by its toon key
                 # when that row has no SC2Pulse character id yet.
                 env["opponent"]["toonHandle"] = toon

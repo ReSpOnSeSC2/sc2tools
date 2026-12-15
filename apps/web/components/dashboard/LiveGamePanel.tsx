@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Radio } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { resolveLiveOpponent } from "@/components/overlay/liveGameOpponentMmr";
 import { useLiveGame } from "@/lib/useLiveGame";
 
 /**
@@ -46,12 +47,7 @@ export function LiveGamePanel() {
 
   const oppName = live.opponent?.name?.trim() || null;
   const oppRace = live.opponent?.race?.trim() || null;
-  const profile = live.opponent?.profile;
-  const mmr =
-    profile && typeof profile.mmr === "number" && profile.mmr > 0
-      ? profile.mmr
-      : null;
-  const league = profile?.league?.trim() || null;
+  const { mmr, league } = resolveLiveOpponent(live);
   const phaseLabel = formatPhase(live.phase);
 
   return (

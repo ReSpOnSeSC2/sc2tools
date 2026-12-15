@@ -1,4 +1,4 @@
-import { resolveLiveOpponentMmr } from "./liveGameOpponentMmr";
+import { resolveLiveOpponent, resolveLiveOpponentMmr } from "./liveGameOpponentMmr";
 import type { LiveGameEnvelope, LiveGamePayload } from "./types";
 
 /**
@@ -41,17 +41,17 @@ export function buildScoutingLine(live: LiveGamePayload): string {
 
 /**
  * Scouting line for the agent's live ``LiveGameEnvelope`` — what
- * streamers hear at real ladder match start. MMR is preferred from
- * the SC2Pulse profile (current rating) and falls back to the cloud's
- * saved last-game MMR so a Pulse outage doesn't silence the slot.
+ * streamers hear at real ladder match start. Only quote a record and
+ * read notes when the history belongs to this opponent.
  */
 export function buildLiveGameScoutingLine(env: LiveGameEnvelope): string {
+  const { mmr, history } = resolveLiveOpponent(env);
   return composeScoutingSentence({
     name: env.opponent?.name,
     race: env.opponent?.race,
-    mmr: resolveLiveOpponentMmr(env),
-    headToHead: env.streamerHistory?.headToHead,
-    opponentNotes: env.streamerHistory?.opponentNotes,
+    mmr,
+    headToHead: history?.headToHead,
+    opponentNotes: history?.opponentNotes,
   });
 }
 
@@ -79,7 +79,7 @@ export function buildCheeseLine(live: LiveGamePayload): string {
 
 /**
  * True when the live envelope has at least one usable MMR source —
- * SC2Pulse profile rating OR the cloud's saved last-game MMR. The
+ * the match, a usable ladder profile or confirmed history. The
  * voice hook waits for this before firing so the spoken line doesn't
  * silently drop the MMR clause when Pulse is a few hundred ms behind
  * the cloud's enrichment.

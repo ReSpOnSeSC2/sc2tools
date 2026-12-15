@@ -40,6 +40,7 @@ describe("services/overlayLive.enrichEnvelope (cached merge)", () => {
   afterEach(async () => {
     await db.games.deleteMany({});
     await db.opponents.deleteMany({});
+    await db.opponentNotes.deleteMany({});
     svc.clearEnrichmentCache();
   });
 
@@ -63,6 +64,78 @@ describe("services/overlayLive.enrichEnvelope (cached merge)", () => {
       ...extra,
     };
   }
+
+  test("a barcode without a toon cannot inherit a Pulse guess or a same-name account's history", async () => {
+    const name = "IIIIIIIIII";
+    const pulseId = "1-S2-1-10";
+    await db.opponents.insertOne({
+      userId: "u1", displayNameSample: name, pulseId, pulseCharacterId: "777",
+      race: "Protoss", mmr: 6560, wins: 5, losses: 1, gameCount: 6, revealedName: "Other",
+    });
+    await db.opponentNotes.insertOne({ userId: "u1", pulseId, notes: "Other account" });
+    await db.games.insertOne({
+      userId: "u1", gameId: "prior", result: "Victory", myRace: "Protoss", date: new Date(),
+      opponent: { displayName: name, race: "Protoss", pulseId, pulseCharacterId: "777" },
+    });
+    const guessed = { mmr: 6560, pulse_character_id: 777, confidence: 1 };
+    const opponent = { name, race: "Protoss", mmr: 5200, profile: guessed };
+    const out = await svc.enrichEnvelope("u1", envelope({ opponent }));
+    expect(out.opponent).toEqual({ name, race: "Protoss", mmr: 5200 });
+    expect(out.streamerHistory.opponentIdentityMatched).toBe(false);
+    expect(out.streamerHistory.recentBuilds.theirs).toBeNull();
+    for (const key of ["oppMmr", "opponentNotes", "privateNotes", "oppPulseId", "oppRevealedName", "headToHead", "recentGames"]) {
+      expect(out.streamerHistory).not.toHaveProperty(key);
+    }
+    const later = await svc.enrichEnvelope("u1", envelope({ opponent: { name, race: "Protoss", profile: guessed } }));
+    expect(later.opponent.mmr).toBeUndefined();
+    expect(later.streamerHistory.oppMmr).toBeUndefined();
+  });
+
+  test("same-server barcode toons stay separate in concurrent lookups and cached ticks", async () => {
+    const name = "IlIlIlIl";
+    const toons = ["1-S2-1-100", "1-S2-1-200"];
+    const ratings = [6560, 5200];
+    await db.opponents.insertMany(toons.map((pulseId, i) => ({
+      userId: "u1", displayNameSample: name, pulseId, pulseCharacterId: String(777 + i),
+      race: "Protoss", mmr: ratings[i], wins: i, gameCount: 1,
+    })));
+    const resolve = (toonHandle) => svc.enrichEnvelope("u1", envelope({
+      opponent: { name, race: "Protoss", toonHandle, profile: { pulse_character_id: 777, mmr: 6560 } },
+    }));
+    const first = await Promise.all(toons.map(resolve));
+    const cached = await Promise.all(toons.map(resolve));
+    for (const rows of [first, cached]) {
+      rows.forEach((row, i) => {
+        expect(row.streamerHistory).toMatchObject({
+          opponentIdentityMatched: true, opponentPulseId: toons[i], oppPulseId: toons[i], oppMmr: ratings[i],
+          headToHead: { wins: i, losses: 0 },
+        });
+      });
+    }
+    const different = await resolve("1-S2-1-300");
+    expect(different.streamerHistory.oppMmr).toBeUndefined();
+    expect(different.streamerHistory.headToHead).toEqual({ wins: 0, losses: 0 });
+    svc.invalidateEnrichmentForOpponent("u1", name);
+    expect(svc._enrichmentCache.size).toBe(0);
+  });
+
+  test("a stored fallback MMR requires a matching identity and compatible race", async () => {
+    const pulseId = "1-S2-1-123";
+    await db.opponents.insertOne({
+      userId: "u1", displayNameSample: "Future", pulseId, pulseCharacterId: "777", race: "Zerg", mmr: 6560,
+    });
+    const byName = await svc.buildFromOpponentName("u1", "Future", "Zerg");
+    const offRace = await svc.buildFromOpponentName("u1", "Future", "Protoss", 777);
+    const otherToon = await svc.buildFromOpponentName("u1", "Future", "Zerg", 777, "Protoss", "1-S2-1-999");
+    for (const row of [byName, offRace, otherToon]) expect(row.oppMmr).toBeUndefined();
+    const matched = await svc.buildFromOpponentName("u1", "Future", "Z", 777);
+    expect(matched.oppMmr).toBe(6560);
+    // A cron refresh can replace the row's MMR with a different race's
+    // latest Pulse team without changing the row's last replay race.
+    await db.opponents.updateOne({ pulseId }, { $set: { displayNameSample: "IIIIIIII", mmrFetchedAt: new Date() } });
+    const unverified = await svc.buildFromOpponentName("u1", "IIIIIIII", "Zerg", null, "Protoss", pulseId);
+    expect(unverified.oppMmr).toBeUndefined();
+  });
 
   test("merges streamerHistory into the envelope when the cloud has history", async () => {
     await db.opponents.insertOne({

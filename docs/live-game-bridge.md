@@ -47,6 +47,13 @@ years. Two endpoints we touch:
 * `GET /ui` — `activeScreens` array. Distinguishes
   `ScreenLoading` / in-game / `ScreenScore` / `ScreenHome`.
 
+The loading screen can display a rating that the normal player list omits.
+If a player row includes an explicit MMR or Battle.net toon handle, the
+bridge keeps it for that opponent and game key, including across later
+ticks that omit it. Only the selected 1v1 opponent can supply
+`opponent.mmr` or `opponent.toonHandle`. The roster never publishes
+those fields. The player's numeric slot is local to the match.
+
 Polled at 1 Hz (250 ms during transitions). See
 [apps/agent/sc2tools_agent/live/client_api.py](../apps/agent/sc2tools_agent/live/client_api.py)
 for the `LiveClientPoller` and the lifecycle state machine.
@@ -63,9 +70,26 @@ Free community ladder API. Two endpoints we touch:
 Plus a one-shot `GET /season/list/all` to discover the current
 ladder season ID.
 
-Resolution policy (region preference, race tiebreaker, partial-failure
-fallback) lives in
-[apps/agent/sc2tools_agent/live/pulse_lookup.py](../apps/agent/sc2tools_agent/live/pulse_lookup.py).
+The [resolver](../apps/agent/sc2tools_agent/live/pulse_lookup.py) requires
+one exact character match in the available results, filtered by region
+when known. Race selects the ladder team after account identification.
+Shared barcode names skip the lookup entirely. Even a single search
+result can be a different player with the same name and race.
+
+### Rating and record selection
+
+The current match's explicit MMR takes priority over a Pulse rating.
+The desktop live card never substitutes a previous game's MMR. Web
+widgets can fall back to saved MMR for a matched account. For a barcode
+that requires a directly observed toon, a matching race and a rating
+that did not come from the general ladder refresh.
+
+The [broker](../apps/api/src/services/liveGameBroker.js) drops guessed
+barcode profiles from older agents before the first broadcast. Without
+the actual toon, barcode history remains unconfirmed, including when a
+direct rating exists. A missing record does not mean a first meeting.
+After the match, the replay can provide the actual toon and game-time
+rating for that encounter.
 
 ## 3. The bridge
 
@@ -79,7 +103,7 @@ Key behaviours:
 1. **Sub-second emit at MATCH_LOADING.** As soon as Source A reports
    the loading screen with a populated player list, the bridge emits
    a partial envelope (name + race) so widgets render at T+~50 ms.
-2. **Pulse runs in parallel.** The bridge dispatches the Pulse
+2. **Eligible Pulse lookups run in parallel.** The bridge dispatches the Pulse
    lookup to a worker thread; when the result lands (typically
    150–500 ms cold, <10 ms warm) it patches the cached context and
    re-emits an enriched envelope. Each emit is a delta with the
@@ -300,8 +324,8 @@ exfiltrate the streamer's ladder identity.
 
 ## 11. Known limitations / out-of-scope follow-ups
 
-* **OCR / UIA.** Considered + rejected. The localhost API gives us
-  the same data structurally with zero CPU cost.
+* **Loading-screen text.** The agent does not capture or read screen
+  pixels. A visible rating can still be unavailable in the live feed.
 * **macOS / Linux.** Windows-first. The `live/` module is platform-
   agnostic; only the agent's tray UI / packaging are Windows-shaped
   today. No Windows-specific calls inside `live/`.

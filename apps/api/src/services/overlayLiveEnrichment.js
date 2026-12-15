@@ -1,4 +1,5 @@
 "use strict";
+const { sanitizeLiveOpponent } = require("./liveOpponent");
 const { OwnerRevisions } = require("../util/gameVisibility");
 
 /** @type {WeakMap<Map<string,any>, OwnerRevisions>} */
@@ -63,6 +64,7 @@ const { regionFromToonHandle } = require("../util/regionFromToonHandle");
  *   opponent?: {
  *     name?: unknown,
  *     race?: unknown,
+ *     mmr?: number,
  *     toonHandle?: unknown,
  *     profile?: Record<string, any> | null,
  *   } | null,
@@ -267,6 +269,7 @@ async function enrichEnvelope(
   coordinator = null,
 ) {
   if (!userId || !envelope || typeof envelope !== "object") return envelope;
+  envelope = sanitizeLiveOpponent(envelope);
   const revisions = revisionsFor(cache), revision = revisions.get(userId);
   const opp = envelope.opponent;
   if (!opp || typeof opp !== "object") return envelope;
@@ -288,11 +291,7 @@ async function enrichEnvelope(
       && Number.isSafeInteger(Number(rawPcid)) && Number(rawPcid) > 0
       ? Number(rawPcid)
       : null;
-  // Pull the raw toon_handle off the envelope so ``buildFromOpponentName``
-  // can use it as the Tier B fallback when no Pulse character id was
-  // resolved (or the opponents row has the toon_handle but no
-  // ``pulseCharacterId`` yet). The agent stamps ``opp.toonHandle`` in
-  // ``replay_pipeline._build_opponent``.
+  // A live toon handle takes precedence over a name-search profile.
   const toonHandle =
     opp && typeof opp.toonHandle === "string" && opp.toonHandle.length > 0
       ? opp.toonHandle
@@ -305,6 +304,8 @@ async function enrichEnvelope(
   const region = pickEnvelopeRegion(opp, profile);
 
   const gameKey = typeof envelope.gameKey === "string" ? envelope.gameKey : null;
+  // Same-server namesakes must never share a cached or in-flight lookup,
+  // even if a legacy agent supplies the same guessed Pulse id for both.
   const baseKey = buildEnrichmentKey({
     userId,
     pulseCharacterId,
@@ -312,7 +313,7 @@ async function enrichEnvelope(
     race,
     region,
     myRace,
-  }) + (toonHandle && pulseCharacterId === null ? `|toon:${toonHandle}` : "");
+  }) + (toonHandle ? `|toon:${toonHandle}` : "");
   const map = typeof envelope.map === "string" ? envelope.map.trim().slice(0, 200) : "";
   const mapKey = map ? `|map:${JSON.stringify(map)}` : "";
   const currentKey = () => baseKey + mapKey + (service.scoutingIdentities

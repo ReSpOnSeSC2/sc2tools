@@ -10,7 +10,8 @@ import time
 
 from ..build_checkin.scouting import parse_recent_builds, recent_build_columns
 from ..companion_modes import build_companion_modes, effective_mode_features, normalize_modes, verified_one_on_one
-from ..opponent_identity import is_barcode_like_name
+from ..live.pulse_lookup import is_barcode_name
+from ..live.types import live_mmr, live_toon
 from ..team_roster import TeamRoster, TEAM_FEATURES, roster_candidate
 from .opponent_card import opponent_record
 from .companion_build_chain import TIME_RANGES
@@ -177,7 +178,16 @@ def _live_context(snapshot):
         if not isinstance(current_name, str) or not current_name.strip():
             current_name = opponent.get("revealedName")
         mismatched_name = isinstance(history_name, str) and history_name.strip() and (not isinstance(current_name, str) or history_name.strip().casefold() != current_name.strip().casefold())
-        if mismatched_name:
+        barcode = is_barcode_name(current_name)
+        toon = live_toon(opponent.get("toonHandle"))
+        # Older servers can return a different account (even a 0-0 record)
+        # for the same barcode. Require the live handle to agree with history.
+        wrong_account = (
+            (barcode and (not toon or history.get("oppPulseId") != toon))
+            or (toon and (history.get("oppPulseId") not in (None, toon)
+                          or history.get("opponentPulseId") not in (None, toon)))
+        )
+        if mismatched_name or wrong_account:
             history = {"opponentIdentityMatched": False}
         elif history.get("opponentIdentityMatched") is False:
             # The server matches recent builds by exact account, never by
@@ -188,14 +198,16 @@ def _live_context(snapshot):
             # notes and scouting read that as this exact account). The
             # identity card shows it marked as approximate, as the OBS
             # widget shows it, except for barcodes that many accounts share.
-            if isinstance(name_record, dict) and not is_barcode_like_name(current_name):
+            if isinstance(name_record, dict) and not barcode:
                 history["nameMatchedRecord"] = {"wins": name_record.get("wins"), "losses": name_record.get("losses")}
-        profile = opponent.get("profile") or {}
+        profile = opponent.get("profile")
+        if barcode or not isinstance(profile, dict):
+            profile = {}
         return active, {
             **history,
             "name": opponent.get("revealedName") or opponent.get("name") or "Opponent resolving…",
             "race": opponent.get("race"),
-            "mmr": profile.get("mmr"),
+            "mmr": live_mmr(opponent.get("mmr")) or live_mmr(profile.get("mmr")),
             # SC2Pulse labels the Americas "US"; players (and the cloud) say "NA".
             "league": profile.get("league"), "region": "NA" if profile.get("region") == "US" else profile.get("region"),
             "elapsed": envelope.get("displayTime"),
@@ -1713,8 +1725,6 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
             mmr = context.get("mmr", context.get("oppMmr"))
             if direct is not None:
                 race = direct.get("race") or "—"
-                profile = direct.get("profile") if isinstance(direct.get("profile"), dict) else {}
-                mmr = profile.get("mmr")
             race = {"p": "Protoss", "protoss": "Protoss", "t": "Terran", "terran": "Terran", "z": "Zerg", "zerg": "Zerg", "r": "Random", "random": "Random"}.get(str(race).strip().lower(), "—")
             wins, losses, approximate = _identity_record(context)
             self.compact_card.set_identity(name=name, race=race, mmr=mmr, wins=wins, losses=losses, approximate=approximate)
@@ -1786,7 +1796,12 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
             team = bool(context.get("teamHybrid"))
             historical = team and context.get("mmr") is not None
             card.mmr_caption.setText("1v1 MMR" if historical else "MMR")
-            card.mmr_label.setToolTip(context.get("mmrSource") or "Team MMR unavailable" if team else "Matchmaking rating" if card.mmr_label.text() != "—" else "MMR unavailable")
+            tooltip = "Matchmaking rating" if card.mmr_label.text() != "—" else "MMR unavailable"
+            if team:
+                tooltip = context.get("mmrSource") or "Team MMR unavailable"
+            elif is_barcode_name(context.get("name")) and context.get("mmr") is None:
+                tooltip = "Live MMR unavailable. Multiple accounts can share this barcode."
+            card.mmr_label.setToolTip(tooltip)
             card.mmr_caption.setToolTip(card.mmr_label.toolTip())
 
         def _enlarge_from_panel(self):
@@ -2162,7 +2177,8 @@ def build_companion_page(parent, *, handler, QtCore, QtGui, QtWidgets,
                     self.live_label.setText("Pair your agent on Dashboard to open your scouting library.")
                     self.notice.setText("Your companion uses the same account and replay library as this agent.")
                 elif active:
-                    self.live_label.setText(f"LIVE · {_name(context)} · {_time(context.get('elapsed'))} · historical scouting ready")
+                    status = "opponent unconfirmed" if context.get("opponentIdentityMatched") is False else "historical scouting ready"
+                    self.live_label.setText(f"LIVE · {_name(context)} · {_time(context.get('elapsed'))} · {status}")
                 else:
                     self.live_label.setText("Ready for your next match · browse your replay history below")
                 if paired and not self._directory_loaded and "directory" not in self._requests:

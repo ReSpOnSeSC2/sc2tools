@@ -11,6 +11,18 @@ type MergeResult = {
   sticky: StickyStreamerHistory | null;
 };
 
+/** Older servers could stamp the current toon on a different account's row. */
+export function historyMatchesToon(
+  toon: string | null | undefined,
+  history: NonNullable<LiveGameEnvelope["streamerHistory"]>,
+): boolean {
+  if (history.oppPulseId != null && history.opponentPulseId != null
+    && history.oppPulseId !== history.opponentPulseId) return false;
+  if (toon == null) return true;
+  return typeof toon === "string" && /^\d+-S2-\d+-\d+$/.test(toon)
+    && history.oppPulseId === toon;
+}
+
 /**
  * Preserve rich history across the broker's partial/enriched tick pair, but
  * only while both the match key and directly observed opponent identity agree.
@@ -28,6 +40,7 @@ export function mergeLiveGameStreamerHistory(
   if (!gameKey) return { envelope, sticky: null };
 
   const directOpponent = normalizeOpponentName(envelope.opponent?.name);
+  const toon = envelope.opponent?.toonHandle;
   if (envelope.streamerHistory) {
     const historyOpponent = normalizeOpponentName(
       envelope.streamerHistory.oppName,
@@ -35,7 +48,8 @@ export function mergeLiveGameStreamerHistory(
     // History is opponent-specific, so require positive identity agreement.
     // Missing identity is not safe enough: an old agent may reuse gameKey and
     // an opponent-less synthetic/partial tick must never surface the cache.
-    if (!directOpponent || directOpponent !== historyOpponent) {
+    if (!directOpponent || directOpponent !== historyOpponent
+      || !historyMatchesToon(toon, envelope.streamerHistory)) {
       return {
         envelope: { ...envelope, streamerHistory: undefined },
         sticky: null,
@@ -59,7 +73,7 @@ export function mergeLiveGameStreamerHistory(
     // attach it to an envelope whose opponent cannot be proven.
     return { envelope, sticky };
   }
-  if (directOpponent !== sticky.opponentName) {
+  if (directOpponent !== sticky.opponentName || !historyMatchesToon(toon, sticky.streamerHistory)) {
     return { envelope, sticky: null };
   }
   return {

@@ -291,12 +291,18 @@ describe("private live barcode comparison", () => {
   });
 
   it("links an existing dossier only after both the Pulse id and the owned handle agree", async () => {
-    const value = { ...pulseLive(), streamerHistory: live().streamerHistory };
+    const value = { ...pulseLive(), streamerHistory: {
+      ...live().streamerHistory, oppMmr: 6560, headToHead: { wins: 1, losses: 0 },
+      opponentNotes: { text: "Unconfirmed note", readAloud: true },
+    } };
     fetchMock.mockResolvedValueOnce(Response.json(pulseResult()));
     const view = render(card(value));
     expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Review fingerprint" }).getAttribute("href"))
       .toBe("/app/opponents/1-S2-1-42#dossier-identity");
+    expect(screen.queryByRole("link", { name: "Open dossier" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add note" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Unconfirmed note|6,560|Your record/);
     view.rerender(card({ ...value, streamerHistory: live("1-S2-1-78").streamerHistory }));
     expect(screen.queryByText("ExampleOpponent")).toBeNull();
     expect(screen.queryByRole("link", { name: "Review fingerprint" })).toBeNull();

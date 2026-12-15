@@ -1299,6 +1299,38 @@ def test_loading_races_becoming_concrete_re_emits_loading() -> None:
     assert [p.race for p in seen[1].game_state.players] == ["Zerg", "Protoss"]
 
 
+@pytest.mark.parametrize("field", ["scaledRating", "scaled_rating", "mmr"])
+def test_loading_rating_is_bound_to_opponent_and_never_shared_in_roster(field) -> None:
+    game = _live_game("llllllllllll", display_time=0.0)
+    rated = {**game, "players": [
+        {**game["players"][1], field: 5223, "toonHandle": "2-S2-1-456"},
+        {**game["players"][0], field: 5271, "toonHandle": "2-S2-1-123"},
+    ]}
+    _, events = _drive([
+        (["ScreenLoading"], {**game, "players": []}),
+        (["ScreenLoading"], _with_roster(game, [("Streamer#1", "?"), ("llllllllllll", "?")])),
+        (["ScreenLoading"], game),
+        (["ScreenLoading"], rated),
+        (["ScreenLoading"], rated),
+    ])
+    assert len(events) == 4
+    assert len({event.game_key for event in events}) == 1
+    opponent = events[-1].game_state.opponent_for("Streamer#1")
+    assert opponent.mmr == 5223
+    assert opponent.toon_handle == "2-S2-1-456"
+    for row in envelope_for(events[-1])["players"]:
+        assert "mmr" not in row and "toon_handle" not in row
+
+
+@pytest.mark.parametrize("value", [None, True, False, 0, -1, 10000, 5100.1, "6560", {}])
+def test_loading_never_derives_mmr_or_identity_from_unrelated_fields(value) -> None:
+    game = _live_game("llllllllllll", display_time=0.0)
+    game["players"][1].update(mmr=value, toonHandle="456", rating=6560, highestLeague=7)
+    _, events = _drive([(["ScreenLoading"], game)])
+    opponent = events[0].game_state.opponent_for("Streamer#1")
+    assert opponent.mmr is None and opponent.toon_handle is None
+
+
 def test_loading_roster_complete_from_first_poll_emits_loading_once() -> None:
     complete = _live_game("Opponent", display_time=0.0)
     poller, seen = _drive([
