@@ -1,5 +1,6 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { screenVector, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population,
@@ -23,6 +24,8 @@ const TOON = /^\d+-S2-\d+-\d+$/;
 const REPORTS = 64;
 const PROFILE_GAMES = 24;
 const INDEX_WAIT_MS = 750;
+const RECHECK_WAIT_MS = 3000;
+const UPDATE_BATCH = 64;
 const MATCHABLE_GAME = Object.freeze({
   ...STATS_GAME_MATCH,
   isResumedFromReplay: { $ne: true },
@@ -40,6 +43,51 @@ const SIDES = [
 ];
 /** @typedef {typeof SIDES[number]} Side */
 const CHANNELS = ["version", "controlGroups", "actions", "camera", "build.milestones"];
+
+/** MongoDB's hashed keys truncate fractional numbers. Include the
+ * precise pace and event times even for same-version replay repairs.
+ * @param {Side} side */
+function preciseValues(side) {
+  const sig = "$" + side.signature;
+  const layout = side.id === "myToonHandle" ? "$myFullGroupLayout" : "$opponent.fullGroupLayout";
+  /** @param {string} input */
+  const decimal = input => ({ $convert: { input, to: "string", onError: null, onNull: null } });
+  return [
+    decimal(sig + ".actions.pace.apm"), decimal(sig + ".actions.pace.spm"),
+    ...[sig + ".controlGroups.unitAssignments.firstAssignment.atSec", sig + ".controlGroups.openingSequence.atSec",
+      sig + ".controlGroups.sharedAssignments.firstAtSec", sig + ".camera.slots.firstSaveSec",
+      sig + ".camera.slots.firstReturnSec", layout + ".changes.atSec", layout + ".sharedGroups.atSec"]
+      .map(input => ({ $cond: [{ $isArray: input }, { $map: { input, in: decimal("$$this") } }, null] })),
+  ];
+}
+
+/** Use identical inputs for the full stream and its compact recheck.
+ * Game IDs, side, participation, archive changes and replay replacements
+ * matter even when a maintenance operation does not advance updatedAt.
+ * @param {Side} side */
+function sourceFields(side) {
+  const self = side.id === "myToonHandle";
+  const projection = {
+    _id: 1, updatedAt: 1, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
+    date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1, [side.facing]: 1,
+    isLadderGame: 1, matchFormat: 1, playerCount: 1,
+    ...(self ? { myMmr: 1, myMmrSource: 1, myLadderRace: 1 } : { "opponent.mmr": 1, "opponent.mmrSource": 1 }),
+    [self ? "myFullGroupLayout" : "opponent.fullGroupLayout"]: 1,
+    ...Object.fromEntries(CHANNELS.map(path => [side.signature + "." + path, 1])),
+  };
+  const fields = Object.fromEntries(Object.keys(projection).map((path, i) => ["f" + i, "$" + path]));
+  // Keep the entire 64-bit change marker out of JS number conversions.
+  const stamp = { $toString: { $toHashedIndexKey: { side: side.id, ...fields, precise: preciseValues(side) } } };
+  const hint = self ? "games_fingerprint_player" : "games_fingerprint_opponent";
+  return { projection, stamp, hint };
+}
+
+/** Hash a multiset, including duplicate contributions, without depending
+ * on MongoDB's order for games with identical sort keys.
+ * @param {string[]} tokens */
+function profileStamp(tokens) {
+  return createHash("sha256").update(tokens.sort().join(",")).digest("base64url");
+}
 
 /** @param {Side} side @param {string[]} races @param {string[]} [toons] */
 function filter(side, races, toons) {
@@ -268,22 +316,15 @@ class CommunityFingerprints {
 
   /** Sorted streams allow the deduplication set and per-channel counts to
    * be released at the end of each account, even on a long database scan.
-   * @param {Side} side @param {string[]} races @param {string[]} [toons] */
-  async *observations(side, races, toons) {
+   * @param {Side} side @param {string[]} races @param {string[]|undefined} toons @param {boolean} catalog */
+  async *observations(side, races, toons, catalog) {
     const self = side.id === "myToonHandle";
-    const projection = {
-      _id: 1, updatedAt: 1, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
-      date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1, [side.facing]: 1,
-      isLadderGame: 1, matchFormat: 1, playerCount: 1,
-      ...(self ? { myMmr: 1, myMmrSource: 1, myLadderRace: 1 } : { "opponent.mmr": 1, "opponent.mmrSource": 1 }),
-      [self ? "myFullGroupLayout" : "opponent.fullGroupLayout"]: 1,
-      ...Object.fromEntries(CHANNELS.map((path) => [side.signature + "." + path, 1])),
-    };
+    const { projection, stamp, hint } = sourceFields(side);
     const cursor = this.db.games.find(filter(side, races, toons), {
       // The compound indexes supply character order. Atlas Flex does not
       // support disk spill options on find or aggregation commands.
-      projection, maxTimeMS: 120000, batchSize: 32, sort: { [side.id]: 1 },
-      hint: self ? "games_fingerprint_player" : "games_fingerprint_opponent",
+      projection: catalog ? { ...projection, stamp } : projection, maxTimeMS: 120000, batchSize: toons ? 32 : 128,
+      sort: { [side.id]: 1 }, hint,
     });
     let scanned = 0;
     for await (const game of cursor) {
@@ -293,7 +334,7 @@ class CommunityFingerprints {
       const signature = self ? game.myPlaySignature : game.opponent?.playSignature;
       const facingRace = self ? game.opponent?.race : game.myRace;
       const vector = vectorFor(signature);
-      if (!vector || !game.gameId || typeof pulseId !== "string" || !TOON.test(pulseId)) continue;
+      if (typeof pulseId !== "string" || !TOON.test(pulseId)) continue;
       const timeline = verifiedTimeline(self ? { replayFile: game.replayFile,
         opponent: { pulseId, race: game.myRace, fullGroupLayout: game.myFullGroupLayout } } : game);
       const marker = self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout;
@@ -307,11 +348,11 @@ class CommunityFingerprints {
    * Merge both player positions. Every usable game from every uploader
    * contributes once per character. Missing channels have independent
    * denominators. A barcode can supply the query vector, never a name.
-   * @param {string[]} races @param {string[]} [toons] @param {Set<string>} [omit]
+   * @param {string[]} races @param {string[]} [toons] @param {Set<string>} [omit] @param {boolean} [catalog]
    * @returns {Promise<Entry[]>}
    */
-  async streamFingerprints(races, toons, omit) {
-    const streams = SIDES.map((side) => this.observations(side, races, toons));
+  async streamFingerprints(races, toons, omit, catalog = !toons) {
+    const streams = SIDES.map((side) => this.observations(side, races, toons, catalog));
     /** @type {Entry[]} */
     const entries = [];
     /** @param {Entry} entry */
@@ -339,15 +380,24 @@ class CommunityFingerprints {
         /** @type {Map<string,{id:string,quality:number}>} */
         const seen = new Map();
         const replaced = new Set();
+        let stamp = "";
         let rebuild = false;
         const revision = [0, 0, 0, 0];
         let games = 0, named = false;
         for (let side = 0; side < streams.length; side++) {
+          const tokens = [];
           let head = heads[side];
           while (!head.done && head.value.pulseId === pulseId) {
             const observation = head.value;
-            named ||= observation.named;
             const { game, signature, timeline, facingRace } = observation;
+            // Even incomplete rows are present in the compact database
+            // recheck. Include them in its stamp, never in gameplay.
+            if (catalog) tokens.push(game.stamp);
+            if (!observation.vector || !game.gameId) {
+              head = await streams[side].next();
+              continue;
+            }
+            named ||= observation.named;
             revision[0]++;
             revision[1] = Math.max(revision[1], Number(game.updatedAt) || 0);
             revision[2] += signature.version;
@@ -380,14 +430,17 @@ class CommunityFingerprints {
             }
             head = await streams[side].next();
           }
+          if (tokens.length) stamp += profileStamp(tokens);
           heads[side] = head;
         }
+        if (!games) continue;
         if (rebuild) {
-          for (const entry of await this.streamFingerprints(races, [pulseId], replaced)) append(entry);
+          for (const entry of await this.streamFingerprints(races, [pulseId], replaced, catalog)) append(entry);
           continue;
         }
         const fp = finishFingerprint(builder);
         append({ pulseId, vector: fp.vector, games, named, fingerprint: fp, revision: revision.join("/"),
+          ...(catalog ? { stamp } : {}),
           periods: ratingPeriods(ratings),
           recent: named && games > 1 ? recent.map(game => fingerprint([game])) : [] });
       }
@@ -397,29 +450,75 @@ class CommunityFingerprints {
     }
   }
 
-  /** @param {string[]} races */
-  build(races) {
-    return this.streamFingerprints(races);
+  /** Recheck all eligible characters without transferring entire replay
+   * analyses. No cached result can be served before both seats finish.
+   * @param {string[]} races */
+  async sourceStamps(races) {
+    /** @type {Map<string,string>} */
+    const stamps = new Map();
+    for (const side of SIDES) {
+      const { stamp, hint } = sourceFields(side);
+      const cursor = this.db.games.find(filter(side, races), {
+        projection: { _id: 0, toon: "$" + side.id, stamp },
+        hint, sort: { [side.id]: 1 }, batchSize: 1024, maxTimeMS: 120000,
+      });
+      // Keep only the current character's row tokens in memory, as on
+      // the initial pass. The seat is encoded in each token.
+      let toon = "";
+      /** @type {string[]} */
+      const tokens = [];
+      const flush = () => {
+        if (tokens.length) stamps.set(toon, (stamps.get(toon) || "") + profileStamp(tokens));
+        tokens.length = 0;
+      };
+      for await (const row of cursor) {
+        if (typeof row.toon !== "string" || !TOON.test(row.toon)) continue;
+        if (toon !== row.toon) flush();
+        toon = row.toon;
+        tokens.push(row.stamp);
+      }
+      flush();
+    }
+    return stamps;
+  }
+
+  /** @param {string[]} races @param {Map<string,PackedProfile>} [previous] */
+  async build(races, previous) {
+    if (!previous?.size) return this.streamFingerprints(races);
+    const stamps = await this.sourceStamps(races);
+    for (const [id, row] of previous) {
+      if (stamps.get(id) !== row.stamp) previous.delete(id);
+    }
+    const changed = [...stamps.keys()].filter(id => !previous.has(id));
+    // A bulk import is cheaper as a single ordered stream. Release old
+    // buffers before refilling, even if another race is queued.
+    const full = changed.length > UPDATE_BATCH && changed.length > stamps.size / 3;
+    if (full) previous.clear();
+    this.index.retained(races[0], previous);
+    if (full) return this.streamFingerprints(races);
+    const entries = [...previous.values()];
+    for (let i = 0; i < changed.length; i += UPDATE_BATCH) {
+      const rows = await this.streamFingerprints(races, changed.slice(i, i + UPDATE_BATCH), undefined, true);
+      for (const row of rows) {
+        const packed = new PackedProfile(row);
+        this.index.reserve(races[0], packed.bytes);
+        entries.push(packed);
+      }
+    }
+    // Keep tie handling identical to a fresh ordered stream.
+    return entries.sort((a, b) => a.pulseId < b.pulseId ? -1 : a.pulseId > b.pulseId ? 1 : 0);
   }
 
   /** @param {string[]} races */
   entries(races) {
-    return this.index.getOrBuild(races[0], () => this.build(races));
+    return this.index.getOrBuild(races[0], previous => this.build(races, previous));
   }
 
   /** @param {string[]} races */
   async readyEntries(races) {
-    /** @type {ReturnType<typeof setTimeout>|undefined} */
-    let timeout;
-    /** @type {Promise<never>} */
-    const deadline = new Promise((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error("fingerprint_index_building")), INDEX_WAIT_MS);
-    });
-    try {
-      return await Promise.race([this.entries(races), deadline]);
-    } finally {
-      clearTimeout(timeout);
-    }
+    const prior = this.index.races.get(races[0]);
+    const wait = prior?.ready?.length && prior.expires <= Date.now() ? RECHECK_WAIT_MS : INDEX_WAIT_MS;
+    return this.index.acquire(races[0], this.entries(races), wait);
   }
 
   /**
@@ -429,16 +528,18 @@ class CommunityFingerprints {
    */
   async search(races, pulseId, target, ownerId) {
     if (!TOON.test(pulseId)) return null;
+    // Polls can join an in-flight scan without repeatedly downloading
+    // the barcode's entire history. Always read the query before scoring.
+    const pending = this.index.preparation(races[0]) ? await this.readyEntries(races) : null;
     const faced = new Set(target.map(g => g.myToonHandle).filter(id => typeof id === "string" && TOON.test(id)));
-    const pooled = (await this.profiles(races, [pulseId], faced))[0]?.games || [];
     // Read the entire barcode first. Never let an older cached query or a
     // recent-sample limit erase assignments from earlier games.
     const fresh = (await this.streamFingerprints(races, [pulseId]))[0];
     const query = fresh?.fingerprint || fromGames(target);
     if (!query.games) return null;
-    const { cohort, profiles, games, paceExcluded } = await screenPace(await this.readyEntries(races), query, pulseId, faced);
-    const surveys = cohort.map(row => row.survey);
-    const frequencies = population(surveys);
+    const pooled = (await this.profiles(races, [pulseId], faced))[0]?.games || [];
+    const { cohort, profiles, games, paceExcluded } = await screenPace(pending || await this.readyEntries(races), query, pulseId, faced);
+    const surveys = cohort.map(row => row.survey), frequencies = population(surveys);
     const routines = identifyRoutines(query, surveys);
     const { ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
     // The same assignment sequence can move to other group numbers. A

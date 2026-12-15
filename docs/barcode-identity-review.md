@@ -127,12 +127,21 @@ An ambiguous name alone cannot identify an account.
   sides. Only readable profiles can supply a name. It compares
   group slots, early use, per-slot rhythm, bookmarks, camera updates,
   targeting and action sequences. Missing channels have their own sample
-  counts. The process caches compressed profiles for up to 15 minutes.
-  One index builds at a time. A cold index returns a preparation notice
-  after 750 ms and continues building. One HTTP comparison at a time can
-  load detailed evidence. Concurrent requests receive a retry delay.
-  The barcode UI retries within a bounded window. Named alias checks
-  remain manual. Failed and incomplete searches cannot issue a ranking.
+  counts. Each process holds compressed profiles for 15 minutes. On the
+  next request it rechecks all eligible contributions from both replay
+  seats using compact change markers. It drops missing profiles and
+  rebuilds changed or new ones. A large import, eviction, process restart
+  or six-hour reuse limit triggers a fresh scan. The target is always read
+  in full before scoring. Finalists still undergo live eligibility checks.
+- One race builds at a time. A cold search returns progress after 750 ms
+  and a refresh gets up to three seconds before reporting progress. Each
+  poll joins the same work. When a request times out, the next race waits
+  for the completed index to be picked up or for 65 seconds, whichever
+  comes first. This prevents an immediate eviction under memory pressure.
+  One HTTP comparison at a time can load detailed evidence. Concurrent
+  requests receive a retry delay. The barcode page checks progress for
+  about ten minutes while visible and online. Named alias checks remain
+  manual. Failed and incomplete searches cannot issue a ranking.
 - Before ranking, compare the median APM for each player on the same
   measurement source. Use only positive APM in v3 observations with at
   least 120 seconds of action tracking. SC2 APM and estimates from events

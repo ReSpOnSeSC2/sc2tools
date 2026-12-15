@@ -1,9 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OpponentIdentityCandidates } from "../OpponentIdentityCandidates";
+import { OpponentDatabaseSearchNotice } from "../OpponentDatabaseSearchNotice";
 
 const mock = vi.hoisted(() => ({
   retry: vi.fn(), rev: 1, available: false, validating: false,
+  preparation: undefined as { stage: string; profiles: number } | undefined,
+  retryAfterMs: undefined as number | undefined,
   error: undefined as unknown, reason: undefined as string | undefined,
 }));
 vi.mock("@/lib/filterContext", () => ({ useFilters: () => ({ dbRev: mock.rev }) }));
@@ -19,7 +22,8 @@ vi.mock("@/lib/clientApi", () => ({
       candidates: [],
       scope: {
         searchedOpponents: 0, searchedGames: 0,
-        community: { status: mock.available ? "searched" : "unavailable", reason: mock.reason, profiles: 1, compared: 1, games: 1 },
+        community: { status: mock.available ? "searched" : "unavailable", reason: mock.reason,
+          preparation: mock.preparation, retryAfterMs: mock.retryAfterMs, profiles: 1, compared: 1, games: 1 },
       },
     },
   }),
@@ -34,25 +38,127 @@ beforeEach(() => {
   mock.available = false;
   mock.validating = false;
   mock.reason = undefined;
+  mock.preparation = undefined;
+  mock.retryAfterMs = undefined;
   mock.error = undefined;
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("automatic fingerprint database retries", () => {
-  it("gives the site-wide index two minutes to prepare without reporting an empty search or suggesting a re-sync", async () => {
+  it("checks a slow index for ten minutes without treating preparation as a failure or an empty search", async () => {
     mock.reason = "index_building";
     render(<OpponentIdentityCandidates pulseId="barcode" enabled />);
-    expect(screen.getByRole("status").textContent).toContain("preparing the site-wide replay search");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Preparing the site-wide replay search");
+    expect(status.textContent).not.toMatch(/retry|profiles prepared|%/i);
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /retry|check again/i })).toBeNull();
     expect(screen.queryByText(/The search has not finished|More replay evidence|No credible same-race|Your replay history|Re-sync/)).toBeNull();
-    for (const [index, delay] of [5_000, 10_000, 15_000, 20_000, 30_000, 40_000].entries()) {
+    for (const [index, delay] of [5_000, 10_000, 15_000, 20_000, 30_000, 40_000, ...Array<number>(8).fill(60_000)].entries()) {
       await advance(delay - 1);
       expect(mock.retry).toHaveBeenCalledTimes(index);
       await advance(1);
       expect(mock.retry).toHaveBeenCalledTimes(index + 1);
     }
     await advance(3_600_000);
+    expect(mock.retry).toHaveBeenCalledTimes(14);
+    expect(status.textContent).toContain("Automatic checks have stopped");
+    expect(status.querySelector("svg")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check again" })); });
+    await advance(600_000);
+    expect(mock.retry).toHaveBeenCalledTimes(15);
+  });
+
+  it("shows distinct queued and building states with actual counts and honors the server delay", async () => {
+    mock.reason = "index_building";
+    mock.preparation = { stage: "queued", profiles: 0 };
+    mock.retryAfterMs = 12_000;
+    const view = render(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Site-wide replay search queued");
+    expect(status.textContent).not.toMatch(/prepared so far|%/);
+    await advance(11_999);
+    expect(mock.retry).not.toHaveBeenCalled();
+    await advance(1);
+    mock.preparation = { stage: "building", profiles: 1 };
+    view.rerender(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    expect(status.textContent).toContain("1 Protoss profile prepared so far.");
+    expect(status.textContent).not.toContain("queued");
+    mock.preparation.profiles = 1502;
+    view.rerender(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    expect(status.textContent).toContain("1,502 Protoss profiles prepared so far.");
+    expect(status.textContent).not.toMatch(/%|of [0-9]|retry/i);
+    mock.preparation.profiles = -1;
+    view.rerender(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    expect(status.textContent).not.toContain("prepared so far");
+    await advance(11_999);
+    expect(mock.retry).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(mock.retry).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the latest callback without resetting the deadline on a parent re-render", async () => {
+    const original = vi.fn(), latest = vi.fn();
+    const panel = (retry: () => Promise<void>) => (
+      <OpponentDatabaseSearchNotice reason="index_building" retry={retry} refreshing={false} />
+    );
+    const view = render(panel(original));
+    for (let tick = 0; tick < 4; tick++) {
+      await advance(1_000);
+      view.rerender(panel(async () => latest()));
+    }
+    await advance(999);
+    expect(latest).not.toHaveBeenCalled();
+    await advance(1);
+    expect(original).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledOnce();
+  });
+
+  it("uses only visible, online waiting time for automatic preparation checks", async () => {
+    mock.reason = "index_building";
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const listeners = vi.spyOn(document, "addEventListener");
+    render(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    // Exercise the notice's own subscription without waking unrelated
+    // document-wide listeners that use real timers outside this test.
+    const visibility = listeners.mock.calls.find(([name]) => name === "visibilitychange")?.[1];
+    if (typeof visibility !== "function") throw new Error("Expected a visibility listener");
+    await advance(3_000);
+    hidden.mockReturnValue(true);
+    act(() => visibility(new Event("visibilitychange")));
+    await advance(600_000);
+    online.mockReturnValue(false);
+    fireEvent(window, new Event("offline"));
+    hidden.mockReturnValue(false);
+    act(() => visibility(new Event("visibilitychange")));
+    await advance(600_000);
+    expect(screen.getByText("Waiting for a connection.")).toBeTruthy();
+    online.mockReturnValue(true);
+    fireEvent(window, new Event("online"));
+    await advance(1_999);
+    expect(mock.retry).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mock.retry).toHaveBeenCalledOnce();
+  });
+
+  it("preserves the failure budget for a late timeout and resumes the preparation backoff", async () => {
+    mock.reason = "index_building";
+    const view = render(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    for (const delay of [5_000, 10_000, 15_000, 20_000]) await advance(delay);
+    mock.error = { status: 0, code: "request_timeout" };
+    view.rerender(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    expect(screen.getByRole("alert").textContent).toContain("timed out");
+    await advance(5_000);
+    expect(mock.retry).toHaveBeenCalledTimes(5);
+    mock.error = undefined;
+    view.rerender(<OpponentIdentityCandidates pulseId="barcode" enabled />);
+    await advance(29_999);
+    expect(mock.retry).toHaveBeenCalledTimes(5);
+    await advance(1);
     expect(mock.retry).toHaveBeenCalledTimes(6);
-    expect(screen.getByRole("status").textContent).not.toContain("automatically");
   });
 
   it("explains a dropped connection, waits for connectivity and shares the retry budget with unavailable results", async () => {

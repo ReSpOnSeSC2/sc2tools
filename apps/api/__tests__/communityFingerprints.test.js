@@ -931,6 +931,60 @@ test("full, recent and fallback fingerprints group timed builds by the race face
   }
 });
 
+test("expired profiles recheck both seats, reuse unchanged rows and match a fresh index", async () => {
+  const races = ["P", "Protoss"];
+  const removed = "1-S2-1-921004", added = "1-S2-1-921005";
+  const invalid = game(OTHER, 8);
+  invalid.opponent.playSignature = { version: 3, build: invalid.opponent.playSignature.build };
+  await db.games.insertMany([game(TARGET, 1), uploader(TARGET, 2), game(CANDIDATE, 3),
+    game(OTHER, 4), invalid, game(removed, 5)]);
+  const { community } = matcher;
+  const expire = () => { community.index.races.get("P").expires = Date.now() - 1; };
+  const initial = await community.entries(races);
+  expect(initial.find(row => row.pulseId === OTHER).games).toBe(1);
+  const stream = jest.spyOn(community, "streamFingerprints");
+  expire();
+  const same = await community.entries(races);
+  expect(stream).not.toHaveBeenCalled();
+  initial.forEach((entry, i) => expect(same[i]).toBe(entry));
+
+  // Same game IDs, dates, signature versions and update timestamps. Even
+  // subsecond corrections on either side must invalidate the right profile.
+  await db.games.updateOne({ myToonHandle: TARGET }, { $set: { "myPlaySignature.actions.pace.apm": 176.25 } });
+  await db.games.updateOne({ "opponent.pulseId": CANDIDATE }, { $set: {
+    "opponent.playSignature.controlGroups.openingSequence.0.atSec": 5.125,
+  } });
+  await db.games.updateOne({ "opponent.pulseId": removed }, { $set: { excluded: true } });
+  await db.games.insertOne(game(added, 6));
+  expire();
+  const updated = await community.entries(races);
+  expect(stream).toHaveBeenCalledTimes(1);
+  expect(stream.mock.calls[0][1].sort()).toEqual([TARGET, CANDIDATE, added].sort());
+  expect(updated.find(row => row.pulseId === OTHER)).toBe(initial.find(row => row.pulseId === OTHER));
+  expect(updated.some(row => row.pulseId === removed)).toBe(false);
+  const fresh = await new OpponentIdentityMatcherService(db).community.entries(races);
+  const unpack = rows => rows.map(row => [row.pulseId, row.stamp, row.revision, row.games, row.read(row.survey())]);
+  expect(unpack(updated)).toEqual(unpack(fresh));
+  expire();
+  await community.entries(races);
+  expect(stream).toHaveBeenCalledTimes(1);
+});
+
+test("a failed recheck never exposes an expired ranking or retries during backoff", async () => {
+  await owned();
+  await db.games.insertMany(contributions());
+  expect((await search()).candidates[0].name).toBe(NAME);
+  matcher.community.index.races.get("P").expires = Date.now() - 1;
+  const recheck = jest.spyOn(matcher.community, "sourceStamps").mockRejectedValueOnce(new Error("interrupted"));
+  for (let i = 0; i < 2; i++) {
+    const response = await search();
+    expect(response).toMatchObject({ candidates: [], scope: { community: { reason: "failed" } } });
+    expect(response.scope.community.preparation).toBeUndefined();
+    expect(JSON.stringify(response)).not.toContain(NAME);
+  }
+  expect(recheck).toHaveBeenCalledTimes(1);
+});
+
 test("a warm lookup reuses unchanged histories and refreshes a new verified copy just once", async () => {
   const { perspectiveTag } = require("../src/services/archivedGroupLayout");
   await owned();
@@ -1412,6 +1466,37 @@ test("a failed community scan never ranks personal history alone and recovers af
   jest.spyOn(Date, "now").mockReturnValue(afterBackoff);
   expect((await search()).candidates.map(c => c.pulseId)).toContain(CANDIDATE);
   expect(build).toHaveBeenCalledTimes(2);
+});
+
+test("polls report shared progress without rereading the entire target until the search is ready", async () => {
+  await owned();
+  await db.games.insertMany(contributions());
+  const { community } = matcher;
+  const profiles = jest.spyOn(community, "profiles");
+  const real = community.build.bind(community);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const build = jest.spyOn(community, "build").mockImplementationOnce(async races => {
+    community.index.reserve(races[0], 10);
+    await gate;
+    return real(races);
+  });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const waiting = await search();
+      expect(waiting).toMatchObject({ candidates: [], scope: { community: { reason: "index_building",
+        retryAfterMs: 5000, preparation: { stage: "building", profiles: 1 } } } });
+      expect(waiting.assessment).toBeUndefined();
+      expect(profiles).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    release();
+  }
+  const done = await search();
+  expect(done.candidates[0].name).toBe(NAME);
+  expect(done.scope.community.status).toBe("searched");
+  expect(done.scope.community.preparation).toBeUndefined();
+  expect(build).toHaveBeenCalledTimes(1);
 });
 
 test("a cold index returns retry guidance without a partial ranking or a warning", async () => {

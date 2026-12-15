@@ -140,6 +140,23 @@ describe("possible aliases for named opponents", () => {
     expect(api.mutate).not.toHaveBeenCalled();
   });
 
+  it("shows preparation for named opponents without promising or scheduling an automatic comparison", async () => {
+    vi.useFakeTimers();
+    answer({ ...response, scope: { ...response.scope, community: {
+      status: "unavailable", reason: "index_building", retryAfterMs: 8_000,
+      preparation: { stage: "building", profiles: 99 },
+    } } });
+    render(panel);
+    expect(screen.getByText("99 Terran profiles prepared so far.")).toBeTruthy();
+    expect(screen.queryByText(/automatically|Clem/)).toBeNull();
+    const again = screen.getByRole("button", { name: "Check again" });
+    expect(again.hasAttribute("disabled")).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+    expect(api.mutate).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(again); });
+    expect(api.mutate).toHaveBeenCalledOnce();
+  });
+
   it("scopes optional backup checks to this alias search and rejects a barcode layout", () => {
     let mode: string | undefined;
     api.useApi.mockImplementation((path: string | null) => ({

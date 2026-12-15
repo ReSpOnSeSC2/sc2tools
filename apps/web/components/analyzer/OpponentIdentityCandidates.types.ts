@@ -307,6 +307,8 @@ export type OpponentIdentityCandidatesResponse = {
     community?: {
       status: "searched" | "unavailable";
       reason?: "index_building" | "busy" | "failed";
+      /** Prepared profiles so far. A final total is not known during the scan. */
+      preparation?: { stage: "queued" | "building"; profiles: number };
       retryAfterMs?: number;
       profiles: number;
       /** Included in profiles, excluded before gameplay comparison. */
