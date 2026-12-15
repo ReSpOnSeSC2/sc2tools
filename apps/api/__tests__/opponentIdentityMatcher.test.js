@@ -31,7 +31,9 @@ describe("OpponentIdentityMatcherService", () => {
       db.opponents.deleteMany({}),
       db.games.deleteMany({}),
     ]);
-    matcher = new OpponentIdentityMatcherService(db, {
+    // These non-character fixtures exercise standalone history scoring.
+    // The configured site-wide service is tested in communityFingerprints.
+    matcher = new OpponentIdentityMatcherService({ opponents: db.opponents, games: db.games }, {
       now: () => new Date("2026-09-01T12:00:00.000Z"),
     });
   });
@@ -52,7 +54,7 @@ describe("OpponentIdentityMatcherService", () => {
       activeSeconds: 1300, truncated: false,
       changes: [{ slot: 2, atSec: 745, action: "set", types: ["Zealot"] }],
     }], candidate: [] });
-    matcher = new OpponentIdentityMatcherService(db, {
+    matcher = new OpponentIdentityMatcherService({ opponents: db.opponents, games: db.games }, {
       archivedLayout: { compare }, now: () => new Date("2026-09-01T12:00:00.000Z"),
     });
     await insertOpponent(db, {
@@ -574,7 +576,7 @@ describe("OpponentIdentityMatcherService", () => {
         partial: false,
       })),
     };
-    const linkedMatcher = new OpponentIdentityMatcherService(db, {
+    const linkedMatcher = new OpponentIdentityMatcherService({ opponents: db.opponents, games: db.games }, {
       pulseLinks,
     });
 

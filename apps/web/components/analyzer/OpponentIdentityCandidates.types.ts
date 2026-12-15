@@ -281,6 +281,8 @@ export type OpponentIdentityCandidatesResponse = {
     source: string;
     community?: {
       status: "searched" | "unavailable";
+      reason?: "index_building" | "busy" | "failed";
+      retryAfterMs?: number;
       profiles: number;
       /** Included in profiles, excluded before gameplay comparison. */
       paceExcluded?: number;
@@ -293,11 +295,13 @@ export type OpponentIdentityCandidatesResponse = {
     };
     searchedOpponents: number;
     searchedGames: number;
+    /** Applies to personal replay details only, independent of the site-wide search. */
     truncated: boolean;
   };
   insufficiency?: { code: string; message: string };
   assessment?: {
     status: "insufficient" | "ambiguous" | "lead";
+    matchQuality?: "unlikely" | "inconclusive" | "close";
     reason: string;
     /** Gap between the two highest ranking scores. */
     gap?: number | null;

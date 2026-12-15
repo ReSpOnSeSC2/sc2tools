@@ -26,6 +26,16 @@ const ranking: OpponentIdentityCandidatesResponse = {
   ...direct, status: "ready", candidates: [candidate(1, { rankScore: 0.841 })], identity: undefined,
   scope: { ...direct.scope, source: "replay_history_and_community", community: pool },
 };
+const unlikely: OpponentIdentityCandidatesResponse = {
+  ...ranking, methodologyVersion: "behavior_match_v8",
+  assessment: {
+    status: "insufficient", matchQuality: "unlikely",
+    reason: "This player likely has no other recognizable account in our replay database. The players below are the nearest matches, but none is a strong fit.",
+  },
+  candidates: Array.from({ length: 5 }, (_, i) => candidate(i + 1, {
+    patternMatch: 0.45, rankScore: 0.42, confidence: "high",
+  })),
+};
 const timing = {
   unitType: "Probe", profiles: 1, compared: 1234,
   target: { slots: [1, 2, 3], gapsMs: [178, 134], cameraOrder: [7, 0, 1, 2, 5, 6], games: 1 },
@@ -40,6 +50,69 @@ beforeEach(() => { vi.clearAllMocks(); answer(direct); });
 afterEach(cleanup);
 
 describe("character records and full-history matching", () => {
+  it("keeps the five nearest results visible without implying a likely match when all scores are weak", () => {
+    answer({ ...unlikely, scope: { ...unlikely.scope, searchedOpponents: 3, searchedGames: 16, truncated: true } });
+    render(panel());
+    expect(screen.getByRole("heading", { name: "No close match in the replay database" })).toBeTruthy();
+    expect(screen.getByText(/likely has no other recognizable account/)).toBeTruthy();
+    const list = within(screen.getByRole("list", { name: "Low similarity · unlikely matches" }));
+    expect(list.getAllByTestId("identity-candidate-row")).toHaveLength(5);
+    expect(list.getAllByText("Unlikely match")).toHaveLength(5);
+    expect(list.queryByText(/High evidence|Medium evidence/)).toBeNull();
+    expect(screen.queryByText(/Model estimates/)).toBeNull();
+    const totals = screen.getByLabelText("Site-wide replay totals");
+    expect(totals.textContent).toMatch(/Barcode games63.*Profiles screened1,234.*Profiles compared1,205/);
+    expect(screen.queryByText(/search reached its limit/)).toBeNull();
+    const personal = screen.getByText("Your contributions to detailed comparisons");
+    expect(personal.parentElement?.textContent).toContain("3 profiles · 16 games");
+    expect(personal.closest("details")?.open).toBe(false);
+  });
+
+  it("keeps a mixed comparison unverified and respects a close but ambiguous verdict", () => {
+    const comparison = { ...ranking, assessment: {
+      status: "insufficient", matchQuality: "inconclusive", reason: "More games are needed.",
+    } };
+    answer(comparison);
+    const view = render(panel());
+    expect(screen.getByText("The evidence is limited or mixed")).toBeTruthy();
+    expect(screen.getByText("More games are needed.")).toBeTruthy();
+    expect(screen.getByText("Inconclusive")).toBeTruthy();
+    expect(screen.queryByText(/no other recognizable account/)).toBeNull();
+    answer({ ...comparison, assessment: { status: "ambiguous", matchQuality: "close", reason: "Close scores." } });
+    view.rerender(panel());
+    expect(screen.getByText("Several players remain plausible")).toBeTruthy();
+    expect(screen.getByText("Close scores.")).toBeTruthy();
+  });
+
+  it("withdraws a weak-match verdict on refresh or failure and hides stale local results when site-wide search failed", () => {
+    answer(unlikely);
+    const view = render(panel());
+    expect(screen.getByText(/likely has no other recognizable account/)).toBeTruthy();
+    for (const state of [{ isValidating: true }, { error: new TypeError("Failed to fetch") }]) {
+      answer(unlikely, state);
+      view.rerender(panel());
+      expect(screen.queryByText(/likely has no other recognizable account|No close match in the replay database/)).toBeNull();
+      expect(screen.getAllByText("Inconclusive")).toHaveLength(5);
+    }
+    for (const community of [undefined, { ...pool, status: "unavailable" }]) {
+      answer({ ...unlikely, scope: { ...ranking.scope, community } });
+      view.rerender(panel());
+      expect(screen.queryByText(/likely has no other recognizable account|No close match in the replay database/)).toBeNull();
+      expect(screen.queryAllByTestId("identity-candidate-row")).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Retry database search" })).toBeTruthy();
+    }
+  });
+
+  it.each([{ targetGames: 1 }, { targetGames: undefined }, { openingSeconds: 53 }, { compared: 0 }])(
+    "never infers another account is missing with limited measurement %o", (coverage) => {
+      answer({ ...unlikely, target: { ...unlikely.target, games: 9 },
+        scope: { ...unlikely.scope, community: { ...pool, ...coverage } } });
+      render(panel());
+      expect(screen.getByText("The evidence is limited or mixed")).toBeTruthy();
+      expect(screen.queryByText(/likely has no other recognizable account|No close match in the replay database/)).toBeNull();
+    },
+  );
+
   it("explains how close matches are refined and shows matchup samples for timed builds", () => {
     const openingStyle = {
       build: 0.8, style: 0.42, commandMix: 0.7, preset: 0, targetGames: 1, candidateGames: 2, facingRaces: ["Z", "P", "Z"],

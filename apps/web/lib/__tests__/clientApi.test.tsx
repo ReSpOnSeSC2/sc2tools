@@ -22,7 +22,7 @@ vi.mock("swr", () => ({
   unstable_serialize: (key: unknown) => JSON.stringify(key),
 }));
 
-import { API_BASE, apiCall, useApi } from "../clientApi";
+import { API_BASE, apiCall, buildApiError, useApi } from "../clientApi";
 import { clearFailedRequests, recentFailedRequests } from "../feedback/failedRequests";
 
 type MockSWRResult = {
@@ -185,6 +185,37 @@ describe("useApi authenticated cache identity", () => {
     harness.auth.userId = null;
     view.rerender();
     expect(current().key).toBeNull();
+  });
+});
+
+describe("API retry delays", () => {
+  it("retains the delay in seconds and metadata on a rate limit envelope", async () => {
+    const response = new Response('{"error":{"code":"rate_limited","requestId":"r1"}}', {
+      status: 429, headers: { "Retry-After": "30" },
+    });
+    await expect(buildApiError(response)).resolves.toMatchObject({
+      status: 429, code: "rate_limited", requestId: "r1", retryAfterMs: 30_000,
+    });
+  });
+
+  it("reads an HTTP-date from a busy proxy response while hiding its HTML", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const response = new Response("<html>internal proxy error</html>", {
+      status: 503, headers: { "Retry-After": "Thu, 01 Jan 2026 12:00:45 GMT" },
+    });
+    await expect(buildApiError(response)).resolves.toEqual({
+      status: 503, retryAfterMs: 45_000, message: "Something went wrong on our side. Try again in a moment.",
+    });
+  });
+
+  it.each([
+    [429, null], [503, "invalid"], [503, "9".repeat(400)], [403, "30"],
+  ] as const)("omits unavailable or inapplicable delays on HTTP %s", async (status, delay) => {
+    const response = new Response("Request failed", {
+      status, headers: delay ? { "Retry-After": delay } : {},
+    });
+    expect(await buildApiError(response)).not.toHaveProperty("retryAfterMs");
   });
 });
 

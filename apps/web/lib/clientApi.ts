@@ -15,6 +15,7 @@ import useSWR, {
 } from "swr";
 import { recordFailedRequest } from "@/lib/feedback/failedRequests";
 import { API_BASE } from "./apiBase";
+import { parseRetryAfterMs } from "./instant/httpRetry";
 import { boundedApiRequest } from "./requestDeadline";
 import {
   conditionalRoute, createConditionalLoader, noteConditionalCapability, rejectConditionalAuth, useConditionalApiScope,
@@ -33,6 +34,8 @@ export type ClientApiError = {
   code?: string;
   /** API request id, useful for support. */
   requestId?: string;
+  /** Minimum wait requested by a rate-limited or unavailable API. */
+  retryAfterMs?: number;
   /** Verbatim per-field error strings the API returned (validation errors). */
   details?: string[];
 };
@@ -342,9 +345,15 @@ async function trackedFetch(path: string, url: string, init: RequestInit): Promi
 export async function buildApiError(res: Response): Promise<ClientApiError> {
   const raw = await safeReadText(res);
   const parsed = tryParseEnvelope(raw);
+  const retryAfterMs = res.status === 429 || res.status === 503
+    ? parseRetryAfterMs(res.headers?.get?.("retry-after"), Date.now()) : null;
+  const response = {
+    status: res.status,
+    ...(retryAfterMs !== null && Number.isFinite(retryAfterMs) ? { retryAfterMs } : {}),
+  };
   if (parsed) {
     return {
-      status: res.status,
+      ...response,
       code: parsed.code,
       requestId: parsed.requestId,
       details: parsed.details,
@@ -357,7 +366,7 @@ export async function buildApiError(res: Response): Promise<ClientApiError> {
     };
   }
   return {
-    status: res.status,
+    ...response,
     // Reverse proxies may return an HTML error page, and older APIs may
     // return an unfamiliar JSON envelope. Neither is useful UI copy.
     message: /^\s*[<{\[]/.test(raw) || raw.length > 500

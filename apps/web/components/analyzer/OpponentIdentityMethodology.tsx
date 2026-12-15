@@ -10,6 +10,8 @@ export function MethodologyDetails({
 }) {
   const timing = response.methodologyVersion === "behavior_match_v8";
   const aliases = response.mode === "aliases";
+  const quality = response.assessment?.matchQuality;
+  const estimates = response.scope.community?.status === "searched" && (!quality || quality === "close");
   const routines = timing || response.methodologyVersion === "behavior_match_v7";
   const wholeHistory = routines || response.methodologyVersion === "behavior_match_v6";
   return (
@@ -65,15 +67,24 @@ export function MethodologyDetails({
           coverage. Different people can share habits, especially in a single game. Names observed
           on this exact character appear separately and never affect the ranking.
         </p> : <p>
-          <strong className="text-text">Pattern match</strong> is direct
-          behavioral similarity. <strong className="text-text">Estimated
-          likelihood</strong> divides the model’s weight among ranked candidates
-          and a possible unknown player, taking evidence quality into account.
+          <strong className="text-text">Pattern match</strong> measures behavioral similarity.
           A shared build label alone provides little identity evidence, and one
           replay cannot establish a consistent personal pattern.
           Ranking combines behavioral fit, measurement quality and coverage.
-          The gap compares ranking scores. Replay counts affect evidence strength and likelihood.
+          The gap compares ranking scores.
+          {estimates ? <> <strong className="text-text">Estimated likelihood</strong> divides
+            the model’s weight among ranked candidates and a possible unknown player,
+            taking evidence quality and replay counts into account.</> : null}
         </p>}
+        {!aliases && quality ? <p>
+          Up to five nearest profiles appear even when all scores are low. A close match
+          needs a full-history score of at least 60/100, recent similarity of at least 75%,
+          control-group similarity of at least 65% and action similarity of at least 80%.
+          We only flag a likely missing account if every ranking score is below 50/100
+          and every detailed comparison is below 75% recent similarity. Both judgments
+          need control-group and action data from at least two barcode games. Mixed or
+          limited evidence leaves the result inconclusive.
+        </p> : null}
         {["behavior_match_v4", "behavior_match_v5"].includes(response.methodologyVersion) || wholeHistory ? (
           <>
             <p>
@@ -161,7 +172,7 @@ export function MethodologyDetails({
           <p>
             The matcher screens all available same-race profiles in the SC2 Tools replay database.
             {wholeHistory ? " It compares the full available fingerprint history of every eligible profile. Additional replay reports can cover fewer profiles and games." : ""}
-            {" "}A player can appear after a single game.
+            {aliases ? " The screening step can include players with a single game." : " A player can appear after a single game."}
             Each measurement shows the size of its sample.
             Individual replay examples and uploader details are excluded from pooled comparisons.
             Public community pages have separate eligibility rules.

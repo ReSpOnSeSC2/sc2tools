@@ -21,7 +21,7 @@ import {
   type SWRConfiguration,
 } from "swr";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
-import { API_BASE } from "@/lib/clientApi";
+import { API_BASE, resourcePath } from "@/lib/clientApi";
 import { isConnectivityError } from "@/lib/requestErrors";
 import { isTokenAuthRoute } from "@/lib/tokenAuthRoutes";
 
@@ -41,7 +41,7 @@ import { isTokenAuthRoute } from "@/lib/tokenAuthRoutes";
  * FAILURE_THRESHOLD connection failures in a row. A dropped connection
  * or a server restart can interrupt requests. While it shows,
  * it pings the API's no-database /v1/ping every PING_INTERVAL_MS; the
- * first answer hides the banner and retries every request that failed.
+ * first answer hides the banner and retries eligible failed requests.
  * Never shown on the OBS overlay or dock pages.
  * ------------------------------------------------------------------ */
 
@@ -155,8 +155,8 @@ export function ConnectionBanner() {
   const hidden = isTokenAuthRoute(pathname);
 
   // While the API is unreachable (but the browser is online), ping it.
-  // The first answer ends the outage and retries every request that
-  // failed, so sections recover without waiting for SWR's backoff.
+  // The first answer ends the outage and retries eligible failed requests
+  // so sections recover without waiting for SWR's backoff.
   useEffect(() => {
     if (hidden || !reconnecting || offline) return;
     let stopped = false;
@@ -169,7 +169,13 @@ export function ConnectionBanner() {
         for (const key of cache.keys()) {
           if (cache.get(key)?.error !== undefined) failed.add(key);
         }
-        if (failed.size > 0) void mutate((key) => failed.has(unstable_serialize(key)));
+        if (failed.size > 0) void mutate((key) => {
+          // Identity comparisons manage their own retry limits and Retry-After.
+          // A successful ping must not restart an on-demand search.
+          if (Array.isArray(key) && key[0] === "authenticated-api" && typeof key[2] === "string"
+            && /\/identity-(?:candidates|layout)$/.test(resourcePath(key[2]))) return false;
+          return failed.has(unstable_serialize(key));
+        });
       } catch {
         // Still unreachable; the next ping tries again.
       }

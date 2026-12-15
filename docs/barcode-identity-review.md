@@ -108,9 +108,12 @@ An ambiguous name alone cannot identify an account.
   sides. Only readable profiles can supply a name. It compares
   group slots, early use, per-slot rhythm, bookmarks, camera updates,
   targeting and action sequences. Missing channels have their own sample
-  counts. The process caches vectors for 15 minutes and shares concurrent
-  builds. A cold index can temporarily return only personal history. The
-  UI retries automatically and withholds a lead on database failure.
+  counts. The process caches compressed profiles for up to 15 minutes.
+  One index builds at a time. A cold index returns a preparation notice
+  after 750 ms and continues building. One HTTP comparison at a time can
+  load detailed evidence. Concurrent requests receive a retry delay.
+  The barcode UI retries within a bounded window. Named alias checks
+  remain manual. Failed and incomplete searches cannot issue a ranking.
 - Before ranking, compare the median APM for each player on the same
   measurement source. Use only positive APM in v3 observations with at
   least 120 seconds of action tracking. SC2 APM and estimates from events
@@ -121,9 +124,10 @@ An ambiguous name alone cannot identify an account.
   does not prove that two accounts belong to different people.
 - Every remaining same-race profile gets a gameplay rank before any cutoff.
   The closest 64 database profiles get additional reports using up to 24
-  recent games per character. The caller's own history is an additional
-  source with bounds of 20 target games, 500 opponent records, 12,000 game
-  rows and 24 games per candidate. Compatible Pulse links collapse aliases.
+  recent games per character. The caller's games enter the same index
+  as all other contributions. Up to 20 recent personal games also supply
+  target context. After ranking, only the finalists need a dossier lookup.
+  Personal counts refer to the detailed sample. Compatible Pulse links collapse aliases.
   Up to five candidates are shown. The API reports the initial database
   profile and observation counts separately from detailed comparisons.
   The same match can supply two different players' observations.
@@ -141,8 +145,7 @@ An ambiguous name alone cannot identify an account.
 The first pass uses opening assignments and changes in group membership,
 camera bookmarks and movement, targeting, action rhythm, APM, selections
 per minute and screen jumps per minute. The database selects up to 64
-characters for detailed comparison. After combining them with available
-personal history, the second pass compares only players whose original
+characters for detailed comparison. The second pass compares only players whose original
 ranking scores are within two points of each other on a 100-point scale.
 It cannot bring back an excluded player.
 
@@ -259,12 +262,41 @@ workers and transient effects.
 | Pace | Whole-game APM and selections per minute compared on compatible clocks, plus action mix and input rates during the first 2, 2–5 and 5–10 minutes |
 | Matchup | Classification and opening milestones from up to eight games per side facing the same race |
 
+### How to read the five closest profiles
+
+The distance between the top two scores measures separation. Two poor
+matches can be as close to each other as two strong matches. The dossier
+keeps up to five eligible candidates visible after a completed comparison.
+The following checks apply to gameplay matches for barcodes.
+
+- A close match needs at least 60/100 on the full ranking, 75% recent
+  similarity, 65% control-group similarity and 80% action similarity.
+  The result may still be a tie. Identifying a lead requires further checks.
+- The matcher reports a likely missing account only if every full ranking
+  score stays below 50/100, including before the play-style adjustment,
+  and every detailed recent similarity is below 75%. A distinctive
+  matching routine or assignment timing prevents this verdict.
+- Both judgments require control-group and action measurements from at
+  least two active barcode games and comparable reference evidence.
+  Sparse measurements, short openings, conflicting promotions and the
+  middle range leave the result inconclusive. A previous name recorded on
+  the same character remains a separate result.
+
+These thresholds are scouting heuristics. In a local development replay
+check, 35 of 41 masked queries returned a linked profile first and 37
+returned one in the first five. None triggered the missing-account label.
+Only 19 queries had enough repeated gameplay for the omission check.
+With linked references removed, the conservative rule detected five of
+those 19. These examples were used in development and cannot establish
+accuracy on unseen players.
+
+### When a close comparison earns a lead
+
 The recent comparison requires at least three reference samples for both control groups
 and actions, with similarities of at least 0.72 and 0.82 respectively.
 The minimum rank score is 0.79, rising to 0.82 for low-confidence samples.
 Additional checks cover quality, conflicting habits, consistency and
-search limits. A single rich barcode game can earn a provisional lead
-against a repeated profile with at least two other alternatives. A gap below
+search limits. A single barcode game can still supply a ranked list. A gap below
 0.05 (0.07 for low confidence) is ambiguous. A credible rival within 0.03
 on groups or 0.01 on actions, or beating the first player on either, also
 blocks a lead. This check covers all ranked profiles, including those below

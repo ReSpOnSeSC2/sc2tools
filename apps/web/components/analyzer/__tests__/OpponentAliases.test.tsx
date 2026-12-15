@@ -59,7 +59,8 @@ describe("possible aliases for named opponents", () => {
     answer(response);
     const view = render(panel);
     expect(api.useApi).toHaveBeenCalledWith("/v1/opponents/rival%2Fa/identity-candidates?aliases=1#7",
-      expect.objectContaining({ revalidateOnReconnect: false, revalidateOnFocus: false, refreshInterval: 0 }));
+      expect.objectContaining({ revalidateOnReconnect: false, revalidateOnFocus: false, refreshInterval: 0 }),
+      { timeoutMs: 30_000 });
     expect(screen.getByRole("heading", { name: "Possible aliases" })).toBeTruthy();
     const history = screen.getByRole("region", { name: "Also seen on this character" });
     expect(history.textContent).toContain("Earlier (2 games)");
@@ -126,12 +127,17 @@ describe("possible aliases for named opponents", () => {
   it("never retries the database automatically for a named opponent", async () => {
     vi.useFakeTimers();
     answer({ ...response, scope: { ...response.scope, community: { status: "unavailable" } } });
-    render(panel);
+    const view = render(panel);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(api.mutate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Retry database search" })).toBeTruthy();
     expect(screen.queryByText("Close gameplay match")).toBeNull();
     expect(screen.queryByRole("list", { name: "Ranked possible aliases" })).toBeNull();
+    answer(response, { error: new TypeError("Failed to fetch") });
+    view.rerender(<OpponentIdentityCandidates pulseId={targetId} enabled aliases />);
+    expect(screen.getByRole("alert").textContent).toContain("connection to SC2 Tools was interrupted");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(api.mutate).not.toHaveBeenCalled();
   });
 
   it("scopes optional backup checks to this alias search and rejects a barcode layout", () => {
