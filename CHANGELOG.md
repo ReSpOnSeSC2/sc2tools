@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- The Identity tab and Live scouting show all readable names recorded for
+  a barcode, with UTC replay dates and game counts. Names on linked characters
+  appear separately. Fingerprinting still runs, and shared names are highlighted
+  without changing the gameplay ranking.
 - **Compare evidence** now opens and closes all candidate details together,
   including the shortlist similarities and behavioral contrasts. Play style
   explains how the player divided actions during minutes 2–5 and 5–10.

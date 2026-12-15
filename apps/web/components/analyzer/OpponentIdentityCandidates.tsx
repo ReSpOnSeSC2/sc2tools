@@ -19,7 +19,8 @@ import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { AliasRevision, useFingerprintSubject } from "./FingerprintSubject";
-import { CharacterNames, OpponentAliasResults } from "./OpponentAliasResults";
+import { OpponentAliasResults } from "./OpponentAliasResults";
+import { CandidateNames, IdentityNameHistory } from "./OpponentIdentityNames";
 import { CandidatesSkeleton, currentAssessment, databaseIncomplete, EmptyComparison, LoadError } from "./OpponentIdentitySearchStates";
 import { apmGapLimit } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
@@ -30,6 +31,7 @@ import styles from "./OpponentIdentityCandidates.module.css";
 
 import type { EvidenceMode, EvidenceConfidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvidence, BehaviorMatchDimension, ControlGroupMatchEvidence, ControlGroupOpeningStep, ActionMatchEvidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
+export type { IdentityNameSource, IdentityNameRecord, AssociatedIdentityName, IdentityNameMatch } from "./OpponentIdentityCandidates.types";
 
 /**
  * Character records and gameplay comparisons for one opponent.
@@ -101,7 +103,13 @@ export function OpponentIdentityCandidates({
           onRefresh={data && !error && !incomplete ? () => void mutate() : undefined}
         />
         <Card.Body className="space-y-4">
-          {aliases && !incomplete && data?.eligibility.eligible ? <CharacterNames names={data.target.otherNames} /> : null}
+          {data?.eligibility?.eligible && !busy && !error && data.status !== "not_eligible" ? (
+            <IdentityNameHistory
+              key={`history-${path}`}
+              target={data.target}
+              candidates={data.status === "ready" && !incomplete ? data.candidates : []}
+            />
+          ) : null}
           {error || incomplete ? (
             <OpponentDatabaseSearchNotice
               key={`notice-${path}`}
@@ -280,6 +288,7 @@ function ReadyCandidates({
           <li key={`${candidate.source}-${candidate.pulseId}`}>
             <CandidateCard
               candidate={candidate}
+              showNames={!stale && response.eligibility?.eligible}
               bonusRegion={bonusRegion}
               featured={index === 0 && lead}
               matchQuality={assessment?.matchQuality}
@@ -456,6 +465,7 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 
 function CandidateCard({
   candidate,
+  showNames,
   bonusRegion,
   featured,
   matchQuality,
@@ -464,6 +474,7 @@ function CandidateCard({
   showReplayActions,
 }: {
   candidate: IdentityCandidate;
+  showNames: boolean;
   bonusRegion: string | null;
   featured: boolean;
   matchQuality?: NonNullable<OpponentIdentityCandidatesResponse["assessment"]>["matchQuality"];
@@ -550,6 +561,7 @@ function CandidateCard({
               ) : null}
               <span className="tabular-nums">{gameCount(candidate.sample.candidateGames, "candidate")}</span>
             </p>
+            {showNames ? <CandidateNames candidate={candidate} /> : null}
           </div>
         </div>
 

@@ -23,10 +23,28 @@ export type IdentityMatchEligibility = {
   reasons: string[];
 };
 
+export type IdentityNameSource = "character" | "account" | "player";
+
+export type IdentityNameRecord = {
+  name: string;
+  games: number;
+  /** Observation dates, not the dates on which the player changed names. */
+  firstSeen?: string;
+  lastSeen?: string;
+};
+
+export type AssociatedIdentityName = IdentityNameRecord & {
+  source: Exclude<IdentityNameSource, "character">;
+};
+
+export type IdentityNameMatch = { name: string; source: IdentityNameSource };
+
 export type IdentityMatchTarget = {
   pulseId?: string | null;
   name?: string | null;
-  otherNames?: Array<{ name: string; games: number }>;
+  otherNames?: IdentityNameRecord[];
+  associatedNames?: AssociatedIdentityName[];
+  nameHistoryIncomplete?: boolean;
   race: string | null;
   raceCode: string | null;
   games: number;
@@ -209,6 +227,9 @@ export type AssignmentTiming = {
 };
 
 export type IdentityCandidate = {
+  /** Name overlaps are annotations supplied after gameplay ranking. */
+  nameMatches?: IdentityNameMatch[];
+  associatedNames?: string[];
   source?: "history" | "community";
   /** A database match may lack a public community page. */
   communityProfileAvailable?: boolean;

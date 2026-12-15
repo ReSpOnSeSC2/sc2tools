@@ -1,16 +1,34 @@
 # Barcode fingerprint matching · December 2026
 
 The signed-in opponent dossier and Live scouting card use
-`behavior_match_v9`. A consistent readable name previously observed on
-the exact replay character appears separately. The scorer compares an unresolved barcode to named
+`behavior_match_v9`. The scorer compares an unresolved barcode to named
 characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
 A suggestion never creates an account link.
 
+## Replay name history
+
+**Also seen on this character** lists readable replay names by the exact
+character handle across contributors, races and both seats of eligible
+1v1s. Each entry gives the distinct game count and first and last UTC
+observations. They cannot establish the date of a rename or who played.
+Copies that contradict one another for the same game are discarded.
+Different names in different games are preserved, including observations
+without a gameplay signature. Names on removed profiles are withheld.
+
+**Names on linked characters** lists additional replay observations from
+other characters linked by a cached Battle.net account, SC2Pulse player
+profile or approved identity. A shared name alone cannot establish a link.
+Partial reads are flagged. A known name never stops barcode comparison.
+After ranking, the server checks the names of visible candidates and their
+recorded aliases against the two lists. It ignores clan tags, case and
+Unicode compatibility differences. These annotations cannot change scores,
+ranks, confidence or the decision to withhold a lead.
+
 ## Possible aliases on named opponents
 
 On a named opponent without a revealed or approved identity, choose
-**Possible aliases**. **Also seen on this character** shows up to five
+**Possible aliases**. **Also seen on this character** shows all
 other readable names with distinct replay counts from that exact character.
 Conflicting copies are discarded. Current and recorded names are excluded
 from suggestions. **Compare replay evidence** opens the gameplay comparison.
@@ -79,7 +97,8 @@ can leave gaps. The API reads at most 2 MiB per file and runs one decoder
 at a time per process. These examples never enter ranking, trigger a
 re-sync or write replay records.
 
-The owner's live card shows a name only for an eligible lead. Live comparisons
+The owner's live card shows replay name history even when there is no
+gameplay lead. It names a gameplay candidate only for an eligible lead. Live comparisons
 use **previously parsed games**. The current match can identify the race and
 account to look up. Its new actions become available after the replay is
 parsed. A first meeting can work if someone else already has replay evidence

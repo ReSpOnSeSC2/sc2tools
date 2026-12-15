@@ -903,6 +903,7 @@ async function ensureIndexes(ctx, opts = {}) {
   );
   await ctx.pulseCharacterLinks.createIndex({ updatedAt: -1 });
   await ctx.pulseCharacterLinks.createIndex({ accountId: 1 }, { sparse: true });
+  await ctx.pulseCharacterLinks.createIndex({ proId: 1 }, { sparse: true });
   await ctx.pulseCharacterLinks.createIndex({ toonHandle: 1 }, { sparse: true });
 
   await ensureBuildIntentIndexes(ctx);

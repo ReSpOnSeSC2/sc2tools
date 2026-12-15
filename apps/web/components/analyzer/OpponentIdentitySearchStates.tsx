@@ -31,6 +31,10 @@ export function currentAssessment(
     return { status: "insufficient", matchQuality: "inconclusive",
       reason: "The replay evidence is too limited to tell whether this player has another account here." };
   }
+  if (assessment.matchQuality === "unlikely" && (response.target.nameHistoryIncomplete || response.target.otherNames?.length
+    || response.target.associatedNames?.length || candidates.some(candidate => candidate.nameMatches?.length))) {
+    return { ...assessment, reason: "The nearest profiles only weakly match this player’s replay habits. Name history is a separate clue." };
+  }
   if (assessment.status === "lead" && pool?.status !== "searched") return;
   if (assessment.status === "lead" && hasAssignmentTiming(candidates)) {
     return { status: "insufficient", reason: "Opening assignment timing needs review." };
