@@ -15,6 +15,8 @@ import { SectionNav } from "@/components/ui/SectionNav";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
 import { DossierOnView } from "./DossierOnView";
 import { DossierIdentitySection } from "./DossierIdentitySection";
+import { DossierIdentityRequest } from "./DossierIdentityRequest";
+import { hasUnrevealedBarcodeIdentity, selectedBarcodeVisit, selectedCharacterName } from "./opponentBarcodeVisit";
 import { dossierIsBusy, useDossierBusyRetry } from "./useDossierBusyRetry";
 import { DossierFilterBar } from "./DossierFilterBar";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -71,34 +73,7 @@ import {
 import { formatDate } from "@/lib/i18n/format";
 
 
-// Grouped dossiers can use another character’s most common name for the heading.
-function selectedCharacterName(profile: Pick<OpponentProfileResp, "name" | "displayNameSample">) {
-  return profile.displayNameSample?.trim() || profile.name?.trim() || "";
-}
-
-/**
- * Behavioral identity leads are useful until a barcode has a readable reveal.
- * A Pulse character id and MMR describe the ladder character, but they do not
- * identify the person behind an intentionally unreadable display name.
- */
-export function hasUnrevealedBarcodeIdentity(
-  profile: Pick<
-    OpponentProfileResp,
-    | "name"
-    | "displayNameSample"
-    | "revealedName"
-    | "pulseCharacterId"
-    | "mmr"
-  >,
-): boolean {
-  const displayedName = selectedCharacterName(profile);
-  const reveal =
-    typeof profile.revealedName === "string"
-      ? profile.revealedName.trim()
-      : "";
-  const hasReadableReveal = Boolean(reveal && !isBarcodeName(reveal));
-  return isBarcodeName(displayedName) && !hasReadableReveal;
-}
+export { hasUnrevealedBarcodeIdentity };
 
 /** Mirror the replay matcher’s readable-name check, including clan tags and placeholders. */
 export function canSearchAliases(profile: Pick<OpponentProfileResp, "name" | "displayNameSample" | "revealedName" | "globalIdentity">) {
@@ -123,19 +98,20 @@ export function ProfileView({
   const { userId, isLoaded, isSignedIn } = useAuth();
   if (!isLoaded) return <DossierSkeleton />;
   if (!isSignedIn || !userId) return <p role="status" className="text-caption text-text-muted">Sign in to view opponent history.</p>;
-  return <UnsavedNoteProvider key={`${userId}:${pulseId}`} onLeaveList={onBack}><ProfileBody pulseId={pulseId} backHref={backHref} /></UnsavedNoteProvider>;
+  return <UnsavedNoteProvider key={`${userId}:${pulseId}`} onLeaveList={onBack}><ProfileBody owner={userId} pulseId={pulseId} backHref={backHref} /></UnsavedNoteProvider>;
 }
 
-function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string }) {
+function ProfileBody({ owner, pulseId, backHref }: { owner: string; pulseId: string; backHref: string }) {
   const { mutate: refreshCache } = useSWRConfig();
   // The shared analyzer scope applies to the profile as well as the
   // opponents list that led here. In particular, opening an opponent
   // must not silently re-introduce custom or team games after the list
   // was narrowed to ladder 1v1.
   const { filters: analyzerFilters, dbRev, seasons } = useFilters();
+  const [barcodeRevision] = useState(() => selectedBarcodeVisit(owner, pulseId, dbRev) ? dbRev : null);
   const [allTime, setAllTime] = useState(false);
   const filters = useMemo(() => allTime ? { ...analyzerFilters, preset: "all" as const, since: undefined, until: undefined } : analyzerFilters, [allTime, analyzerFilters]);
-  const [identityOpen, setIdentityOpen] = useState(false), [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [identityExpanded, setIdentityOpen] = useState<boolean | null>(null), [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [aliasRevision, setAliasRevision] = useState<number | null>(null);
   const debouncedDbRev = useDebouncedValue(dbRev, 2000);
   const toast = useToastOptional()?.toast;
@@ -155,10 +131,13 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
   const busyRetrying = useDossierBusyRetry(`${pulseId}:${profileQuery}`, profile.error, mutate);
   const anonymous = !!data && !data.globalIdentity && hasUnrevealedBarcodeIdentity(data);
   const canCheckAliases = !!data && !profile.isPreviousData && !profile.error && canSearchAliases(data);
+  const unresolved = !!data && !data.pulseCharacterId;
+  // An unrevealed barcode starts in the first profile render. Waiting for
+  // the expand effect would detach the in-flight direct-link request.
+  const identityOpen = identityExpanded ?? (anonymous || unresolved);
   useEffect(() => {
     if (!identityOpen || !canCheckAliases) setAliasRevision(null);
   }, [identityOpen, canCheckAliases]);
-  const unresolved = !!data && !data.pulseCharacterId;
   useEffect(() => { if (anonymous || unresolved) setIdentityOpen(true); if (unresolved) setDiagnosticsOpen(true); }, [anonymous, unresolved]);
   // Per-race SC2Pulse breakdown — fetched in parallel (live, cached
   // server-side) so it doesn't block the main profile render. Drives
@@ -226,6 +205,8 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
 
   if (!hasQueryData(profile)) {
     return (
+      <DossierIdentityRequest pulseId={pulseId} selectedBarcode={barcodeRevision === dbRev}
+        mode={profile.error || profile.isPreviousData ? null : "pending"}>
       <div className="space-y-3">
       {!chromeBreadcrumb ? <nav aria-label="Breadcrumb" className="text-caption text-text-muted"><Link href={backHref}>Opponents</Link><span aria-hidden> / </span><span aria-current="page">…</span></nav> : null}
       <QueryState
@@ -236,6 +217,7 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
         renderError={(error) => isNotFoundError(error) ? <OpponentNotFound /> : dossierIsBusy(error) && busyRetrying ? <div role="status" className="rounded-xl border border-border p-5"><p>Analyzing… retrying</p><Button variant="ghost" onClick={() => void mutate()}>Retry now</Button></div> : undefined}
       />
       </div>
+      </DossierIdentityRequest>
     );
   }
   if (!data) return <OpponentNotFound />;
@@ -285,6 +267,8 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
     request: () => { setIdentityOpen(true); setAliasRevision(dbRev); },
   } : undefined;
   const identityCandidatesEnabled = anonymous;
+  const identityMode = !identityOpen || profile.error || profile.isPreviousData ? null
+    : aliases?.requested ? "aliases" : identityCandidatesEnabled ? "barcode" : null;
   const identitySubmissionEnabled = Boolean(data.globalIdentity) || isBarcodeName(selectedCharacterName(data));
   const handleSelectGame = (id: string) => {
     setPendingGameId(id);
@@ -292,6 +276,7 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
   };
 
   return (
+    <DossierIdentityRequest pulseId={pulseId} mode={identityMode}>
     <div className="min-w-0 max-w-full space-y-5 lg:space-y-6">
       {!chromeBreadcrumb ? <nav aria-label="Breadcrumb" className="min-w-0 max-w-full text-caption text-text-muted"><Link href={backHref} className="underline">Opponents</Link><span aria-hidden> / </span><span aria-current="page" className="[overflow-wrap:anywhere]">{opponentName}</span></nav> : null}
       <header aria-label="Opponent profile" className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-bg-surface surface-sheen p-4 shadow-card sm:p-5 lg:gap-6">
@@ -371,7 +356,9 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
         ...(selectedBuildMatchup ? [{ key: "build", label: "Build", value: `${selectedBuildMatchup.myBuild} vs ${selectedBuildMatchup.oppStrategy}`, clear: () => setSelectedBuildMatchup(null) }] : []),
       ]} onClear={() => { setSelectedMap(null); setSelectedStrategy(null); setSelectedBuildMatchup(null); setSelectedTiming(null); }} />
       {filterActive && data.gamesTruncated ? <p className="text-caption text-text-muted">Filtered summaries use the loaded meeting sample.{selectedTiming ? " Replay history shows the selected analyzed games." : " Replay history searches all matching games."}</p> : null}
-      <SectionNav variant="bar" aria-label="Dossier sections" items={[{ id: "dossier-brief", label: "Brief" }, { id: "dossier-tendencies", label: "Tendencies" }, { id: "dossier-timings", label: "Timings" }, { id: "dossier-history", label: "History" }, { id: "dossier-ladder", label: "Ladder" }, { id: "dossier-notes", label: "Notes" }, { id: "dossier-identity", label: "Identity" }]} />
+      <SectionNav variant="bar" aria-label="Dossier sections"
+        onSectionSelect={id => { if (id === "dossier-identity") setIdentityOpen(true); }}
+        items={[{ id: "dossier-brief", label: "Brief" }, { id: "dossier-tendencies", label: "Tendencies" }, { id: "dossier-timings", label: "Timings" }, { id: "dossier-history", label: "History" }, { id: "dossier-ladder", label: "Ladder" }, { id: "dossier-notes", label: "Notes" }, { id: "dossier-identity", label: "Identity" }]} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
       <div className="min-w-0 space-y-6 lg:col-span-8 lg:space-y-8">
       <section id="dossier-brief" tabIndex={-1} className="min-w-0 max-w-full scroll-mt-32 space-y-3"><h2 className="text-h3 font-semibold">Brief</h2><ScoutingBriefCard profile={briefProfile} /></section>
@@ -485,6 +472,7 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
 
 
     </div>
+    </DossierIdentityRequest>
   );
 }
 

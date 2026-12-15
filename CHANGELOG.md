@@ -13,6 +13,11 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Opening a barcode from the opponent list or following an Identity link
+  now starts the comparison while the dossier loads. The server prepares
+  the scoring data in advance and checks name history alongside gameplay.
+  Every eligible same-race profile still participates in the search.
+
 - SC2 Tools prepares fingerprints for all three races in the background
   and saves them across server restarts. New or changed replays update
   the affected characters. Repeat comparisons reuse unchanged gameplay

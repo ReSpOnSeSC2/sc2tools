@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { revealHorizontally } from "@/lib/a11y/revealHorizontally";
 
 export interface SectionNavItem { id: string; label: string }
-export interface SectionNavProps { items: readonly SectionNavItem[]; "aria-label"?: string; "data-tour"?: string; variant?: "rail" | "bar" }
+export interface SectionNavProps { items: readonly SectionNavItem[]; "aria-label"?: string; "data-tour"?: string; variant?: "rail" | "bar"; onSectionSelect?: (id: string) => void }
 
 /** Scroll-spy links shared by long reading surfaces. Native hashes work without JS. */
-export function SectionNav({ items, "aria-label": label = "On this page", "data-tour": tourTarget, variant = "rail" }: SectionNavProps) {
+export function SectionNav({ items, "aria-label": label = "On this page", "data-tour": tourTarget, variant = "rail", onSectionSelect }: SectionNavProps) {
   const [active, setActive] = useState(items[0]?.id ?? "");
   const [edges, setEdges] = useState({ left: false, right: false });
   const scroller = useRef<HTMLDivElement>(null);
@@ -51,6 +51,9 @@ export function SectionNav({ items, "aria-label": label = "On this page", "data-
       {items.map((item) => <a key={item.id} href={`#${item.id}`} aria-current={active === item.id ? variant === "bar" ? "true" : "location" : undefined} onClick={(event) => {
         const target = document.getElementById(item.id); if (!target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); setActive(item.id);
+        // replaceState below does not fire hashchange. Open disclosures on
+        // deliberate navigation only, never from a passive scroll-spy hit.
+        onSectionSelect?.(item.id);
         target.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         const url = new URL(window.location.href); url.hash = item.id; window.history.replaceState(window.history.state, "", url);
       }} className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 py-2 text-caption font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${variant === "rail" ? "lg:flex lg:rounded-md" : ""} ${active === item.id ? "border-transparent bg-accent-cyan/15 text-text shadow-card ring-1 ring-accent-cyan/50" : `border-transparent text-text-muted hover:bg-bg-subtle/60 hover:text-text ${variant === "rail" ? "lg:border-transparent" : ""}`}`}>{item.label}</a>)}

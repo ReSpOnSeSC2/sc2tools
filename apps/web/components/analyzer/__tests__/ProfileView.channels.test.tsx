@@ -83,8 +83,8 @@ describe("opponent profile channel placement", () => {
   });
 
   it("keeps the recorded barcode and account link beside its approved AKA and channel labels", async () => {
-    useApiMock.mockImplementation((path: string) => ({
-      data: path.includes("pulse-races") ? confirmedRaces : confirmedProfile,
+    useApiMock.mockImplementation((path: string | null) => ({
+      data: !path ? undefined : path.includes("pulse-races") ? confirmedRaces : confirmedProfile,
       isLoading: false,
     }));
     channelsForMock.mockReturnValue({ twitch: "https://www.twitch.tv/strange" });
@@ -117,8 +117,8 @@ describe("opponent profile channel placement", () => {
       races: [{ race: "Random", mmr: 5275, games: 10, league: "Master", region: "EU" }],
       ladderIdentity: { pulseCharacterId: "8703807", toonHandle: "2-S2-2-240434", displayName: "IIIIllll", region: "EU", confirmed: false },
     };
-    useApiMock.mockImplementation((path: string) => ({
-      data: path.includes("pulse-races") ? races : confirmedProfile,
+    useApiMock.mockImplementation((path: string | null) => ({
+      data: !path ? undefined : path.includes("pulse-races") ? races : confirmedProfile,
       isLoading: false,
     }));
     const { rerender } = render(<ProfileView pulseId="8703807" onBack={vi.fn()} />);
@@ -157,8 +157,8 @@ describe("opponent profile channel placement", () => {
 
 describe("opponent profile public-profile link", () => {
   it("links the public profile only once it exists, and explains the player floor", () => {
-    useApiMock.mockImplementation((path: string) => ({
-      data: path.includes("pulse-races") ? undefined : { ...confirmedProfile, communityAvailable: true },
+    useApiMock.mockImplementation((path: string | null) => ({
+      data: !path || path.includes("pulse-races") ? undefined : { ...confirmedProfile, communityAvailable: true },
       isLoading: false,
     }));
     channelsForMock.mockReturnValue(undefined);
@@ -172,8 +172,8 @@ describe("opponent profile public-profile link", () => {
   });
 
   it("hides the link when the public profile doesn't exist yet", () => {
-    useApiMock.mockImplementation((path: string) => ({
-      data: path.includes("pulse-races") ? undefined : { ...confirmedProfile, communityAvailable: false },
+    useApiMock.mockImplementation((path: string | null) => ({
+      data: !path || path.includes("pulse-races") ? undefined : { ...confirmedProfile, communityAvailable: false },
       isLoading: false,
     }));
     channelsForMock.mockReturnValue(undefined);

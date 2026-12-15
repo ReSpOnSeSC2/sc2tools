@@ -259,6 +259,41 @@ test("a new worker preloads a published race with queued updates and does not ev
   expect(reader.catalog.index.races.has("T")).toBe(false);
 });
 
+test("preparing a second resident race and changing one player retain other exact readers", async () => {
+  const api = instance();
+  const players = Array.from({ length: 64 }, (_, i) => "1-S2-1-" + (90000 + i));
+  const games = players.flatMap(id => {
+    const other = game(id, 2);
+    other.opponent.race = "Terran";
+    return [game(id), other];
+  });
+  await db.games.insertMany(games);
+  await api.sync();
+  const protoss = await api.rows();
+  const stable = protoss[1];
+  if (!(stable instanceof PackedProfile)) throw new Error("expected packed profile");
+  const read = jest.spyOn(stable, "read");
+  const cache = api.community.screenCache;
+  expect(cache.size).toBe(64);
+  await api.catalog.sync("T");
+  const terran = api.community.index.races.get("T")?.ready?.[0];
+  if (!(terran instanceof PackedProfile)) throw new Error("expected second race");
+  expect(cache.size).toBe(128);
+  const upload = game(players[0], 3);
+  await db.games.insertOne(upload);
+  await markFingerprintChanges(db, upload);
+  await api.sync();
+  const changed = (await api.rows())[0];
+  if (!(changed instanceof PackedProfile)) throw new Error("expected replacement");
+  expect(changed.games).toBe(2);
+  expect(changed).not.toBe(protoss[0]);
+  expect(cache.reader(changed)).toBeDefined();
+  expect(cache.reader(stable)).toBeDefined();
+  expect(cache.reader(terran)).toBeDefined();
+  expect(read).not.toHaveBeenCalled();
+  expect(cache.size).toBe(128);
+});
+
 test("background precomputation starts once, backs off on failure and stops without another tick", async () => {
   const { catalog, logger } = instance();
   jest.useFakeTimers();

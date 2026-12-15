@@ -33,6 +33,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { opponentDossierHref } from "./tabs";
+import { rememberBarcodeVisit } from "./opponentBarcodeVisit";
 import { visibleOpponentId } from "./opponentListSort";
 import { useOpponentListNavigation, type MmrImpactFilter, type OpponentListLocation, type OpponentListSnapshot, type OpponentListControls } from "./useOpponentListNavigation";
 import { MinGamesPicker } from "@/components/ui/MinGamesPicker";
@@ -298,11 +299,14 @@ export function OpponentsTab({
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [isLoading, isLoadingMore, rawItems.length, groupByPlayer, isPulseLinksLoading]);
   const open: OpenOpponent = useCallback((id: string, fromLink = false) => {
+    const selected = !isStale && !isLoading && !isRefreshing && !error
+      ? rawItems.find(row => row.pulseId === id) : undefined;
+    rememberBarcodeVisit(rivals.owner, dbRev, selected);
     remember({ renderWindow: visibleCount, expandedGroups: [...expandedGroups] });
     if (fromLink && !onOpen) return false;
     if (onOpen) onOpen(id); else location?.navigate(opponentDossierHref(id));
     return true;
-  }, [remember, visibleCount, expandedGroups, onOpen, location]);
+  }, [remember, visibleCount, expandedGroups, onOpen, location, isStale, isLoading, isRefreshing, error, rawItems, rivals.owner, dbRev]);
   const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefetch = useCallback((id: string | null) => {
     if (prefetchTimer.current) clearTimeout(prefetchTimer.current);

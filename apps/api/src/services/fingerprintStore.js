@@ -68,8 +68,11 @@ class FingerprintStore {
   async read(race, snapshot, reserve) {
     const ids = Object.values(snapshot.profiles).map(item => record(race, item[1]));
     if (!ids.length) return [];
+    // Target about 6 MiB per trip on a large, remote race restore. Avoid
+    // dozens of serial getMore calls for many small compressed profiles.
+    const batchSize = Math.max(64, Math.min(1024, Math.floor(6 * 1024 * 1024 * ids.length / snapshot.bytes)));
     const cursor = this.collection.find({ _id: { $in: ids } },
-      { batchSize: 256, maxTimeMS: 30000, promoteBuffers: true });
+      { batchSize, maxTimeMS: 30000, promoteBuffers: true });
     const profiles = [];
     let bytes = 0;
     for await (const doc of cursor) {

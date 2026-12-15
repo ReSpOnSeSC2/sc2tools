@@ -35,9 +35,14 @@ async function relatedCharacters(doc, directory) {
   const sources = new Map();
   if (!directory.expandedKeys || !directory.db) return sources;
   const db = directory.db;
-  const [approved] = await directory.resolveMany([doc]);
+  /** @type {{expanded?:string[][]}} */
+  const lookup = {};
+  const [approved] = await directory.resolveMany([doc], lookup);
   const anchor = approved?.target && playerIdentity(approved.target);
-  const [own, reviewed] = await directory.expandedKeys(anchor ? [doc, anchor] : [doc]);
+  // A reviewed target requires a joint conflict check with the source.
+  // Without one, the exact same source was just expanded during resolution.
+  const [own, reviewed] = anchor ? await directory.expandedKeys([doc, anchor])
+    : lookup.expanded ?? await directory.expandedKeys([doc]);
   if (!own.includes("toon:" + doc.pulseId)) return sources;
   const account = own.find(key => key.startsWith("acct:"));
   const keys = new Set([...own, ...(reviewed || [])]);

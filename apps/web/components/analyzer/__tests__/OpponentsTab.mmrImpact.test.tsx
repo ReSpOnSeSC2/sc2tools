@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OpponentsTab } from "../OpponentsTab";
+import { selectedBarcodeVisit } from "../opponentBarcodeVisit";
 import { glossaryTerm } from "@/lib/glossary";
 
 const useApiMock = vi.fn();
@@ -247,6 +248,32 @@ describe("opponent list controls and navigation", () => {
     expect(within(table).getByRole("link", { name: "Alpha" })).toBeTruthy();
     expect(within(table).getByRole("button", { name: "Scouting note: Macro" })).toBeTruthy();
     expect(within(table).queryByRole("link", { name: "Beta" })).toBeNull();
+  });
+  it("passes along only a deliberate, fresh barcode selection for the exact owner, character and revision", () => {
+    vi.useFakeTimers();
+    const row = { ...opponents[0], name: "IlIlIl" };
+    useApiPaginatedMock.mockReturnValue({ items: [row, opponents[1]], isLoading: false });
+    const view = render(<OpponentsTab onOpen={() => undefined} />);
+    const table = within(screen.getByRole("table"));
+    const link = () => table.getByRole("link", { name: "IlIlIl" });
+    fireEvent.pointerEnter(link());
+    expect(selectedBarcodeVisit("owner-a", "alpha", 7)).toBe(false);
+    fireEvent.click(link());
+    expect(selectedBarcodeVisit("owner-a", "alpha", 7)).toBe(true);
+    expect(selectedBarcodeVisit("owner-b", "alpha", 7)).toBe(false);
+    expect(selectedBarcodeVisit("owner-a", "other", 7)).toBe(false);
+    expect(selectedBarcodeVisit("owner-a", "alpha", 8)).toBe(false);
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(selectedBarcodeVisit("owner-a", "alpha", 7)).toBe(false);
+    fireEvent.click(link());
+    fireEvent.click(table.getByRole("link", { name: "Beta" }));
+    expect(selectedBarcodeVisit("owner-a", "alpha", 7)).toBe(false);
+    expect(selectedBarcodeVisit("owner-a", "beta", 7)).toBe(false);
+    useApiPaginatedMock.mockReturnValue({ items: [row, opponents[1]], isLoading: false, isStale: true });
+    view.rerender(<OpponentsTab onOpen={() => undefined} />);
+    fireEvent.click(link());
+    expect(selectedBarcodeVisit("owner-a", "alpha", 7)).toBe(false);
+    expect(useApiMock.mock.calls.some(([path]) => path?.includes("identity-candidates"))).toBe(false);
   });
   it("debounces row prefetch through one timer and reports the page cap without page jargon", () => {
     vi.useFakeTimers(); const prefetch = vi.fn();
