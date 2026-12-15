@@ -1,6 +1,11 @@
 import { formatNumber } from "@/lib/i18n/format";
 import type { BehaviorMatchDimension, IdentityCandidate } from "./OpponentIdentityCandidates.types";
 
+/** Older v8 responses predate the threshold field and used a 200 APM cutoff. */
+export function apmGapLimit(value?: number) {
+  return value != null && Number.isFinite(value) && value > 0 ? value : 200;
+}
+
 /** A timing comparison is for review only, even if a stale lead flag accompanies it. */
 export function hasAssignmentTiming(candidates?: IdentityCandidate[]) {
   return candidates?.some(player => player?.assignmentTimingPriority || player?.evidence?.assignmentTiming) ?? false;

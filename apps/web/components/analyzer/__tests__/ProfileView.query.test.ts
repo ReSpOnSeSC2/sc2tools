@@ -3,6 +3,7 @@ import {
   buildOpponentReplayHistoryQuery,
   buildProfileQuery,
   hasUnrevealedBarcodeIdentity,
+  canSearchAliases,
 } from "../ProfileView";
 
 function params(query: string): URLSearchParams {
@@ -10,6 +11,29 @@ function params(query: string): URLSearchParams {
 }
 
 describe("opponent profile query", () => {
+  it("offers possible aliases only for readable, unresolved account names", () => {
+    expect(canSearchAliases({ name: "[Clan] SideAccount" })).toBe(true);
+    expect(canSearchAliases({ displayNameSample: "별명" })).toBe(true);
+    expect(canSearchAliases({ name: "SideAccount", revealedName: "KnownPlayer" })).toBe(false);
+    for (const name of ["", " ", "IIlI", "[Clan] ⅠＩｌ", "123", "1-S2-1-42", "Unknown", "Hidden#7",
+      "Anonymous", "Computer", "[Clan]Player-19", "Private", "???", "Name\u200b", "Name\uFFFD"]) {
+      expect(canSearchAliases({ name }), name).toBe(false);
+    }
+  });
+
+  it("uses the selected character instead of a merged dossier heading", () => {
+    const named = { name: "lllll", displayNameSample: "SelectedPlayer" };
+    const barcode = { name: "MainProfile", displayNameSample: "lllll" };
+    expect(hasUnrevealedBarcodeIdentity(barcode)).toBe(true);
+    expect(canSearchAliases(barcode)).toBe(false);
+    expect(canSearchAliases(named)).toBe(true);
+    expect(hasUnrevealedBarcodeIdentity(named)).toBe(false);
+    expect(canSearchAliases({
+      name: "SideAccount", globalIdentity: { groupKey: "player", displayName: "Main", revision: 1,
+        target: { key: "pulse:1", pulseCharacterId: "1", toonHandle: "1-S2-1-1" } },
+    })).toBe(false);
+  });
+
   it("offers identity leads for an unrevealed barcode with Pulse ID and MMR", () => {
     expect(
       hasUnrevealedBarcodeIdentity({

@@ -15,9 +15,12 @@ import { Badge, Button, Card, EmptyStatePanel, Icon } from "@/components/ui";
 import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
-import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
+import { CandidateEvidenceDetails, OpeningStyleSummary } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
-import { hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
+import { AliasRevision, useFingerprintSubject } from "./FingerprintSubject";
+import { CharacterNames, OpponentAliasResults } from "./OpponentAliasResults";
+import { CandidatesSkeleton, LoadError } from "./OpponentIdentitySearchStates";
+import { apmGapLimit, hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
@@ -28,7 +31,7 @@ import type { EvidenceMode, EvidenceConfidence, IdentityCandidate, OpponentIdent
 export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvidence, BehaviorMatchDimension, ControlGroupMatchEvidence, ControlGroupOpeningStep, ActionMatchEvidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 
 /**
- * Character records or behavioral leads for a barcode opponent.
+ * Character records and gameplay comparisons for one opponent.
  *
  * The matcher is intentionally a separate request: ordinary opponent profiles
  * never pay for its database scan. Pooled comparisons show aggregates only.
@@ -36,22 +39,28 @@ export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvid
 export function OpponentIdentityCandidates({
   pulseId,
   enabled,
+  aliases = false,
   race,
 }: OpponentIdentityCandidatesProps) {
   const { dbRev } = useFilters();
   const path = enabled
-    ? `/v1/opponents/${encodeURIComponent(pulseId)}/identity-candidates#${dbRev}`
+    ? `/v1/opponents/${encodeURIComponent(pulseId)}/identity-candidates${aliases ? "?aliases=1" : ""}#${dbRev}`
     : null;
   const { data: result, error, isLoading, isValidating, isPreviousData, mutate } =
     useApi<OpponentIdentityCandidatesResponse>(path, {
       revalidateOnFocus: false,
+      ...(aliases ? { revalidateOnReconnect: false, refreshInterval: 0 } : {}),
       keepPreviousData: false,
       shouldRetryOnError: false,
     });
   const inaccessible = error && [401, 403, 404, 410].includes(error.status);
-  const data = !inaccessible && !isPreviousData && result?.target?.pulseId === pulseId ? result : undefined;
+  const currentMode = aliases
+    ? result?.mode === "aliases" && result.eligibility?.isBarcode === false && result.status !== "linked_identity"
+      && (result.eligibility.eligible || result.status === "not_eligible") && !error && !isValidating && !isLoading
+    : result?.mode !== "aliases" && (result?.eligibility?.isBarcode !== false || result.status === "not_eligible");
+  const data = !inaccessible && !isPreviousData && currentMode && result?.target?.pulseId === pulseId ? result : undefined;
 
-  if (!enabled || data?.status === "not_eligible") return null;
+  if (!enabled || (data?.status === "not_eligible" && !aliases)) return null;
   if (data?.status === "linked_identity") {
     const record = linkedCharacterName(data);
     return (
@@ -73,59 +82,70 @@ export function OpponentIdentityCandidates({
   const refreshing = Boolean(data && isValidating);
 
   return (
-    <Card
-      padded={false}
-      className={styles.panel}
-      aria-labelledby="identity-candidates-title"
-      data-testid="opponent-identity-candidates"
-    >
-      <IdentityPanelHeader
-        race={displayRace}
-        refreshing={refreshing}
-        onRefresh={data && !error && data.scope.community?.status !== "unavailable" ? () => void mutate() : undefined}
-      />
-      <Card.Body className="space-y-4">
-        {error && data ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-caption text-warning">
-            Showing the previous comparison. The latest update failed.
-            <Button variant="secondary" size="sm" className="min-h-11" disabled={refreshing} onClick={() => void mutate()}>
-              Retry comparison
-            </Button>
-          </div>
-        ) : null}
-        {!error && data?.scope.community?.status === "unavailable" ? (
-          <OpponentDatabaseSearchNotice key={path} refreshing={refreshing} retry={mutate} />
-        ) : null}
-        {isLoading && !data ? (
-          <CandidatesSkeleton />
-        ) : !data && (result || error) ? (
-          <LoadError message={error?.message || "The comparison did not match the current opponent."} onRetry={() => void mutate()} />
-        ) : data?.status === "insufficient_data" ? (
-          <UnavailableState response={data} kind="insufficient" />
-        ) : data?.status === "no_candidates" ? (
-          <UnavailableState response={data} kind="empty" />
-        ) : data?.status === "ready" && data.candidates.length > 0 ? (
-          <ReadyCandidates key={pulseId} response={data} />
-        ) : data?.status === "ready" ? (
-          <UnavailableState response={data} kind="empty" />
-        ) : (
-          <CandidatesSkeleton />
-        )}
-      </Card.Body>
-    </Card>
+    <AliasRevision.Provider value={aliases ? dbRev : null}>
+      <Card
+        padded={false}
+        className={styles.panel}
+        aria-labelledby="identity-candidates-title"
+        data-testid="opponent-identity-candidates"
+      >
+        <IdentityPanelHeader
+          race={displayRace}
+          opponentName={aliases ? data?.target.name : null}
+          refreshing={refreshing}
+          onRefresh={data && !error && data.scope.community?.status !== "unavailable" ? () => void mutate() : undefined}
+        />
+        <Card.Body className="space-y-4">
+          {aliases && data?.eligibility.eligible ? <CharacterNames names={data.target.otherNames} /> : null}
+          {error && data ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-caption text-warning">
+              Showing the previous comparison. The latest update failed.
+              <Button variant="secondary" size="sm" className="min-h-11" disabled={refreshing} onClick={() => void mutate()}>
+                Retry comparison
+              </Button>
+            </div>
+          ) : null}
+          {!error && data?.scope.community?.status === "unavailable" ? (
+            <OpponentDatabaseSearchNotice autoRetry={!aliases} key={`notice-${path}`} refreshing={refreshing} retry={mutate} />
+          ) : null}
+          {aliases && data?.scope.community?.status === "unavailable" ? (
+            <p className="text-caption text-text-muted">Possible aliases require the full replay database. Retry when it’s available.</p>
+          ) : aliases && data?.status === "not_eligible" ? (
+            <p role="status" className="text-caption text-text-muted">Possible aliases are unavailable for this opponent.</p>
+          ) : (isLoading || (aliases && isValidating)) && !data ? (
+            <CandidatesSkeleton />
+          ) : !data && (result || error) ? (
+            <LoadError message={error?.message || "The comparison did not match the current opponent."} onRetry={() => void mutate()} />
+          ) : data?.status === "insufficient_data" ? (
+            <UnavailableState response={data} kind="insufficient" />
+          ) : data?.status === "no_candidates" ? (
+            <UnavailableState response={data} kind="empty" />
+          ) : data?.status === "ready" && data.candidates.length > 0 ? (
+            <ReadyCandidates key={aliases ? path : pulseId} response={data} />
+          ) : data?.status === "ready" ? (
+            <UnavailableState response={data} kind="empty" />
+          ) : (
+            <CandidatesSkeleton />
+          )}
+        </Card.Body>
+      </Card>
+    </AliasRevision.Provider>
   );
 }
 
 function IdentityPanelHeader({
   race,
+  opponentName,
   refreshing,
   onRefresh,
 }: {
   race: string | null;
+  opponentName?: string | null;
   refreshing: boolean;
   onRefresh?: () => void;
 }) {
   const resolvedRace = race ? coerceRace(race) : null;
+  const { aliases } = useFingerprintSubject();
   const tint = resolvedRace ? raceTint(resolvedRace) : null;
   return (
     <Card.Header className={`${styles.header} gap-3`}>
@@ -139,7 +159,7 @@ function IdentityPanelHeader({
               id="identity-candidates-title"
               className="text-body font-semibold text-text"
             >
-              Possible identity matches
+              {aliases ? "Possible aliases" : "Possible identity matches"}
             </h3>
             <span className="inline-flex flex-wrap gap-2">
               <Badge variant="signal" size="sm">Experimental</Badge>
@@ -147,7 +167,9 @@ function IdentityPanelHeader({
             </span>
           </div>
           <p className="mt-1 text-caption leading-relaxed text-text-muted">
-            Results are private. The player may be absent from the search.
+            {opponentName ? <>Comparing <strong className="text-text [overflow-wrap:anywhere]"><bdi>{opponentName}</bdi></strong>.{" "}</> : null}
+            {aliases ? "Scores measure gameplay similarity. They cannot prove who played. This search never links accounts."
+              : "Results are private. The player may be absent from the search."}
           </p>
         </div>
       </div>
@@ -186,60 +208,6 @@ function IdentityPanelHeader({
   );
 }
 
-function CandidatesSkeleton() {
-  return (
-    <div
-      className="space-y-3"
-      aria-busy="true"
-      aria-label="Loading possible identity matches"
-    >
-      <div className="h-20 animate-pulse rounded-xl border border-border bg-bg-elevated/50" />
-      {Array.from({ length: 3 }).map((_, index) => (
-        <div
-          key={index}
-          className="grid animate-pulse gap-3 rounded-xl border border-border p-4 sm:grid-cols-3"
-        >
-          <div className="h-5 rounded bg-bg-elevated sm:col-span-1" />
-          <div className="h-5 rounded bg-bg-elevated" />
-          <div className="h-5 rounded bg-bg-elevated" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function LoadError({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      className="flex flex-col items-start gap-4 rounded-xl border border-danger/40 bg-danger/10 p-4 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div className="min-w-0">
-        <p className="font-semibold text-text">
-          Couldn&apos;t compare identity patterns
-        </p>
-        <p className="mt-1 text-caption text-text-muted">
-          {message || "Try again in a moment."}
-        </p>
-      </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={onRetry}
-        iconLeft={<RefreshCw className="h-4 w-4" aria-hidden />}
-      >
-        Try again
-      </Button>
-    </div>
-  );
-}
-
 function UnavailableState({
   response,
   kind,
@@ -247,8 +215,10 @@ function UnavailableState({
   response: OpponentIdentityCandidatesResponse;
   kind: "insufficient" | "empty";
 }) {
-  const title =
-    kind === "insufficient"
+  const aliases = response.mode === "aliases";
+  const title = aliases
+    ? kind === "insufficient" ? "Too little evidence to compare aliases" : "No close alias matches"
+    : kind === "insufficient"
       ? "More replay evidence is needed"
       : "No credible same-race candidates yet";
   const fallback =
@@ -271,7 +241,7 @@ function UnavailableState({
         title={title}
         description={response.insufficiency?.message || fallback}
       />
-      {response.insufficiency?.code === "known_same_race_profiles_missing" ? (
+      {response.insufficiency?.code === "no_close_alias" ? null : response.insufficiency?.code === "known_same_race_profiles_missing" ? (
         <p className="text-caption text-text-muted">Sync more games against named players of the same race to build a comparison pool.</p>
       ) : <ReprocessHint />}
       <MethodologyDetails response={response} />
@@ -286,13 +256,14 @@ function ReadyCandidates({
 }) {
   const candidates = response.candidates.slice(0, 5);
   const assessment = response.assessment?.status === "lead" && hasAssignmentTiming(response.candidates)
-    ? { status: "insufficient", reason: "Opening assignment timing needs review.", gap: null }
+    ? { status: "insufficient" as const, reason: "Opening assignment timing needs review.", gap: null }
     : response.assessment;
   const lead = assessment?.status === "lead";
+  const aliases = response.mode === "aliases";
   const wholeHistory = response.scope.community?.status === "searched" && response.scope.community.targetGames != null;
-  return (
+  const comparison = (
     <div className="space-y-4">
-      {assessment ? (
+      {assessment && !aliases ? (
         <section
           className={`rounded-lg border-l-4 bg-bg-elevated p-3 text-caption leading-relaxed text-text-muted ${lead ? "border-accent-cyan" : "border-warning"}`}
           aria-label="Identity evidence assessment"
@@ -319,8 +290,8 @@ function ReadyCandidates({
         wholeHistory={wholeHistory}
         archiveTarget={response.archiveLayoutsAvailable ? response.target.pulseId : undefined}
       />
-      <UnverifiedNotice />
-      <ol className="space-y-3" aria-label="Ranked possible identity matches">
+      {!aliases ? <UnverifiedNotice /> : null}
+      <ol className="space-y-3" aria-label={aliases ? "Alias evidence by candidate" : "Ranked possible identity matches"}>
         {candidates.map((candidate, index) => (
           <li key={`${candidate.source}-${candidate.pulseId}`}>
             <CandidateCard
@@ -334,10 +305,11 @@ function ReadyCandidates({
         ))}
       </ol>
 
-      <ModelEstimates response={response} />
+      {!aliases ? <ModelEstimates response={response} /> : null}
       <MethodologyDetails response={response} />
     </div>
   );
+  return aliases ? <OpponentAliasResults response={response} assessment={assessment}>{comparison}</OpponentAliasResults> : comparison;
 }
 
 function ReprocessHint() {
@@ -359,6 +331,7 @@ function TargetEvidenceSummary({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const { target, scope } = response;
+  const { aliases, subject } = useFingerprintSubject();
   const pool = scope.community?.status === "searched" ? scope.community : undefined;
   const paceExcluded = response.methodologyVersion === "behavior_match_v8" ? finiteCount(pool?.paceExcluded) : 0;
   const fullSearch = ["behavior_match_v6", "behavior_match_v7", "behavior_match_v8"].includes(response.methodologyVersion)
@@ -384,7 +357,7 @@ function TargetEvidenceSummary({
               {paceExcluded > 0 ? (
                 <p className="tabular-nums">
                   {formatNumber(paceExcluded)} {paceExcluded === 1 ? "profile" : "profiles"} excluded before comparison
-                  for a median APM gap of at least 200.
+                  for a median APM gap of at least {apmGapLimit(response.apmGapLimit)}.
                 </p>
               ) : null}
               <p>
@@ -393,16 +366,16 @@ function TargetEvidenceSummary({
                 {pool.detailed != null ? ` · ${formatNumber(finiteCount(pool.detailed))} with additional replay details` : ""}.
               </p>
               {pool.targetGames != null ? <p className="tabular-nums">
-                {gameCount(barcodeGames, "distinct barcode")}
+                {gameCount(barcodeGames, `distinct ${subject}`)}
                 {pool.fullTimelineGames != null ? ` · ${formatNumber(finiteCount(pool.fullTimelineGames))} with full-game group timelines` : ""}.
               </p> : null}
               {pool.openingSeconds != null ? <p>
                 Only {finiteCount(pool.openingSeconds)} seconds of play. The ranking also compares the order and timing of
-                opening actions and camera movements. This sample is too short for a live lead.
+                opening actions and camera movements. {aliases ? "This sample is too short for a firm conclusion." : "This sample is too short for a live lead."}
               </p> : null}
             </> : <p>
               {formatNumber(finiteCount(pool.compared))} compared in detail.
-              {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, "additional barcode")} from the database.` : ""}
+              {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, `additional ${subject}`)} from the database.` : ""}
             </p>}
           </div>
         </div>
@@ -411,7 +384,7 @@ function TargetEvidenceSummary({
       ) : null}
       <div className={`${styles.coverage} grid gap-2`}>
         <dl className="grid min-w-0 grid-cols-3 gap-2 text-center">
-          <MiniStat label="Your barcode games" value={target.games} />
+          <MiniStat label={aliases ? "Games vs opponent" : "Your barcode games"} value={target.games} />
           <MiniStat label="History profiles" value={scope.searchedOpponents} />
           <MiniStat label="History games" value={scope.searchedGames} />
         </dl>
@@ -424,7 +397,7 @@ function TargetEvidenceSummary({
             <p>{evidenceModeLabel(target.evidenceMode)}. Dashboard date and map filters do not affect this search.</p>
             {fullSearch && pool ? (
               <p>Additional replay details can cover fewer games. Check each measurement’s game counts.</p>
-            ) : target.communityGames ? <p>These counts include your barcode games and the additional games from the replay database.</p> : null}
+            ) : target.communityGames ? <p>These counts include your {subject} games and the additional games from the replay database.</p> : null}
             {(target.signatureVersion ?? 1) >= 2 ? <p>
               {gameCount(target.buildGames, "build-order")} ·{" "}
               {gameCount(target.controlGroupGames, "control-group")} ·{" "}
@@ -632,6 +605,7 @@ function CandidateCard({
         </div>
       </div>
 
+      {candidate.evidence.openingStyle ? <OpeningStyleSummary data={candidate.evidence.openingStyle} /> : null}
       <MeasurementHighlights candidate={candidate} />
       {expanded ? (
         <CandidateEvidenceDetails id={detailId} candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />

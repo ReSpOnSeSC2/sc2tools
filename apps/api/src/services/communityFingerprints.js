@@ -38,7 +38,7 @@ const SIDES = [
     signature: "myPlaySignature", facing: "opponent.race", character: null },
 ];
 /** @typedef {typeof SIDES[number]} Side */
-const CHANNELS = ["version", "controlGroups", "actions", "camera"];
+const CHANNELS = ["version", "controlGroups", "actions", "camera", "build.milestones"];
 
 /** @param {Side} side @param {string[]} races @param {string[]} [toons] */
 function filter(side, races, toons) {
@@ -144,7 +144,9 @@ function verifiedTimeline(g) {
 
 /** @param {Row[]} games */
 function fromGames(games) {
-  return fingerprint(games.map(g => ({ signature: g.opponent.playSignature, timeline: verifiedTimeline(g) })));
+  return fingerprint(games.map(g => ({
+    signature: g.opponent.playSignature, timeline: verifiedTimeline(g), facingRace: g.myRace,
+  })));
 }
 
 /** @param {Database} db @param {string[]} toons */
@@ -263,7 +265,7 @@ class CommunityFingerprints {
     const self = side.id === "myToonHandle";
     const projection = {
       _id: 1, updatedAt: 1, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
-      date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1,
+      date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1, [side.facing]: 1,
       [self ? "myFullGroupLayout" : "opponent.fullGroupLayout"]: 1,
       ...Object.fromEntries(CHANNELS.map((path) => [side.signature + "." + path, 1])),
     };
@@ -276,13 +278,14 @@ class CommunityFingerprints {
       const pulseId = self ? game.myToonHandle : game.opponent?.pulseId;
       const name = cleanLabel(self ? game.myDisplayName : game.opponent?.displayName);
       const signature = self ? game.myPlaySignature : game.opponent?.playSignature;
+      const facingRace = self ? game.opponent?.race : game.myRace;
       const vector = vectorFor(signature);
       if (!vector || !game.gameId || typeof pulseId !== "string" || !TOON.test(pulseId)) continue;
       const timeline = verifiedTimeline(self ? { replayFile: game.replayFile,
         opponent: { pulseId, race: game.myRace, fullGroupLayout: game.myFullGroupLayout } } : game);
       const marker = self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout;
       const archived = marker?.routineVersion ? 2 : Number(!!marker?.version);
-      yield { pulseId, game, signature, vector, timeline, archived, named: !!name && !this.isBarcode(name) };
+      yield { pulseId, game, signature, vector, timeline, facingRace, archived, named: !!name && !this.isBarcode(name) };
     }
   }
 
@@ -304,7 +307,7 @@ class CommunityFingerprints {
         if (!row) break;
         const pulseId = row.pulseId;
         const builder = newFingerprint();
-        /** @type {{signature:Row,timeline:Row|null,time:number}[]} */
+        /** @type {{signature:Row,timeline:Row|null,facingRace?:string,time:number}[]} */
         const recent = [];
         // Keep only keys and quality while streaming. If a richer copy
         // arrives later, rebuild that character once without the losers.
@@ -319,7 +322,7 @@ class CommunityFingerprints {
           while (!head.done && head.value.pulseId === pulseId) {
             const observation = head.value;
             named ||= observation.named;
-            const { game, signature, timeline } = observation;
+            const { game, signature, timeline, facingRace } = observation;
             revision[0]++;
             revision[1] = Math.max(revision[1], Number(game.updatedAt) || 0);
             revision[2] += signature.version;
@@ -341,10 +344,10 @@ class CommunityFingerprints {
             if (!omit?.has(id)) for (const key of keys) seen.set(key, winner);
             if (!prior && !omit?.has(id)) {
               games++;
-              recordFingerprint(builder, observation.signature, observation.vector, observation.timeline);
-              const time = Number(observation.game.date) || 0;
+              recordFingerprint(builder, signature, observation.vector, timeline, facingRace);
+              const time = Number(game.date) || 0;
               if (recent.length < RECENT_GAMES || time > recent[recent.length - 1].time) {
-                recent.push({ time, signature: observation.signature, timeline: observation.timeline });
+                recent.push({ time, signature, timeline, facingRace });
                 recent.sort((a, b) => b.time - a.time);
                 if (recent.length > RECENT_GAMES) recent.pop();
               }
@@ -524,4 +527,4 @@ async function compareAll(cohort, query, frequencies, routines) {
   return { ranks, shortlist, context, bonuses };
 }
 
-module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor, removedProfiles, fromGames };
+module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, replayKeys, poolGames, vectorFor, removedProfiles, fromGames };

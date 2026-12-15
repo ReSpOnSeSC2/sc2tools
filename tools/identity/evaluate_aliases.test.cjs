@@ -185,23 +185,27 @@ test("idle games cannot occupy a query or reference slot, but still reserve thei
   assert.equal(run().skipped.noSameRaceReference, 1);
 });
 
-test("a 200 APM disagreement excludes a reference without removing the query from the audit", () => {
+test("a 200 APM gap in either direction excludes a reference without removing the query from the audit", () => {
   const a = link("pace");
   const target = row(a.barcode, 1);
   const main = row(a.known, 2);
   const run = () => evaluateAliases(corpus([target, main]), { links: [a] }).results.holdout;
-  target.signature.actions.pace = { source: "sc2", apm: 150 };
+  target.signature.actions.pace = { source: "sc2", apm: 250 };
   assert.equal(run().known.top1.count, 1);
   const actions = main.signature.actions;
-  actions.pace = { source: "events", apm: 350 };
+  actions.pace = { source: "events", apm: 450 };
   assert.equal(run().known.top1.count, 1);
-  actions.pace = { source: "sc2", apm: 349.9 };
-  assert.equal(run().known.top1.count, 1);
-  actions.pace.apm = 350;
-  const blocked = run();
-  assert.equal(blocked.queries, 1);
-  assert.equal(blocked.known.top5.total, 1);
-  assert.equal(blocked.known.top5.count, 0);
+  for (const apm of [50.1, 51, 147.5, 352.5, 449, 449.9]) {
+    actions.pace = { source: "sc2", apm };
+    assert.equal(run().known.top1.count, 1);
+  }
+  for (const apm of [50, 450]) {
+    actions.pace = { source: "sc2", apm };
+    const blocked = run();
+    assert.equal(blocked.queries, 1);
+    assert.equal(blocked.known.top5.total, 1);
+    assert.equal(blocked.known.top5.count, 0);
+  }
   actions.activeSeconds = 119;
   actions.phases[0].endSec = 119;
   assert.equal(run().known.top1.count, 1);
@@ -224,7 +228,7 @@ test("one compatible source keeps a mixed-history reference eligible", () => {
   const a = link("mixed-pace");
   const rows = [row(a.barcode, 1), row(a.barcode, 2), row(a.known, 3), row(a.known, 4)];
   for (const [i, game] of rows.entries()) {
-    game.signature.actions.pace = { source: i % 2 ? "events" : "sc2", apm: [400, 150, 200, 180][i] };
+    game.signature.actions.pace = { source: i % 2 ? "events" : "sc2", apm: [400, 150, 200, 349][i] };
   }
   const run = () => evaluateAliases(corpus(rows), { links: [a] }, { targetGames: "available" }).results.holdout;
   assert.equal(run().known.top1.count, 1);

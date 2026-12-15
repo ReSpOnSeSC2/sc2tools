@@ -11,6 +11,7 @@ const { centerVectors, isLowActivity } = require("../../apps/api/src/services/op
 const { fingerprint, population, incompatiblePace } = require("../../apps/api/src/services/opponentRaceFingerprint");
 const { identifyRoutines, routineMatch, preferRoutine, routineBonus } = require("../../apps/api/src/services/opponentRoutines");
 const { findAssignmentTiming, preferAssignmentTiming } = require("../../apps/api/src/services/opponentAssignmentTiming");
+const { openingStyleReport, refineShortlist } = require("../../apps/api/src/services/opponentOpeningStyle");
 const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
 const { openingSignal, openingContext, adjustOpening } = require("../../apps/api/src/services/opponentShortOpening");
 const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
@@ -60,7 +61,9 @@ function evidence(row, gameId) {
 }
 
 function gameplay(games) {
-  return fingerprint(games.map(({ opponent }) => ({ signature: opponent.playSignature, timeline: opponent.timeline })));
+  return fingerprint(games.map(({ opponent, myRace }) => ({
+    signature: opponent.playSignature, timeline: opponent.timeline, facingRace: myRace,
+  })));
 }
 
 function center(games) {
@@ -175,11 +178,13 @@ function rank(query, profiles, removed) {
   for (const { profile, games, fp, rank, bonus } of shortlist) {
     const score = scoreCandidate(query.games.slice(0, 24), games.slice(0, 24), query.games[0].myRace[0]);
     if (score && fp === hit?.profile) score.evidence.assignmentTiming = hit.evidence;
+    if (score && !context) score.evidence.openingStyle = openingStyleReport(query.fp, fp);
     if (score) scored.push({ profile, score: { ...score, routineBonus: Math.round(bonus * 1e6) / 1e6,
       routineMatch: routineMatch(fp, routines),
       shortOpening: !!context, recentRank: score.rankScore,
       rankScore: Math.round(rank * 1e6) / 1e6 } });
   }
+  refineShortlist(scored.map(row => row.score));
   scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
   const ordered = scored.map(row => row.score);
   preferRoutine(ordered);

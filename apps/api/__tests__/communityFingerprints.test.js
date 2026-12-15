@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const { connect } = require("../src/db/connect");
 const { OpponentIdentityMatcherService } = require("../src/services/opponentIdentityMatcher");
+const { fromGames } = require("../src/services/communityFingerprints");
 const { screenDistance, screenVector } = require("../src/services/opponentFingerprintScreen");
 const { sanitizePlaySignature } = require("../src/validation/playSignature");
 
@@ -321,24 +322,41 @@ function withPace(row, apm, source = "sc2", activeSeconds = 600) {
 
 test.each(["local", "community", "combined"])("the %s search excludes a 200 APM gap in either direction but keeps 199", async mode => {
   const faster = "1-S2-1-921004";
+  const justFaster = "1-S2-1-921005";
   await owned(TARGET, 0);
   if (mode !== "community") {
-    for (const id of [CANDIDATE, OTHER, faster]) await owned(id, 0);
+    for (const id of [CANDIDATE, OTHER, faster, justFaster]) await owned(id, 0);
   }
   if (mode === "local") matcher = new OpponentIdentityMatcherService({ games: db.games, opponents: db.opponents });
   const reference = (id, i) => mode === "community" ? uploader(id, i) : game(id, i, OWNER);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401, "sc2", 120),
     withPace(reference(CANDIDATE, 2), 201, "sc2", 120),
-    withPace(reference(faster, 3), 601), withPace(reference(OTHER, 4), 202),
+    withPace(reference(faster, 3), 601),
+    withPace(reference(OTHER, 4), 202), withPace(reference(justFaster, 5), 600),
   ]);
   const result = await search();
-  expect(result.candidates.map(c => c.pulseId)).toEqual([OTHER]);
+  const expected = [OTHER, justFaster].sort();
+  expect(result.apmGapLimit).toBe(200);
+  expect(result.candidates.map(c => c.pulseId).sort()).toEqual(expected);
   if (matcher.community) {
-    expect(result.scope.community).toMatchObject({ profiles: 3, games: 3, paceExcluded: 2, compared: 1 });
+    expect(result.scope.community).toMatchObject({ profiles: 4, games: 4, paceExcluded: 2, compared: 2 });
     const reports = await matcher.community.search(["P", "Protoss"], TARGET, []);
-    expect(reports.candidates.map(c => c.pulseId)).toEqual([OTHER]);
+    expect(reports.candidates.map(c => c.pulseId).sort()).toEqual(expected);
   }
+});
+
+test("an entirely pace-excluded community pool explains the 200 APM limit", async () => {
+  await owned(TARGET, 0);
+  await db.games.insertMany([
+    withPace(game(TARGET, 1, OWNER), 401),
+    withPace(game(CANDIDATE, 2), 201), withPace(uploader(OTHER, 3), 601),
+  ]);
+  expect(await search()).toMatchObject({
+    status: "no_candidates", candidates: [], apmGapLimit: 200,
+    insufficiency: { code: "incompatible_apm", message: expect.stringContaining("200 APM") },
+    scope: { community: { paceExcluded: 2, compared: 0 } },
+  });
 });
 
 test("missing APM, unlike sources and 119 seconds of measured play cannot exclude a candidate", async () => {
@@ -450,6 +468,146 @@ test("a previously named reference remains eligible beyond the recent sample", a
   expect(found.candidates[0]).toMatchObject({ pulseId: CANDIDATE, name: NAME });
 });
 
+const aliases = () => matcher.findCandidates(OWNER, TARGET, { aliases: true });
+
+function namedSignature() {
+  const value = signature();
+  value.controlGroups.phases = [{ startSec: 0, endSec: 120, events: 40, slots: [{ slot: 2, set: 2, recall: 38 }] }];
+  value.actions.phases = [{ startSec: 0, endSec: 120, commands: 120, selectionChanges: 40, cameraMoves: 80, controlGroups: 40 }];
+  return value;
+}
+
+function namedReference(count = 5) {
+  return contributions(CANDIDATE, count).map(row => {
+    row.opponent.playSignature = namedSignature();
+    return row;
+  });
+}
+
+async function namedHistory(count = 5) {
+  await owned(TARGET, count);
+  await db.opponents.updateOne({ userId: OWNER, pulseId: TARGET }, { $set: { displayNameSample: "CurrentName" } });
+  await db.games.updateMany({ userId: OWNER }, { $set: {
+    "opponent.displayName": "CurrentName", "opponent.playSignature": namedSignature(),
+  } });
+}
+
+describe("opt-in alias search for a named opponent", () => {
+  test("compares gameplay despite a readable replay name and excludes self, direct opponents, other races and a 200 APM gap", async () => {
+    await namedHistory();
+    const before = await db.opponents.find({}).toArray();
+    await db.games.updateOne({ userId: OWNER }, { $set: {
+      myToonHandle: OTHER, myDisplayName: "FacedPlayer", myRace: "Protoss", myPlaySignature: signature(),
+    } });
+    const anotherRace = contributions("1-S2-1-921004");
+    for (const row of anotherRace) row.opponent.race = "Terran";
+    const tooFast = contributions("1-S2-1-921005").map(row => withPace(row, 376));
+    const rows = [...namedReference(), ...contributions(OTHER), ...anotherRace, ...tooFast];
+    await db.games.insertMany(rows);
+    await expect(matcher.findCandidates("unrelated", TARGET, { aliases: true })).resolves.toBeNull();
+    expect(await search()).toMatchObject({ status: "not_eligible", candidates: [] });
+    const result = await aliases();
+    expect(result).toMatchObject({
+      status: "ready", mode: "aliases", apmGapLimit: 200,
+      eligibility: { eligible: true, isBarcode: false },
+      target: { pulseId: TARGET, games: 5 },
+      scope: { community: { profiles: 2, compared: 1, paceExcluded: 1 } },
+      candidates: [{
+        pulseId: CANDIDATE, name: NAME, race: "Protoss",
+        sample: { targetGames: 5, candidateGames: 5 },
+        evidence: { controlGroups: { targetSamples: 5, candidateSamples: 5 }, actions: { targetSamples: 5, candidateSamples: 5 } },
+      }],
+    });
+    expect(result.identity).toBeUndefined();
+    expectNoPrivateRecords(result, rows);
+    expect(await db.opponents.find({}).toArray()).toEqual(before);
+  });
+
+  test("lists two prior sightings of another name on the exact character separately from suggestions", async () => {
+    await namedHistory();
+    await db.games.updateMany({ userId: OWNER, date: { $lt: game(TARGET, 2, OWNER).date } },
+      { $set: { "opponent.displayName": "EarlierName" } });
+    await db.games.insertMany(namedReference());
+    const result = await aliases();
+    expect(result).toMatchObject({ status: "ready", mode: "aliases", candidates: [{ pulseId: CANDIDATE }] });
+    expect(result.target.otherNames).toEqual([{ name: "EarlierName", games: 2 }]);
+    expect(result.identity).toBeUndefined();
+  });
+});
+
+describe("evidence required for possible aliases", () => {
+  test.each([[1, 5], [5, 3]])("withholds even perfect gameplay similarity with only %i target and %i reference games", async (target, reference) => {
+    await namedHistory(target);
+    await db.games.insertMany(namedReference(reference));
+    expect(await aliases()).toMatchObject({
+      status: "no_candidates", insufficiency: { code: "no_close_alias" }, candidates: [],
+    });
+    const compare = jest.fn();
+    matcher = new OpponentIdentityMatcherService(db, { archivedLayout: { compare } });
+    expect(await matcher.findCandidates(OWNER, TARGET, { aliases: true, layoutFor: CANDIDATE })).toBeNull();
+    expect(compare).not.toHaveBeenCalled();
+  });
+
+  test("requires repeated matching unit assignments even when group button use agrees", async () => {
+    await namedHistory();
+    const rows = namedReference();
+    for (const row of rows.slice(1)) {
+      const controls = row.opponent.playSignature.controlGroups;
+      controls.unitAssignments[0].unitTypes[0].name = "Gateway";
+      controls.unitAssignments[0].firstAssignment.units[0].name = "Gateway";
+      controls.openingSequence[0].units[0].name = "Gateway";
+    }
+    await db.games.insertMany(rows);
+    expect(await aliases()).toMatchObject({ status: "no_candidates", candidates: [], insufficiency: { code: "no_close_alias" } });
+  });
+
+  test("retains recorded names when no close match exists and drops conflicting replay copies", async () => {
+    await namedHistory();
+    const duplicate = game(TARGET, 10);
+    duplicate.opponent.displayName = "Conflicting";
+    duplicate.replayFile = game(TARGET, 0, OWNER).replayFile;
+    await db.games.insertOne(duplicate);
+    await db.games.updateOne({ gameId: game(TARGET, 1, OWNER).gameId }, { $set: { "opponent.displayName": "[Clan] Former" } });
+    await db.games.insertMany(namedReference().map((row, i) => {
+      row.opponent.displayName = i === 4 ? "Former" : "former";
+      return row;
+    }));
+    expect(await aliases()).toMatchObject({
+      status: "no_candidates", candidates: [], target: { otherNames: [{ name: "Former", games: 1 }] },
+    });
+  });
+});
+
+describe("alias search eligibility", () => {
+  test.each([
+    { displayNameSample: "" }, { displayNameSample: "   " }, { displayNameSample: "ΙⅠＩｌ" },
+    { displayNameSample: "Unknown" }, { displayNameSample: "CurrentName", revealedName: "AlreadyKnown" },
+  ])("rejects a missing, unreadable or revealed target (%j)", async fields => {
+    await owned();
+    await db.opponents.updateOne({ userId: OWNER, pulseId: TARGET }, { $set: fields });
+    expect(await aliases()).toMatchObject({ status: "not_eligible", eligibility: { eligible: false }, candidates: [] });
+  });
+
+  test("skips an already resolved player before searching the replay pool", async () => {
+    await namedHistory();
+    const resolveMany = jest.fn(async () => [{ groupKey: "pro:1" }]);
+    matcher = new OpponentIdentityMatcherService(db, { playerIdentities: { resolveMany } });
+    const scan = jest.spyOn(matcher.community, "search");
+    expect(await aliases()).toMatchObject({ status: "not_eligible", eligibility: { eligible: false }, candidates: [] });
+    expect(resolveMany).toHaveBeenCalledWith([expect.objectContaining({ pulseId: TARGET })]);
+    expect(scan).not.toHaveBeenCalled();
+  });
+
+  test("an ordinary barcode stays searchable without alias mode", async () => {
+    await owned();
+    await db.games.insertMany(contributions());
+    expect(await aliases()).toMatchObject({ status: "not_eligible", candidates: [] });
+    expect(await search()).toMatchObject({
+      status: "ready", eligibility: { eligible: true, isBarcode: true }, candidates: [{ pulseId: CANDIDATE }],
+    });
+  });
+});
+
 test("an exact character's previous name is reported separately before gameplay analysis", async () => {
   await owned();
   const previous = game(TARGET, 58);
@@ -459,6 +617,35 @@ test("an exact character's previous name is reported separately before gameplay 
   expect(await search()).toMatchObject({ status: "linked_identity", candidates: [],
     identity: { name: "OldName", source: "previous_name", games: 1 } });
   expect(build).not.toHaveBeenCalled();
+});
+
+test("full, recent and fallback fingerprints group timed builds by the race faced from either side", async () => {
+  const vsZerg = game(CANDIDATE, 1);
+  const vsTerran = uploader(CANDIDATE, 2);
+  const mirror = game(CANDIDATE, 3);
+  mirror.myRace = "Protoss";
+  const rows = [vsZerg, vsTerran, mirror];
+  for (const row of rows) {
+    const sig = row.myPlaySignature || row.opponent.playSignature;
+    sig.build.milestones = [
+      { name: "Pylon", atSec: 20 }, { name: "Gateway", atSec: 45 },
+      { name: "Assimilator", atSec: 55 }, { name: "CyberneticsCore", atSec: 85 },
+      { name: "Nexus", atSec: 105 }, { name: "Adept", atSec: 145 },
+    ];
+    expect(sanitizePlaySignature(sig)).toEqual(sig);
+  }
+  await db.games.insertMany(rows);
+  const races = ["P", "Protoss"];
+  const [entry] = await matcher.community.build(races);
+  const [profile] = await matcher.community.profiles(races, [CANDIDATE]);
+  for (const p of [entry.fingerprint, fromGames(profile.games)]) {
+    expect(p.style.buildGames).toBe(3);
+    for (const race of ["P", "T", "Z"]) expect(p.style.matchups.get(race)?.buildGames).toBe(1);
+  }
+  expect(entry.recent).toHaveLength(3);
+  for (const [i, race] of ["P", "T", "Z"].entries()) {
+    expect(entry.recent[i].style.matchups.get(race)?.buildGames).toBe(1);
+  }
 });
 
 test("a warm lookup reuses unchanged histories and refreshes a new verified copy just once", async () => {
@@ -577,6 +764,36 @@ test("verified same-unit timing can recover a match below the 64 reports without
   const revised = await search();
   expect(revised.candidates[0].pulseId).not.toBe(CANDIDATE);
   expect(revised.candidates.some(c => c.assignmentTimingPriority || c.evidence.assignmentTiming)).toBe(false);
+});
+
+test("timed builds break a mechanics tie across perspectives without rescuing a pace exclusion", async () => {
+  await owned(TARGET, 0);
+  const query = game(TARGET, 1);
+  const match = uploader(OTHER, 2);
+  const rival = game(CANDIDATE, 3);
+  const fast = game("1-S2-1-921012", 4);
+  const steps = names => names.map((name, i) => ({ name, atSec: 20 + i * 30 }));
+  const opening = steps(["Pylon", "Gateway", "Assimilator", "Nexus", "CyberneticsCore"]);
+  match.opponent.race = "Zerg";
+  query.opponent.playSignature.build.milestones = opening;
+  match.myPlaySignature.build.milestones = opening;
+  fast.opponent.playSignature.build.milestones = opening;
+  fast.opponent.playSignature.actions.pace.apm += 200;
+  rival.opponent.playSignature.build.milestones = steps(["Forge", "PhotonCannon", "Stargate", "Oracle"]);
+  await db.games.insertMany([query, match, rival, fast]);
+  const firstPass = await matcher.community.search(["P", "Protoss"], TARGET, []);
+  expect(firstPass.ranks.get(OTHER)).toBe(firstPass.ranks.get(CANDIDATE));
+  expect(firstPass.ranks.has(fast.opponent.pulseId)).toBe(false);
+  const result = await search();
+  expect(result.rankingSignals).toBe(true);
+  expect(result.candidates.map(row => row.pulseId)).toEqual([OTHER, CANDIDATE]);
+  const [winner, second] = result.candidates;
+  expect(winner.rankScore).toBeGreaterThan(second.rankScore);
+  expect(winner.evidence.openingStyle).toMatchObject({ build: 1, facingRaces: ["Z"], targetGames: 1, candidateGames: 1 });
+  expect(second.evidence.openingStyle.build).toBe(0);
+  expect(result.assessment.status).not.toBe("lead");
+  expect(JSON.stringify(result)).not.toMatch(/mechanicsRank|recentRank/);
+  expectNoPrivateRecords(result, [query, match, rival, fast]);
 });
 
 test("a verified late reassignment affects the full search across perspectives, including games outside recent reports", async () => {

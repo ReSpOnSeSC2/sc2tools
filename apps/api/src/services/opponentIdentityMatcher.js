@@ -2,12 +2,13 @@
 
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
-const { layoutReport, paceForGames, incompatiblePace } = require("./opponentRaceFingerprint");
+const { layoutReport, paceForGames, incompatiblePace, APM_GAP_LIMIT } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
+const { openingStyleReport, refineShortlist } = require("./opponentOpeningStyle");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
-const { previousName } = require("./opponentPreviousName");
+const { previousName, otherNames, readable } = require("./opponentPreviousName");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
@@ -51,7 +52,7 @@ const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIn
 /** @typedef {{accountId?: string|null, proId?: string|null, proNickname?: string|null}} CharacterLink */
 
 /**
- * Private replay-behavior identity matcher for unresolved barcode opponents.
+ * Private replay-behavior matcher for barcodes and possible aliases.
  *
  * Scope and privacy
  * -----------------
@@ -116,6 +117,7 @@ class OpponentIdentityMatcherService {
    *   logger?: any,
    *   pulseLinks?: import('./pulseCharacterLinks').PulseCharacterLinkService|null,
    *   pulseLinkDeadlineMs?: number,
+   *   playerIdentities?: Pick<import('./playerIdentities').PlayerIdentitiesService, "resolveMany">|null,
    *   archivedLayout?: Pick<import('./archivedGroupLayout').ArchivedGroupLayout, "compare">|null,
    * }} [opts]
    */
@@ -128,6 +130,7 @@ class OpponentIdentityMatcherService {
     this.now = typeof opts.now === "function" ? opts.now : () => new Date();
     this.logger = opts.logger || null;
     this.pulseLinks = opts.pulseLinks || null;
+    this.playerIdentities = opts.playerIdentities || null;
     this.pulseLinkDeadlineMs = Number.isFinite(opts.pulseLinkDeadlineMs)
       ? Math.max(25, Math.min(1_000, Number(opts.pulseLinkDeadlineMs)))
       : DEFAULT_PULSE_LINK_DEADLINE_MS;
@@ -136,7 +139,7 @@ class OpponentIdentityMatcherService {
   /**
    * @param {string} userId
    * @param {string} pulseId
-   * @param {{limit?: number, live?: LooseRecord|null, layoutFor?: string}} [opts]
+   * @param {{limit?: number, live?: LooseRecord|null, layoutFor?: string, aliases?:boolean}} [opts]
    * @returns {Promise<Record<string, any>|null>}
    */
   async findCandidates(userId, pulseId, opts = {}) {
@@ -144,6 +147,8 @@ class OpponentIdentityMatcherService {
     if (!requestId) return null;
     const limit = clampResultLimit(opts.limit);
     const live = opts.live;
+    const aliases = opts.aliases === true;
+    if (aliases && live !== undefined) return null;
     const cleanPulseId = live === undefined ? requestId : await resolveLiveTarget(this.db.games, live, requestId);
     if (!cleanPulseId) return null;
     const liveCharacter = live && requestId.startsWith("pulse-") ? requestId.slice(6) : null;
@@ -162,10 +167,19 @@ class OpponentIdentityMatcherService {
     if (!targetDoc) return null;
 
     const eligibility = identityEligibility(targetDoc);
+    if (aliases) {
+      eligibility.eligible = Boolean(readable(targetDoc.displayNameSample) && !readableName(targetDoc.revealedName));
+      if (eligibility.eligible && this.playerIdentities) {
+        const [known] = await this.playerIdentities.resolveMany([targetDoc]);
+        if (known?.groupKey) eligibility.eligible = false;
+      }
+    }
     const base = {
       status: "not_eligible",
+      ...(aliases ? { mode: "aliases" } : {}),
       calibrated: false,
       methodologyVersion: METHODOLOGY_VERSION,
+      apmGapLimit: APM_GAP_LIMIT,
       generatedAt: this.now().toISOString(),
       eligibility,
       target: targetSummary(targetDoc, []),
@@ -200,7 +214,11 @@ class OpponentIdentityMatcherService {
     if (liveCharacter) target.livePulseCharacterId = liveCharacter;
     // A previously observed name on this exact character is a separate
     // result. Never add it to gameplay evidence or count it as a prediction.
-    if (this.community) {
+    const seenNames = aliases && this.community
+      ? await otherNames(this.community.db, cleanPulseId, targetDoc.displayNameSample) : [];
+    if (aliases) {
+      target.otherNames = seenNames.slice(0, 5);
+    } else if (this.community) {
       const identity = await previousName(this.community.db, cleanPulseId);
       if (identity) return { ...base, target, status: "linked_identity", identity };
     }
@@ -233,7 +251,7 @@ class OpponentIdentityMatcherService {
         && await this.community.hasLowActivity(raceVariants(targetRace), cleanPulseId).catch(() => false))) {
         return { ...base, target, status: "insufficient_data", insufficiency: {
           code: "insufficient_activity",
-          message: "Too little gameplay was recorded to compare this barcode. Try again after another active game.",
+          message: "Too little gameplay was recorded to compare this opponent. Try again after another active game.",
         } };
       }
       return {
@@ -279,9 +297,15 @@ class OpponentIdentityMatcherService {
     const targetKeys = new Set();
     distinctGames(combined, targetKeys);
     const queryPace = raceSearch?.query ?? paceForGames(combined);
+    const existingNames = aliases ? new Set([target.name, ...seenNames.map(r => r.name)]
+      .map(name => readable(name)?.normalize("NFKC").toLowerCase())) : null;
     for (const [index, { group, database, owned }] of merged.entries()) {
       // Yield between CPU-heavy comparisons on large personal histories.
       if (index && index % 16 === 0) await new Promise((resolve) => setImmediate(resolve));
+      if (existingNames) {
+        const name = readable(group.name)?.normalize("NFKC").toLowerCase();
+        if (!name || existingNames.has(name)) continue;
+      }
       // Personal history and linked aliases must not reintroduce a
       // profile that failed the full-history pace check.
       if (raceSearch && [...group.pulseIds].some(id => raceSearch.paceExcluded.has(id))) continue;
@@ -305,6 +329,8 @@ class OpponentIdentityMatcherService {
         score.recentRank = score.rankScore;
         if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
+        const style = openingStyleReport(raceSearch.query, profile);
+        if (style && !score.shortOpening) score.evidence.openingStyle = style;
         const bonus = raceSearch.bonuses.get(ranked[0]);
         if (bonus && bonus > 0) score.routineBonus = round6(bonus);
         if (raceSearch.timing && raceSearch.timing.profile === profile) {
@@ -351,7 +377,7 @@ class OpponentIdentityMatcherService {
         target: { ...target, ...targetEvidence },
         insufficiency: community?.paceExcluded && !community.compared ? {
           code: "incompatible_apm",
-          message: "No comparable profile remained after checking the 200 APM difference limit.",
+          message: `No comparable profile remained after checking the ${APM_GAP_LIMIT} APM difference limit.`,
         } : !groups.length && !community?.compared ? {
           code: "known_same_race_profiles_missing",
           message: `No readable ${RACE_NAMES[targetRace]} profiles are available in the searched history yet.`,
@@ -364,6 +390,7 @@ class OpponentIdentityMatcherService {
       };
     }
 
+    refineShortlist(scored);
     scored.sort(candidateSort);
     preferRoutine(scored);
     preferAssignmentTiming(scored);
@@ -372,15 +399,28 @@ class OpponentIdentityMatcherService {
       assessment.status = "insufficient";
       assessment.reason = "Only your history was compared. Retry the database search before relying on a lead.";
     }
+    // Assess the full field first. Hiding weak aliases cannot promote the
+    // runner-up or make a contested match look more certain.
+    const visible = aliases ? possibleAliases(scored, limit) : scored.slice(0, limit);
+    if (!visible.length) {
+      if (opts.layoutFor) return null;
+      return {
+        ...base, status: "no_candidates", target: { ...target, ...targetEvidence }, scope,
+        insufficiency: {
+          code: "no_close_alias",
+          message: "No close match with repeated assignments and consistent actions. This check needs at least two opponent games and four candidate games.",
+        },
+      };
+    }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent,
+    const top = visible.map(({ baseRankScore: _base, recentRank: _recent, mechanicsRank: _mechanics,
       routineMatch: _routine, shortOpening: _short, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
     }));
-    const visibleMass = scored.slice(0, limit).reduce(
+    const visibleMass = visible.reduce(
       (sum, candidate) => sum + finiteOr(candidate.likelihood, 0),
       0,
     );
@@ -394,12 +434,14 @@ class OpponentIdentityMatcherService {
     if (opts.layoutFor) {
       if (!this.archivedLayout || !layoutGames || !top.some(p => p.pulseId === opts.layoutFor)) return null;
       const layouts = await this.archivedLayout.compare(combined, layoutGames, RACE_NAMES[targetRace]);
-      return { status: "layout", targetId: cleanPulseId, candidateId: opts.layoutFor, ...compareChanges(layouts) };
+      return { status: "layout", ...(aliases ? { mode: "aliases" } : {}),
+        targetId: cleanPulseId, candidateId: opts.layoutFor, ...compareChanges(layouts) };
     }
 
     return {
       ...base,
       status: "ready",
+      rankingSignals: Boolean(raceSearch),
       archiveLayoutsAvailable: Boolean(this.archivedLayout && !live),
       assessment,
       target: {
@@ -1436,6 +1478,33 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
   return caveats;
 }
 
+const ALIAS_EXCLUSIONS = new Set([
+  "partial_mechanics", "sparse_control_group_events", "sparse_action_events",
+  "legacy_control_group_signature", "legacy_steal_events_reprocess", "conflicting_habits", "inconsistent_behavior",
+]);
+
+/** Only return a consecutive group of close, independently supported matches.
+ * A named search must have the database comparison and repeated membership
+ * of a unit or building type on the same slot, beyond similar recall counts.
+ * @param {LooseRecord[]} scored @param {number} limit */
+function possibleAliases(scored, limit) {
+  const best = scored[0];
+  if (!best || best.shortOpening || best.routinePriority || scored.some(row => row.evidence.assignmentTiming)) return [];
+  const visible = [];
+  for (const row of scored.slice(0, limit)) {
+    const { controlGroups, actions } = row.evidence;
+    if (row.recentRank == null || row.rankScore < 0.60 || best.rankScore - row.rankScore > 0.05
+      || row.patternMatch < 0.80 || row.caveats.some((/** @type {string} */ key) => ALIAS_EXCLUSIONS.has(key))
+      || !controlGroups || !actions || controlGroups.score < 0.75 || actions.score < 0.85
+      || Math.min(controlGroups.targetSamples, actions.targetSamples) < 2
+      || Math.min(controlGroups.candidateSamples, actions.candidateSamples) < 4
+      || !controlGroups.layoutHabits?.rows.some((/** @type {LooseRecord} */ unit) =>
+        unit.slots.some((/** @type {LooseRecord} */ slot) => slot.targetGames >= 2 && slot.candidateGames >= 2))) break;
+    visible.push(row);
+  }
+  return visible;
+}
+
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
   if (candidates.some(row => row.evidence?.assignmentTiming)) {
@@ -1456,11 +1525,11 @@ function assessCandidates(candidates, truncated) {
   if (candidates[0]?.recentRank != null) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;
-    // A shared routine can reorder the search, never manufacture a lead
-    // by itself. Check separation again with all routine bonuses removed.
-    const baseline = best.rankScore - (best.routineBonus || 0);
-    const contested = best.routineBonus > 0 && candidates.slice(1).some(row =>
-      round6(baseline - (row.rankScore - (row.routineBonus || 0))) < (best.confidence === "low" ? 0.07 : 0.05));
+    // Require separation on mechanics before routine and style adjustments.
+    const baseline = (best.mechanicsRank ?? best.rankScore) - (best.routineBonus || 0);
+    const contested = candidates.slice(1).some(row =>
+      round6(baseline - ((row.mechanicsRank ?? row.rankScore) - (row.routineBonus || 0)))
+        < (best.confidence === "low" ? 0.07 : 0.05));
     // Full-history similarity determines rank. A lead additionally needs
     // independent agreement from the recent-game evidence checks.
     /** @type {LooseRecord[]} */

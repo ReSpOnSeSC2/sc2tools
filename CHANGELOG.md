@@ -13,6 +13,14 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Open an unresolved named opponent and select **Possible aliases** to
+  compare their gameplay with same-race profiles. The dossier separates
+  names recorded on that character from close matches on other characters.
+  The check runs on demand and never links accounts or changes Live.
+- The database search now ranks mechanics first, then compares close
+  candidates by opening build order and timing against the same race,
+  play style after two minutes, command choices and hotkey preset.
+  The dossier shows these similarities and the matchup sample counts.
 - Profiles with a median speed difference of at least 200 APM are
   excluded before ranking when both sides have comparable measurements
   from at least two minutes of play. The search reports the exclusion count.
@@ -41,7 +49,8 @@ corresponding GitHub Release.
   when recorded. A custom preset does not reveal individual key bindings.
 - Scouting leads require agreement between full-history and recent
   gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
-  found 32 first-place matches in 42 known barcodes. Results remain tentative.
+  found 35 first-place matches and 37 top-five matches in 41 ranked
+  barcodes. One additional case had too little activity to rank.
 - For a single short game with a verified opening, compare the first
   actions and camera timing. This additional evidence can change the
   candidate list but cannot trigger a live lead.

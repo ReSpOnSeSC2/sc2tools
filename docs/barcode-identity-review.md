@@ -7,6 +7,34 @@ characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
 A suggestion never creates an account link.
 
+## Possible aliases on named opponents
+
+On a named opponent without a revealed or approved identity, choose
+**Possible aliases**. **Also seen on this character** shows up to five
+other readable names with distinct replay counts from that exact character.
+Conflicting copies are discarded. Current and recorded names are excluded
+from suggestions. **Compare replay evidence** opens the gameplay comparison.
+It does not change the opponent's name or mark anyone as a smurf.
+
+The named search uses the same two passes and 200 APM rule as barcode
+matching. It applies an additional display filter after scoring the field.
+Both control groups and actions need at least two opponent games and four
+candidate games. At least one unit or building type must share the same
+slot in two or more games per side. Minimum scores are 0.60 for the full
+ranking, 0.80 for pattern match, 0.75 for groups and 0.85 for actions.
+These are experimental similarity thresholds. Sparse or conflicting
+evidence, incomplete mechanics, a short opening alone or an override from
+assignment timing or a routine cannot qualify. The list starts with the
+top result and stops at the first failure or a gap over 0.05 from the top.
+If the winner fails, the comparison returns no suggestions. Other candidates
+still count when assessing ambiguity.
+
+The dossier requests `identity-candidates?aliases=1` only on demand. It
+requires the caller's own opponent record and checks the full database.
+The same mode is required to inspect archived group changes for a visible
+candidate. Neither endpoint accepts live alias searches. No desktop update,
+new replay upload or full library re-sync is required.
+
 ## Using the product
 
 Open **Opponents**, select an unrevealed barcode and choose **Compare barcode
@@ -107,6 +135,39 @@ An ambiguous name alone cannot identify an account.
   notes, contributor identities and private dossier corrections.
 
 ## How the scorer decides
+
+### Mechanics first, then builds and play style
+
+The first pass uses opening assignments and changes in group membership,
+camera bookmarks and movement, targeting, action rhythm, APM, selections
+per minute and screen jumps per minute. The database selects up to 64
+characters for detailed comparison. After combining them with available
+personal history, the second pass compares only players whose original
+ranking scores are within two points of each other on a 100-point scale.
+It cannot bring back an excluded player.
+
+- **Opening build** compares games against the same opposing race. In
+  the first six minutes it uses up to 18 milestones, with at least four
+  timed steps. The first and second Gateway are different steps. Timing
+  contributes 65% and consecutive step pairs contribute 35%. A shared
+  matchup's weight is the geometric mean of its two game counts.
+- **Play style** compares how players divide their actions among commands,
+  selections, camera moves and control groups. Compare minutes 2–5 and
+  5–10 separately. Each shared phase needs 30 seconds and 30 actions per
+  observation. Histograms of the four shares preserve game-to-game variation.
+- **Command mix** compares the relative use of recorded abilities across
+  games, with square-root weighting to limit repeated commands. Builds,
+  phase shares and command mix require at least two minutes of action
+  tracking. **Hotkey preset** compares recorded categories where available.
+  Two custom presets may have entirely different physical bindings.
+
+For each signal, subtract the mean among nearby players with that measurement.
+The weights on a 100-point scale are 10 for play style, 2 for builds and
+1 each for commands and presets. Cap the combined adjustment at one point
+up or down. Missing, solitary or uniform measurements have no effect.
+Short-opening searches skip this pass. A Live lead still requires separation
+on the original mechanics and agreement with recent evidence. The displayed
+similarities describe individual signals, not identity probabilities.
 
 ### Timing across different control groups
 
@@ -290,7 +351,81 @@ are required.
 
 ## What the real-game tests found
 
-### Version 8, assignment timing
+### Version 8, two-pass search at 200 APM
+
+The local MongoDB test used 13,873 replays and the same 42 linked cases
+for both versions. The separate-account run withheld readable games on
+the barcode character, used different accounts for the reference and
+graded with roster links after scoring. One nearly idle case supplied too
+little activity for a ranking. The 25 never-named characters are a subset
+of the 41 ranked cases. Public roster links may be disputed.
+
+| Test | Mechanics first | Two passes first | Mechanics top five | Two passes top five |
+| --- | ---: | ---: | ---: | ---: |
+| Separate accounts | 33/41 | 35/41 (85.4%) | 37/41 | 37/41 (90.2%) |
+| Never named in this library | 19/25 | 21/25 (84%) | 23/25 | 23/25 (92%) |
+| Full library after 7 direct name results | 27/35 | 29/35 (82.9%) | 32/35 | 32/35 (91.4%) |
+| Masked non-barcode accounts | 62/75 | 62/75 (82.7%) | 69/75 | 69/75 (92%) |
+| Exact character after a name change | 61/133 | 61/133 (45.9%) | 113/133 | 113/133 (85%) |
+
+The separate-account search screened 48,677 candidate comparisons, excluded
+3,558 on pace and ranked 45,119. Across all 42 attempts it found 35 first
+and 37 in the top five. Only three qualified for a Live lead. Two agreed
+with the roster. The full-library search screened 43,439 comparisons and
+ranked 40,375. It counted any linked character for the same player as a hit.
+The seven direct results are actual names on a character, scored separately
+from the gameplay ranking. Games can postdate the barcode replay.
+
+With the same second pass, a 100 APM cutoff found 34/41 first and 36/41
+top five. It eliminated a matching four-step Zerg opening with a 102.5
+APM gap and an unrelated-looking Protoss reference with a 105 APM gap.
+At 200 APM they ranked first and 996th respectively. Removing the cutoff
+entirely also found 35 first and 37 top five. The masked controls still
+lost one linked reference to the 200 APM cutoff.
+
+In the 100 APM trials, comparing later action shares accounted for the
+two first-place gains. Build order alone did not improve first-place
+retrieval. A wider adjustment lost one first-place match in the 75 masked
+controls. Restricting refinement to near ties preserved both gains and
+removed that loss. The last two tests used anonymized gameplay with no
+query replay shared with the references. The exact-character test requires
+the very same character even when the player has other accounts. It
+includes 15 characters from the 42-case sample. These retrospective
+checks informed development. They cannot establish 95% reliability on
+new players or on a different database.
+
+### Version 8, median APM cutoff before the second pass
+
+The current cutoff is **200 APM**, inclusive in both directions. A gap
+of 199.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
+Earlier v8 responses without this field used 200. The cutoff requires
+two minutes of tracked play. An active short game can still contribute
+to the fingerprint. The previous-name check is independent of pace.
+
+The same 13,873 local replays and 42 roster-linked cases were tested at
+three cutoffs. Each cell counts the first linked character in the ranking.
+Excluding a linked character does not remove a test case from the sample.
+
+| APM gap | Full history, first | Full history, top five | Separate accounts, first | Separate accounts, top five |
+| --- | ---: | ---: | ---: | ---: |
+| 200 | 27/35 | 32/35 | 33/41 | 37/41 |
+| 100 | 27/35 | 32/35 | 32/41 | 36/41 |
+| 85 | 26/35 | 31/35 | 29/41 | 33/41 |
+
+With full history, seven characters returned a previous name directly.
+At 85 APM, the service ruled out 17,775 of 43,439 comparisons and ranked
+25,664. Among the 25 characters with no readable name in the library,
+18 ranked first and 22 reached the top five. One linked reference dropped
+from first place when the threshold moved from 100 to 85. Its two games
+had 344 and 365 APM against 261 on the barcode. All three games lasted
+over 11 minutes. The stricter cutoff reduced retrieval on this sample.
+
+The separate-account test withheld readable games on the same character
+and restricted the reference accounts. It skipped one nearly idle case.
+Public roster links are grading labels and can be disputed. These are
+retrospective tests on the same players, not independent estimates.
+
+### Version 8, assignment timing at the original 200 APM cutoff
 
 The same 42-player local evaluation returned 41 rankings and one
 insufficient-activity result. Among the 41, 33 ranked first (80.5%)

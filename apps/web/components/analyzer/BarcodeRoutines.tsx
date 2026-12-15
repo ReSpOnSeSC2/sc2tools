@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
 import type { BarcodeRoutine } from "./OpponentIdentityCandidates.types";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatGroupTime, formatUnitType } from "./opponentFingerprintMetrics";
 import styles from "./OpponentFingerprintComparison.module.css";
 
@@ -46,6 +47,7 @@ function RoutineSteps({ kind, steps, cameras, opening }: BarcodeRoutine) {
 }
 
 function Routine({ routine }: { routine: BarcodeRoutine }) {
+  const { label: targetLabel } = useFingerprintSubject();
   const { kind, cameras, profiles, compared } = routine;
   const title = useId();
   const label = kind === "switch" && routine.opening?.length ? titles.opening : titles[kind];
@@ -86,7 +88,7 @@ function Routine({ routine }: { routine: BarcodeRoutine }) {
               <tr key={side}>
                 <th scope="row" className="pt-1 text-left">
                   {side === "target"
-                    ? <span className="text-accent-cyan">Barcode</span>
+                    ? <span className="text-accent-cyan">{targetLabel}</span>
                     : <span className="text-editorial">Candidate</span>}
                 </th>
                 {samples ? <>
@@ -108,16 +110,17 @@ function Routine({ routine }: { routine: BarcodeRoutine }) {
 
 /** Keep the barcode's order, including routines absent from this candidate's games. */
 export function BarcodeRoutines({ routines, bonus }: { routines: BarcodeRoutine[]; bonus?: number }) {
+  const { label } = useFingerprintSubject();
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const measured = routines.filter(row => row.candidate.samples);
   const shared = measured.filter(row => row.candidate.games).length;
   if (!routines.length && !bonus) return null;
   return (
-    <section aria-label="Barcode routines" className="mt-4 min-w-0 space-y-3 border-t border-border pt-4 text-caption tabular-nums [overflow-wrap:anywhere]">
+    <section aria-label={`${label} routines`} className="mt-4 min-w-0 space-y-3 border-t border-border pt-4 text-caption tabular-nums [overflow-wrap:anywhere]">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <h5 className="font-semibold text-text">Barcode routines</h5>
+          <h5 className="font-semibold text-text">{label} routines</h5>
           {bonus != null ? (
             <p className="text-micro text-text-muted">
               Full-history bonus{" "}

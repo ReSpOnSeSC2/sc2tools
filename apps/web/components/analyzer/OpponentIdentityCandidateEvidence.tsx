@@ -3,6 +3,8 @@ import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 
 import { Badge, SegmentedControl } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
+import { coerceRace } from "@/lib/race";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
 import type {
   BuildOrderMatchEvidence,
@@ -12,6 +14,45 @@ import type {
   ControlGroupOpeningStep,
   IdentityCandidate,
 } from "./OpponentIdentityCandidates";
+
+export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["evidence"]["openingStyle"]> }) {
+  const { subject } = useFingerprintSubject();
+  const { build, style, commandMix, preset, targetGames, candidateGames, facingRaces } = data;
+  const gameCount = (value: number | undefined, side: string) => {
+    const count = finiteCount(value);
+    return count ? `${formatNumber(count)} ${side} game${count === 1 ? "" : "s"}` : null;
+  };
+  const validScore = (score?: number) => typeof score === "number" && score >= 0 && score <= 1;
+  const hasBuild = validScore(build) && [targetGames, candidateGames].every(count => count == null || finiteCount(count) > 0);
+  const scores = [
+    ["Opening build", hasBuild ? build : undefined],
+    ["Play style", style],
+    ["Command mix", commandMix],
+    ["Hotkey preset", preset],
+  ] as const;
+  const measured = scores.filter(([, score]) => validScore(score));
+  if (!measured.length) return null;
+
+  const races = [...new Set(facingRaces)].filter(code => ["P", "T", "Z"].includes(code));
+  const details = [
+    races.length ? `vs ${races.map(code => coerceRace(code)).join(", ")}` : null,
+    gameCount(targetGames, subject),
+    gameCount(candidateGames, "candidate"),
+  ].filter(Boolean);
+  return (
+    <section aria-label="Shortlist similarities" className="mt-3 border-t border-line pt-2 text-micro text-text-muted">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <strong className="text-text">Shortlist similarities</strong>
+        {measured.map(([label, score]) => (
+          <span key={label}>{label} <strong className="tabular-nums text-text">{formatPercent(score)}</strong></span>
+        ))}
+      </div>
+      {hasBuild && details.length ? (
+        <p className="mt-1">Timed builds {details.join(" · ")}</p>
+      ) : null}
+    </section>
+  );
+}
 
 /** Expandable, evidence-by-evidence explanation for one identity lead. */
 export function CandidateEvidenceDetails({
@@ -26,6 +67,7 @@ export function CandidateEvidenceDetails({
   showReplayActions?: boolean;
 }) {
   const build = candidate.evidence.buildOrders;
+  const { subject } = useFingerprintSubject();
   const control = candidate.evidence.controlGroups;
   const actions = candidate.evidence.actions;
   const databaseOnly = candidate.source === "community";
@@ -48,14 +90,14 @@ export function CandidateEvidenceDetails({
         ]}
       />
       <p className="my-3 text-micro leading-relaxed text-text-muted">
-        Target is the barcode. Candidate is {candidate.name || "the selected opponent"}.
+        Target is the {subject}. Candidate is {candidate.name || "the selected opponent"}.
         Logical groups and game actions come from the replay. Physical keystrokes,
         keyboard layout, and custom key bindings are not recorded.
       </p>
       {pooled ? (
         <p className="my-3 rounded-lg bg-bg-elevated p-3 text-micro leading-relaxed text-text-muted">
           <strong className="text-text">Replay database contribution</strong>
-          {" · "}{finiteCount(databaseTargetGames)} of {finiteCount(candidate.sample.targetGames)} barcode games
+          {" · "}{finiteCount(databaseTargetGames)} of {finiteCount(candidate.sample.targetGames)} {subject} games
           {" · "}{finiteCount(candidate.sample.databaseGames ?? (databaseOnly ? candidate.sample.candidateGames : 0))} of {finiteCount(candidate.sample.candidateGames)} candidate games.
           {" "}Pooled comparisons omit individual replay examples and uploader information.
         </p>
@@ -195,11 +237,12 @@ function SlotComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | n
         of recalls in games with recall data. Commands show the most common decoded
         actions within two seconds of recalling that group.
       </p>
-      <div className="mt-2 rounded-lg border border-border">
-        <table className="w-full table-fixed text-left text-micro [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+      <EvidenceTableScroll label="Group recall comparison">
+        <table className="w-full min-w-[13rem] table-fixed text-left text-micro [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1">
           <caption className="border-b border-border bg-bg-elevated px-3 py-2 text-left font-semibold text-text">
             Control-group recalls and follow-up commands
           </caption>
+          <colgroup><col className="w-[22%]" /><col /><col /></colgroup>
           <ComparisonHead label="Group" />
           <tbody className="divide-y divide-border">
             {evidence.slotHabits.slice(0, 10).map(slot => (
@@ -211,7 +254,7 @@ function SlotComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | n
             ))}
           </tbody>
         </table>
-      </div>
+      </EvidenceTableScroll>
     </div>
   );
 }
@@ -517,7 +560,7 @@ function DimensionComparison({
         <caption className="border-b border-border bg-bg-elevated/30 px-3 py-2 text-left font-semibold text-text">
           {title}
         </caption>
-        <thead className="border-b border-border text-text-dim">
+        <thead className="whitespace-nowrap border-b border-border text-text-dim">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">Measurement</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">Target</th>
@@ -537,7 +580,7 @@ function DimensionComparison({
               <td className="px-3 py-2 text-right align-top tabular-nums text-text-muted">
                 <DimensionValue value={dimension.candidateValue} unit={dimension.unit} samples={dimension.candidateSamples} />
               </td>
-              <td className="px-3 py-2 text-right align-top font-semibold tabular-nums text-accent-cyan">
+              <td className="whitespace-nowrap px-3 py-2 text-right align-top font-semibold tabular-nums text-accent-cyan">
                 {typeof dimension.score === "number" && Number.isFinite(dimension.score)
                   ? formatPercent(dimension.score)
                   : <span className="font-normal text-text-dim">Unavailable</span>}

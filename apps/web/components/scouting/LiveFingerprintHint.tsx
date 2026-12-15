@@ -81,7 +81,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
       keepPreviousData: false, revalidateOnFocus: false, revalidateOnReconnect: false,
       refreshInterval: 0, dedupingInterval: 30_000, shouldRetryOnError: false,
     }, { timeoutMs: 15_000 });
-  if (isPreviousData || data?.status === "not_eligible") return null;
+  if (isPreviousData || data?.mode === "aliases" || data?.status === "not_eligible") return null;
   if (data && (!isToon(data.target?.pulseId) || (expectedToon && data.target.pulseId !== expectedToon)
     || (cid && data.target.livePulseCharacterId !== cid) || data.eligibility?.eligible !== true
     || data.eligibility.isBarcode !== true)) return null;

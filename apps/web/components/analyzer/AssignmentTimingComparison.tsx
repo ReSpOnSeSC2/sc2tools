@@ -1,5 +1,6 @@
 import { formatNumber } from "@/lib/i18n/format";
 import type { AssignmentTiming } from "./OpponentIdentityCandidates.types";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatUnitType } from "./opponentFingerprintMetrics";
 import styles from "./OpponentFingerprintComparison.module.css";
 
@@ -15,12 +16,12 @@ function cameraDifference(a: number[], b: number[]) {
   return `Only camera save ${index + 1} differs (slot ${a[index]} vs ${b[index]}).`;
 }
 
-function Example({ side, data }: { side: "Barcode" | "Candidate"; data: AssignmentTiming["target"] }) {
+function Example({ side, data }: { side: "Barcode" | "Opponent" | "Candidate"; data: AssignmentTiming["target"] }) {
   const { games, slots, gapsMs, cameraOrder } = data;
   return (
     <div role="group" aria-label={side} className="space-y-2 rounded-lg bg-bg-elevated p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <h6 className={side === "Barcode" ? "text-accent-cyan" : "text-editorial"}>{side}</h6>
+        <h6 className={side === "Candidate" ? "text-editorial" : "text-accent-cyan"}>{side}</h6>
         <span className="text-micro text-text-muted">
           {formatNumber(games)} matching {games === 1 ? "game" : "games"}
         </span>
@@ -54,6 +55,7 @@ function Example({ side, data }: { side: "Barcode" | "Candidate"; data: Assignme
 /** Show one observed sequence per side. The counts describe matching games, never averaged gaps. */
 export function AssignmentTimingComparison({ timing, promoted }: { timing: AssignmentTiming; promoted?: boolean }) {
   const { target, candidate, unitType, profiles, compared } = timing;
+  const { aliases, label } = useFingerprintSubject();
   return (
     <section aria-label="Opening assignment timing"
       className="mt-4 min-w-0 space-y-2 border-t border-border pt-4 text-caption tabular-nums [overflow-wrap:anywhere]">
@@ -65,7 +67,7 @@ export function AssignmentTimingComparison({ timing, promoted }: { timing: Assig
         measured same-race {compared === 1 ? "profile" : "profiles"}. Each example comes from one game.
       </p>
       <div className={styles.assignmentExamples}>
-        <Example side="Barcode" data={target} />
+        <Example side={label} data={target} />
         <Example side="Candidate" data={candidate} />
       </div>
       <p className="text-micro font-semibold leading-relaxed">
@@ -75,7 +77,7 @@ export function AssignmentTimingComparison({ timing, promoted }: { timing: Assig
       </p>
       <p className="border-l-2 border-warning pl-2 text-micro leading-relaxed text-text-muted">
         {promoted ? "The pattern score stays the same. " : ""}
-        The player’s identity remains uncertain. Live withholds a lead.
+        The player’s identity remains uncertain.{aliases ? "" : " Live withholds a lead."}
       </p>
     </section>
   );

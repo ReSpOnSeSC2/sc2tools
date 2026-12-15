@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui";
 import type { OpponentRetryPulseResp } from "./OpponentDiagnosticsPanel";
 const Submission = dynamic(() => import("./OpponentIdentitySubmission").then(module => module.OpponentIdentitySubmission));
 const Candidates = dynamic(() => import("./OpponentIdentityCandidates").then(module => module.OpponentIdentityCandidates), {
@@ -8,8 +9,9 @@ const Candidates = dynamic(() => import("./OpponentIdentityCandidates").then(mod
 });
 const Diagnostics = dynamic(() => import("./OpponentDiagnosticsPanel").then(module => module.OpponentDiagnosticsPanel));
 
-export function DossierIdentitySection({ pulseId, open, onOpenChange, diagnosticsOpen, submission, candidates, race, onChanged, onRetried }: {
+export function DossierIdentitySection({ pulseId, open, onOpenChange, diagnosticsOpen, submission, candidates, aliases, race, onChanged, onRetried }: {
   pulseId: string; open: boolean; onOpenChange: (open: boolean) => void; diagnosticsOpen: boolean; submission: boolean; candidates: boolean; race?: string;
+  aliases?: { requested: boolean; request: () => void };
   onChanged: () => void; onRetried: (response: OpponentRetryPulseResp) => Promise<void>;
 }) {
   const section = useRef<HTMLElement>(null);
@@ -42,8 +44,15 @@ export function DossierIdentitySection({ pulseId, open, onOpenChange, diagnostic
         </summary>
         {open ? (
           <div className="mt-2 space-y-5">
-            {candidates ? <Candidates pulseId={pulseId} enabled race={race} /> : null}
-            {submission ? <Submission pulseId={pulseId} onChanged={onChanged} /> : null}
+            {aliases ? aliases.requested ? (
+              <Candidates key={pulseId} pulseId={pulseId} enabled aliases race={race} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 text-caption text-text-muted">
+                <Button variant="secondary" onClick={aliases.request}>Check possible aliases</Button>
+                <p>Compare same-race replay habits. This search never links accounts.</p>
+              </div>
+            ) : candidates ? <Candidates pulseId={pulseId} enabled race={race} /> : null}
+            {submission && !aliases ? <Submission pulseId={pulseId} onChanged={onChanged} /> : null}
             {diagnosticsOpen ? (
               <Diagnostics
                 diagnosticsPath={`/v1/opponents/${encodeURIComponent(pulseId)}/diagnostics`}

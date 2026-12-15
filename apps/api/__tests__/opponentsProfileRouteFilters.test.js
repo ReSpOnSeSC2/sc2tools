@@ -73,6 +73,15 @@ describe("GET /opponents/:pulseId/identity-layout", () => {
     expect(findCandidates).toHaveBeenCalledWith("owner", "barcode/target", { layoutFor: "1-S2-1-123" });
   });
 
+  test("passes explicit alias mode when rechecking a selected layout and rejects live alias requests", async () => {
+    const findCandidates = jest.fn(async () => payload);
+    const app = layoutRoute(findCandidates);
+    await get(app, url + "&aliases=1&userId=other").expect(200, payload);
+    expect(findCandidates).toHaveBeenCalledWith("owner", "barcode/target", { layoutFor: "1-S2-1-123", aliases: true });
+    await get(app, url + "&aliases=1&live=1").expect(400);
+    expect(findCandidates).toHaveBeenCalledTimes(1);
+  });
+
   test.each(["", "?candidate=", "?candidate=%20", "?candidate=%20abc", "?candidate=a&candidate=b",
     "?candidate=" + "a".repeat(129)])("rejects invalid candidates before matching (%s)", async query => {
     const match = jest.fn();
@@ -107,32 +116,24 @@ describe("GET /opponents/:pulseId/identity-layout", () => {
   });
 });
 
-describe("GET /opponents/:pulseId/identity-candidates", () => {
-  function makeRoute(findCandidates, liveGameBroker) {
-    const auth = (req, _res, next) => {
-      req.auth = { userId: "identity-owner" };
-      next();
-    };
-    const app = express();
-    app.use(buildOpponentsRouter({
-      opponents: {},
-      identityMatcher: { findCandidates },
-      liveGameBroker,
-      auth,
-    }));
-    return app;
-  }
+function candidateRoute(findCandidates, liveGameBroker) {
+  const auth = (req, _res, next) => {
+    req.auth = { userId: "identity-owner" };
+    next();
+  };
+  const app = express();
+  app.use(buildOpponentsRouter({
+    opponents: {}, auth, liveGameBroker, identityMatcher: findCandidates ? { findCandidates } : undefined,
+  }));
+  return app;
+}
 
+describe("GET /opponents/:pulseId/identity-candidates", () => {
   test("passes only the authenticated owner and marks results private", async () => {
-    const payload = {
-      status: "ready",
-      candidates: [],
-      unknownLikelihood: 1,
-      otherLikelihood: 0,
-    };
+    const payload = { status: "ready", candidates: [], unknownLikelihood: 1, otherLikelihood: 0 };
     const findCandidates = jest.fn(async () => payload);
 
-    const res = await request(makeRoute(findCandidates)).get(
+    const res = await request(candidateRoute(findCandidates)).get(
       "/opponents/barcode%2Ftarget/identity-candidates?limit=99",
     );
 
@@ -146,9 +147,21 @@ describe("GET /opponents/:pulseId/identity-candidates", () => {
     );
   });
 
+  test("uses the authenticated owner for explicit alias searches and rejects live alias searches", async () => {
+    const payload = { status: "ready", mode: "aliases", candidates: [] };
+    const findCandidates = jest.fn(async () => payload);
+    const app = candidateRoute(findCandidates);
+    const url = "/opponents/named%2Ftarget/identity-candidates?aliases=1&limit=3&userId=other";
+    const res = await request(app).get(url).expect(200, payload);
+    expect(res.headers["cache-control"]).toBe("private, no-store");
+    expect(findCandidates).toHaveBeenCalledWith("identity-owner", "named/target", { limit: 3, aliases: true });
+    await request(app).get(url + "&live=1").expect(400);
+    expect(findCandidates).toHaveBeenCalledTimes(1);
+  });
+
   test("returns 404 without leaking a non-owned profile", async () => {
     const findCandidates = jest.fn(async () => null);
-    const res = await request(makeRoute(findCandidates)).get(
+    const res = await request(candidateRoute(findCandidates)).get(
       "/opponents/not-mine/identity-candidates",
     );
 
@@ -161,7 +174,7 @@ describe("GET /opponents/:pulseId/identity-candidates", () => {
     const latest = jest.fn(() => game);
     const findCandidates = jest.fn(async () => ({ status: "ready" }));
     const isTrustedDeviceGame = jest.fn((owner, key) => latest(owner)?.gameKey === key);
-    const app = makeRoute(findCandidates, { latest, isTrustedDeviceGame });
+    const app = candidateRoute(findCandidates, { latest, isTrustedDeviceGame });
     const path = "/opponents/1-S2-1-1234/identity-candidates?live=1&userId=someone&race=Z";
     expect((await request(app).get(path)).status).toBe(200);
     expect(latest).toHaveBeenCalledWith("identity-owner");
@@ -175,16 +188,7 @@ describe("GET /opponents/:pulseId/identity-candidates", () => {
   });
 
   test("fails closed when the matcher is not wired", async () => {
-    const auth = (req, _res, next) => {
-      req.auth = { userId: "identity-owner" };
-      next();
-    };
-    const app = express();
-    app.use(buildOpponentsRouter({ opponents: {}, auth }));
-
-    const res = await request(app).get(
-      "/opponents/target/identity-candidates",
-    );
+    const res = await request(candidateRoute()).get("/opponents/target/identity-candidates");
 
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ error: { code: "feature_unavailable" } });

@@ -4,6 +4,7 @@ import { Select } from "@/components/ui/Select";
 import { formatMeasuredShare } from "./opponentFingerprintMetrics";
 import type { BehaviorMatchDimension, IdentityCandidate } from "./OpponentIdentityCandidates.types";
 import { ControlGroupLayout } from "./ControlGroupLayout";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { BarcodeRoutines } from "./BarcodeRoutines";
 import { AssignmentTimingComparison } from "./AssignmentTimingComparison";
 import styles from "./OpponentFingerprintComparison.module.css";
@@ -24,6 +25,7 @@ function hotkeyRows({ evidence: { hotkeyProfiles } }: IdentityCandidate) {
 }
 
 function HotkeyPresets({ rows }: { rows: ReturnType<typeof hotkeyRows> }) {
+  const { label } = useFingerprintSubject();
   const target = rows.reduce((sum, row) => sum + row.target, 0);
   const candidate = rows.reduce((sum, row) => sum + row.candidate, 0);
   return (
@@ -39,7 +41,7 @@ function HotkeyPresets({ rows }: { rows: ReturnType<typeof hotkeyRows> }) {
           <tr className="align-top">
             <th scope="col" className="pb-2 text-left text-text-muted">Preset</th>
             <th scope="col" className="pb-2 pl-1 text-accent-cyan">
-              Barcode{target ? <SampleCount count={target} /> : null}
+              {label}{target ? <SampleCount count={target} /> : null}
             </th>
             <th scope="col" className="pb-2 pl-1 text-editorial">
               Candidate{candidate ? <SampleCount count={candidate} /> : null}
@@ -102,6 +104,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
   candidates: IdentityCandidate[]; archiveTarget?: string | null; wholeHistory?: boolean;
 }) {
   const [selected, setSelected] = useState("");
+  const { label, subject } = useFingerprintSubject();
   const profiles = candidates.map(player => ({
     player,
     metrics: measurementsFor(player),
@@ -128,7 +131,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
         {profiles.length > 1 ? (
           <div className={`${styles.chooser} min-w-0`}>
             <Select
-              aria-label="Compare barcode with"
+              aria-label={`Compare ${subject} with`}
               className="min-h-11 truncate"
               value={player.pulseId}
               onChange={event => setSelected(event.target.value)}
@@ -144,7 +147,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption font-semibold" aria-live="polite">
         <span className="inline-flex items-center gap-1.5 text-accent-cyan">
-          <span className="h-3 w-3 rounded-sm bg-accent-cyan" aria-hidden />Barcode
+          <span className="h-3 w-3 rounded-sm bg-accent-cyan" aria-hidden />{label}
         </span>
         <span className="inline-flex min-w-0 items-center gap-1.5 text-editorial">
           <span className="h-3 w-3 flex-none rounded-full bg-editorial" aria-hidden />
@@ -189,7 +192,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
             ) : cameras.length ? (
               <p className="rounded-lg border border-dashed border-border p-3 text-micro text-text-muted">
                 No camera hotkey saves in the available recordings.
-                {cameras[0].barcode === null ? " Barcode camera data unavailable." : ""}
+                {cameras[0].barcode === null ? ` ${label} camera data unavailable.` : ""}
                 {cameras[0].candidate === null ? " Candidate camera data unavailable." : ""}
               </p>
             ) : null}
@@ -237,6 +240,7 @@ function SampleCount({ count }: { count: number }) {
 }
 
 function MeasurementTable({ metrics }: { metrics: Metric[] }) {
+  const { label } = useFingerprintSubject();
   const target = sharedSamples(metrics, "targetSamples");
   const candidate = sharedSamples(metrics, "candidateSamples");
   const wholeGame = metrics.filter(({ measurement: { key } }) => key === "apm" || key === "spm");
@@ -250,7 +254,7 @@ function MeasurementTable({ metrics }: { metrics: Metric[] }) {
           <tr className="align-top">
             <th scope="col" className="pb-2 text-left text-text-muted">Median per game</th>
             <th scope="col" className="pb-2 pl-1 text-accent-cyan">
-              Barcode{target ? <SampleCount count={target} /> : null}
+              {label}{target ? <SampleCount count={target} /> : null}
             </th>
             <th scope="col" className="pb-2 pl-1 text-editorial">
               Candidate{candidate ? <SampleCount count={candidate} /> : null}
@@ -320,6 +324,7 @@ function SlotChart({ title, slots, samples }: {
   samples?: Pick<BehaviorMatchDimension, "targetSamples" | "candidateSamples">;
 }) {
   const half = slots.length / 2;
+  const { subject } = useFingerprintSubject();
   return (
     <div className={styles.chart} role="group" aria-label={title}>
       <h5 className="text-caption font-semibold text-text">
@@ -327,7 +332,7 @@ function SlotChart({ title, slots, samples }: {
       </h5>
       {samples ? (
         <p className="mt-1 text-micro leading-relaxed text-text-muted">
-          {samples.targetSamples} barcode {samples.targetSamples === 1 ? "game" : "games"} ·{" "}
+          {samples.targetSamples} {subject} {samples.targetSamples === 1 ? "game" : "games"} ·{" "}
           {samples.candidateSamples} candidate {samples.candidateSamples === 1 ? "game" : "games"}
         </p>
       ) : null}
@@ -340,6 +345,7 @@ function SlotChart({ title, slots, samples }: {
 }
 
 function SlotTable({ title, slots, start }: { title: string; slots: Slot[]; start: number }) {
+  const { label } = useFingerprintSubject();
   return (
     <table className="w-full table-fixed text-center text-micro tabular-nums">
       <caption className="sr-only">{title} · percent by slot {start}–{start + slots.length - 1}</caption>
@@ -361,7 +367,7 @@ function SlotTable({ title, slots, start }: { title: string; slots: Slot[]; star
         {(["barcode", "candidate"] as const).map(side => (
           <tr key={side} className={side === "barcode" ? "text-accent-cyan" : "text-editorial"}>
             <th scope="row" className={`${styles.player} text-left`}>
-              <span>{side === "barcode" ? "Barcode" : "Candidate"}</span>
+              <span>{side === "barcode" ? label : "Candidate"}</span>
             </th>
             {slots.map((slot, index) => (
               <td key={index} className="py-0.5 font-semibold">
