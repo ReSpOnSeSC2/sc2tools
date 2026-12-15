@@ -15,6 +15,8 @@ const { DEFAULTS, COLLECTIONS } = api("./src/config/constants");
 const { STATS_GAME_MATCH } = api("./src/util/gameVisibility");
 const { sanitizePlaySignature } = api("./src/validation/playSignature");
 const { isBarcodeLikeName } = api("./src/services/opponentIdentityMatcher");
+const { currentFullGroupLayout } = api("./src/services/archivedGroupLayout");
+const { layoutEvidence } = api("./src/services/opponentGroupChanges");
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const toon = (value) => typeof value === "string" && /^[1-9]\d{0,4}-S2-[1-9]\d{0,4}-[1-9]\d{0,19}$/.test(value) ? value : null;
@@ -64,12 +66,18 @@ function captureRole(side, role) {
   side.barcode = role;
 }
 
-function selectCopy(side, signature) {
-  // Strongest available version and coverage, independent of model scores.
-  const rank = 100 * signature.version + 10 * ["controlGroups", "camera", "build", "actions"]
+function verifiedTimeline({ layout, handle, race }, archived) {
+  if (!currentFullGroupLayout(layout, archived, handle, race)) return undefined;
+  // Keep the verification metadata and any unknown fields out of both files.
+  return layoutEvidence(layout, true);
+}
+
+function selectCopy(side, signature, timeline) {
+  // Match the live preference for a verified timeline, then signature coverage.
+  const rank = (timeline ? 1000 : 0) + 100 * signature.version + 10 * ["controlGroups", "camera", "build", "actions"]
     .filter((key) => signature[key]).length + ["flow", "rapidIntervals", "pace", "targeting"]
-    .filter((key) => signature.actions?.[key]).length;
-  const tie = sha(JSON.stringify(signature));
+    .filter((key) => signature.actions?.[key]).length + (timeline && !timeline.truncated ? 0.5 : 0);
+  const tie = sha(JSON.stringify({ signature, timeline }));
   if (side.rank > rank || (side.rank === rank && side.tie <= tie)) return false;
   side.rank = rank;
   side.tie = tie;
@@ -87,9 +95,9 @@ async function scan(db, stage, counts) {
     $or: [{ "myPlaySignature.version": { $in: [1, 2, 3] } }, { "opponent.playSignature.version": { $in: [1, 2, 3] } }],
   }, {
     date: 1, durationSec: 1, duration: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
-    myToonHandle: 1, myRace: 1, myDisplayName: 1, myPlaySignature: 1,
+    myToonHandle: 1, myRace: 1, myDisplayName: 1, myPlaySignature: 1, myFullGroupLayout: 1,
     "opponent.pulseId": 1, "opponent.toonHandle": 1, "opponent.race": 1,
-    "opponent.displayName": 1, "opponent.playSignature": 1,
+    "opponent.displayName": 1, "opponent.playSignature": 1, "opponent.fullGroupLayout": 1,
   });
   for await (const game of games) {
     counts.documents++;
@@ -107,8 +115,8 @@ async function scan(db, stage, counts) {
       continue;
     }
     const participants = [
-      { handle: us, race, role: nameRole(game.myDisplayName), raw: game.myPlaySignature },
-      { handle: them, race: other, role: nameRole(opp.displayName), raw: opp.playSignature },
+      { handle: us, race, role: nameRole(game.myDisplayName), raw: game.myPlaySignature, layout: game.myFullGroupLayout },
+      { handle: them, race: other, role: nameRole(opp.displayName), raw: opp.playSignature, layout: opp.fullGroupLayout },
     ].sort((a, b) => a.handle < b.handle ? -1 : 1);
     const replayHash = sha(JSON.stringify([timestamp, ...participants.map((p) => p.handle)]));
     let match = matches.get(replayHash);
@@ -132,11 +140,12 @@ async function scan(db, stage, counts) {
       const signature = sanitizePlaySignature(p.raw);
       if (!signature || !isDeepStrictEqual(signature, p.raw)) { counts.invalidSignatures++; continue; }
       if (side.line !== undefined) counts.duplicatePerspectives++;
-      if (!selectCopy(side, signature)) continue;
+      const timeline = verifiedTimeline(p, archived);
+      if (!selectCopy(side, signature, timeline)) continue;
       side.line = counts.staged++;
       await stage.append(JSON.stringify({
         replayHash, label: sha(p.handle), timestamp, durationSec, race: p.race,
-        facingRace: participants[1 - i].race, signature,
+        facingRace: participants[1 - i].race, signature, timeline,
       }) + "\n");
     }
   }
@@ -394,7 +403,9 @@ async function publish(folder, spool, matches, profiles, links, counts) {
     for await (const record of createInterface({ input: createReadStream(spool), crlfDelay: Infinity })) {
       if (!keep.has(++line)) continue;
       const barcode = keep.get(line);
-      await out.append((counts.rows ? ",\n" : "") + JSON.stringify({ ...JSON.parse(record), barcode }));
+      const row = JSON.parse(record);
+      await out.append((counts.rows ? ",\n" : "") + JSON.stringify({ ...row, barcode }));
+      if (row.timeline) counts.timelines++;
       counts.rows++;
       if (barcode) counts.barcodeRows++;
     }
@@ -407,7 +418,7 @@ async function publish(folder, spool, matches, profiles, links, counts) {
 async function extractDatabase(db, folder) {
   const counts = { documents: 0, invalidMetadata: 0, invalidSignatures: 0, duplicatePerspectives: 0,
     conflictingMatches: 0, conflictingGroups: 0, staged: 0, unknownRole: 0, roleChanges: 0,
-    removedProfiles: 0, omittedSiblings: 0, rows: 0, barcodeRows: 0 };
+    removedProfiles: 0, omittedSiblings: 0, rows: 0, barcodeRows: 0, timelines: 0 };
   await fs.mkdir(folder, { mode: 0o700 });
   const spool = path.join(folder, ".perspectives.jsonl");
   const stage = await writer(spool);

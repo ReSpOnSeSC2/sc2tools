@@ -42,6 +42,71 @@ describe("GET /opponents/:pulseId analyzer scope", () => {
   });
 });
 
+function layoutRoute(findCandidates) {
+  const auth = (req, res, next) => {
+    const userId = req.get("x-test-user");
+    if (!userId) return res.sendStatus(401);
+    req.auth = { userId };
+    next();
+  };
+  const app = express();
+  app.use(buildOpponentsRouter({
+    opponents: {}, auth, identityMatcher: findCandidates ? { findCandidates } : undefined,
+  }));
+  return app;
+}
+
+describe("GET /opponents/:pulseId/identity-layout", () => {
+  const path = "/opponents/barcode%2Ftarget/identity-layout";
+  const url = path + "?candidate=1-S2-1-123";
+  const payload = { status: "layout", targetId: "barcode/target", candidateId: "1-S2-1-123", changes: [] };
+  const get = (app, address = url, user = "owner") => request(app).get(address).set("x-test-user", user);
+
+  test("requires authentication and checks the selected pair only in the caller's history", async () => {
+    const findCandidates = jest.fn(async () => payload);
+    const app = layoutRoute(findCandidates);
+    await request(app).get(url).expect(401);
+    const res = await get(app, url + "&live=1&userId=other&limit=3&gameId=private&race=Z").expect(200);
+    expect(res.headers["cache-control"]).toBe("private, no-store");
+    expect(res.body).toEqual(payload);
+    expect(findCandidates).toHaveBeenCalledTimes(1);
+    expect(findCandidates).toHaveBeenCalledWith("owner", "barcode/target", { layoutFor: "1-S2-1-123" });
+  });
+
+  test.each(["", "?candidate=", "?candidate=%20", "?candidate=%20abc", "?candidate=a&candidate=b",
+    "?candidate=" + "a".repeat(129)])("rejects invalid candidates before matching (%s)", async query => {
+    const match = jest.fn();
+    await get(layoutRoute(match), path + query).expect(400, { error: { code: "invalid_candidate" } });
+    expect(match).not.toHaveBeenCalled();
+  });
+
+  test.each([null, { status: "not_eligible" }, { status: "ready", candidates: ["private"] }])(
+    "unavailable or non-owned pair leaks no search result (%j)", async result => {
+      const res = await get(layoutRoute(async () => result)).expect(404, { error: { code: "layout_unavailable" } });
+      expect(res.headers["cache-control"]).toBe("private, no-store");
+    },
+  );
+
+  test("distinguishes missing configuration and temporary contention from absent evidence", async () => {
+    await get(layoutRoute()).expect(503, { error: { code: "feature_unavailable" } });
+    const busy = async () => { throw Object.assign(new Error("busy"), { code: "group_layout_busy", status: 503 }); };
+    const res = await get(layoutRoute(busy)).expect(503, { error: { code: "group_layout_busy" } });
+    expect(Number(res.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  test("limits backup reads per authenticated owner, independent of candidate and target", async () => {
+    const match = jest.fn(async () => payload);
+    const app = layoutRoute(match);
+    for (let n = 0; n < 5; n++) await get(app).expect(200);
+    const blocked = await get(app, "/opponents/other/identity-layout?candidate=2").expect(429);
+    expect(blocked.body).toEqual({ error: { code: "rate_limited" } });
+    expect(blocked.headers["cache-control"]).toBe("private, no-store");
+    expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+    await get(app, url, "another-owner").expect(200);
+    expect(match).toHaveBeenCalledTimes(6);
+  });
+});
+
 describe("GET /opponents/:pulseId/identity-candidates", () => {
   function makeRoute(findCandidates, liveGameBroker) {
     const auth = (req, _res, next) => {

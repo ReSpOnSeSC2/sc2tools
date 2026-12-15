@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import hashlib
+import io
 import json
 import re
 from itertools import islice
@@ -30,6 +31,109 @@ def digest(value: str | bytes) -> str:
     return hashlib.sha256(value.encode() if isinstance(value, str) else value).hexdigest()
 
 
+def archive_timeline(layout: dict | None) -> dict | None:
+    """Retain only the gameplay fields accepted by the offline evaluator."""
+    if not layout or not layout["changes"]:
+        return None
+    result = {key: layout[key] for key in ("activeSeconds", "truncated")}
+    result["changes"] = [{key: step[key] for key in ("slot", "atSec", "action", "types")}
+                         for step in layout["changes"]]
+    if "opening" in layout:
+        opening = layout["opening"]
+        if not isinstance(opening, list) or not 1 <= len(opening) <= 80:
+            raise ValueError("Invalid archive opening")
+        last = 0
+        for pair in opening:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError("Invalid archive event")
+            frame, code = pair
+            if (type(frame) is not int or not last <= frame <= 1344 or type(code) is not int
+                    or not (0 <= code <= 49 or 58 <= code <= 65)):
+                raise ValueError("Invalid archive event")
+            last = frame
+        result["opening"] = opening
+    if "cameraPairs" in layout:
+        pairs = layout["cameraPairs"]
+        if not isinstance(pairs, list) or len(pairs) != 36 or any(
+            type(n) is not int or not 0 <= n <= 1_000_000 for n in pairs
+        ):
+            raise ValueError("Invalid archive camera timing")
+        result["cameraPairs"] = pairs
+    return result
+
+
+def full_library(args, extract_layout) -> None:
+    """One parse per file, bounded memory, both players and short games."""
+    if not args.index or args.output.exists():
+        raise ValueError("Full library extraction needs new output and index paths")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.index.parent.mkdir(parents=True, exist_ok=True)
+    counts: Counter[str] = Counter()
+    files = set()
+    matches = set()
+    with args.output.open("x", encoding="utf-8") as corpus, args.index.open("x", encoding="utf-8") as index:
+        corpus.write('{"formatVersion":1,"source":"real_sc2_replays","selection":"full_library","rows":[')
+        index.write("[")
+        for path in sorted(args.replay_dir.rglob("*.SC2Replay")):
+            counts["filesScanned"] += 1
+            try:
+                data = path.read_bytes()
+                sha = digest(data)
+                if sha in files:
+                    counts["duplicateFiles"] += 1
+                    continue
+                files.add(sha)
+                replay = sc2reader.load_replay(io.BytesIO(data), load_level=4)
+                players = list(replay.players)
+                if len(players) != 2 or replay.real_type != "1v1" or _is_resumed_replay(replay) or any(
+                    not p.is_human or not p.toon_handle or p.play_race not in ("Terran", "Protoss", "Zerg")
+                    for p in players
+                ):
+                    counts["ineligible"] += 1
+                    continue
+                length, time = real_game_length(replay), int(replay.unix_timestamp)
+                keys = {(digest(p.toon_handle), time) for p in players}
+                if len(keys) != 2 or round(length) < 1 or time < 1 or matches.intersection(keys):
+                    counts["duplicateOrInvalid"] += 1
+                    continue
+                logs = extract_events(replay, players[0].pid)
+                pair = []
+                for i, player in enumerate(players):
+                    context = SimpleNamespace(raw=replay, length_seconds=length, opponent=player, me=players[1-i])
+                    signature = _compute_opponent_play_signature(
+                        context, opponent_pid=player.pid,
+                        opp_build_log=build_log_lines(logs[i], cutoff_seconds=None),
+                    )
+                    if not signature:
+                        counts["missingSignatures"] += 1
+                        continue
+                    info = dict(label=digest(player.toon_handle), replayHash=sha, timestamp=time, race=player.play_race)
+                    barcode = bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))
+                    row = dict(**info, signature=signature, facingRace=players[1-i].play_race,
+                               durationSec=round(length), barcode=barcode)
+                    if extract_layout:
+                        timeline = archive_timeline(extract_layout(replay, player.pid, archive=True))
+                        if timeline:
+                            row["timeline"] = timeline
+                    pair.append((row, dict(**info, inCorpus=True, isBarcode=barcode)))
+            except Exception as exc:
+                counts["error_" + type(exc).__name__] += 1
+                continue
+            if pair:
+                matches.update(keys)
+                counts["replaysExtracted"] += 1
+            for row, observation in pair:
+                separator = "," if counts["rows"] else ""
+                corpus.write(separator + json.dumps(row, separators=(",", ":")))
+                index.write(separator + json.dumps(observation, separators=(",", ":")))
+                counts["rows"] += 1
+            if counts["filesScanned"] % 500 == 0:
+                print(json.dumps(counts), file=sys.stderr)
+        corpus.write('],"counters":' + json.dumps(counts) + "}")
+        index.write("]")
+    print(json.dumps(counts))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replay_dir", type=Path)
@@ -37,13 +141,23 @@ def main() -> None:
     parser.add_argument("--public-tournament", action="store_true",
                         help="Include a hashed event nickname for offline comparison with a public pro roster")
     parser.add_argument("--index", type=Path, help="Optional new file for replay-time barcode labels")
+    parser.add_argument("--timelines", action="store_true", help="Include full-game control group changes")
+    parser.add_argument("--full-library", action="store_true", help="All eligible games and both positions. Requires --index")
     parser.add_argument("--limit", type=int, default=60, help="Maximum full event parses (2-1000)")
     parser.add_argument("--max-files", type=int, default=5000, help="Maximum metadata/header scans (2-20000)")
     args = parser.parse_args()
+    if args.timelines:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "api" / "scripts"))
+        from control_group_layout import extract_layout
     if args.index and (args.index.exists() or args.index.resolve() == args.output.resolve()):
         parser.error("Specify a new index path separate from the corpus")
     if not args.replay_dir.is_dir() or not 2 <= args.limit <= 1000 or not 2 <= args.max_files <= 20000:
         parser.error("Replay directory must exist; limit 2-1000 and max-files 2-20000")
+    if args.full_library:
+        if args.public_tournament or not args.index or args.output.exists():
+            parser.error("Full library mode needs new --output and --index files without --public-tournament")
+        full_library(args, extract_layout if args.timelines else None)
+        return
 
     counters: Counter[str] = Counter()
     metadata = []
@@ -140,7 +254,9 @@ def main() -> None:
                 if signature is None:
                     counters["missingSignatures"] += 1
                     continue
+                timeline = archive_timeline(extract_layout(replay, player.pid, archive=True)) if args.timelines else None
                 rows.append({
+                    **({"timeline": timeline} if timeline else {}),
                     "label": digest(toon), "replayHash": item["hash"],
                     **({"nameHash": digest(str(player.name)),
                         "barcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))}

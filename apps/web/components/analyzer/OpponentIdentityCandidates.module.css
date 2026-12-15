@@ -1,3 +1,35 @@
+.panel {
+  container: identity-panel / inline-size;
+}
+
+.header {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.coverage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A wide viewport can still have a narrow opponent rail. */
+@container identity-panel (min-width: 38rem) {
+  .header {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .refresh {
+    justify-content: flex-end;
+  }
+}
+
+@container identity-panel (min-width: 48rem) {
+  .coverage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
 .candidate {
   container: identity-candidate / inline-size;
 }
@@ -12,8 +44,12 @@
   grid-column: 1 / -1;
 }
 
-.evidence {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+.evidence > div {
+  flex: 1 1 8.5rem;
+}
+
+.contrasts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
 @container identity-candidate (min-width: 32rem) {

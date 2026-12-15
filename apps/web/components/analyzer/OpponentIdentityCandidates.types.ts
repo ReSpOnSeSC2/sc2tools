@@ -1,5 +1,6 @@
 export type IdentityMatchStatus =
   | "ready"
+  | "linked_identity"
   | "not_eligible"
   | "insufficient_data"
   | "no_candidates";
@@ -82,6 +83,7 @@ export type BehavioralEvidence = {
 
 export type ControlGroupMatchEvidence = BehavioralEvidence & {
   matchedSlots: number[];
+  layoutHabits?: GroupLayout;
   slotHabits?: Array<{
     slot: number;
     targetGames: number;
@@ -107,6 +109,43 @@ export type ControlGroupMatchEvidence = BehavioralEvidence & {
     target: ControlGroupOpeningStep[];
     candidate: ControlGroupOpeningStep[];
   };
+};
+
+export type GroupUsage = {
+  slot: number;
+  targetGames: number;
+  candidateGames: number;
+  targetFirstSec?: number;
+  candidateFirstSec?: number;
+};
+
+export type GroupLayout = {
+  targetSamples: number;
+  candidateSamples: number;
+  wholeHistory?: boolean;
+  targetTimelineGames?: number;
+  candidateTimelineGames?: number;
+  truncatedTimelines?: number;
+  rows: Array<{ unitType: string; slots: Array<GroupUsage & {
+    targetTimedGames: number;
+    candidateTimedGames: number;
+    frequency?: number;
+  }> }>;
+};
+
+export type ArchivedGroupChanges = {
+  status: "layout";
+  targetId: string;
+  candidateId: string;
+  targetSamples: number;
+  candidateSamples: number;
+  truncatedGames: number;
+  gaps: number;
+  changes: Array<GroupUsage & {
+    action: "set" | "add" | "stealSet" | "stealAdd" | "clear" | "removed";
+    before: string[] | null;
+    after: string[];
+  }>;
 };
 
 export type ControlGroupOpeningStep = {
@@ -172,7 +211,9 @@ export type IdentityCandidate = {
 };
 
 export type OpponentIdentityCandidatesResponse = {
+  archiveLayoutsAvailable?: boolean;
   status: IdentityMatchStatus;
+  identity?: { name: string; source: "reviewed" | "previous_name"; games?: number };
   calibrated: false;
   methodologyVersion: string;
   generatedAt?: string;
@@ -189,6 +230,10 @@ export type OpponentIdentityCandidatesResponse = {
       status: "searched" | "unavailable";
       profiles: number;
       compared: number;
+      detailed?: number;
+      targetGames?: number;
+      fullTimelineGames?: number;
+      openingSeconds?: number;
       games: number;
     };
     searchedOpponents: number;

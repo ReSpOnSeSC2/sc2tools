@@ -48,6 +48,13 @@ describe("OpponentIdentityMatcherService", () => {
   });
 
   test("keeps the search private, same-race, and explainable", async () => {
+    const compare = jest.fn().mockResolvedValue({ target: [{
+      activeSeconds: 1300, truncated: false,
+      changes: [{ slot: 2, atSec: 745, action: "set", types: ["Zealot"] }],
+    }], candidate: [] });
+    matcher = new OpponentIdentityMatcherService(db, {
+      archivedLayout: { compare }, now: () => new Date("2026-09-01T12:00:00.000Z"),
+    });
     await insertOpponent(db, {
       userId: "owner",
       pulseId: "target",
@@ -155,6 +162,18 @@ describe("OpponentIdentityMatcherService", () => {
     });
     expect(result.candidates[0].evidence.buildOrders.score).toBe(1);
     expect(result.candidates[0].evidence.controlGroups.score).toBe(1);
+    expect(result.archiveLayoutsAvailable).toBe(true);
+    expect(compare).not.toHaveBeenCalled();
+    expect(await matcher.findCandidates("owner", "target", { layoutFor: "foreign" })).toBeNull();
+    expect(await matcher.findCandidates("owner", "target", { layoutFor: "terran" })).toBeNull();
+    expect(compare).not.toHaveBeenCalled();
+    const changes = await matcher.findCandidates("owner", "target", { layoutFor: "alpha" });
+    expect(changes).toMatchObject({ status: "layout", targetId: "target", candidateId: "alpha",
+      targetSamples: 1, candidateSamples: 0, changes: [{ slot: 2, after: ["Zealot"], targetFirstSec: 745 }] });
+    expect(compare).toHaveBeenCalledWith(
+      [expect.objectContaining({ _id: expect.anything(), gameId: "target-game" })],
+      [expect.objectContaining({ _id: expect.anything(), gameId: "alpha-game" })], "Protoss");
+    expect(JSON.stringify(changes)).not.toMatch(/target-game|alpha-game|_id|userId|replayFile/);
     expect(result.candidates[0].likelihood).toBeGreaterThan(0);
     expect(result.unknownLikelihood).toBeGreaterThan(0);
     expect(

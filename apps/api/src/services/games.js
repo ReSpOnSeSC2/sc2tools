@@ -602,6 +602,11 @@ class GamesService {
     ]) {
       if (game[key] !== undefined) insert[key] = game[key];
     }
+    // Layouts are generated from verified backups on the server only.
+    if (insert.opponent && typeof insert.opponent === "object") {
+      insert.opponent = { ...insert.opponent };
+      delete insert.opponent.fullGroupLayout;
+    }
     // A marker is not an analysis replacement. Existing stamps survive via
     // $setOnInsert, and a new marker must not manufacture parse provenance.
     // A brand-new marker was never counted competitively, so it must not

@@ -148,6 +148,7 @@ async function main() {
       discordBuildCache: import('./services/discordBuildCache').DiscordBuildCache|null,
       guideStatsJob: ReturnType<typeof import('./jobs/guideStatsRecomputeJob').buildGuideStatsRecomputeJob>,
       guideVideosJob: ReturnType<typeof import('./jobs/guideVideosSyncJob').buildGuideVideosSyncJob>,
+      groupLayoutBackfill: import('./services/groupLayoutBackfill').GroupLayoutBackfill|null,
       [k: string]: unknown,
     },
     adminClerkIds: Set<string>,
@@ -417,6 +418,7 @@ async function main() {
       logger,
     });
   fingerprintPopulationCalibrationJob.start();
+  services.groupLayoutBackfill?.start();
 
   // Nightly effectiveness-weighted ladder meta rebuild (the signed-in
   // Ladder Pulse; the old public /meta page now redirects to /guides).
@@ -488,7 +490,7 @@ async function main() {
     const restAuthDrain = /** @type {any} */ (services).pairings.restAuthReuse?.stopAndDrain();
     runtimeCapacity.stop();
     stopJobMonitor();
-    await trendsExplorerBackfill.stop();
+    await Promise.all([trendsExplorerBackfill.stop(), services.groupLayoutBackfill?.stop()]);
     await /** @type {any} */ (services).platformIntegrations.stop();
     await /** @type {import('./services/twitchAutomation').TwitchAutomationService|null} */ (services.twitchAutomation)?.stop();
     await /** @type {import('./services/twitchRewards').TwitchRewardsService|null} */ (services.twitchRewards)?.stop();

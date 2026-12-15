@@ -86,6 +86,10 @@ function runPythonNdjson(opts) {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    // A child can exit before consuming a replay. Handle EPIPE on its
+    // input stream and wait for close (or the existing kill deadline).
+    let inputFailed = false;
+    proc.stdin.on("error", () => { inputFailed = true; });
     if (opts.stdin !== undefined) {
       proc.stdin.write(opts.stdin);
     }
@@ -174,6 +178,10 @@ function runPythonNdjson(opts) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (inputFailed) {
+        reject(new PythonError("python_input_failed", { kind: "input_error" }));
+        return;
+      }
       if (code !== 0 && records.length === 0) {
         reject(
           new PythonError(

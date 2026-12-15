@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { prepareGroups } = require("./evaluate_corpus.cjs");
+const { validGroupLayout, layoutEvidence } = require("../../apps/api/src/services/opponentGroupChanges");
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const isDigest = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
@@ -54,7 +55,12 @@ function observedRows(corpus, index) {
       || (row.barcode !== undefined && row.barcode !== observation.isBarcode)) {
       throw new Error("Observation mismatch");
     }
-    return { label, replayHash, race, facingRace, durationSec, timestamp, signature, barcode: observation.isBarcode };
+    const result = { label, replayHash, race, facingRace, durationSec, timestamp, signature, barcode: observation.isBarcode };
+    if (row.timeline != null) {
+      if (!validGroupLayout(row.timeline, 512)) throw new Error("Invalid layout");
+      result.timeline = layoutEvidence(row.timeline, true);
+    }
+    return result;
   });
   const { groups, validRows, invalidSignatures } = prepareGroups(rows, 1);
   if (invalidSignatures || validRows !== observations.size) throw new Error("Corpus or observation coverage mismatch");

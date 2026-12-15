@@ -42,7 +42,7 @@ function row(label, index, slot = 1, race = "Protoss") {
 const games = (label, offset, slot) => Array.from({ length: 5 }, (_, i) => row(label, offset + i, slot));
 const corpus = (rows) => ({ source: "database_signatures", rows });
 
-test("multiple aliases produce one query and one distinct result per player", () => {
+test("multiple aliases count as one player but the answer key cannot break a tie for a lead", () => {
   const first = link("a");
   const second = { ...link("b"), player: first.player, source: "pulse_pro" };
   const rows = [
@@ -55,7 +55,8 @@ test("multiple aliases produce one query and one distinct result per player", ()
   assert.equal(r.queries, 1);
   assert.equal(r.profiles, 2);
   assert.equal(r.known.top1.count, 1);
-  assert.equal(r.known.leadPrecision.count, 1);
+  assert.equal(r.known.leadCoverage.count, 0);
+  assert.equal(r.known.leadPrecision.total, 0);
   assert.equal(r.informativeQueries, 0);
   assert.equal(r.unknown.noComparableProfiles, 1);
   assert.equal(r.unknown.leadRate.total, 0);
@@ -137,6 +138,20 @@ test("partitions entire players and keeps cross-fold replay hashes in only one f
   assert.deepEqual(evaluateAliases(corpus(rows.reverse()), { links: [b, a] }).results.holdout, holdout);
 });
 
+test("post-freeze pool includes all candidates but never a second copy of a query game", () => {
+  const a = link("a"); const b = link("b", "development");
+  const rows = [row(a.barcode, 1), row(a.known, 2), row(b.known, 1), ...games(b.barcode, 5), row(b.known, 11)];
+  const options = { split: "all", targetGames: "available", fullPool: true };
+  const { results } = evaluateAliases(corpus(rows), { links: [a, b] }, options);
+  assert.equal(results.development.excludedSharedRows, 1);
+  for (const fold of Object.values(results)) {
+    assert.equal(fold.queries, 1);
+    assert.equal(fold.profiles, 2);
+    assert.equal(fold.informativeQueries, 1);
+    assert.equal(fold.unknown.leadRate.total, 1);
+  }
+});
+
 test("accepts short matches without borrowing missing target depth from another barcode", () => {
   const a = link("a"); const b = { ...link("b"), player: a.player };
   const rows = [row(a.barcode, 1), row(b.barcode, 2), row(a.known, 3)];
@@ -166,6 +181,21 @@ test("Wilson intervals remain informative for perfect and empty results", () => 
   assert.ok(Math.abs(metric(0, 10).wilson95[1] - 0.27753) < 0.00001);
   assert.ok(Math.abs(metric(10, 10).wilson95[0] - 0.72247) < 0.00001);
   assert.ok(Math.abs(metric(5, 10).wilson95[0] - 0.236593) < 0.00001);
+});
+
+test("a full-history run uses assignment timelines beyond the 24 most recent games", () => {
+  const a = link("history");
+  const rival = inFold("rival", "holdout", true);
+  const timeline = slot => ({ activeSeconds: 910, truncated: false,
+    changes: [{ slot, atSec: 735, action: "set", types: ["Zealot"] }] });
+  const rows = [
+    ...Array.from({ length: 30 }, (_, i) => ({ ...row(a.barcode, i), ...(i === 0 ? { timeline: timeline(2) } : {}) })),
+    { ...row(a.known, 50), timeline: timeline(2) }, { ...row(rival, 51), timeline: timeline(5) },
+  ];
+  const result = evaluateAliases(corpus(rows), { links: [a] }, { targetGames: "available" });
+  assert.equal(result.results.holdout.known.top1.count, 1);
+  rows[0].timeline.changes[0].slot = 12;
+  assert.throws(() => evaluateAliases(corpus(rows), { links: [a] }), /Invalid timeline/);
 });
 
 test("the CLI writes aggregates only, refuses to overwrite inputs and hides invalid manifest text", () => {

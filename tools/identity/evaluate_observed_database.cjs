@@ -11,6 +11,16 @@ const api = createRequire(require.resolve("../../apps/api/package.json"));
 const { MongoMemoryServer } = api("mongodb-memory-server");
 const { connect } = api("./src/db/connect");
 const { OpponentIdentityMatcherService } = api("./src/services/opponentIdentityMatcher");
+const { perspectiveTag } = api("./src/services/archivedGroupLayout");
+const { validGroupLayout, layoutEvidence } = api("./src/services/opponentGroupChanges");
+
+function archived(row, handle) {
+  if (!/^[0-9a-f]{64}$/.test(row.replayHash) || !validGroupLayout(row.timeline, 512)) {
+    throw new Error("Invalid layout");
+  }
+  return { ...layoutEvidence(row.timeline, true), version: 1, sha256: row.replayHash,
+    perspective: perspectiveTag(handle, row.race) };
+}
 
 function fixture({ corpus, manifest }) {
   const labels = [...new Set(corpus.rows.map(r => r.label))].sort();
@@ -37,40 +47,55 @@ function fixture({ corpus, manifest }) {
     games.push({
       gameId: "audit-game-" + games.length, date: new Date(opp.timestamp * 1000),
       durationSec: opp.durationSec, playerCount: 2, matchFormat: "1v1",
+      ...(opp.timeline || self?.timeline ? { replayFile: { sha256: opp.replayHash } } : {}),
+      ...(self?.timeline ? { myFullGroupLayout: archived(self, handles.get(self.label)) } : {}),
       userId: "audit-source-" + (self ? handles.get(self.label) : "local"),
       myRace: opp.facingRace, ...(self ? { myDisplayName: name(self.label),
         myPlaySignature: self.signature, myToonHandle: handles.get(self.label) } : {}),
       opponent: { pulseId: handles.get(opp.label), displayName: name(opp.label),
+        ...(opp.timeline ? { fullGroupLayout: archived(opp, handles.get(opp.label)) } : {}),
         race: opp.race, playSignature: opp.signature },
     });
   }
   const cases = [];
   for (const [label, expected] of queries) {
-    const latest = corpus.rows.find(r => r.label === label);
-    if (!latest || !corpus.rows.some(r => r.race === latest.race && expected.has(handles.get(r.label)))) continue;
-    cases.push({ pulseId: handles.get(label), expected, race: latest.race });
+    const races = new Set(corpus.rows.filter(r => expected.has(handles.get(r.label))).map(r => r.race));
+    const latest = corpus.rows.filter(r => r.label === label && races.has(r.race))
+      .sort((a, b) => b.timestamp - a.timestamp)[0];
+    if (!latest) continue;
+    cases.push({ pulseId: handles.get(label), expected, race: latest.race, facingRace: latest.facingRace });
   }
   if (!cases.length) throw new Error("No observed queries");
   return { games, cases };
 }
 
 async function evaluate(db, { games, cases }) {
-  await db.games.insertMany(games);
+  for (let i = 0; i < games.length; i += 100) await db.games.insertMany(games.slice(i, i + 100));
   const matcher = new OpponentIdentityMatcherService(db);
   let top1 = 0, top5 = 0, leads = 0, wrongLeads = 0;
   const pools = [];
-  for (const { pulseId, expected, race } of cases) {
+  let coldRetries = 0, profilesCompared = 0, withTimeline = 0;
+  for (const { pulseId, expected, race, facingRace } of cases) {
     // Simulate an active first encounter with an exact character and no
     // local history. Only pooled replay measurements can produce a result.
     const live = { gameKey: "audit", phase: "match_in_progress",
-      players: [{ type: "user" }, { type: "user" }],
+      players: [{ type: "user" }, { type: "user" }], user: { race: facingRace },
       opponent: { name: "lIlIllIl", toonHandle: pulseId, race } };
-    const result = await matcher.findCandidates("audit-caller", pulseId, { live });
+    let result = await matcher.findCandidates("audit-caller", pulseId, { live });
+    // A cold race index may be building. Retry the identical request,
+    // never substitute a local-only search or discard a failed case.
+    for (let n = 0; result?.scope?.community?.status === "unavailable" && n < 5; n++) {
+      coldRetries++;
+      await new Promise(resolve => setTimeout(resolve, 1300));
+      result = await matcher.findCandidates("audit-caller", pulseId, { live });
+    }
     const community = result?.scope?.community;
     if (community?.status !== "searched" || result.target.games || !result.target.communityGames
       || result.candidates.some(c => c.source !== "community")
       || JSON.stringify(result).includes("audit-")) throw new Error("Invalid live search");
     pools.push(community.profiles);
+    profilesCompared += community.compared;
+    if (community.fullTimelineGames) withTimeline++;
     const first = expected.has(result.candidates[0]?.pulseId);
     if (first) top1++;
     if (result.candidates.some(c => expected.has(c.pulseId))) top5++;
@@ -80,12 +105,12 @@ async function evaluate(db, { games, cases }) {
     }
   }
   return { games: games.length, queries: cases.length, top1, top5, leads, wrongLeads,
-    sameRaceProfiles: [Math.min(...pools), Math.max(...pools)] };
+    sameRaceProfiles: [Math.min(...pools), Math.max(...pools)], profilesCompared, withTimeline, coldRetries };
 }
 
 async function main() {
   const { positionals, values } = parseArgs({ options: { "allow-same-account": { type: "boolean" } }, allowPositionals: true });
-  if (positionals.length < 4) throw new Error("Missing inputs");
+  if (positionals.length < 3) throw new Error("Missing inputs");
   const [roster, ladder, index, ...events] = positionals.map(f => JSON.parse(fs.readFileSync(f, "utf8")));
   const input = combine(roster, ladder, index, events, { allowSameAccount: !!values["allow-same-account"] });
   const data = fixture(input);

@@ -117,6 +117,9 @@ RUN /opt/sc2-py/bin/python --version \
 # checks both ``data/map_assets`` and ``data/map-images`` so the
 # directory is picked up automatically once it lands on disk.
 COPY apps/replay-engine /opt/sc2-analyzer
+# Reconstruct only the selected replay's logical groups for an explicit
+# fingerprint comparison. The desktop application is not required.
+COPY apps/agent/sc2tools_agent/group_signature.py apps/agent/sc2tools_agent/play_signature.py /opt/sc2-analyzer/sc2tools_agent/
 
 # Verify installed dependencies and exercise the CLI with server-only packages.
 RUN /opt/sc2-py/bin/python /opt/sc2-analyzer/scripts/check_server_dependencies.py \
@@ -129,6 +132,8 @@ COPY apps/api/package.json apps/api/package-lock.json* ./
 RUN npm ci --omit=dev
 
 COPY apps/api/ ./
+# Fail the build if the replay decoder cannot load in the runtime layout.
+RUN /opt/sc2-py/bin/python /app/scripts/control_group_layout.py </dev/null | grep -qx null
 # The API runtime is flattened to /app; its shared profile rules resolve at /web.
 COPY apps/web/lib/overlayProfileRules.json /web/lib/overlayProfileRules.json
 COPY apps/web/lib/overlayPresenceRules.json /web/lib/overlayPresenceRules.json

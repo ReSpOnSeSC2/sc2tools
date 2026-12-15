@@ -63,6 +63,8 @@ const { GameContextService } = require("./services/gameContext");
 const { BuildExecutionService } = require("./services/buildExecution");
 const { buildStoreFromConfig } = require("./services/gameDetailsStore");
 const { buildReplayFilesFromConfig } = require("./services/replayFiles");
+const { ArchivedGroupLayout } = require("./services/archivedGroupLayout");
+const { GroupLayoutBackfill } = require("./services/groupLayoutBackfill");
 const {
   buildBrowserUploadCorsStatus,
 } = require("./services/replayFilesCors");
@@ -619,7 +621,9 @@ function makeServices(deps, clerk, adminClerkIds) {
   );
   // Share race indexes across authenticated comparisons. Ordinary dossier
   // loads never have to wait for this search.
+  const archivedLayout = replayFiles ? new ArchivedGroupLayout(deps.db.games, replayFiles) : null;
   const opponentIdentityMatcher = new OpponentIdentityMatcherService(deps.db, {
+    archivedLayout,
     logger: deps.logger,
     pulseLinks,
   });
@@ -906,6 +910,9 @@ function makeServices(deps, clerk, adminClerkIds) {
   const macroBackfill = new MacroBackfillService(deps.db, { io: deps.io });
   const reanalysis = new ReanalysisService({ db: deps.db, io: deps.io, pairings, notifications, logger: deps.logger });
   const replaySync = new ReplaySyncPlanner(deps.db, { pairings, replayFiles });
+  const groupLayoutBackfill = archivedLayout ? new GroupLayoutBackfill({
+    db: deps.db, reader: archivedLayout, logger: deps.logger, sync: replaySync,
+  }) : null;
   const imports = new ImportService(deps.db, { io: deps.io, notifications, logger: deps.logger });
   const spatial = new SpatialService(deps.db);
   // The GitHub feed makes an `agent-v*` tag push a complete release:
@@ -1178,6 +1185,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     macroBackfill,
     reanalysis,
     replaySync,
+    groupLayoutBackfill,
     imports,
     spatial,
     agentVersion,

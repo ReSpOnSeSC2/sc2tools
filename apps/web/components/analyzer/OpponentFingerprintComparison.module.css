@@ -1,0 +1,86 @@
+.panel {
+  container: fingerprint / inline-size;
+}
+
+.chooser {
+  width: 100%;
+}
+
+.comparison {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.metrics thead th:first-child {
+  width: 42%;
+}
+
+/* Give the longer player label space at enlarged text sizes. */
+@container fingerprint (max-width: 20rem) {
+  .metrics thead th:first-child {
+    width: 39%;
+  }
+
+  .metrics thead th:last-child {
+    width: 32%;
+  }
+}
+
+@container fingerprint (max-width: 14rem) {
+  .metrics thead th:first-child {
+    width: 34%;
+  }
+
+  .metrics thead th:last-child {
+    width: 36%;
+  }
+}
+
+@container fingerprint (min-width: 26rem) {
+  .chooser {
+    width: 16rem;
+  }
+}
+
+/* The dossier can sit in a narrow rail on a wide desktop. Only put the
+   charts beside the table when each has room for its own columns. */
+@container fingerprint (min-width: 48rem) {
+  .split {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+.chart {
+  container: slots / inline-size;
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.player {
+  width: 5.25rem;
+}
+
+/* Each half contains four or five slots. Keep both sets of row labels
+   when stacked, and align all slot columns when they fit in a single row. */
+@container slots (min-width: 24rem) {
+  .halves {
+    grid-template-columns: calc(50% + 2.625rem) minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .halves table + table .player {
+    width: 0;
+    padding: 0;
+  }
+
+  .halves table + table .player > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
