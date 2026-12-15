@@ -245,6 +245,7 @@ class OpponentIdentityMatcherService {
     target.communityGames = pooledTarget.additional;
     const raceSearch = shared && "query" in shared ? shared : null;
     const community = shared ? { status: shared.status, profiles: shared.profiles,
+      ...("preparation" in shared && shared.preparation ? { preparation: shared.preparation } : {}),
       ...("reason" in shared ? { reason: shared.reason, retryAfterMs: shared.retryAfterMs } : {}),
       compared: raceSearch?.ranks.size || 0, detailed: 0, games: shared.games,
       paceExcluded: raceSearch?.paceExcluded.size || 0,
@@ -533,6 +534,7 @@ class OpponentIdentityMatcherService {
       // No private query inputs, contributor IDs or names in operational logs.
       if (!building) this.logger?.warn?.({ race }, "opponent_fingerprint_community_unavailable");
       return { status: "unavailable", reason: building ? "index_building" : "failed",
+        preparation: building ? this.community.index.preparation(race) : undefined,
         retryAfterMs: building ? 5000 : 30000, profiles: 0, games: 0, candidates: [], pooled: [], faced: new Set() };
     }
   }

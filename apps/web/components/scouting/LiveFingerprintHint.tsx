@@ -126,8 +126,10 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
     ? liveNameHistory(data.target, lead ? first : undefined) : null;
   const names = history ? <LiveNameHistory history={history} compact={compact} tentative={Boolean(cid)} /> : null;
   if (error ? !missing : incomplete) {
-    return <div className="mt-2 space-y-2 rounded-lg border border-warning/30 px-3 py-2">
+    const preparing = !error && community?.reason === "index_building";
+    return <div className={`mt-2 space-y-2 rounded-lg border px-3 py-2 ${preparing ? "border-line" : "border-warning/30"}`}>
       <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} error={error}
+        preparation={community?.preparation} race={race}
         reason={community?.reason} retryAfterMs={error ? error.retryAfterMs : community?.retryAfterMs} />
       {names}
     </div>;

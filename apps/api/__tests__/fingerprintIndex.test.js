@@ -23,11 +23,11 @@ function sample(slot) {
   return fp;
 }
 
-/** @param {number} [slot] */
-function profile(slot = 1) {
+/** @param {number} [slot] @param {string} [stamp] */
+function profile(slot = 1, stamp) {
   const fp = sample(slot);
   return new PackedProfile({ pulseId: "1-S2-1-" + slot, vector: fp.vector, games: fp.games,
-    named: true, fingerprint: fp, recent: [sample(slot), sample(slot + 1)], revision: "3/0/9/0" });
+    named: true, fingerprint: fp, recent: [sample(slot), sample(slot + 1)], revision: "3/0/9/0", stamp });
 }
 
 afterEach(() => {
@@ -70,6 +70,140 @@ test("concurrent races build one at a time and matching callers share the same w
   expect(build).toHaveBeenCalledTimes(2);
 });
 
+test("preparation returns independent snapshots as races queue, stream and finish", async () => {
+  jest.useFakeTimers();
+  const index = new FingerprintIndex();
+  const p = profile(1, "one");
+  const build = (/** @type {string} */ race) => async () => {
+    index.reserve(race, p.bytes);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return [p];
+  };
+  expect(index.preparation("T")).toBeUndefined();
+  const t = index.getOrBuild("T", build("T"));
+  const z = index.getOrBuild("Z", build("Z"));
+  const queued = index.preparation("Z");
+  await jest.advanceTimersByTimeAsync(0);
+  expect(queued).toEqual({ stage: "queued", profiles: 0 });
+  const building = index.preparation("T");
+  expect(building).toEqual({ stage: "building", profiles: 1 });
+  if (building) building.profiles = 99;
+  expect(index.preparation("T")?.profiles).toBe(1);
+  await jest.advanceTimersByTimeAsync(100);
+  expect(index.preparation("T")).toBeUndefined();
+  expect(index.preparation("Z")).toEqual({ stage: "building", profiles: 1 });
+  expect(queued).toEqual({ stage: "queued", profiles: 0 });
+  await jest.advanceTimersByTimeAsync(100);
+  await Promise.all([t, z]);
+  expect(index.preparation("Z")).toBeUndefined();
+});
+
+test("refresh keeps only stamped profiles and charges retained, replaced and new bytes once", async () => {
+  const index = new FingerprintIndex();
+  const time = jest.spyOn(Date, "now").mockReturnValue(0);
+  const kept = profile(1, "a"), changed = profile(2, "b"), removed = profile(3, "c");
+  const replaced = profile(2, "b2"), added = profile(5, "e");
+  const previousRows = [kept, changed, removed, profile(4)];
+  await index.getOrBuild("P", async () => previousRows);
+  time.mockReturnValue(900_000);
+  const refresh = index.getOrBuild("P", async previous => {
+    if (!previous) throw new Error("Expected recyclable bytes");
+    expect([...previous.keys()]).toEqual([kept.pulseId, changed.pulseId, removed.pulseId]);
+    expect(previous.get(kept.pulseId)).toBe(kept);
+    expect(index.races.get("P")?.bytes).toBe(kept.bytes + changed.bytes + removed.bytes);
+    previous.delete(changed.pulseId);
+    previous.delete(removed.pulseId);
+    index.retained("P", previous);
+    expect(index.preparation("P")).toEqual({ stage: "building", profiles: 1 });
+    expect(index.races.get("P")?.bytes).toBe(kept.bytes);
+    index.reserve("P", replaced.bytes);
+    index.reserve("P", added.bytes);
+    index.retained("P", new Map()); // An unrelated callback must not reset the current progress.
+    expect(index.preparation("P")?.profiles).toBe(3);
+    expect(index.races.get("P")?.bytes).toBe(kept.bytes + replaced.bytes + added.bytes);
+    return [...previous.values(), replaced, added];
+  });
+  expect(index.races.get("P")?.ready).toBeUndefined();
+  expect(index.getOrBuild("P", async () => previousRows)).toBe(refresh);
+  const rows = await refresh;
+  expect(rows.map(row => row.stamp)).toEqual(["a", "b2", "e"]);
+  expect(rows[0]).toBe(kept);
+  expect(index.races.get("P")?.bytes).toBe(kept.bytes + replaced.bytes + added.bytes);
+  expect(index.races.get("P")?.previous).toBeUndefined();
+});
+
+test("incremental refreshes never reset the six-hour reuse limit", async () => {
+  const index = new FingerprintIndex();
+  const time = jest.spyOn(Date, "now").mockReturnValue(0);
+  const packed = profile(1, "constant");
+  await index.getOrBuild("T", async () => [packed]);
+  // The final refresh would normally be cached until minute 374.
+  for (const minute of [15, 180, 359]) {
+    time.mockReturnValue(minute * 60_000);
+    const rows = await index.getOrBuild("T", async previous => {
+      expect(previous?.get(packed.pulseId)).toBe(packed);
+      return [packed];
+    });
+    expect(rows[0]).toBe(packed);
+  }
+  time.mockReturnValue(360 * 60_000);
+  const renewed = profile(1, "constant");
+  const rows = await index.getOrBuild("T", async previous => {
+    expect(previous).toBeUndefined();
+    expect(index.races.get("T")?.bytes).toBe(0);
+    return [renewed];
+  });
+  expect(rows[0]).toBe(renewed);
+});
+
+test("a queued refresh discards profiles that reach six hours while waiting", async () => {
+  const index = new FingerprintIndex();
+  const time = jest.spyOn(Date, "now").mockReturnValue(0);
+  const old = profile(1, "old"), renewed = profile(1, "new");
+  await index.getOrBuild("T", async () => [old]);
+  time.mockReturnValue(359 * 60_000);
+  const active = index.getOrBuild("P", async () => {
+    time.mockReturnValue(360 * 60_000);
+    return [profile(2)];
+  });
+  const queued = index.getOrBuild("T", async previous => {
+    expect(previous).toBeUndefined();
+    expect(index.races.get("T")?.bytes).toBe(0);
+    return [renewed];
+  });
+  expect(index.races.get("T")?.bytes).toBe(old.bytes);
+  await active;
+  expect((await queued)[0]).toBe(renewed);
+  expect(index.getOrBuild("T", async () => [old])).toBe(queued);
+});
+
+test("LRU eviction frees a queued refresh's old bytes without losing its single build", async () => {
+  jest.useFakeTimers({ now: 0 });
+  const old = profile(1, "old"), replacement = profile(1, "new");
+  const index = new FingerprintIndex(old.bytes);
+  await index.getOrBuild("T", async () => [old]);
+  jest.setSystemTime(900_000);
+  const active = index.getOrBuild("P", async () => {
+    index.reserve("P", old.bytes);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return [old];
+  });
+  const rebuild = jest.fn(async () => [replacement]);
+  const queued = index.getOrBuild("T", rebuild);
+  expect(index.races.get("T")?.bytes).toBe(old.bytes);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(index.races.get("T")?.bytes).toBe(0);
+  expect(index.preparation("T")).toEqual({ stage: "queued", profiles: 0 });
+  expect(index.getOrBuild("T", rebuild)).toBe(queued);
+  expect(rebuild).not.toHaveBeenCalled();
+  await jest.advanceTimersByTimeAsync(100);
+  await active;
+  expect((await queued)[0]).toBe(replacement);
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  expect(rebuild).toHaveBeenCalledWith(undefined);
+  expect([...index.races.keys()]).toEqual(["T"]);
+});
+
 test("a cold search returns a warming signal and polling reuses the original build", async () => {
   jest.useFakeTimers();
   const db = /** @type {any} */ ({});
@@ -87,19 +221,91 @@ test("a cold search returns a warming signal and polling reuses the original bui
   expect(build).toHaveBeenCalledTimes(1);
 });
 
+// One race fills this cache. Starting another stream immediately evicts it.
+function competingRaces() {
+  jest.useFakeTimers({ now: 0 });
+  const community = new CommunityFingerprints(/** @type {any} */ ({}), () => false);
+  const terran = [profile(1)], protoss = [profile(2)];
+  const index = new FingerprintIndex(terran[0].bytes);
+  community.index = index;
+  const build = jest.spyOn(community, "build").mockImplementation(async ([race]) => {
+    const rows = race === "T" ? terran : protoss;
+    index.reserve(race, rows[0].bytes);
+    await new Promise(resolve => setTimeout(resolve, 5_000));
+    return rows;
+  });
+  const poll = async (/** @type {string} */ race) => {
+    const pending = expect(community.readyEntries([race])).rejects.toThrow("fingerprint_index_building");
+    await jest.advanceTimersByTimeAsync(1_000);
+    await pending;
+  };
+  return { community, index, build, terran, protoss, poll };
+}
+
+test("timed-out polls preserve a completed race until retrieval, then release its queued competitor immediately", async () => {
+  const { community, index, build, terran, protoss, poll } = competingRaces();
+  await poll("T");
+  await poll("P");
+  await poll("T");
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(index.preparation("T")).toBeUndefined();
+  expect(index.preparation("P")?.stage).toBe("queued");
+  expect(build).toHaveBeenCalledTimes(1);
+  await expect(community.readyEntries(["T"])).resolves.toBe(terran);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(index.preparation("P")?.stage).toBe("building");
+  expect(index.races.has("T")).toBe(false);
+  await jest.advanceTimersByTimeAsync(5_000);
+  await expect(community.readyEntries(["P"])).resolves.toBe(protoss);
+  expect(build).toHaveBeenCalledTimes(2);
+});
+
+test("an abandoned search releases the queue 65 seconds after completion despite repeated earlier polls", async () => {
+  const { community, index, build, protoss, poll } = competingRaces();
+  await poll("T");
+  await poll("T");
+  await poll("T");
+  const queued = community.entries(["P"]);
+  await jest.advanceTimersByTimeAsync(2_000); // T finishes at five seconds.
+  expect(index.preparation("T")).toBeUndefined();
+  await jest.advanceTimersByTimeAsync(64_999);
+  expect(index.preparation("P")?.stage).toBe("queued");
+  await jest.advanceTimersByTimeAsync(1);
+  expect(index.preparation("P")?.stage).toBe("building");
+  await jest.advanceTimersByTimeAsync(5_000);
+  expect(await queued).toBe(protoss);
+  expect(build).toHaveBeenCalledTimes(2);
+});
+
+test("direct index consumers without request deadlines never delay the next build", async () => {
+  const { community, index, terran, protoss } = competingRaces();
+  const first = community.entries(["T"]);
+  const next = community.entries(["P"]);
+  await jest.advanceTimersByTimeAsync(5_000);
+  expect(await first).toBe(terran);
+  expect(index.preparation("P")?.stage).toBe("building");
+  await jest.advanceTimersByTimeAsync(5_000);
+  expect(await next).toBe(protoss);
+});
+
 test("expired results cannot leak into refreshed searches, including during failure backoff", async () => {
   const index = new FingerprintIndex();
   const time = jest.spyOn(Date, "now").mockReturnValue(0);
-  const build = jest.fn(async () => [profile()]);
+  const build = jest.fn(async () => [profile(1, "stamped")]);
   const old = await index.getOrBuild("T", build);
   time.mockReturnValue(901_000);
   build.mockRejectedValueOnce(new Error("temporary"));
   await expect(index.getOrBuild("T", build)).rejects.toThrow("temporary");
+  expect(index.preparation("T")).toBeUndefined();
+  expect(index.races.get("T")?.bytes).toBe(0);
+  expect(index.races.get("T")?.ready).toBeUndefined();
+  expect(index.races.get("T")?.previous).toBeUndefined();
   time.mockReturnValue(925_000);
   await expect(index.getOrBuild("T", build)).rejects.toThrow("temporary");
   expect(build).toHaveBeenCalledTimes(2);
   time.mockReturnValue(932_000);
   expect(await index.getOrBuild("T", build)).not.toBe(old);
+  expect(build).toHaveBeenLastCalledWith(undefined);
   expect(build).toHaveBeenCalledTimes(3);
 });
 

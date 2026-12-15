@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Site-wide searches show when a race is queued and how many profiles
+  are ready. The server reuses unchanged profiles on refresh and gives
+  the page time to collect completed results before the next race builds.
+
 - Verified regional profiles share one place in the ranking. If the two
   leading profiles may belong to one player, the comparison shows the
   control groups they share and the gap to the next alternative.

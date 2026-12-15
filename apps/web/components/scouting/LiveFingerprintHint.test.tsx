@@ -496,6 +496,33 @@ describe("private live barcode comparison", () => {
     expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
   });
 
+  it("waits through a queued live comparison, reports preparation and reveals the result only after completion", async () => {
+    const pending = (stage: string, profiles: number) => Response.json({ ...result(), scope: { community: {
+      status: "unavailable", reason: "index_building", preparation: { stage, profiles }, retryAfterMs: 7_000,
+    } } });
+    fetchMock.mockResolvedValueOnce(pending("queued", 0))
+      .mockResolvedValueOnce(pending("building", 1820))
+      .mockResolvedValueOnce(Response.json(result()));
+    vi.useFakeTimers();
+    const game = () => card({ ...live(), phase: "match_in_progress" });
+    const view = render(game());
+    await act(async () => {});
+    expect(screen.getByText("Site-wide replay search queued")).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|retry automatically|prepared so far/i)).toBeNull();
+    for (let second = 1; second <= 7; second++) {
+      view.rerender(game());
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(fetchMock).toHaveBeenCalledTimes(second === 7 ? 2 : 1);
+    }
+    expect(screen.getByText("1,820 Zerg profiles prepared so far.")).toBeTruthy();
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByText("ExampleOpponent")).toBeTruthy();
+    expect(screen.queryByText(/prepared so far/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("respects the live index delay and a subsequent HTTP retry limit without leaking a partial result", async () => {
     const cold = { ...unlikelyResult(), scope: { community: {
       status: "unavailable", reason: "index_building", retryAfterMs: 8_000,
@@ -505,7 +532,7 @@ describe("private live barcode comparison", () => {
       .mockResolvedValueOnce(Response.json(result()));
     vi.useFakeTimers();
     await act(async () => { render(card(live())); });
-    expect(screen.getByText(/preparing the site-wide replay search/)).toBeTruthy();
+    expect(screen.getByText(/Preparing the site-wide replay search/)).toBeTruthy();
     expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(7_999); });
     expect(fetchMock).toHaveBeenCalledOnce();

@@ -120,6 +120,8 @@ export function OpponentIdentityCandidates({
               error={error}
               previous={previous}
               reason={data?.scope.community?.reason}
+              preparation={data?.scope.community?.preparation}
+              race={displayRace}
               retryAfterMs={error ? error.retryAfterMs : data?.scope.community?.retryAfterMs}
             />
           ) : null}
