@@ -1,6 +1,6 @@
 "use strict";
 
-const { FingerprintIndex, PackedProfile } = require("../src/services/fingerprintIndex");
+const { FingerprintIndex, PackedProfile, SINGLE_RACE_LIMIT } = require("../src/services/fingerprintIndex");
 const { newFingerprint, population } = require("../src/services/opponentRaceFingerprint");
 const { crossMatch } = require("../src/services/opponentRaceComparison");
 const { identifyRoutines, routineBonus } = require("../src/services/opponentRoutines");
@@ -202,6 +202,67 @@ test("LRU eviction frees a queued refresh's old bytes without losing its single 
   expect(rebuild).toHaveBeenCalledTimes(1);
   expect(rebuild).toHaveBeenCalledWith(undefined);
   expect([...index.races.keys()]).toEqual(["T"]);
+});
+
+test("publishing another race cannot clear an active refresh's retained rows or reservations", async () => {
+  const time = jest.spyOn(Date, "now").mockReturnValue(0);
+  const kept = profile(1, "kept"), added = profile(2, "added");
+  const old = profile(3, "old"), changed = profile(5, "new");
+  const index = new FingerprintIndex(kept.bytes + added.bytes + old.bytes);
+  await index.getOrBuild("T", async () => [kept]);
+  time.mockReturnValue(900_000);
+  const hot = await index.getOrBuild("P", async () => [old]);
+  const active = index.getOrBuild("T", async previous => {
+    if (!previous) throw new Error("Expected the previous Terran profile");
+    index.retained("T", previous);
+    index.reserve("T", added.bytes);
+    index.publish("P", hot, new Map([[changed.pulseId, changed]]), Date.now());
+    expect([...index.races.keys()]).toEqual(["T"]);
+    expect(index.races.get("T")?.bytes).toBe(kept.bytes + added.bytes);
+    expect(index.preparation("T")).toEqual({ stage: "building", profiles: 2 });
+    expect(index.getOrBuild("T", async () => [])).toBe(active);
+    return [...previous.values(), added];
+  });
+  expect(await active).toEqual([kept, added]);
+  expect(hot).toEqual([old]);
+  expect(index.preparation("T")).toBeUndefined();
+});
+
+test("a concurrent publication cannot reset the single-race byte ceiling of a cold stream", async () => {
+  const active = profile(1), old = profile(2), added = profile(3);
+  const index = new FingerprintIndex(old.bytes + active.bytes);
+  const hot = await index.getOrBuild("P", async () => [old]);
+  const building = index.getOrBuild("T", async () => {
+    index.reserve("T", active.bytes);
+    index.publish("P", hot, new Map([[added.pulseId, added]]), Date.now());
+    index.reserve("T", SINGLE_RACE_LIMIT - active.bytes + 1);
+    return [active];
+  });
+  await expect(building).rejects.toThrow("fingerprint_index_capacity");
+  expect(index.races.get("T")?.bytes).toBe(0);
+  expect(index.races.has("P")).toBe(false);
+});
+
+test("a background publication cannot evict a result reserved for a waiting poll", async () => {
+  jest.useFakeTimers();
+  const active = profile(1), old = profile(2), added = profile(3);
+  const index = new FingerprintIndex(old.bytes + active.bytes);
+  const hot = await index.getOrBuild("P", async () => [old]);
+  const building = index.getOrBuild("T", async () => {
+    index.reserve("T", active.bytes);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return [active];
+  });
+  const queued = index.getOrBuild("Z", async () => [added]);
+  const waiting = expect(index.acquire("T", building, 50)).rejects.toThrow("fingerprint_index_building");
+  await jest.advanceTimersByTimeAsync(100);
+  await waiting;
+  index.publish("P", hot, new Map([[added.pulseId, added]]), Date.now());
+  expect(index.preparation("Z")?.stage).toBe("queued");
+  expect(index.races.has("P")).toBe(false);
+  expect(index.getOrBuild("T", async () => [])).toBe(building);
+  await expect(index.acquire("T", building, 50)).resolves.toEqual([active]);
+  await expect(queued).resolves.toEqual([added]);
 });
 
 test("a cold search returns a warming signal and polling reuses the original build", async () => {

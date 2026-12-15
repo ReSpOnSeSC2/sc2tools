@@ -13,6 +13,11 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- SC2 Tools prepares fingerprints for all three races in the background
+  and saves them across server restarts. New or changed replays update
+  the affected characters. Repeat comparisons reuse unchanged gameplay
+  scores and recheck the current evidence before showing names.
+
 - Site-wide searches show when a race is queued and how many profiles
   are ready. The server reuses unchanged profiles on refresh and gives
   the page time to collect completed results before the next race builds.

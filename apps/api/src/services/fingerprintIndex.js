@@ -1,7 +1,6 @@
 "use strict";
 
-const { serialize, deserialize } = require("node:v8");
-const { deflateRawSync, inflateRawSync } = require("node:zlib");
+const codec = require("./fingerprintCodec");
 
 /** @typedef {ReturnType<import("./opponentRaceFingerprint").fingerprint>} Fingerprint */
 /** @typedef {ReturnType<import("./opponentReplayContext").ratingPeriods>} Periods */
@@ -21,17 +20,6 @@ const HANDOFF_MS = 65_000;
 const PAYLOAD_LIMIT = 64 * 1024 * 1024;
 const SINGLE_RACE_LIMIT = 96 * 1024 * 1024;
 
-/** The bytes are process-local and never accepted from disk or clients.
- * V8 preserves Map key types, floating-point precision and typed arrays.
- * Copy the exact length so a small entry cannot pin an entire zlib slab.
- * @param {unknown} value */
-function pack(value) {
-  const bytes = deflateRawSync(serialize(value), { level: 1 });
-  const stored = Buffer.allocUnsafeSlow(bytes.length);
-  bytes.copy(stored);
-  return stored;
-}
-
 /** A race can contain thousands of profiles, each with hundreds of Maps
  * and arrays. Store one compressed record per character. Only the survey
  * fields participate in population counts and routine selection. */
@@ -39,25 +27,42 @@ class PackedProfile {
   #survey;
   #detail;
 
-  /** @param {Entry} row */
+  /** @param {Entry|Buffer} row */
   constructor(row) {
-    this.pulseId = row.pulseId;
-    this.games = row.games;
-    this.named = row.named;
-    this.revision = row.revision;
-    this.stamp = row.stamp;
-    this.paceSamples = row.fingerprint.paceSamples;
-    const { layout, routines, assignmentTiming, ...remaining } = row.fingerprint;
-    this.#survey = pack({ layout, routines, assignmentTiming });
-    this.#detail = pack({ remaining, recent: row.recent, periods: row.periods });
+    let header;
+    if (Buffer.isBuffer(row)) {
+      const restored = codec.fromStorage(row);
+      header = restored.header;
+      this.#survey = restored.summary;
+      this.#detail = restored.detail;
+    } else {
+      const { layout, routines, assignmentTiming, ...remaining } = row.fingerprint;
+      header = { ...row, paceSamples: row.fingerprint.paceSamples };
+      this.#survey = codec.pack("survey", { layout, routines, assignmentTiming });
+      this.#detail = codec.pack("detail", { remaining, recent: row.recent, periods: row.periods });
+    }
+    this.pulseId = header.pulseId;
+    this.games = header.games;
+    this.named = header.named;
+    this.revision = header.revision;
+    this.stamp = header.stamp;
+    this.paceSamples = header.paceSamples;
     this.bytes = this.#survey.length + this.#detail.length;
   }
+
+  /** @param {Buffer} bytes */
+  static fromStorage(bytes) {
+    if (!Buffer.isBuffer(bytes)) throw new Error("fingerprint_profile_invalid");
+    return new PackedProfile(bytes);
+  }
+
+  toStorage() { return codec.toStorage(this, this.#survey, this.#detail); }
 
   /** Keep the query's exact routine keys only. This does not change the
    * denominator for a routine that wasn't seen in this candidate's games.
    * @param {Fingerprint} [query] @returns {Survey} */
   survey(query) {
-    const summary = /** @type {Survey} */ (deserialize(inflateRawSync(this.#survey)));
+    const summary = /** @type {Survey} */ (codec.unpack("survey", this.#survey));
     if (query) {
       const records = new Map();
       for (const [key, value] of summary.routines.records) {
@@ -70,12 +75,12 @@ class PackedProfile {
 
   /** @param {Survey} summary */
   read(summary) {
-    const { remaining, recent, periods } = /** @type {Detail} */ (deserialize(inflateRawSync(this.#detail)));
+    const { remaining, recent, periods } = /** @type {Detail} */ (codec.unpack("detail", this.#detail));
     return { fingerprint: { ...remaining, ...summary }, recent, periods };
   }
 
   get fingerprint() { return this.read(this.survey()).fingerprint; }
-  get recent() { return /** @type {Detail} */ (deserialize(inflateRawSync(this.#detail))).recent; }
+  get recent() { return /** @type {Detail} */ (codec.unpack("detail", this.#detail)).recent; }
   get vector() { return this.fingerprint.vector; }
 }
 
@@ -190,6 +195,31 @@ class FingerprintIndex {
     return state && { ...state };
   }
 
+  /** Atomically replace the hot snapshot after a successful database
+   * publication. Readers that already hold an array finish on that copy.
+   * @param {string} key @param {Entry[]} expected @param {Map<string,PackedProfile|null>} changes
+   * @param {number} verifiedAt */
+  publish(key, expected, changes, verifiedAt) {
+    const race = this.races.get(key);
+    if (!race || race.ready !== expected) return;
+    if (changes.size) {
+      const rows = expected.filter(row => !changes.has(row.pulseId));
+      for (const entry of changes.values()) if (entry) rows.push(entry);
+      const bytes = rows.reduce((n, row) => n + (row instanceof PackedProfile ? row.bytes : 0), 0);
+      if (bytes > SINGLE_RACE_LIMIT) {
+        race.release?.();
+        this.races.delete(key);
+        return;
+      }
+      rows.sort((a, b) => a.pulseId < b.pulseId ? -1 : a.pulseId > b.pulseId ? 1 : 0);
+      race.ready = rows;
+      race.entries = Promise.resolve(rows);
+      race.bytes = bytes;
+      this.evict(race);
+    }
+    race.expires = Math.min(verifiedAt + REFRESH_MS, race.started + MAX_REUSE_MS);
+  }
+
   /** Drop missing and changed profiles before allocating replacements.
    * @param {string} key @param {Reusable} previous */
   retained(key, previous) {
@@ -213,15 +243,22 @@ class FingerprintIndex {
     this.evict(entry);
   }
 
-  /** Keep at least the latest completed race so its next poll can
-   * retrieve the result, even if that one race exceeds the cache budget.
+  /** Keep one complete race even if it exceeds the cache budget. A
+   * catalog publication can run alongside the serial queue. In that
+   * case protect the active stream's reservations or its waiting poll,
+   * even if we have to evict the just-published snapshot.
    * @param {CachedRace} newest */
   evict(newest) {
     let total = 0;
-    for (const entry of this.races.values()) total += entry.bytes;
+    let protectedRace = newest;
+    for (const entry of this.races.values()) {
+      total += entry.bytes;
+      // At most one build or handoff can own the queue.
+      if (entry.progress?.stage === "building" || entry.release) protectedRace = entry;
+    }
     for (const [key, entry] of this.races) {
       if (total <= this.budget) break;
-      if (entry === newest || !entry.bytes) continue;
+      if (entry === protectedRace || !entry.bytes) continue;
       total -= entry.bytes;
       // Reclaim a queued refresh's reusable bytes without cancelling its
       // place in the queue or allowing a second build for the same race.
@@ -233,4 +270,4 @@ class FingerprintIndex {
   }
 }
 
-module.exports = { FingerprintIndex, PackedProfile };
+module.exports = { FingerprintIndex, PackedProfile, REFRESH_MS, SINGLE_RACE_LIMIT };

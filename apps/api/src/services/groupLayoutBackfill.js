@@ -3,9 +3,10 @@
 const { buildJobLock } = require("../util/jobLock");
 const { MATCHABLE_GAME, removedProfiles } = require("./communityFingerprints");
 const { perspectiveTag, MAX_BYTES } = require("./archivedGroupLayout");
+const { FingerprintChanges } = require("./fingerprintChanges");
 
 /** @typedef {Record<string, any>} Row */
-/** @typedef {Pick<import("../db/connect").DbContext,"db"|"games"|"replaySyncSessions"|"communityReports">} Database */
+/** @typedef {Pick<import("../db/connect").DbContext,"db"|"games"|"replaySyncSessions"|"communityReports"|"fingerprintChanges">} Database */
 /** @typedef {Pick<import("./archivedGroupLayout").ArchivedGroupLayout,"background">} Reader */
 const KEY = "archiveGroupLayout:v1";
 const CHECKPOINT = { key: KEY + ":cursor" };
@@ -218,7 +219,12 @@ class GroupLayoutBackfill {
     if (await this.syncing(row.userId)) return true;
     if ((await removedProfiles(this.db, sides.map(side => side.toon))).size) return false;
     const fields = Object.fromEntries(sides.map((side, i) => [side.field, layouts[i]]));
-    await this.db.games.updateOne(filter, { $set: fields }, IO);
+    const result = await this.db.games.updateOne(filter, { $set: fields }, IO);
+    if (result.modifiedCount) {
+      const changes = new FingerprintChanges(this.db);
+      for (const side of sides) changes.add(side.race, side.toon);
+      await changes.flush(this.logger);
+    }
     return false;
   }
 }

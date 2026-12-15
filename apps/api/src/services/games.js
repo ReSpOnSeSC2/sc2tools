@@ -7,6 +7,7 @@ const crypto = require("crypto");
 const { sanitizePlaySignature } = require("../validation/playSignature");
 const { enrichUploadedPlaySignature } = require("./opponentSignatureUpload");
 const { STALE_FINGERPRINT, fingerprintRefreshOperation } = require("./gameFingerprintRefresh");
+const { FINGERPRINT_SEATS, markFingerprintUpload, markFingerprintGames, markFingerprintChanges } = require("./fingerprintChanges");
 const { ObjectId } = require("mongodb");
 const { LIMITS, COLLECTIONS, INGEST_PROVENANCE } = require("../config/constants");
 const { expectedVersion, stampVersion } = require("../db/schemaVersioning");
@@ -312,7 +313,7 @@ class GamesService {
    * @param {string} userId
    * @param {{gameId: string, date: string | Date} & Record<string, unknown>} game
    * @param {import('./gameStatsWrites').GameStatsOwner} [admissionOwner]
-   * @param {{replaceAnalysis?: boolean,replaySyncRun?:string,needsTag?:boolean}} [options] Set only by a full-analysis writer, never inferred from payload shape.
+   * @param {{replaceAnalysis?: boolean,replaySyncRun?:string,needsTag?:boolean,fingerprintBatch?:import("./fingerprintChanges").FingerprintChanges}} [options] Set only by a full-analysis writer, never inferred from payload shape.
    * @returns {Promise<{created: boolean, customBuildRevision: string, spatial?: Record<string, any>, excluded?: boolean}>}
    */
   async upsertWithRevision(userId, game, admissionOwner, options) {
@@ -495,7 +496,7 @@ class GamesService {
         const now = new Date();
         const attempt = await this.gameStatsWrites.write(statsOwner, async session => {
           const current = await this.db.games.findOne({ userId, gameId: game.gameId }, {
-            projection: { _id: 1, _deleted: 1, _deletionPending: 1, excluded: 1 }, ...(session ? { session } : {}),
+            projection: { _id: 1, _deleted: 1, _deletionPending: 1, excluded: 1, ...FINGERPRINT_SEATS }, ...(session ? { session } : {}),
           });
           if (current?._deleted || current?._deletionPending) throw require("../util/deletedGames").gameDeletedError();
           const updated = await this.db.games.updateOne(
@@ -513,7 +514,7 @@ class GamesService {
             withUpdatedAt(update),
             ...sessionArgs(session),
           );
-          if (updated.matchedCount > 0 || updated.upsertedCount > 0) return { result: updated, excluded: current?.excluded === true };
+          if (updated.matchedCount > 0 || updated.upsertedCount > 0) return { result: updated, current, excluded: current?.excluded === true };
           const existing = await this.db.games.findOne(
             { userId, gameId: game.gameId },
             { projection: { _id: 1, _deleted: 1, _deletionPending: 1 }, ...(session ? { session } : {}) },
@@ -525,11 +526,16 @@ class GamesService {
               withUpdatedAt(update),
               { upsert: true, ...(session ? { session } : {}) },
             );
-            return { result: inserted, excluded: false };
+            return { result: inserted, current, excluded: false };
           }
           return null;
         }, { selection: { gameIds: [game.gameId] } });
-        if (attempt) { res = attempt.result; excluded = attempt.excluded; break; }
+        if (attempt) {
+          res = attempt.result;
+          excluded = attempt.excluded;
+          if (!excluded) await markFingerprintUpload(this.db, attempt.current, slimSet, options?.fingerprintBatch);
+          break;
+        }
         if (Date.now() >= leaseDeadline) throw opponentBuildOrderBusyError();
         await wait(50);
       }
@@ -676,6 +682,7 @@ class GamesService {
       };
       }, { selection: { gameIds } });
       this._sessionResolutionGate.invalidate(userId);
+      if (result.newlyFlaggedExisting) await markFingerprintGames(this.db, userId, gameIds);
       return result;
     });
   }
@@ -879,6 +886,14 @@ class GamesService {
       this.gameStatsWrites.write(owner, (session) =>
         this.db.games.bulkWrite(ops, { ...(session ? { session } : {}), ordered: true }),
       { selection: { gameIds } }), (write) => write.modifiedCount > 0);
+    // All seats are pinned by the update filters. On a partial match,
+    // recover them from the owner's records rather than unmodified inputs.
+    if (result.modifiedCount === games.length && games.length) {
+      await markFingerprintChanges(this.db, ...games.map(row => ({
+        myToonHandle: row.myToonHandle, myRace: row.myRace,
+        opponent: { race: row.opponent.race, pulseId: row.opponent.toonHandle },
+      })));
+    } else if (result.modifiedCount > 0) await markFingerprintGames(this.db, userId, gameIds);
     return result.modifiedCount;
   }
 

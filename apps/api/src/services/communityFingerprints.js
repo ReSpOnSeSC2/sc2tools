@@ -217,6 +217,13 @@ class CommunityFingerprints {
     // Only compressed gameplay aggregates, never contributor identities,
     // raw replay samples, names or a previous verdict.
     this.index = new FingerprintIndex();
+    /** @type {import("./fingerprintCatalog").FingerprintCatalog|undefined} */
+    this.catalog = undefined;
+    // Snapshot identity changes on the first altered profile. A WeakMap
+    // cannot keep evicted race data alive. Cache gameplay comparisons
+    // alone, never an owner's dossier, selected name or final result.
+    /** @type {WeakMap<Entry[],Map<string,Awaited<ReturnType<typeof screenRace>>>>} */
+    this.screens = new WeakMap();
   }
 
   /** Only used to explain an empty barcode search. No contributor or
@@ -282,7 +289,7 @@ class CommunityFingerprints {
             },
           } } },
         } },
-      ], { maxTimeMS: 6000, batchSize: 2,
+      ], { maxTimeMS: 6000, batchSize: 16,
         hint: side.id === "myToonHandle" ? "games_fingerprint_player" : "games_fingerprint_opponent" });
       for await (const row of cursor) {
         const older = cleanLabel(row.older?.label);
@@ -452,13 +459,13 @@ class CommunityFingerprints {
 
   /** Recheck all eligible characters without transferring entire replay
    * analyses. No cached result can be served before both seats finish.
-   * @param {string[]} races */
-  async sourceStamps(races) {
+   * @param {string[]} races @param {string[]} [toons] */
+  async sourceStamps(races, toons) {
     /** @type {Map<string,string>} */
     const stamps = new Map();
     for (const side of SIDES) {
       const { stamp, hint } = sourceFields(side);
-      const cursor = this.db.games.find(filter(side, races), {
+      const cursor = this.db.games.find(filter(side, races, toons), {
         projection: { _id: 0, toon: "$" + side.id, stamp },
         hint, sort: { [side.id]: 1 }, batchSize: 1024, maxTimeMS: 120000,
       });
@@ -484,6 +491,10 @@ class CommunityFingerprints {
 
   /** @param {string[]} races @param {Map<string,PackedProfile>} [previous] */
   async build(races, previous) {
+    if (this.catalog && !previous?.size) {
+      const restored = await this.catalog.restore(races[0]);
+      if (restored) return restored;
+    }
     if (!previous?.size) return this.streamFingerprints(races);
     const stamps = await this.sourceStamps(races);
     for (const [id, row] of previous) {
@@ -511,14 +522,50 @@ class CommunityFingerprints {
 
   /** @param {string[]} races */
   entries(races) {
-    return this.index.getOrBuild(races[0], previous => this.build(races, previous));
+    const promise = this.index.getOrBuild(races[0], previous => this.build(races, previous));
+    if (this.catalog) void promise.then(rows => this.catalog?.accepted(races[0], rows), () => {});
+    return promise;
   }
 
   /** @param {string[]} races */
   async readyEntries(races) {
     const prior = this.index.races.get(races[0]);
-    const wait = prior?.ready?.length && prior.expires <= Date.now() ? RECHECK_WAIT_MS : INDEX_WAIT_MS;
+    const wait = this.catalog || (prior?.ready?.length && prior.expires <= Date.now()) ? RECHECK_WAIT_MS : INDEX_WAIT_MS;
     return this.index.acquire(races[0], this.entries(races), wait);
+  }
+
+  /** Verify the entire barcode against both replay seats, including
+   * games older than the detailed sample. A new upload can affect this
+   * query immediately, even before the background queue catches up.
+   * @param {string[]} races @param {string} pulseId */
+  async targetProfile(races, pulseId) {
+    const row = this.catalog && this.index.races.get(races[0])?.ready?.find(entry => entry.pulseId === pulseId);
+    if (row instanceof PackedProfile && row.stamp && (await this.sourceStamps(races, [pulseId])).get(pulseId) === row.stamp) {
+      return { pulseId, stamp: row.stamp, ...row.read(row.survey()) };
+    }
+    return (await this.streamFingerprints(races, [pulseId], undefined, true))[0];
+  }
+
+  /** @param {Entry[]} entries @param {Fingerprint} query @param {string} pulseId
+   * @param {Set<string>} faced @param {string|undefined} stamp */
+  async compare(entries, query, pulseId, faced, stamp) {
+    const key = stamp && [pulseId, stamp, ...[...faced].sort()].join("/");
+    let saved = this.screens.get(entries);
+    if (!saved) saved = new Map();
+    let screen = key ? saved.get(key) : undefined;
+    if (!screen) screen = await screenRace(entries, query, pulseId, faced);
+    if (key && entries.length <= 20_000) {
+      saved.delete(key);
+      saved.set(key, screen);
+      // Bound per-process ranking data even for high-cardinality races.
+      const limit = Math.min(12, Math.floor(25_000 / Math.max(1, entries.length)));
+      if (saved.size > limit) saved.delete(saved.keys().next().value || "");
+      this.screens.set(entries, saved);
+    }
+    // Live checks below can remove a player or replace a rank. Those
+    // changes are specific to this request.
+    return { ...screen, ranks: new Map(screen.ranks), bonuses: new Map(screen.bonuses),
+      paceExcluded: new Set(screen.paceExcluded) };
   }
 
   /**
@@ -534,22 +581,17 @@ class CommunityFingerprints {
     const faced = new Set(target.map(g => g.myToonHandle).filter(id => typeof id === "string" && TOON.test(id)));
     // Read the entire barcode first. Never let an older cached query or a
     // recent-sample limit erase assignments from earlier games.
-    const fresh = (await this.streamFingerprints(races, [pulseId]))[0];
+    const [fresh, samples] = await Promise.all([
+      this.targetProfile(races, pulseId), this.profiles(races, [pulseId], faced),
+    ]);
+    const pooled = samples[0]?.games || [];
     const query = fresh?.fingerprint || fromGames(target);
     if (!query.games) return null;
-    const pooled = (await this.profiles(races, [pulseId], faced))[0]?.games || [];
-    const { cohort, profiles, games, paceExcluded } = await screenPace(pending || await this.readyEntries(races), query, pulseId, faced);
-    const surveys = cohort.map(row => row.survey), frequencies = population(surveys);
-    const routines = identifyRoutines(query, surveys);
-    const { ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
-    // The same assignment sequence can move to other group numbers. A
-    // unique match can reserve a report even far below the usual cutoff.
-    const match = context ? null : findAssignmentTiming(query, surveys);
-    const timed = match && cohort.find(row => row.survey === match.profile)?.entry;
-    const timing = match && timed ? { profile: timed.fingerprint, evidence: match.evidence } : null;
-    if (timed && ranks.has(timed.pulseId) && !shortlist.includes(timed.pulseId)) {
-      shortlist[REPORTS - 1] = timed.pulseId;
-    }
+    const entries = pending || await this.readyEntries(races);
+    const { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched } =
+      await this.compare(entries, query, pulseId, faced, fresh?.stamp);
+    const timed = matched && entries.find(entry => entry.pulseId === matched.id);
+    const timing = matched && timed ? { profile: timed.fingerprint, evidence: matched.evidence } : null;
     const removed = await removedProfiles(this.db, [pulseId, ...shortlist]);
     if (removed.has(pulseId)) return null;
     const eligible = shortlist.filter(id => !removed.has(id));
@@ -557,7 +599,7 @@ class CommunityFingerprints {
     // Verify visibility and revisions in the same query as the recent reports.
     // Never re-download 64 full replay histories on every warm request.
     const selected = new Set(eligible);
-    const cache = new Map(cohort.filter(row => selected.has(row.entry.pulseId)).map(row => [row.entry.pulseId, row.entry]));
+    const cache = new Map(entries.filter(row => selected.has(row.pulseId)).map(row => [row.pulseId, row]));
     const histories = new Map();
     const contextBonuses = new Map();
     const changed = [];
@@ -596,6 +638,24 @@ class CommunityFingerprints {
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }
+}
+
+/** @param {Entry[]} entries @param {Fingerprint} query @param {string} pulseId @param {Set<string>} faced */
+async function screenRace(entries, query, pulseId, faced) {
+  const { cohort, profiles, games, paceExcluded } = await screenPace(entries, query, pulseId, faced);
+  const surveys = cohort.map(row => row.survey);
+  const frequencies = population(surveys);
+  const routines = identifyRoutines(query, surveys);
+  const { ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
+  // The same assignment sequence can move to other group numbers. A
+  // unique match can reserve a report even far below the usual cutoff.
+  const match = context ? null : findAssignmentTiming(query, surveys);
+  const timed = match && cohort.find(row => row.survey === match.profile)?.entry;
+  const matched = match && timed ? { id: timed.pulseId, evidence: match.evidence } : null;
+  if (timed && ranks.has(timed.pulseId) && !shortlist.includes(timed.pulseId)) {
+    shortlist[REPORTS - 1] = timed.pulseId;
+  }
+  return { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched };
 }
 
 /** Include all screened games in scope totals, but only use compatible

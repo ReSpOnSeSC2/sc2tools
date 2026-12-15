@@ -2,6 +2,7 @@
 const { referenceBuildOrderMongoExpression } = require("./referenceBuildOrderSnapshot");
 
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
+const { markAllFingerprintRaces } = require("./fingerprintChanges");
 
 const crypto = require("crypto");
 const { COLLECTIONS } = require("../config/constants");
@@ -1847,7 +1848,8 @@ class CommunityService {
     }
     // One decision settles every open report for the same target.
     let result;
-    try { result = await this.db.communityReports.updateMany(
+    try {
+      result = await this.db.communityReports.updateMany(
         { targetType: report.targetType, targetId: report.targetId, resolvedAt: null },
         {
           $set: {
@@ -1857,7 +1859,13 @@ class CommunityService {
             resolutionNote: note || null,
           },
         },
-      ); } finally { if (report.targetType === "opponent") this.invalidateForUser(""); }
+      );
+    } finally {
+      if (report.targetType === "opponent") {
+        this.invalidateForUser("");
+        if (typeof report.targetId === "string") await markAllFingerprintRaces(this.db, report.targetId);
+      }
+    }
     return { resolved: result.modifiedCount };
   }
 

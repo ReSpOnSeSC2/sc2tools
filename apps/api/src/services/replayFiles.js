@@ -26,6 +26,7 @@ const { randomBytes } = require("crypto");
 
 const { LIMITS } = require("../config/constants");
 const { prepareReplayDownloadBatch } = require("./replayDownloadBatch");
+const { markFingerprintChanges, markFingerprintGames } = require("./fingerprintChanges");
 
 const REPLAY_CONTENT_TYPE = "application/octet-stream";
 const UPLOAD_EXPIRES_SEC = 5 * 60;
@@ -41,6 +42,7 @@ class ReplayFilesService {
    *   bucket: string,
    *   prefix?: string,
    *   games: import('mongodb').Collection,
+   *   fingerprintChanges?: import('mongodb').Collection<any>,
    *   signer?: typeof getSignedUrl,
    *   uploadExpiresSec?: number,
    *   downloadExpiresSec?: number,
@@ -55,6 +57,7 @@ class ReplayFilesService {
     this.prefix = (opts.prefix || "raw-replays/v1").replace(/^\/+|\/+$/g, "");
     this.pendingPrefix = `${this.prefix}-pending`;
     this.games = opts.games;
+    this.fingerprintChanges = opts.fingerprintChanges;
     this.signer = opts.signer || getSignedUrl;
     this.uploadExpiresSec = clampExpiry(
       opts.uploadExpiresSec,
@@ -347,6 +350,13 @@ class ReplayFilesService {
       const owner = await this._ownedGame(userId, gameId);
       throw httpError(owner ? 409 : 404, owner ? "replay_upload_expired" : "game_not_found");
     }
+    // Replacing a digest changes deduplication and can enable or invalidate
+    // an archived group layout. A replay already parsed with this digest
+    // has the same deduplication key even before its first backup arrives.
+    const restoresLayout = !game.replayFile && (game.myFullGroupLayout || game.opponent?.fullGroupLayout);
+    if (restoresLayout || (game.replayFile?.sha256 || game.playSignatureSha256) !== sha256) {
+      await markFingerprintChanges(this, game);
+    }
     await this._deleteKey(pendingKey);
     return marker;
   }
@@ -513,6 +523,10 @@ class ReplayFilesService {
           date: 1,
           map: 1,
           opponent: 1,
+          myRace: 1,
+          myToonHandle: 1,
+          "myFullGroupLayout.version": 1,
+          playSignatureSha256: 1,
           replayFile: 1,
           replayUpload: 1,
         },
@@ -577,16 +591,17 @@ class ReplayFilesService {
 
   /** @param {string} userId @param {string} gameId @param {Date|string} storedAt */
   async _clearMarker(userId, gameId, storedAt) {
-    await this.games.updateOne(
+    const result = await this.games.updateOne(
       { userId, gameId,
           ...LIVE_GAME_MATCH, "replayFile.storedAt": storedAt },
       { $unset: { replayFile: "" } },
     );
+    if (result.modifiedCount) await markFingerprintGames(this, userId, [gameId]);
   }
 }
 
 /**
- * @param {{games: import('mongodb').Collection}} db
+ * @param {{games: import('mongodb').Collection,fingerprintChanges?: import('mongodb').Collection<any>}} db
  * @param {{replayFilesStore?: 'disabled'|'r2', r2?: {endpoint?: string, region?: string, bucket?: string, accessKeyId?: string, secretAccessKey?: string, replayPrefix?: string}|null}} config
  */
 function buildReplayFilesFromConfig(db, config) {
@@ -622,6 +637,7 @@ function buildReplayFilesFromConfig(db, config) {
     bucket: r2.bucket,
     prefix: r2.replayPrefix,
     games: db.games,
+    fingerprintChanges: db.fingerprintChanges,
   });
 }
 

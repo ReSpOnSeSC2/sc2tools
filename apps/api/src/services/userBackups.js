@@ -1,6 +1,7 @@
 "use strict";
 const { gameWrite } = require("../util/userRevision");
 const { gameStatsWritesFor } = require("./gameStatsWrites");
+const { markFingerprintChanges } = require("./fingerprintChanges");
 const { rowWithUpdatedAt, withCorpusRemoval } = require("../util/corpusUpdatedAt");
 const { createHash, randomUUID } = require("crypto");
 const { BSON } = require("mongodb");
@@ -286,9 +287,11 @@ class UserBackupsService {
             await fence.assert();
             // The immutable staged batch can be retried by Mongo. No cursor,
             // notification, storage request or fence renewal is in callback.
-            if (dbKey === "games") await this.gameStatsWrites.write(statsOwner,
-              session => collection.insertMany(batch, session ? { session } : {}), { fenceId: fence.id, selection: { gameIds: batch.map(row => row.gameId) } });
-            else await collection.insertMany(batch);
+            if (dbKey === "games") {
+              await this.gameStatsWrites.write(statsOwner,
+                session => collection.insertMany(batch, session ? { session } : {}), { fenceId: fence.id, selection: { gameIds: batch.map(row => row.gameId) } });
+              await markFingerprintChanges(this.db, ...batch);
+            } else await collection.insertMany(batch);
           };
           for await (const row of this.staging.find({ operationId: staged.operationId, key }).sort({ ordinal: 1 }).batchSize(BATCH)) {
             const data = { ...row.data, userId }; delete data._id; rows.push(data); bytes += BSON.calculateObjectSize(data);

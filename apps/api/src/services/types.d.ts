@@ -325,7 +325,7 @@ export interface GamesService {
     userId: string,
     game: object & { gameId: string },
     admissionOwner?: import("./gameStatsWrites").GameStatsOwner,
-    options?: { replaceAnalysis?: boolean; replaySyncRun?: string; needsTag?: boolean },
+    options?: { replaceAnalysis?: boolean; replaySyncRun?: string; needsTag?: boolean; fingerprintBatch?: import("./fingerprintChanges").FingerprintChanges },
   ): Promise<{
     created: boolean;
     customBuildRevision: string;
