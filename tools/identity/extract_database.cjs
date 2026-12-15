@@ -16,6 +16,7 @@ const { STATS_GAME_MATCH } = api("./src/util/gameVisibility");
 const { sanitizePlaySignature } = api("./src/validation/playSignature");
 const { isBarcodeLikeName } = api("./src/services/opponentIdentityMatcher");
 const { currentFullGroupLayout } = api("./src/services/archivedGroupLayout");
+const { layoutEvidence } = api("./src/services/opponentGroupChanges");
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const toon = (value) => typeof value === "string" && /^[1-9]\d{0,4}-S2-[1-9]\d{0,4}-[1-9]\d{0,19}$/.test(value) ? value : null;
@@ -68,9 +69,7 @@ function captureRole(side, role) {
 function verifiedTimeline({ layout, handle, race }, archived) {
   if (!currentFullGroupLayout(layout, archived, handle, race)) return undefined;
   // Keep the verification metadata and any unknown fields out of both files.
-  const { activeSeconds, truncated, changes } = layout;
-  return { activeSeconds, truncated, changes: changes.map(({ slot, atSec, action, types }) =>
-    ({ slot, atSec, action, types })) };
+  return layoutEvidence(layout, true);
 }
 
 function selectCopy(side, signature, timeline) {

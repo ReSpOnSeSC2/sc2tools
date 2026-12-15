@@ -56,11 +56,18 @@ test("live audit keeps both verified layouts and uses the latest race with a ref
     row("c", "main", 1699999000, "Protoss", "Terran"),
   ];
   const input = { corpus: { rows }, manifest: { links: [{ barcode: hash("a"), known: hash("c") }] } };
+  rows[1].timeline.opening = [[0, 63], [2, 31]];
+  rows[1].timeline.rawEvents = ["private"];
+  rows[1].timeline.changes[0].privateNote = "private";
+  rows[2].timeline.cameraPairs = Array(36).fill(15);
   const { games, cases } = fixture(input);
   assert.equal(cases.length, 1);
   assert.equal(cases[0].race, "Protoss");
   assert.equal(cases[0].facingRace, "Zerg");
   const { myFullGroupLayout, myToonHandle, opponent, replayFile } = games[1];
+  assert.deepEqual(opponent.fullGroupLayout.opening, rows[1].timeline.opening);
+  assert.deepEqual(myFullGroupLayout.cameraPairs, rows[2].timeline.cameraPairs);
+  assert.ok(!JSON.stringify(games).includes("private"));
   assert.ok(currentFullGroupLayout(opponent.fullGroupLayout, replayFile.sha256, cases[0].pulseId, "Protoss"));
   assert.ok(currentFullGroupLayout(myFullGroupLayout, replayFile.sha256, myToonHandle, "Zerg"));
   assert.ok(!currentFullGroupLayout(myFullGroupLayout, replayFile.sha256, cases[0].pulseId, "Protoss"));

@@ -144,15 +144,20 @@ test("one cluster lease and the BSON cap apply even to worst case 512-change lay
   await db.games.insertOne(game(1));
   const a = fixture(), b = fixture();
   const types = Array.from({ length: 8 }, (_, i) => "Z".repeat(63) + i);
-  const large = { ...layout, changes: Array.from({ length: 512 }, (_, i) =>
+  const timing = { opening: Array.from({ length: 80 }, (_, i) => [i, 63]), cameraPairs: Array(36).fill(1_000_000) };
+  const large = { ...layout, ...timing, changes: Array.from({ length: 512 }, (_, i) =>
     ({ atSec: i, slot: i % 10, action: "add", types })) };
   a.run.mockImplementation(async () => {
     await b.worker.tick();
     expect(b.send).not.toHaveBeenCalled();
-    return [[large, empty]];
+    return [[large, { ...empty, ...timing }]];
   });
   await a.tick();
-  const stored = (await db.games.findOne({})).opponent.fullGroupLayout;
+  const { opponent: { fullGroupLayout: stored }, myFullGroupLayout } = await db.games.findOne({});
+  expect(stored).toMatchObject(timing);
+  expect(currentFullGroupLayout(stored, stored.sha256, A, "P")).toBe(true);
+  expect(myFullGroupLayout).not.toHaveProperty("opening");
+  expect(myFullGroupLayout).not.toHaveProperty("cameraPairs");
   expect(stored.truncated).toBe(true);
   expect(stored.changes.length).toBeGreaterThan(96);
   expect(BSON.calculateObjectSize(stored)).toBeLessThanOrEqual(128 * 1024);

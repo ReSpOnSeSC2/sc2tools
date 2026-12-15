@@ -377,6 +377,32 @@ test("a verified late reassignment affects the full search across perspectives, 
   expectNoPrivateRecords(result, [hit, stale]);
 });
 
+test("a short opening can rank a match across the entire race without exposing the trace or declaring a lead", async () => {
+  const { perspectiveTag } = require("../src/services/archivedGroupLayout");
+  await owned(TARGET, 0);
+  const query = game(TARGET, 1);
+  const matching = game(CANDIDATE, 2);
+  const rivals = Array.from({ length: 73 }, (_, i) => game("1-S2-1-" + (10000 + i), i + 3));
+  for (const row of [query, matching, ...rivals]) {
+    const p = row.opponent;
+    const similar = row === matching || row === query;
+    p.fullGroupLayout = {
+      version: 1, sha256: row.replayFile.sha256, perspective: perspectiveTag(p.pulseId, p.race),
+      activeSeconds: row === query ? 11 : 600, truncated: false,
+      changes: [{ slot: 2, atSec: 5, types: ["Nexus"], action: "set" }],
+      opening: (similar ? [58, 61, 59, 12, 2, 63] : [59, 59, 2, 63, 61, 60]).map((code, i) => [i * 22, code]),
+      cameraPairs: [12, 1, ...Array(34).fill(0)],
+    };
+  }
+  await db.games.insertMany([query, ...rivals, matching]);
+  const result = await search();
+  expect(result.scope.community).toMatchObject({ openingSeconds: 11, compared: 74 });
+  expect(result.candidates[0].pulseId).toBe(CANDIDATE);
+  expect(result.assessment.status).toBe("insufficient");
+  expect(result.candidates[0].confidence).toBe("low");
+  expect(JSON.stringify(result)).not.toMatch(/"cameraPairs"|"shortOpening"|"fullGroupLayout"|\[0,58\]/);
+});
+
 test("an older singleton can win a database search larger than the shortlist", async () => {
   await owned(TARGET, 1);
   const exact = game(CANDIDATE, 1);

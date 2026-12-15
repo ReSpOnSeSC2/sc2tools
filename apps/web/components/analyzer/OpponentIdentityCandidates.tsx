@@ -386,6 +386,10 @@ function TargetEvidenceSummary({
                 {gameCount(barcodeGames, "distinct barcode")}
                 {pool.fullTimelineGames != null ? ` · ${formatNumber(finiteCount(pool.fullTimelineGames))} with full-game group timelines` : ""}.
               </p> : null}
+              {pool.openingSeconds != null ? <p>
+                Only {finiteCount(pool.openingSeconds)} seconds of play. The ranking also compares the order and timing of
+                opening actions and camera movements. This sample is too short for a live lead.
+              </p> : null}
             </> : <p>
               {formatNumber(finiteCount(pool.compared))} compared in detail.
               {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, "additional barcode")} from the database.` : ""}

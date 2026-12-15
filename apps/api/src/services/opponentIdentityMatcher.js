@@ -219,6 +219,7 @@ class OpponentIdentityMatcherService {
     const raceSearch = shared && "query" in shared ? shared : null;
     const community = shared ? { status: shared.status, profiles: shared.profiles,
       compared: raceSearch?.ranks.size || 0, detailed: 0, games: shared.games,
+      openingSeconds: raceSearch?.openingSeconds,
       targetGames: raceSearch?.query.games, fullTimelineGames: raceSearch?.query.timelines } : null;
     const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
     if (!targetEvidence.buildGames && !targetEvidence.controlGroupGames && !targetEvidence.actionGames) {
@@ -284,6 +285,7 @@ class OpponentIdentityMatcherService {
         const rank = raceSearch.ranks.get(ranked[0]) ?? combine(measurements(raceSearch.query, profile, raceSearch.frequencies));
         if (rank == null) continue;
         score.recentRank = score.rankScore;
+        if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
         if (score.evidence.controlGroups && profile.games) {
           score.evidence.controlGroups.layoutHabits = layoutReport(raceSearch.query, profile, raceSearch.frequencies);
@@ -333,7 +335,7 @@ class OpponentIdentityMatcherService {
     }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent, ...candidate }, index) => ({
+    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent, shortOpening: _short, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
@@ -1389,6 +1391,11 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
 
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
+  if (candidates[0]?.shortOpening) {
+    for (const row of candidates) row.confidence = "low";
+    return { status: "insufficient", gap: null,
+      reason: "Only a short opening is available. The comparison can suggest candidates but needs more play for a lead." };
+  }
   if (candidates[0]?.recentRank != null) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;

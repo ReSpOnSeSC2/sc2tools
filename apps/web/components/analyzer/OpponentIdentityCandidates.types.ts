@@ -233,6 +233,7 @@ export type OpponentIdentityCandidatesResponse = {
       detailed?: number;
       targetGames?: number;
       fullTimelineGames?: number;
+      openingSeconds?: number;
       games: number;
     };
     searchedOpponents: number;

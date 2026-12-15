@@ -12,14 +12,13 @@ const { MongoMemoryServer } = api("mongodb-memory-server");
 const { connect } = api("./src/db/connect");
 const { OpponentIdentityMatcherService } = api("./src/services/opponentIdentityMatcher");
 const { perspectiveTag } = api("./src/services/archivedGroupLayout");
-const { validGroupLayout } = api("./src/services/opponentGroupChanges");
+const { validGroupLayout, layoutEvidence } = api("./src/services/opponentGroupChanges");
 
 function archived(row, handle) {
   if (!/^[0-9a-f]{64}$/.test(row.replayHash) || !validGroupLayout(row.timeline, 512)) {
     throw new Error("Invalid layout");
   }
-  const { activeSeconds, truncated, changes } = row.timeline;
-  return { activeSeconds, truncated, changes, version: 1, sha256: row.replayHash,
+  return { ...layoutEvidence(row.timeline, true), version: 1, sha256: row.replayHash,
     perspective: perspectiveTag(handle, row.race) };
 }
 

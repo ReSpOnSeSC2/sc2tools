@@ -66,6 +66,18 @@ test("requires historical barcode and distinct public accounts, preserving all u
   assert.equal(report.results.development.queries + report.results.holdout.queries, 1);
 });
 
+test("retains the validated timing fields and strips other decoder output", () => {
+  const { roster, corpus, index } = fixture();
+  const clean = { activeSeconds: 120, truncated: false, opening: [[0, 58], [80, 14], [1344, 49]],
+    cameraPairs: Array(36).fill(2), changes: [{ atSec: 2, slot: 4, action: "set", types: ["CommandCenter"] }] };
+  const row = corpus.rows[0];
+  row.timeline = { ...clean, rawEvents: ["private"], changes: [{ ...clean.changes[0], note: "private" }] };
+  const joined = linkPublicRoster(roster, corpus, index);
+  assert.deepEqual(joined.corpus.rows.find(r => r.label === row.label).timeline, clean);
+  row.timeline.opening[1] = [81, 54];
+  assert.throws(() => linkPublicRoster(roster, corpus, index), /Invalid layout/);
+});
+
 test("same-account observed mode still requires a genuine barcode on a second character", () => {
   const { roster, corpus, index, add } = fixture();
   const options = { allowSameAccount: true };

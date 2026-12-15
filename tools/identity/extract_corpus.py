@@ -31,6 +31,37 @@ def digest(value: str | bytes) -> str:
     return hashlib.sha256(value.encode() if isinstance(value, str) else value).hexdigest()
 
 
+def archive_timeline(layout: dict | None) -> dict | None:
+    """Retain only the gameplay fields accepted by the offline evaluator."""
+    if not layout or not layout["changes"]:
+        return None
+    result = {key: layout[key] for key in ("activeSeconds", "truncated")}
+    result["changes"] = [{key: step[key] for key in ("slot", "atSec", "action", "types")}
+                         for step in layout["changes"]]
+    if "opening" in layout:
+        opening = layout["opening"]
+        if not isinstance(opening, list) or not 1 <= len(opening) <= 80:
+            raise ValueError("Invalid archive opening")
+        last = 0
+        for pair in opening:
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError("Invalid archive event")
+            frame, code = pair
+            if (type(frame) is not int or not last <= frame <= 1344 or type(code) is not int
+                    or not (0 <= code <= 49 or 58 <= code <= 65)):
+                raise ValueError("Invalid archive event")
+            last = frame
+        result["opening"] = opening
+    if "cameraPairs" in layout:
+        pairs = layout["cameraPairs"]
+        if not isinstance(pairs, list) or len(pairs) != 36 or any(
+            type(n) is not int or not 0 <= n <= 1_000_000 for n in pairs
+        ):
+            raise ValueError("Invalid archive camera timing")
+        result["cameraPairs"] = pairs
+    return result
+
+
 def full_library(args, extract_layout) -> None:
     """One parse per file, bounded memory, both players and short games."""
     if not args.index or args.output.exists():
@@ -81,8 +112,8 @@ def full_library(args, extract_layout) -> None:
                     row = dict(**info, signature=signature, facingRace=players[1-i].play_race,
                                durationSec=round(length), barcode=barcode)
                     if extract_layout:
-                        timeline = extract_layout(replay, player.pid, archive=True)
-                        if timeline and timeline["changes"]:
+                        timeline = archive_timeline(extract_layout(replay, player.pid, archive=True))
+                        if timeline:
                             row["timeline"] = timeline
                     pair.append((row, dict(**info, inCorpus=True, isBarcode=barcode)))
             except Exception as exc:
@@ -223,9 +254,9 @@ def main() -> None:
                 if signature is None:
                     counters["missingSignatures"] += 1
                     continue
-                timeline = extract_layout(replay, player.pid, archive=True) if args.timelines else None
+                timeline = archive_timeline(extract_layout(replay, player.pid, archive=True)) if args.timelines else None
                 rows.append({
-                    **({"timeline": timeline} if timeline and timeline["changes"] else {}),
+                    **({"timeline": timeline} if timeline else {}),
                     "label": digest(toon), "replayHash": item["hash"],
                     **({"nameHash": digest(str(player.name)),
                         "barcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))}

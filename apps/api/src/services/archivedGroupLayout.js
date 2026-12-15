@@ -5,7 +5,7 @@ const { createHash } = require("node:crypto");
 const { BSON, ObjectId } = require("mongodb");
 const { GetObjectCommand } = require("@aws-sdk/client-s3");
 const { MATCHABLE_GAME } = require("./communityFingerprints");
-const { validGroupLayout } = require("./opponentGroupChanges");
+const { validGroupLayout, layoutEvidence } = require("./opponentGroupChanges");
 const { _internals: { looksLikeReplay } } = require("./replayFiles");
 const { runPythonNdjson } = require("../util/pythonRunner");
 
@@ -47,7 +47,7 @@ function storageLayout(value, sha256, perspective) {
   const empty = Number.isInteger(value?.activeSeconds) && value.activeSeconds >= 1 && value.activeSeconds <= 86400
     && value.truncated === false && Array.isArray(value.changes) && !value.changes.length;
   if (!empty && !validGroupLayout(value, 512)) return null;
-  const layout = { version: 1, sha256, perspective, ...JSON.parse(encodeLayout(value)) };
+  const layout = { version: 1, sha256, perspective, ...layoutEvidence(value, true) };
   // BSON array keys and non-ASCII strings count against the storage limit.
   // Preserve the earliest changes even for unusually large type lists.
   while (BSON.calculateObjectSize(layout) > MAX_LAYOUT_BYTES) {
@@ -109,14 +109,6 @@ async function readReplay(store, marker, signal) {
     signal.removeEventListener("abort", abort);
     body.destroy();
   }
-}
-
-/** @param {Row} layout */
-function encodeLayout(layout) {
-  // Never cache replay IDs, names, paths, or arbitrary parser output.
-  return JSON.stringify({ activeSeconds: layout.activeSeconds, truncated: layout.truncated,
-    changes: layout.changes.map((/** @type {Row} */ row) =>
-      ({ atSec: row.atSec, slot: row.slot, action: row.action, types: row.types })) });
 }
 
 class ArchivedGroupLayout {
@@ -216,7 +208,7 @@ class ArchivedGroupLayout {
         SC2_PY_ANALYZER_DIR: process.env.SC2_PY_ANALYZER_DIR, PYTHONDONTWRITEBYTECODE: "1" },
     });
     if (result.length !== 1 || !validGroupLayout(result[0])) return null;
-    const json = encodeLayout(result[0]);
+    const json = JSON.stringify(layoutEvidence(result[0]));
     if (this.cache.size >= CACHE_ENTRIES) this.cache.delete(this.cache.keys().next().value || "");
     this.cache.set(key, { expires: Date.now() + CACHE_TTL_MS, json });
     return { verify, layout: JSON.parse(json) };

@@ -25,7 +25,10 @@ corresponding GitHub Release.
   labels and sample counts.
 - Scouting leads require agreement between full-history and recent
   gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
-  found 30 first-place matches in 42 known barcodes. Results remain tentative.
+  found 31 first-place matches in 42 known barcodes. Results remain tentative.
+- For a single short game with a verified opening, compare the first
+  actions and camera timing. This additional evidence can change the
+  candidate list but cannot trigger a live lead.
 
 ### Replay library
 

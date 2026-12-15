@@ -127,6 +127,8 @@ test("prefers verified layouts in either upload order without exporting file, ch
     rich.replayFile = { sha256 };
     rich.myFullGroupLayout = timeline(1, sha256, 4);
     rich.opponent.fullGroupLayout = timeline(100, sha256, 8);
+    const timing = { opening: [[0, 1], [2, 65]], cameraPairs: Array(36).fill(3) };
+    Object.assign(rich.myFullGroupLayout, timing);
     const { counts, corpus, manifest } = await run([...(reverse ? [rich, bare] : [bare, rich]), game(100, 2, 50)],
       [review(1, 2)]);
     assert.equal(counts.timelines, 2);
@@ -134,7 +136,7 @@ test("prefers verified layouts in either upload order without exporting file, ch
     assert.equal(counts.rows, 4);
     for (const [n, slot] of [[1, 4], [100, 8]]) {
       const row = corpus.rows.find(r => r.timestamp === 1700000020 && r.label === label(n));
-      assert.deepEqual(row.timeline, { activeSeconds: 600, truncated: false,
+      assert.deepEqual(row.timeline, { activeSeconds: 600, truncated: false, ...(n === 1 ? timing : {}),
         changes: [{ atSec: 5, slot, action: "set", types: ["CommandCenter"] }] });
       assert.ok(!JSON.stringify(corpus).includes(perspectiveTag(handle(n), "Terran")));
     }
@@ -144,7 +146,7 @@ test("prefers verified layouts in either upload order without exporting file, ch
 });
 
 test("ignores stale, missing, malformed and wrong-side archive evidence while preserving usable signatures", async () => {
-  const rows = [1, 2, 3, 4].map(tick => {
+  const rows = [1, 2, 3, 4, 5].map(tick => {
     const g = game(100, 1, tick);
     const sha256 = g.playSignatureSha256;
     g.replayFile = { sha256 };
@@ -158,9 +160,11 @@ test("ignores stale, missing, malformed and wrong-side archive evidence while pr
   rows[2].opponent.fullGroupLayout.perspective = perspectiveTag(handle(1), "Zerg");
   rows[3].myFullGroupLayout.changes[0].slot = 10;
   rows[3].opponent.fullGroupLayout.changes[0].atSec = 601;
+  rows[4].myFullGroupLayout.cameraPairs = Array(37).fill(3);
+  rows[4].opponent.fullGroupLayout.opening = [[0, 51]];
   const { counts, corpus } = await run(rows);
   assert.equal(counts.timelines, 0);
-  assert.equal(counts.rows, 8);
+  assert.equal(counts.rows, 10);
   assert.ok(corpus.rows.every(row => row.signature && !("timeline" in row)));
 });
 

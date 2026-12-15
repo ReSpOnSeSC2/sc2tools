@@ -28,10 +28,9 @@ jobs:
   check:
     name: Lint + typecheck + test (apps/api)
     runs-on: ubuntu-latest
-    # The combined roadmap run finished Jest's 9,213 cases in 23m19s.
-    # Checkout, dependency install, types and lint consumed the remaining
-    # 25-minute job window. Allow setup and keep Jest's serial execution.
-    timeout-minutes: 30
+    # With over 10,200 serial tests a slower runner reached the previous
+    # 30-minute timeout during Jest. Keep the full suite and allow for setup.
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: apps/api

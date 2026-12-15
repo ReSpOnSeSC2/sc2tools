@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+from collections import deque
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,57 @@ from sc2tools_agent.play_signature import _clock, _slot, control_group_action, e
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHANGES = 96
 ARCHIVE_CHANGES = 512
+OPENING_LIMIT = 80
+OPENING_FPS = 22.4
+OPENING_LAST_FRAME = 1344
+CAMERA_PAIR_BINS = 36
+_GROUP_CODES = {"recall": 0, "set": 10, "add": 20, "stealSet": 30, "stealAdd": 40}
 _RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
+
+
+def _opening_code(event: Any) -> int | None:
+    """Encode logical replay events only. Codes 50–57 are reserved for camera saves."""
+    name = type(event).__name__.lower()
+    if "controlgroup" in name:
+        slot = _slot(event)
+        base = _GROUP_CODES.get(control_group_action(event))
+        return base + slot if base is not None and slot is not None else None
+    if name == "selectionevent" and getattr(event, "control_group", None) == 10:
+        return 58
+    if name == "cameraevent":
+        return 63
+    if name == "commandmanagerstateevent":
+        return 62
+    if name.startswith("updatetarget"):
+        return 64
+    if name.endswith("commandevent"):
+        flags = getattr(event, "flag", None)
+        if isinstance(flags, dict) and flags.get("queued"):
+            return 65
+        return {"TargetPoint": 59, "TargetUnit": 60}.get(getattr(event, "ability_type", None), 61)
+    return None
+
+
+def _append_opening(opening: list[list[int]], event: Any, frame: int) -> None:
+    code = _opening_code(event)
+    if code is None:
+        return
+    # Keep one event per continuous camera movement, at most two per
+    # other repeated input. The replay event stream preserves same-frame order.
+    if opening and code == opening[-1][1] and (code == 63 or len(opening) > 1 and code == opening[-2][1]):
+        return
+    opening.append([frame, code])
+
+
+def _record_camera(recent: deque[tuple[int, int]], pairs: list[int], frame: int) -> None:
+    """Count all earlier camera observations within 35 normalized frames, including ties."""
+    while recent and frame - recent[0][0] >= CAMERA_PAIR_BINS:
+        recent.popleft()
+    for prior, count in recent:
+        pairs[frame - prior] += count
+    # One counter per occupied frame, even in a burst of simultaneous events.
+    repeats = recent.pop()[1] if recent and recent[-1][0] == frame else 0
+    recent.append((frame, repeats + 1))
 
 
 class _Layout(_Membership):
@@ -93,6 +144,9 @@ def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | No
     """Use the complete replay clock. Only a changed assignment creates a row."""
     fps, seconds = _clock(replay, replay.length.seconds, whole_game=True)
     tracker = _Layout(replay, archive)
+    opening: list[list[int]] = []
+    recent: deque[tuple[int, int]] = deque(maxlen=CAMERA_PAIR_BINS)
+    camera_pairs = [0] * CAMERA_PAIR_BINS
     hidden = steal_housekeeping_event_ids(replay.events, opponent_pid=pid)
     for event in replay.events:
         if id(event) in hidden or event_pid(event) != pid:
@@ -101,12 +155,25 @@ def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | No
         if sec is None or not 0 <= sec <= seconds:
             continue
         raw = getattr(event, "frame", None)
-        tracker.apply(event, sec, float(raw) if raw is not None else sec * fps)
-        if tracker.truncated:
+        frame = float(raw) if raw is not None else sec * fps
+        if archive and raw is not None and frame <= 600 * fps:
+            normalized = round(frame * OPENING_FPS / fps)
+            if type(event).__name__.lower() == "cameraevent":
+                _record_camera(recent, camera_pairs, normalized)
+            if normalized <= OPENING_LAST_FRAME and len(opening) < OPENING_LIMIT:
+                _append_opening(opening, event, normalized)
+        if not tracker.truncated:
+            tracker.apply(event, sec, frame)
+        if tracker.truncated and (not archive or frame > 600 * fps):
             break
     if not tracker.changes and not archive:
         return None
-    return {"activeSeconds": seconds, "truncated": tracker.truncated, "changes": tracker.changes}
+    result = {"activeSeconds": seconds, "truncated": tracker.truncated, "changes": tracker.changes}
+    if opening:
+        result["opening"] = opening
+    if any(camera_pairs):
+        result["cameraPairs"] = camera_pairs
+    return result
 
 
 def _verified(data: bytes, requests: list[tuple[str, str]]) -> tuple | None:

@@ -75,6 +75,17 @@ def test_one_archive_read_validates_both_positions_and_no_identifiers():
     result = _run(data, "--archive", TOON, "Protoss", other, "Z")
     assert result[0]["changes"][0]["types"] == ["Nexus"]
     assert result[1]["changes"][0]["types"] == ["Overlord"]
+    assert result[0]["opening"][:6] == [[4, 63], [5, 58], [5, 61], [7, 62], [18, 58], [20, 60]]
+    assert result[1]["opening"][:6] == [[7, 63], [14, 58], [16, 58], [17, 61], [20, 58], [21, 60]]
+    for side in result:
+        assert len(side["cameraPairs"]) == 36
+        assert all(type(n) is int and n >= 0 for n in side["cameraPairs"])
+        assert sum(side["cameraPairs"]) > 0
+        opening = side["opening"]
+        assert len(opening) == 80
+        assert all(type(t) is int and type(c) is int and 0 <= t <= 1344 and (0 <= c < 50 or 58 <= c <= 65)
+                   for t, c in opening)
+        assert [t for t, _ in opening] == sorted(t for t, _ in opening)
     assert TOON not in json.dumps(result) and other not in json.dumps(result)
     assert _run(data, "--archive", TOON, "P", TOON, "P") is None
     assert _run(data, "--archive", TOON, "P", other, "T") is None
@@ -134,14 +145,75 @@ def _group(sec, slot, action=0, mode="None", mask=()):
                              update_type=action, mask_type=mode, mask_data=mask)
 
 
-def _extract(decoder, events):
+def _extract(decoder, events, *, archive=False):
     replay = SimpleNamespace(length=SimpleNamespace(seconds=1200), frames=16 * 1200, events=events)
-    return decoder.extract_layout(replay, 1)
+    return decoder.extract_layout(replay, 1, archive=archive)
 
 
 def _rows(decoder, events):
     return [(r["atSec"], r["slot"], r["action"], r["types"])
             for r in _extract(decoder, events)["changes"]]
+
+
+def test_archive_opening_normalizes_frames_caps_runs_and_ignores_unobserved_inputs(decoder):
+    def event(name, sec, pid=1, **fields):
+        return type(name, (SimpleNamespace,), {})(frame=sec * 16, player=SimpleNamespace(pid=pid), **fields)
+
+    events = [
+        event("CameraEvent", -1), event("CameraEvent", 0), event("CameraEvent", 1),
+        event("CameraSaveEvent", 2), event("CommandEvent", 2, pid=2), _select(2, slot=4),
+        _select(3), _select(4), _select(5), event("TargetPointCommandEvent", 6, ability_type="TargetPoint"),
+        event("TargetUnitCommandEvent", 7, ability_type="TargetUnit"),
+        event("BasicCommandEvent", 8), event("CommandManagerStateEvent", 9),
+        event("CameraEvent", 10), event("UpdateTargetPointCommandEvent", 11),
+        event("CommandEvent", 12, ability_type="TargetPoint", flag={"queued": True}),
+        _group(13, 0, 2), _group(14, 0, 2), _group(15, 0, 2), _group(16, 9),
+        _group(17, 3, 1), _group(18, 4, 4), _group(19, 5, 5), _group(20, 9, 3),
+        _group(60, 9, 2), _group(60.0625, 1, 2),
+    ]
+    result = _extract(decoder, events, archive=True)
+    assert result["opening"] == [
+        [0, 63], [67, 58], [90, 58], [134, 59], [157, 60], [179, 61], [202, 62], [224, 63],
+        [246, 64], [269, 65], [291, 0], [314, 0], [358, 19], [381, 23], [403, 34], [426, 45], [1344, 9],
+    ]
+    assert "opening" not in _extract(decoder, [_group(61, 2, 2)], archive=True)
+    assert _extract(decoder, [event("CameraEvent", 1)], archive=True)["opening"] == [[22, 63]]
+    assert _extract(decoder, [event("CameraEvent", 1)]) is None
+
+
+def test_opening_limit_keeps_later_assignments(decoder):
+    unit = _unit(5, "CommandCenter")
+    events = [_group(i / 16, i % 10, 2) for i in range(100)]
+    events.extend([_select(700, unit), _group(701, 3)])
+    result = _extract(decoder, events, archive=True)
+    assert result["opening"] == [[round(i * 22.4 / 16), i % 10] for i in range(80)]
+    assert result["changes"] == [{"atSec": 701, "slot": 3, "action": "set", "types": ["CommandCenter"]}]
+    assert _extract(decoder, events) == {key: result[key] for key in ("activeSeconds", "truncated", "changes")}
+
+
+def test_archive_counts_camera_frame_pairs_before_collapse_through_ten_minutes(decoder):
+    class CameraEvent(SimpleNamespace):
+        pass
+
+    def camera(frame, pid=1):
+        return CameraEvent(frame=frame, player=SimpleNamespace(pid=pid))
+
+    # Frames 25 and 26 are respectively 35 and 36 normalized frames from zero.
+    frames = [0, 0, 0, 1, 25, 26, 26, 27, 3000, 3001, 9598, 9599, 9600, 9601]
+    events = [camera(f) for f in frames]
+    events.insert(3, camera(0, 2))
+    result = _extract(decoder, events, archive=True)
+    expected = [0] * 36
+    ticks = [round(f * 22.4 / 16) for f in frames if f <= 600 * 16]
+    for i, first in enumerate(ticks):
+        for second in ticks[i + 1:]:
+            if second - first <= 35:
+                expected[second - first] += 1
+    assert result["opening"] == [[0, 63]]
+    assert result["cameraPairs"] == expected
+    assert expected[0] == 4 and expected[35] > 0
+    assert "cameraPairs" not in _extract(decoder, [camera(0), camera(26)], archive=True)
+    assert _extract(decoder, events) is None
 
 
 def test_repeats_recalls_and_same_type_reinforcements_do_not_change_layout(decoder):
@@ -166,6 +238,9 @@ def test_steals_change_only_affected_groups_and_replay_restore_is_ignored(decode
         (7, 2, "stealAdd", ["Nexus", "Zealot"]), (7, 0, "removed", []),
         (7, 3, "removed", ["Probe"]), (8, 2, "stealSet", ["Nexus"]),
     ]
+    # The automatic clear, recall, selection, set and restore after the
+    # steal are absent from both the layout and the opening sequence.
+    assert _extract(decoder, events, archive=True)["opening"][-3:] == [[134, 58], [157, 42], [179, 32]]
 
 
 def test_changed_source_appears_even_if_steal_destination_has_the_same_type(decoder):
@@ -214,5 +289,12 @@ def test_cap_requires_an_actual_omitted_change_and_preserves_prefix(decoder):
     full = decoder.extract_layout(replay, 1, archive=True)
     assert full["truncated"] is True and len(full["changes"]) == 512
     assert full["changes"][:96] == result["changes"]
+    camera = type("CameraEvent", (SimpleNamespace,), {})
+    events.extend(camera(frame=550 * 16 + offset, pid=1) for offset in (0, 1))
+    after_cap = decoder.extract_layout(replay, 1, archive=True)
+    assert after_cap["cameraPairs"] == [0, 1] + [0] * 34
+    assert after_cap["changes"] == full["changes"]
     replay.events = []
-    assert decoder.extract_layout(replay, 1, archive=True)["changes"] == []
+    assert decoder.extract_layout(replay, 1, archive=True) == {
+        "activeSeconds": 1200, "truncated": False, "changes": [],
+    }

@@ -111,5 +111,10 @@ describe("character records and full-history matching", () => {
     view.rerender(panel());
     expect(scope.textContent).toContain("1 distinct barcode game · 0 with full-game group timelines");
     expect(scope.textContent).toContain("Only one target replay");
+    answer({ ...ranking, scope: { ...ranking.scope,
+      community: { ...pool, targetGames: 1, fullTimelineGames: 1, openingSeconds: 11 } } });
+    view.rerender(panel());
+    expect(scope.textContent).toContain("Only 11 seconds of play");
+    expect(scope.textContent).toContain("too short for a live lead");
   });
 });

@@ -3,6 +3,29 @@
 /** @typedef {Record<string, any>} Row */
 const OPERATIONS = new Set(["set", "add", "stealSet", "stealAdd", "clear", "removed", "unknown"]);
 
+/** The first minute is measured in normalized 22.4 Hz frames. Camera
+ * bookmark saves have their own signature and cannot enter this stream.
+ * @param {unknown} value */
+function validOpening(value) {
+  if (!Array.isArray(value) || !value.length || value.length > 80) return false;
+  let prior = 0;
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length !== 2) return false;
+    const [frame, code] = pair;
+    if (!Number.isInteger(frame) || frame < prior || frame > 1344
+      || !Number.isInteger(code) || code < 0 || (code >= 50 && code < 58) || code > 65) return false;
+    prior = frame;
+  }
+  return true;
+}
+
+/** @param {unknown} value */
+function validCameraPairs(value) {
+  if (!Array.isArray(value) || value.length !== 36) return false;
+  for (const count of value) if (!Number.isInteger(count) || count < 0 || count > 1_000_000) return false;
+  return true;
+}
+
 /** Validate the output of the archive decoder before caching it. Keep
  * this contract separate from the existing desktop upload schema.
  * @param {any} layout @param {number} [limit]
@@ -10,7 +33,9 @@ const OPERATIONS = new Set(["set", "add", "stealSet", "stealAdd", "clear", "remo
 function validGroupLayout(layout, limit = 96) {
   if (!Number.isInteger(layout?.activeSeconds) || layout.activeSeconds < 1 || layout.activeSeconds > 86400
       || typeof layout.truncated !== "boolean" || !Array.isArray(layout.changes)
-      || !layout.changes.length || layout.changes.length > (limit === 512 ? 512 : 96)) return false;
+      || !layout.changes.length || layout.changes.length > (limit === 512 ? 512 : 96)
+      || (Object.hasOwn(layout, "opening") && !validOpening(layout.opening))
+      || (Object.hasOwn(layout, "cameraPairs") && !validCameraPairs(layout.cameraPairs))) return false;
   let previous = 0;
   for (const step of layout.changes) {
     if (!Number.isInteger(step?.slot) || step.slot < 0 || step.slot > 9
@@ -22,6 +47,22 @@ function validGroupLayout(layout, limit = 96) {
     previous = step.atSec;
   }
   return true;
+}
+
+/** Copy only validated gameplay fields. Only archive and offline audit
+ * records retain the timing features. Empty completion markers never do.
+ * @param {Row} layout @param {boolean} [archive] */
+function layoutEvidence(layout, archive = false) {
+  const timing = archive && layout.changes.length > 0;
+  return {
+    activeSeconds: layout.activeSeconds, truncated: layout.truncated,
+    changes: layout.changes.map((/** @type {Row} */ row) =>
+      ({ atSec: row.atSec, slot: row.slot, action: row.action, types: [...row.types] })),
+    ...(timing && Object.hasOwn(layout, "opening") ? {
+      opening: layout.opening.map((/** @type {number[]} */ pair) => [pair[0], pair[1]]),
+    } : {}),
+    ...(timing && Object.hasOwn(layout, "cameraPairs") ? { cameraPairs: [...layout.cameraPairs] } : {}),
+  };
 }
 
 /**
@@ -76,4 +117,4 @@ function compareChanges(layouts) {
   return { targetSamples: games.target, candidateSamples: games.candidate, truncatedGames, gaps, changes };
 }
 
-module.exports = { validGroupLayout, compareChanges };
+module.exports = { validGroupLayout, layoutEvidence, compareChanges };

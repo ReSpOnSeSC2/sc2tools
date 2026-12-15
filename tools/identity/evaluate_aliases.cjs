@@ -10,6 +10,7 @@ const { vectorFor } = require("../../apps/api/src/services/communityFingerprints
 const { centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
+const { openingSignal, openingContext, adjustOpening } = require("../../apps/api/src/services/opponentShortOpening");
 const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
 const {
   scoreCandidate, candidateSort, assessCandidates,
@@ -144,13 +145,16 @@ function rank(query, profiles, removed) {
   // Rebuild the population for absent-player trials. No alias or label
   // enters feature extraction, frequency calculation or pair comparison.
   const frequencies = population(cohort.map(row => row.fp));
-  const ranked = cohort.map(row => ({ ...row, rank: crossMatch(query.fp, row.fp, row.recent, frequencies) }))
-    .filter(row => row.rank !== null)
+  const observed = cohort.map(row => ({ ...row, rank: crossMatch(query.fp, row.fp, row.recent, frequencies),
+    signal: openingSignal(query.fp, row.fp, row.recent) })).filter(row => row.rank !== null);
+  const context = openingContext(query.fp, observed.map(row => row.signal));
+  const ranked = observed.map(row => ({ ...row, rank: adjustOpening(row.rank, row.signal, context) }))
     .sort((a, b) => b.rank - a.rank || a.profile.order.localeCompare(b.profile.order));
   const scored = [];
   for (const { profile, games, rank } of ranked.slice(0, 64)) {
     const score = scoreCandidate(query.games.slice(0, 24), games.slice(0, 24), query.games[0].myRace[0]);
-    if (score) scored.push({ profile, score: { ...score, recentRank: score.rankScore, rankScore: Math.round(rank * 1e6) / 1e6 } });
+    if (score) scored.push({ profile, score: { ...score, shortOpening: !!context, recentRank: score.rankScore,
+      rankScore: Math.round(rank * 1e6) / 1e6 } });
   }
   scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
   // A second account is a rival until the decision is complete. Using the

@@ -136,6 +136,15 @@ cannot establish a repeated setup. The adjustment leaves the displayed
 pattern match unchanged. A lead requires the same winner before and after
 the adjustment, and agreement with the full-history ranking.
 
+If only one verified replay lasting 10–59 seconds is available, the
+matcher can also compare the first 80 logical inputs. It preserves order,
+allows extra inputs on either side and discounts differences in timing.
+It scores both the reference opening and the part within the query's
+duration. A close match in the spacing of camera updates can help when
+at least 100 profiles have that measurement. Missing archive observations
+receive no adjustment. The opening weight falls linearly toward zero at
+one minute. These short-opening comparisons cannot issue a live lead.
+
 **Screens per minute** counts consecutive positioned camera updates at
 least 10 map units apart, divided by observed minutes in the first ten.
 It estimates screen switches. Selections per minute is a separate
@@ -204,28 +213,29 @@ signatures, without the live site's personal history or account resolver.
 
 | Full reference pool | v4 first | v5 first | v6 first | v6 top five | Correct leads / issued | Leads with player removed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 19/31 | 21/31 | 24/31 | 26/31 | 1/1 | 0/31 |
+| Development | 19/31 | 21/31 | 25/31 | 27/31 | 1/1 | 0/31 |
 | Previously evaluated holdout | 6/11 | 6/11 | 6/11 | 9/11 | 1/2 | 1/11 |
-| Combined | 25/42 | 27/42 | 30/42 | 35/42 | 2/3 | 1/42 |
+| Combined | 25/42 | 27/42 | 31/42 | 36/42 | 2/3 | 1/42 |
 
 An end-to-end check loaded the same games into a temporary local MongoDB
 and ran the live service with synthetic handles, no prior history for the
 caller and no roster resolver. All 42 searches together scored 50,130
 profiles, ranging from 1,121 to 1,262 per race-specific search. The service
-reproduced the 30 first-place and 35 top-five results and all three lead
+reproduced the 31 first-place and 36 top-five results and all three lead
 decisions. The offline evaluator makes its lead decision before using any
 answer-key links to consolidate results. Otherwise two very similar
 characters could appear to be a single uncontested lead.
 
 Of these 42 queries, 25 used characters never observed under a readable
-name in this collection. Of those, 16 ranked first and 21 ranked in the
+name in this collection. Of those, 17 ranked first and 22 ranked in the
 top five. Two earned a lead and one was correct. This subset overlaps
 the other rows. With the available summaries alone, v6 ranked 28/42
 first. Including 26,814 recovered player timelines raised this to 30/42.
+Short-opening timing added one more correct match, an 11-second game.
 Only ten players had at least three barcode games. Using three games per
 query gave six first-place matches and eight top-five matches.
 
-The combined first-place rate of 71.4% includes development players.
+The combined first-place rate of 73.8% includes development players.
 The 11 other players were evaluated on previous versions. No 95%
 accuracy claim is supported. A fresh player-disjoint evaluation is
 needed, including trials with the true player missing from the pool.
@@ -234,7 +244,8 @@ In a separate test, we hid the names of 75 other players' readable
 characters. We excluded all 42 observed-barcode players from the query
 set and required a readable reference on a different account. Among
 3,436 character/race profiles, the correct player ranked first 59 times
-and in the top five 69 times. All 10 issued leads were correct when
+and in the top five 68 times, down from 69 before the short-opening
+adjustment. All 10 issued leads were correct when
 the player was present. Two of 75 searches issued a lead after the
 player was removed. This test measures masked names and cannot establish
 the success rate on real barcodes.

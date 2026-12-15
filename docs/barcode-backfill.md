@@ -28,6 +28,15 @@ Each game can have a single `opponent.fullGroupLayout` and `myFullGroupLayout`. 
 
 The separate historical-name lookup reads indexed, eligible observations of the exact character across races. Opponent names can come from older records. Uploader names require a record covered by the existing player signature index. Conflicting names, a moderator removal, an unavailable index or more than 1,024 candidate rows in either position suppress the result. Historical names describe that game account. A name alone cannot establish who was playing.
 
+For short-game comparisons, a nonempty timeline can also contain up to
+80 logical input codes and their times from the first minute, plus a
+36-bin histogram of the spacing between nearby camera updates in the
+first ten minutes. Repeated camera events collapse to one in the input
+sequence. Other repeated events are capped at two consecutive entries.
+The histogram uses the original updates. Neither field includes map
+coordinates. These measurements stay out of comparison responses and
+dashboard syncs. Earlier timelines still work without them.
+
 ## Operational checks
 
 The API emits `archive_layout_backfill_pass_complete` at the end of a pass. Its `used` count covers attempts for the current UTC day. `archive_layout_backfill_deferred` signals a failed worker step, and `archive_layout_backfill_skipped` signals a failed archive operation. These events omit replay identifiers and names. If failures persist, disable the worker while checking the archive index, object store and Python dependencies.

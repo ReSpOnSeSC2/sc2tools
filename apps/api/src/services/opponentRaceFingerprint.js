@@ -5,6 +5,7 @@
 const { observedTimes, layoutRows } = require("./opponentGroupLayout");
 const { BLOCKS, screenVector } = require("./opponentFingerprintScreen");
 const { newRhythm, recordRhythm, finishRhythm } = require("./opponentRhythm");
+const { newOpening, recordOpening } = require("./opponentShortOpening");
 
 /** @typedef {Record<string,any>} Row */
 /** @typedef {Map<string, Map<number,{games:number,times:number[],timed?:number}>>} Layout */
@@ -17,6 +18,7 @@ const typed = () => /** @type {Histogram} */ (new Map());
 
 function newFingerprint() {
   return {
+    ...newOpening(),
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
     setup: typed(), order: typed(), swaps: typed(), saves: typed(), first: typed(),
@@ -101,6 +103,7 @@ function appendChanges(slots, timeline, profile) {
 /** @param {Fingerprint} p @param {Row} signature @param {number[]} vector @param {Row|null} [timeline] */
 function recordFingerprint(p, signature, vector, timeline = null) {
   p.games++;
+  recordOpening(p, p.games, timeline);
   recordRhythm(p.rhythm, signature);
   let offset = 0;
   for (let i = 0; i < BLOCKS.length; i++) {
