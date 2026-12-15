@@ -4,7 +4,7 @@ const article: HelpArticle = {
   slug: "opponent-dossier",
   title: "Opponent dossier: one player in depth",
   summary:
-    "Everything you know about one opponent: your record, their builds and what they'll likely do next, your scouting notes, their real identity behind a barcode, and how to fix a missing Pulse ID.",
+    "Review your record, your notes and an opponent’s likely openings. Compare a barcode’s replay habits with other accounts and learn how to fix a missing Pulse ID.",
   category: "opponents",
   audience: "player",
   signedInOnly: true,
@@ -43,7 +43,7 @@ const article: HelpArticle = {
     "public profile",
     "community profile",
   ],
-  updated: "2026-12-13",
+  updated: "2026-12-15",
   body: [
     { type: "heading", text: "Finding opponents and saving rivals", anchor: "finding-opponents" },
     { type: "paragraph", text: "Open [Opponents](/app/opponents) to compare Rivalries beside your verified MMR impact. Nemesis has the lowest 95% Wilson upper bound among opponents with at least four decided games; Favourite has the highest lower bound. These bounds temper small records. Most played counts meetings, while Hot rematch requires at least two recorded meetings in the past seven days. The cards respect the current filters and grouping; incomplete recent coverage stays unavailable." },
@@ -116,19 +116,22 @@ const article: HelpArticle = {
     },
     {"type": "paragraph", "text": "Select **Data looks wrong?** beside the Pulse account line to open diagnostics inside Identity & data quality. An unresolved account opens this panel automatically; missing MMR alone does not. Its summary separates a profile SC2Pulse has not found from one with no current ladder rating. **Retry SC2Pulse** refreshes the profile, ladder panels and channel links together. A busy analysis retries with increasing delays; a missing record says Not in your history, while network failures keep a Retry action."},
     {"type": "paragraph", "text": "The replay card's Show filter selects all results, wins or losses without changing the header stats. Its Map selector shares the dossier's map filter. If older or newer pages exist, sorting by a field other than date applies only to the currently loaded page; the caption makes that limit explicit."},
-    { type: "heading", text: "Barcodes and real identities", anchor: "barcode" },
+    { type: "heading", text: "How barcode matching works", anchor: "barcode" },
     {
       type: "paragraph",
-      text: "A *barcode* is a name made only of look-alike characters such as IIlIlI, used to hide who's playing. When SC2 Tools knows who it is, from SC2Pulse or from an identity confirmed by our team, their real name shows next to the barcode.",
+      text: "A *barcode* is a name made of look-alike characters such as IIlIlI. Open [Opponents](/app/opponents) and select the barcode. You may already see a player name from SC2Pulse or an identity confirmed by our team. For an unrevealed account, open **Identity & data quality** to compare replay habits.",
     },
     {
       type: "list",
       items: [
         "Choose **Compare barcode fingerprint** beside an unrevealed name. If earlier replays show one consistent readable name for this exact character, **Previous name on this character** shows that name and the number of distinct games. It describes the character’s history. The person playing can change.",
         "When the character has no clear name history, **Possible identity matches** compares gameplay. Results are private scouting leads. A match never links accounts automatically.",
-        "The search compares the available fingerprint history of every eligible same-race profile in the SC2 Tools replay database. The panel shows how many profiles were compared, how many have additional replay details and how many distinct barcode games have full-game group timelines. Detailed reports may use fewer games. Dashboard dates and map filters do not change the search. One replay can contribute even without a public community page.",
-        "In a live human 1v1, your private scouting brief can show a possible match before your first replay against that account syncs. It uses prior replays, so the current game adds evidence only after import. A tentative SC2Pulse lookup means the account itself is uncertain. A matching display name alone cannot start a search.",
-        "Start with the assessment. The **Full-history score** compares assignment order and timing, group changes, camera saves, action rhythm and other habits. **Recent pattern match**, rates and camera charts use the detailed replay sample. A lead requires the two comparisons to agree. A small gap means the leaders are close. The player can be missing from the pool entirely. Neither score tells you the chance of a correct identification.",
+        "The **Site-wide search** screens every eligible same-race profile in the SC2 Tools replay database, including players you’ve never faced. It shows how many profiles were screened and how many were compared. Open **Evidence coverage** to see detailed replay counts and your own contributions. The detailed sample can be smaller. Dashboard dates and map filters do not limit the search.",
+        "The **Full-history score** compares control-group assignments and changes, camera saves, action rhythm and other habits. For example, assigning a Nexus to groups 3, 5 and 0 at similar times in several games is more distinctive than recalling group 3. Opening builds and play style help separate close scores. **Recent pattern match** uses a smaller sample of detailed replays. Neither score gives the probability of a correct identification.",
+        "A close match requires agreement between the full history and recent gameplay, with control-group and action measurements from at least two barcode games. Several players can still be close. A lead means one player stood out from the rest.",
+        "**No close match in the replay database** means the search finished and even the nearest matches were weak. The player may have no other recognizable account in the database. This finding also requires repeated evidence from at least two barcode games. You can still inspect up to five candidates under **Low similarity · unlikely matches**.",
+        "**The evidence is limited or mixed** means there’s too little consistent evidence to draw either conclusion. A short opening or one game can still provide clues. If the site-wide search is preparing, busy or interrupted, wait for the automatic retries or use the retry button when available. An unfinished search cannot tell you whether another account exists.",
+        "In a live human 1v1, your private scouting brief uses the same repeated-evidence requirement for a gameplay lead or a no-close-match result. It can use prior replays from across the database before you’ve played this opponent. The current game adds evidence only after import. A tentative SC2Pulse lookup means the account itself is uncertain. A matching display name alone cannot start a search.",
         "Switch players in **Replay fingerprint** to compare median rates and slot patterns. Choose **Compare evidence** for the units assigned to each group, commands after recalls, camera bookmark slots, action timing and matchup openings. Compare the game counts on each side. Pooled comparisons omit individual replay examples and uploader information.",
         "**APM** and **Selections** show whole-game actions and selections per minute. **Screens per minute** estimates screen switches by counting jumps of at least 10 map units between consecutive camera positions and dividing by the minutes observed. It needs at least two recorded positions. The fingerprint measures screens, group action rates and orders for up to the first 10 minutes of each game. Point and unit orders approximate clicks.",
         "In **Control-group layout**, search for a unit or building or filter by group 0–9. Each unit type counts once per group per game. The layout combines early assignments with full-game timelines from existing backups where available. Times show the median first recorded assignment across timed games. **Time unknown** means the game records membership without an assignment time. A truncated timeline can miss late changes.",
@@ -153,7 +156,7 @@ const article: HelpArticle = {
     {
       type: "list",
       items: [
-        "Everything works from one game, but tendencies and predictions mean little until you've played someone a few times.",
+        "One game starts your head-to-head record. Tendencies and predictions become more useful after several meetings. Barcode matches use eligible replays across the site, so the comparison can draw on more games than your own record shows.",
         "Map rows with fewer than 2 games are marked as a low sample in H2H trends.",
         "Likely strategies next uses the shared recency/map-weighted opening forecast, with effective n, a confidence label and count-only reasons. Its explanation describes the fixed formula and optional three-game cached ladder prior. An incomplete source stays unavailable. See [how the forecast works](/help/opponent-scouting#how-the-forecast-works).",
       ],

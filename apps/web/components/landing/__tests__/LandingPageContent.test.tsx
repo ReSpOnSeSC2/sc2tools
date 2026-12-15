@@ -46,6 +46,41 @@ it("puts the public tool links in the hero without replacing the main or streami
   expect(tools.compareDocumentPosition(stream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+it("takes visitors from the hero to real barcode evidence and the opponent dossier", () => {
+  render(<LandingPageContent />);
+  const hero = within(screen.getByRole("heading", { level: 1 }).closest("section")!);
+  const link = hero.getByRole("link", { name: /see how barcode matching works/i });
+  const panel = screen.getByRole("region", { name: /who.s behind the barcode/i });
+  expect(link.getAttribute("href")).toBe(`#${panel.id}`);
+  const section = within(panel);
+  expect(section.getByRole("link", { name: "Open Opponents" }).getAttribute("href")).toBe("/app/opponents");
+  expect(section.getByRole("link", { name: "How matching works" }).getAttribute("href")).toBe("/help/opponent-dossier#barcode");
+  const example = section.getByRole("table", { name: /control-group assignments/ });
+  expect(within(example).getAllByRole("rowheader").map(row => row.textContent)).toEqual([
+    "Nexus", "Probe", "Probe", "Pylon", "Gateway",
+  ]);
+  expect(within(example).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[0].textContent))
+    .toEqual(["5", "3", "1", "2", "2"]);
+  expect(example.textContent).toContain("5 games");
+  expect(example.textContent).toContain("7 games");
+});
+
+it("shows the full tournament-enriched test and distinguishes the two disputed exclusions", () => {
+  render(<LandingPageContent />);
+  const panel = screen.getByRole("region", { name: /who.s behind the barcode/i });
+  const details = panel.querySelector("details")!;
+  expect(details.open).toBe(false);
+  expect(panel.querySelector("dl")?.textContent).toMatch(/In the top five92\.7%38 of 41.*Ranked first85\.4%35 of 41/);
+  expect(panel.textContent).toContain("Each search included the expected account");
+  expect(panel.textContent).toContain("never proof of identity");
+  expect(details.textContent).toContain("37 of 41 searches (90.2%)");
+  expect(details.textContent).toContain("Two disputed roster links stayed in the count");
+  expect(details.textContent).toContain("38 of 39 in the top five (97.4%)");
+  expect(details.textContent).toContain("35 of 39 in first place (89.7%)");
+  expect(details.textContent).toContain("five searches still found");
+  expect(panel.querySelector("dl")?.textContent).not.toContain("97.4%");
+});
+
 it.each(["admins", "off"])("keeps the always-public tool links when Wrapped access is %s", mode => {
   mocks.mode = mode;
   render(<LandingPageContent />);
