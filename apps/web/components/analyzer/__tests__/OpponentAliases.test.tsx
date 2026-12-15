@@ -39,6 +39,22 @@ function answer(data: unknown, state = {}) {
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 describe("possible aliases for named opponents", () => {
+  it("shows the shared opening with camera order, game counts and assignment times before expansion", () => {
+    const opening = {
+      kind: "opening", steps: [{ type: "Nexus", slot: 1 }, { type: "Probe", slot: 2 }],
+      cameras: [0, 1, 2, 3], profiles: 12, compared: 800,
+      target: { games: 3, samples: 6, atSec: 3.4 }, candidate: { games: 5, samples: 7, atSec: 4.4 },
+    };
+    const controlGroups = { ...match.evidence.controlGroups, layoutHabits: { rows: [], routines: [opening] } };
+    answer({ ...response, candidates: [{ ...match, evidence: { ...match.evidence, controlGroups } }] });
+    render(panel);
+    const list = screen.getByRole("list", { name: "Ranked possible aliases" });
+    expect(list.textContent).toContain("Nexus on 1 → Probe on 2 · Camera saves 0 → 1 → 2 → 3");
+    expect(list.textContent).toContain("Opponent 3/6 games");
+    expect(list.textContent).toContain("Candidate 5/7 games");
+    expect(list.textContent).toContain("0:03.4 vs 0:04.4");
+  });
+
   it("separates character records from a compact gameplay shortlist and shows neutral comparison labels", () => {
     answer(response);
     const view = render(panel);

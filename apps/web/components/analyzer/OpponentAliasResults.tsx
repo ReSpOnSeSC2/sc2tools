@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { formatNumber } from "@/lib/i18n/format";
 import type { GroupLayout, IdentityMatchTarget, OpponentIdentityCandidatesResponse } from "./OpponentIdentityCandidates.types";
-import { formatUnitType } from "./opponentFingerprintMetrics";
+import { formatGroupTime, formatUnitType } from "./opponentFingerprintMetrics";
 
 export function CharacterNames({ names }: { names: IdentityMatchTarget["otherNames"] }) {
   if (!names?.length) return null;
@@ -23,6 +23,32 @@ export function CharacterNames({ names }: { names: IdentityMatchTarget["otherNam
 
 function SharedAssignment({ layout }: { layout?: GroupLayout }) {
   if (!layout) return null;
+  const opening = layout.routines?.find(row => row.kind === "opening" && row.steps.length >= 2
+    && row.target.games >= 2 && row.candidate.games >= 2);
+  if (opening) {
+    const { steps, cameras, target, candidate } = opening;
+    const sequence = steps.map(step => {
+      const units = step.types?.length ? step.types : [step.type];
+      return units.map(formatUnitType).join(" + ") + " on " + step.slot;
+    });
+    return (
+      <span className="w-full space-y-1 text-micro leading-relaxed text-text-muted [overflow-wrap:anywhere]">
+        <strong className="block text-text">
+          {sequence.join(" → ")}
+          {cameras.length ? ` · Camera saves ${cameras.join(" → ")}` : ""}
+        </strong>
+        <span className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+          <span>Opponent {formatNumber(target.games)}/{formatNumber(target.samples)} games</span>
+          <span>Candidate {formatNumber(candidate.games)}/{formatNumber(candidate.samples)} games</span>
+        </span>
+        {target.atSec != null && candidate.atSec != null ? (
+          <span className="block tabular-nums">
+            Median last assignment · {formatGroupTime(target.atSec)} vs {formatGroupTime(candidate.atSec)}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   for (const { unitType, slots } of layout.rows) {
     const match = slots.find(slot => slot.targetGames >= 2 && slot.candidateGames >= 2);
     if (match) return (

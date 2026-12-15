@@ -237,11 +237,12 @@ function SlotComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | n
         of recalls in games with recall data. Commands show the most common decoded
         actions within two seconds of recalling that group.
       </p>
-      <div className="mt-2 rounded-lg border border-border">
-        <table className="w-full table-fixed text-left text-micro [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+      <EvidenceTableScroll label="Group recall comparison">
+        <table className="w-full min-w-[13rem] table-fixed text-left text-micro [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1">
           <caption className="border-b border-border bg-bg-elevated px-3 py-2 text-left font-semibold text-text">
             Control-group recalls and follow-up commands
           </caption>
+          <colgroup><col className="w-[22%]" /><col /><col /></colgroup>
           <ComparisonHead label="Group" />
           <tbody className="divide-y divide-border">
             {evidence.slotHabits.slice(0, 10).map(slot => (
@@ -253,7 +254,7 @@ function SlotComparison({ evidence }: { evidence?: ControlGroupMatchEvidence | n
             ))}
           </tbody>
         </table>
-      </div>
+      </EvidenceTableScroll>
     </div>
   );
 }
@@ -559,7 +560,7 @@ function DimensionComparison({
         <caption className="border-b border-border bg-bg-elevated/30 px-3 py-2 text-left font-semibold text-text">
           {title}
         </caption>
-        <thead className="border-b border-border text-text-dim">
+        <thead className="whitespace-nowrap border-b border-border text-text-dim">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">Measurement</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">Target</th>
@@ -579,7 +580,7 @@ function DimensionComparison({
               <td className="px-3 py-2 text-right align-top tabular-nums text-text-muted">
                 <DimensionValue value={dimension.candidateValue} unit={dimension.unit} samples={dimension.candidateSamples} />
               </td>
-              <td className="px-3 py-2 text-right align-top font-semibold tabular-nums text-accent-cyan">
+              <td className="whitespace-nowrap px-3 py-2 text-right align-top font-semibold tabular-nums text-accent-cyan">
                 {typeof dimension.score === "number" && Number.isFinite(dimension.score)
                   ? formatPercent(dimension.score)
                   : <span className="font-normal text-text-dim">Unavailable</span>}
