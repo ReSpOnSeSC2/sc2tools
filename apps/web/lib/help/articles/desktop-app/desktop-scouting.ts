@@ -7,8 +7,8 @@ const article: HelpArticle = {
   category: "desktop-app",
   audience: "all",
   signedInOnly: true,
-  keywords: ["scouting", "loading screen", "opponent", "private note", "dossier", "head to head", "usually", "best answer", "first meeting", "last five games", "recent builds"],
-  updated: "2026-11-10",
+  keywords: ["scouting", "loading screen", "opponent", "private note", "dossier", "head to head", "usually", "best answer", "first meeting", "last five games", "recent builds", "barcode", "MMR"],
+  updated: "2026-12-15",
   body: [
     { type: "paragraph", text: "The paired desktop app can show a small private scouting strip when a human 1v1 loads. It uses your account's existing opponent history. The strip stays visible after you lock in a build, then disappears with the loading card about 30 seconds into the game. It uses the desktop card's non-activating window, so there is no keyboard shortcut you need to press while loading." },
     { type: "heading", text: "Show or hide scouting", anchor: "turn-on" },
@@ -31,6 +31,7 @@ const article: HelpArticle = {
       "This replaces your private note for that opponent. It is separate from the game notes used with Confirm or Done: use **Save note** before closing the card if you want to keep the opponent note. It is not enabled for read-aloud.",
     ] },
     { type: "heading", text: "Privacy and missing cards", anchor: "privacy" },
+    { type: "paragraph", text: "SC2 can display MMR on the loading screen without sending it to the desktop app. The app does not read your screen. Many accounts can share a barcode and race, so the live card shows a dash when it lacks a reliable rating. Your record stays blank until the account is confirmed, even in ranked games against someone you have played before. Check the synced replay for the game-time rating when available." },
     { type: "paragraph", text: "Private notes are sent to your authenticated desktop devices, separately from OBS overlay events. The desktop requests Windows capture exclusion for its card. Check your own capture setup before putting a private note on screen; capture tools and capture modes can behave differently." },
     { type: "list", items: [
       "No strip yet? Keep the desktop app linked and connected, and allow the current game's history to arrive. A missing brief does not open an empty scouting-only card.",

@@ -2844,16 +2844,19 @@ def _build_live_bridge(
     def _log_subscriber(payload: dict) -> None:
         opp = payload.get("opponent") or {}
         profile = opp.get("profile") or {}
+        mmr = opp.get("mmr") or profile.get("mmr")
+        mmr_source = "client" if opp.get("mmr") else "pulse" if mmr else "unavailable"
         log.info(
             "live_emit phase=%s game_key=%s opp=%s race=%s "
-            "mmr=%s region=%s confidence=%s",
+            "mmr=%s region=%s confidence=%s mmr_source=%s",
             payload.get("phase", "-"),
             payload.get("gameKey", "-"),
             opp.get("name") or "-",
             opp.get("race") or "-",
-            profile.get("mmr") if profile else "-",
+            mmr or "-",
             profile.get("region") if profile else "-",
             profile.get("confidence") if profile else "-",
+            mmr_source,
         )
 
     bridge.bus.subscribe(_log_subscriber)

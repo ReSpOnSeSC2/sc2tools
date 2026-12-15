@@ -18,6 +18,22 @@ function envelope(
 }
 
 describe("mergeLiveGameStreamerHistory", () => {
+  it("drops saved ratings when the same barcode and game key refer to different toons", () => {
+    const name = "IIlIll", toonHandle = "1-S2-1-42";
+    const streamerHistory = { oppName: name, oppPulseId: toonHandle, oppMmr: 6560 };
+    const rich = mergeLiveGameStreamerHistory(envelope({ opponent: { name, toonHandle }, streamerHistory }), null);
+    expect(rich.sticky?.streamerHistory.oppMmr).toBe(6560);
+    const opponent = { name, toonHandle: "1-S2-1-43", mmr: 5200 };
+    for (const result of [
+      mergeLiveGameStreamerHistory(envelope({ opponent }), rich.sticky),
+      mergeLiveGameStreamerHistory(envelope({ opponent, streamerHistory }), null),
+    ]) {
+      expect(result.sticky).toBeNull();
+      expect(result.envelope.streamerHistory).toBeUndefined();
+      expect(result.envelope.opponent?.mmr).toBe(5200);
+    }
+  });
+
   it("keeps rich history across a partial tick for the same opponent", () => {
     const rich = mergeLiveGameStreamerHistory(
       envelope({

@@ -20,13 +20,15 @@ const article: HelpArticle = {
     "prediction",
     "predicted strategies",
     "opener",
+    "barcode",
+    "MMR",
     "opening",
     "games usually end",
     "of last 5 games",
     "widget empty",
     "overlay",
   ],
-  updated: "2026-10-25",
+  updated: "2026-12-15",
   body: [
     {
       type: "paragraph",
@@ -60,6 +62,7 @@ const article: HelpArticle = {
       ],
     },
     { type: "heading", text: "Where the numbers come from" },
+    { type: "paragraph", text: "A rating supplied by the current match takes priority. For a barcode, the overlay skips name-based ladder searches. It can show a saved rating only when the live account and race match. If SC2 shows MMR on screen but leaves it out of the live feed, the widget may have no rating to show. An unavailable record means the account or its history could not be confirmed." },
     {
       type: "list",
       items: [

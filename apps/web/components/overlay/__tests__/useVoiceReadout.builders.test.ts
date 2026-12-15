@@ -342,6 +342,19 @@ describe("buildLiveGameScoutingLine", () => {
     expect(out).toContain("Good luck.");
   });
 
+  it.each([0, 3])("skips a guessed barcode record with %s wins even when the game supplies MMR", wins => {
+    const name = "[Clan] IlIIlI#1234";
+    const out = buildLiveGameScoutingLine(envBase({
+      opponent: { name, race: "Protoss", mmr: 5200, profile: { mmr: 6560, confidence: 1 } },
+      streamerHistory: {
+        oppName: name, oppMmr: 6560, headToHead: { wins, losses: 0 },
+        opponentNotes: { text: "Another account", readAloud: true },
+      },
+    }));
+    expect(out).toContain("5200 MMR.");
+    expect(out).not.toMatch(/6560|first meeting|against them|Another account/i);
+  });
+
   it("says 'First meeting.' when streamerHistory confirms an empty record", () => {
     const out = buildLiveGameScoutingLine(
       envBase({

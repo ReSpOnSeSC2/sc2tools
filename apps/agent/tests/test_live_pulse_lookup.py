@@ -17,6 +17,7 @@ from sc2tools_agent.live.pulse_lookup import (
     DEFAULT_API_ROOT,
     DEFAULT_QUEUE,
     PulseClient,
+    is_barcode_name,
 )
 from sc2tools_agent.live.types import OpponentProfile
 
@@ -186,10 +187,40 @@ def test_resolve_caches_warm_lookups() -> None:
     assert client.cache_size() == 1
 
 
-def test_resolve_picks_best_of_ambiguous_candidates() -> None:
-    """Two candidates share a name. We pick the one matching the
-    caller's race + region hints and report the alternative on
-    ``alternatives``."""
+@pytest.mark.parametrize("name", [
+    "IIIIIIIIIIII", "[Clan] Il1i|", "  [Clan] ⅠΙＩｌｉ１｜  ", "lIlIlI#1234",
+])
+def test_resolve_skips_barcode_profile_even_if_pulse_offers_a_rating(name: str) -> None:
+    session = _StubSession()
+    session.queue("/character/search", _ok([
+        {"character": {"id": cid, "name": f"IIIIIIIIIIII#{cid}", "region": 1},
+         "protossGamesPlayed": 50}
+        for cid in (1111, 2222)
+    ]))
+    session.queue("/season/list/all", _ok([{"battlenetId": 70, "region": 1}]))
+    session.queue("/group/team", _ok([{"rating": 6560, "league": 6}]))
+    client = _make_client(session)
+
+    assert is_barcode_name(name)
+    profile = client.resolve(name=name, region="NA", race="Prot")
+
+    assert profile is not None
+    assert profile.name == name.strip().split("]")[-1].strip()
+    assert profile.region == "NA" and profile.top_race == "Protoss"
+    assert profile.confidence == 0.0
+    assert profile.mmr is None and profile.league is None
+    assert profile.pulse_character_id is None and profile.battle_tag is None
+    assert session.calls == []
+    assert client.cache_size() == 0
+
+
+@pytest.mark.parametrize("name", [None, "", "   ", "Player1", "IIIIa", "[Tag] Cure"])
+def test_is_barcode_name_rejects_empty_and_readable_names(name: Optional[str]) -> None:
+    assert not is_barcode_name(name)
+
+
+def test_resolve_requires_unique_exact_name_in_hinted_region() -> None:
+    """A single EU name match is sufficient when the other hit is in KR."""
     session = _StubSession()
     session.queue(
         "/season/list/all",
@@ -222,6 +253,65 @@ def test_resolve_picks_best_of_ambiguous_candidates() -> None:
     # Alternatives includes the rival KR account so the widget can
     # render the disambiguation hint if it wants to.
     assert any("KR" in a for a in profile.alternatives)
+
+
+@pytest.mark.parametrize("name, region", [
+    ("Other", 1), ("OpponentPro", 1), ("MyOpponent", 1), ("Opponent", 2),
+])
+def test_resolve_rejects_partial_names_and_wrong_region(name: str, region: int) -> None:
+    session = _StubSession()
+    session.queue("/character/search", _ok([{
+        "character": {"id": 123, "name": f"{name}#1", "region": region},
+        "protossGamesPlayed": 50,
+    }]))
+    profile = _make_client(session).resolve(name="Opponent", region="NA", race="Protoss")
+    assert profile is not None
+    assert profile.name == "Opponent"
+    assert profile.pulse_character_id is None and profile.mmr is None
+    assert len(session.calls) == 1
+
+
+def test_resolve_checks_the_whole_page_for_duplicates() -> None:
+    session = _StubSession()
+    hits = [{"character": {"id": n, "name": f"Match{n}#1", "region": 1}}
+            for n in range(1, 12)]
+    hits[0]["character"]["name"] = "Match#1234"
+    hits[10]["character"]["name"] = "MATCH#5678"
+    session.queue("/character/search", _ok(hits))
+    profile = _make_client(session).resolve(name="Match", region="US")
+    assert profile is not None
+    assert profile.pulse_character_id is None and profile.mmr is None
+    assert len(session.calls) == 1
+
+
+def test_resolve_does_not_guess_a_region_for_a_shared_name() -> None:
+    session = _StubSession()
+    session.queue("/character/search", _ok([
+        {"character": {"id": 1, "name": "Player#12", "region": 1}, "protossGamesPlayed": 20},
+        {"character": {"id": 2, "name": "Player#34", "region": 2}, "zergGamesPlayed": 20},
+    ]))
+    profile = _make_client(session).resolve(name="Player", race="Protoss")
+    assert profile is not None
+    assert profile.region is None and profile.pulse_character_id is None
+    assert profile.mmr is None and profile.confidence == 0.0
+    assert len(session.calls) == 1
+
+
+def test_resolve_accepts_repeated_teams_for_one_character() -> None:
+    session = _StubSession()
+    session.queue("/character/search", _ok([
+        {"character": {"id": 123, "name": "Player#12", "region": 1}},
+        {"character": {"id": "123", "name": "Player#12", "region": "US"}},
+    ]))
+    session.queue("/season/list/all", _ok([{"battlenetId": 70, "region": 1}]))
+    session.queue("/group/team", _ok([
+        {"rating": 6560, "members": [{"character": {"id": 999}, "protossGamesPlayed": 5}]},
+        {"rating": 5200, "members": [{"character": {"id": 123}, "protossGamesPlayed": 5}]},
+    ]))
+    profile = _make_client(session).resolve(name="Player", region="NA", race="Protoss")
+    assert profile is not None
+    assert profile.pulse_character_id == 123 and profile.mmr == 5200
+    assert not profile.alternatives
 
 
 def test_resolve_falls_back_when_search_returns_nothing() -> None:
@@ -472,18 +562,12 @@ def test_resolve_handles_members_object_character_shape() -> None:
     assert profile.top_race == "Terran"
 
 
-def test_resolve_handles_truncated_race_hint_terr_prot() -> None:
-    """The agent's bridge sometimes ships ``race="Terr"`` /
-    ``race="Prot"`` (SC2 client truncation). The race tiebreaker must
-    still work — pre-fix it dropped the candidate's race-bonus score
-    entirely because ``_canon_race("Terr")`` returned None."""
+def test_resolve_does_not_use_main_race_to_break_identity_ties() -> None:
+    """A player who usually plays Zerg can also queue as Terran."""
     session = _StubSession()
-    session.queue("/season/list/all", _ok([{"battlenetId": 56}]))
     session.queue(
         "/character/search",
         _ok([
-            # Two candidates with same name. Terran-heavy one should
-            # win because the race hint is "Terr".
             {
                 "members": [{
                     "character": {
@@ -508,17 +592,14 @@ def test_resolve_handles_truncated_race_hint_terr_prot() -> None:
             },
         ]),
     )
-    session.queue(
-        "/group/team",
-        _ok([{"rating": 6000, "league": 6}]),
-    )
     client = _make_client(session)
     profile = client.resolve(name="Maru", region="US", race="Terr")
     assert profile is not None
-    # Higher score = id=1 (terran-heavy + matching truncated race hint)
-    assert profile.pulse_character_id == 1
-    assert profile.mmr == 6000
-    assert profile.league == "Grandmaster"
+    assert profile.top_race == "Terran"
+    assert profile.pulse_character_id is None and profile.battle_tag is None
+    assert profile.mmr is None and profile.league is None
+    assert profile.confidence == 0.0
+    assert len(session.calls) == 1
 
 
 def test_resolve_handles_top_level_character_shape_legacy() -> None:
@@ -581,7 +662,7 @@ def test_resolve_strips_clan_tag_from_search_term() -> None:
 
 def test_resolve_accepts_na_region_alias() -> None:
     """The agent's region helper labels region 1 "NA"; SC2Pulse calls
-    it "US". Passing "NA" must still apply the region score so a
+    it "US". Passing "NA" must still apply the region filter so a
     same-name NA account beats an EU one."""
     session = _StubSession()
     session.queue("/season/list/all", _ok([{"battlenetId": 56}]))
@@ -614,8 +695,7 @@ def test_candidate_label_uses_picked_character_for_modern_shape() -> None:
     label helper read ``hit.character`` (empty in modern shape)."""
     session = _StubSession()
     session.queue("/season/list/all", _ok([{"battlenetId": 56}]))
-    # Two candidates that score identically so the bridge picks one
-    # but renders the other as an alternative.
+    # Neither candidate is a confirmed match.
     session.queue(
         "/character/search",
         _ok([
@@ -641,11 +721,10 @@ def test_candidate_label_uses_picked_character_for_modern_shape() -> None:
     client = _make_client(session)
     profile = client.resolve(name="Player", region="US", race="Terran")
     assert profile is not None
-    # The picked candidate's name should be a real battletag-derived
-    # display name, not "?".
-    assert profile.name in ("Player",)
-    # The alternative label should show the OTHER candidate, with a
-    # real name and region (not "? (?)").
+    assert profile.name == "Player"
+    assert profile.mmr is None and profile.pulse_character_id is None
+    assert len(session.calls) == 1
+    # The alternative label should show a real name and region.
     assert profile.alternatives, "expected at least one alternative"
     label = profile.alternatives[0]
     assert label != "? (?)"
@@ -703,7 +782,7 @@ def test_resolve_prefers_current_game_race_over_a_higher_other_race(
     assert profile.top_race == {"terran": "Terran", "random": "Random"}[team_race]
 
 
-def test_resolve_falls_back_to_latest_team_when_game_race_has_no_ladder() -> None:
+def test_resolve_withholds_rating_when_game_race_has_no_ladder() -> None:
     session = _StubSession()
     session.queue("/season/list/all", _ok([{"battlenetId": 70, "region": 1}]))
     session.queue("/character/search", _ok([{
@@ -717,8 +796,9 @@ def test_resolve_falls_back_to_latest_team_when_game_race_has_no_ladder() -> Non
     profile = _make_client(session).resolve(name="RandomMain", region="NA", race="Terran")
 
     assert profile is not None
-    assert profile.mmr == 4200
-    assert profile.top_race == "Random"
+    assert profile.pulse_character_id == 1
+    assert profile.mmr is None and profile.league is None
+    assert profile.top_race == "Terran"
 
 
 def test_resolve_uses_regional_season_and_rejects_cross_region_historical_peak() -> None:
@@ -816,7 +896,8 @@ def test_toon_handle_needs_a_known_region_realm_and_battlenet_id(character) -> N
     session.queue("/character/search", _ok([{"members": {"character": character}}]))
     session.queue("/group/team", _ok([]))
     profile = _make_client(session).resolve(name="Gap", region="EU", race="Zerg")
-    assert profile is not None and profile.pulse_character_id == 3
+    assert profile is not None
+    assert profile.pulse_character_id == (None if character["region"] == "SEA" else 3)
     assert profile.toon_handle is None
 
 
@@ -837,8 +918,9 @@ def test_a_same_server_namesake_on_another_race_keeps_the_pick_uncertain() -> No
     ]))
     session.queue("/group/team", _ok([{"rating": 4100, "league": 4}]))
     profile = _make_client(session).resolve(name="Bob", region="NA", race="Terran")
-    assert profile is not None and profile.pulse_character_id == 1
-    assert profile.confidence < 1.0
+    assert profile is not None and profile.pulse_character_id is None
+    assert profile.mmr is None and profile.toon_handle is None
+    assert profile.confidence == 0.0
 
 
 def test_a_namesake_past_the_first_ten_hits_keeps_the_pick_uncertain() -> None:
@@ -850,8 +932,9 @@ def test_a_namesake_past_the_first_ten_hits_keeps_the_pick_uncertain() -> None:
     session.queue("/character/search", _ok(hits))
     session.queue("/group/team", _ok([{"rating": 4100, "league": 4}]))
     profile = _make_client(session).resolve(name="Bob", region="NA", race="Terran")
-    assert profile is not None and profile.pulse_character_id == 1
-    assert profile.confidence < 1.0
+    assert profile is not None and profile.pulse_character_id is None
+    assert profile.mmr is None and profile.toon_handle is None
+    assert profile.confidence == 0.0
 
 
 def test_the_only_exact_name_on_the_server_stays_certain_among_partial_and_foreign_hits() -> None:

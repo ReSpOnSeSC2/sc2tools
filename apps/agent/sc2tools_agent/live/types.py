@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -54,6 +55,18 @@ def normalise_live_race(value: Optional[str]) -> Optional[str]:
     if not isinstance(value, str):
         return None
     return _CANONICAL_LIVE_RACES.get(value.strip().casefold())
+
+
+def live_mmr(value: Any) -> Optional[int]:
+    """Accept only whole, positive ratings within the replay schema's range."""
+    return value if type(value) is int and 0 < value <= 9999 else None
+
+
+def live_toon(value: Any) -> Optional[str]:
+    """A match-local player slot is never a Battle.net account identifier."""
+    if isinstance(value, str) and len(value) <= 80 and re.fullmatch(r"[1-9][0-9]*-S2-[1-9][0-9]*-[1-9][0-9]*", value):
+        return value
+    return None
 
 
 def _normalise_player_name(value: str) -> str:
@@ -195,6 +208,8 @@ class LivePlayer:
     result: str  # "Undecided" | "Victory" | "Defeat" | "Tie"
     player_id: Optional[int] = None
     team_id: Optional[int] = None
+    mmr: Optional[int] = None
+    toon_handle: Optional[str] = None
 
     @property
     def is_user(self) -> bool:
@@ -372,8 +387,13 @@ def envelope_for(event: LiveLifecycleEvent) -> Dict[str, Any]:
         payload["isReplay"] = event.game_state.is_replay
         if event.game_state.is_observer:
             payload["isObserver"] = True
-        payload["players"] = [{key: value for key, value in to_jsonable(player).items()
-                               if key != "team_id" or value is not None} for player in event.game_state.players]
+        # Never broadcast roster ratings or account IDs (in particular
+        # the streamer's). Only the identified 1v1 opponent is eligible.
+        payload["players"] = [
+            {key: value for key, value in to_jsonable(player).items()
+             if key not in {"mmr", "toon_handle"} and (key != "team_id" or value is not None)}
+            for player in event.game_state.players
+        ]
     if event.ui_state is not None:
         payload["uiScreens"] = list(event.ui_state.active_screens)
     return payload

@@ -12,6 +12,7 @@ import type {
 } from "../types";
 import { Dim, RevealedTag, WidgetShell } from "../WidgetShell";
 import { scoutingStartTriggerKey } from "../gameStartTrigger";
+import { resolveLiveOpponent } from "../liveGameOpponentMmr";
 import { ofLastGames, phaseLine } from "../scoutingCopy";
 import { ScoutingRadarPanel } from "./ScoutingRadarPanel";
 import { parseOpeningForecast, scoutingAliases } from "@/lib/openingForecast";
@@ -164,9 +165,11 @@ export function ScoutingWidget({
             flexShrink: 0,
           }}
         >
+          {!effective.playerCard && effective.oppRace ? `${formatRaceLong(effective.oppRace)} · ` : null}
+          {!effective.playerCard && effective.oppMmr ? `${effective.oppMmr} MMR · ` : null}
           {totalH2H > 0
             ? `${wins}W-${losses}L${winRatePct !== null ? ` ${winRatePct}%` : ""}`
-            : "first meeting"}
+            : effective.headToHead ? "first meeting" : "Record unavailable"}
         </span>
       </div>
 
@@ -590,24 +593,25 @@ function chooseScoutingPayload(
   if (live) return live;
   if (!liveGame) return null;
   if (liveGame.phase === "idle" || liveGame.phase === "menu") return null;
-  const history = liveGame.streamerHistory;
-  if (!history) return null;
+  if (!liveGame.streamerHistory) return null;
+  const { mmr, history } = resolveLiveOpponent(liveGame);
   // Envelope opponent identity overrides the cached history's name —
   // the agent's display name is the freshest signal during gameplay.
-  const oppName = liveGame.opponent?.name?.trim() || history.oppName;
-  const oppRace = liveGame.opponent?.race?.trim() || history.oppRace;
+  const oppName = liveGame.opponent?.name?.trim() || history?.oppName;
+  const oppRace = liveGame.opponent?.race?.trim() || history?.oppRace;
   // Reveal can arrive on either the agent envelope (rare) or the
   // cloud-enriched history (the usual source — it's stored on the
   // opponents row). Prefer the envelope's fresher value when present.
   const oppRevealedName =
     liveGame.opponent?.revealedName?.trim()
-    || history.oppRevealedName
+    || history?.oppRevealedName
     || null;
   return {
     ...history,
     oppName,
     oppRace,
     oppRevealedName,
+    oppMmr: mmr ?? undefined,
   };
 }
 
@@ -633,17 +637,13 @@ function ScoutingPreGameCard({
   if (liveGame.phase === "idle" || liveGame.phase === "menu") return null;
   const oppName = liveGame.opponent?.name || null;
   const oppRace = liveGame.opponent?.race || null;
-  const profile = liveGame.opponent?.profile || null;
-  const mmr =
-    profile && typeof profile.mmr === "number" && profile.mmr > 0
-      ? profile.mmr
-      : null;
-  const league = profile?.league || null;
+  const { mmr, league, barcode } = resolveLiveOpponent(liveGame);
+  const profile = barcode ? null : liveGame.opponent?.profile;
 
   const headlineRight =
     mmr !== null
       ? `${mmr} MMR${league ? ` · ${league}` : ""}`
-      : profile
+      : barcode || profile || liveGame.opponent?.toonHandle
         ? "Profile lookup unavailable"
         : "Looking up opponent…";
 
@@ -746,7 +746,7 @@ function showBestGuessHint(
   profile: LiveGameEnvelopeProfile | null | undefined,
 ): boolean {
   if (!profile) return false;
-  if (profile.confidence === undefined || profile.confidence >= 1) return false;
+  if (profile.confidence === undefined || profile.confidence <= 0 || profile.confidence >= 1) return false;
   return meaningfulAlternatives(profile).length > 0;
 }
 

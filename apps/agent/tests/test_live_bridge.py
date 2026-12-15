@@ -16,6 +16,7 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import Future
+from dataclasses import replace
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -192,6 +193,10 @@ def test_only_an_unambiguous_pulse_match_sends_the_exact_toon_handle(opp_name, c
     bridge.start()
     try:
         lifecycle.publish(_build_loading_event(opp_name=opp_name, game_key=f"{opp_name}|Streamer|1"))
+        if opp_name == "IIIIIIIIIIII":
+            assert seen[-1]["opponent"] == {"name": opp_name, "race": "Protoss"}
+            assert bridge._pulse.calls == []
+            return
         assert _wait_for(lambda: any("profile" in e.get("opponent", {}) for e in seen))
         enriched = next(e for e in seen if "profile" in e.get("opponent", {}))
         assert enriched["opponent"].get("toonHandle") == expected
@@ -229,6 +234,75 @@ def test_random_races_survive_later_concrete_values_for_same_game() -> None:
         ))
         assert seen[-1]["user"]["race"] == "Random"
         assert seen[-1]["opponent"]["race"] == "Random"
+    finally:
+        bridge.stop()
+
+
+def test_barcode_carries_only_current_opponent_rating_and_toon_across_sparse_ticks(monkeypatch):
+    lifecycle = EventBus()
+    bridge = LiveBridge(lifecycle_bus=lifecycle, pulse=_StubPulseClient(), user_name_hint="Streamer")
+    lookups = []
+    monkeypatch.setattr(bridge, "_dispatch_pulse_lookup", lambda **kwargs: lookups.append(kwargs))
+    seen = []
+    bridge.bus.subscribe(seen.append)
+    bridge.start()
+    try:
+        barcode = "llllllllllll"
+        loading = _build_loading_event(opp_name=barcode, game_key="first")
+        me, opp = loading.game_state.players
+        loading.game_state.players[:] = [
+            replace(opp, mmr=5223, toon_handle="2-S2-1-456"),
+            replace(me, mmr=5271, toon_handle="2-S2-1-123"),
+        ]
+        lifecycle.publish(loading)
+        assert seen[-1]["user"] == {"name": "Streamer", "race": "Zerg"}
+        assert all("mmr" not in row and "toon_handle" not in row for row in seen[-1]["players"])
+        assert seen[-1]["opponent"]["mmr"] == 5223
+        lifecycle.publish(_build_in_progress_event(opp_name=barcode, game_key="first"))
+        assert seen[-1]["opponent"] == {
+            "name": barcode, "race": "Protoss", "mmr": 5223, "toonHandle": "2-S2-1-456",
+        }
+        # A corrected account in the same match invalidates the previous rating.
+        loading.game_state.players[0] = replace(opp, toon_handle="2-S2-1-789")
+        lifecycle.publish(loading)
+        assert "mmr" not in seen[-1]["opponent"]
+        assert seen[-1]["opponent"]["toonHandle"] == "2-S2-1-789"
+        loading.game_state.players[0] = replace(opp, mmr=5269)
+        lifecycle.publish(loading)
+        assert seen[-1]["opponent"]["mmr"] == 5269
+        lifecycle.publish(_build_loading_event(opp_name=barcode, game_key="second"))
+        assert seen[-1]["opponent"] == {"name": barcode, "race": "Protoss"}
+        assert lookups == []
+    finally:
+        bridge.stop()
+
+
+def test_late_pulse_cannot_replace_direct_rating_or_survive_a_race_correction(monkeypatch):
+    lifecycle = EventBus()
+    bridge = LiveBridge(lifecycle_bus=lifecycle, pulse=_StubPulseClient(), user_name_hint="Streamer")
+    pending = []
+
+    def submit(fn, **kwargs):
+        future = Future()
+        pending.append(future)
+        return future
+
+    monkeypatch.setattr(bridge._executor, "submit", submit)
+    seen = []
+    bridge.bus.subscribe(seen.append)
+    bridge.start()
+    try:
+        lifecycle.publish(_build_loading_event(opp_race="?"))
+        event = _build_loading_event()
+        event.game_state.players[1] = replace(event.game_state.players[1], mmr=5223)
+        lifecycle.publish(event)
+        pending[0].set_result(OpponentProfile(name="OppPlayer", mmr=6560))
+        assert "profile" not in seen[-1]["opponent"]
+        pending[1].set_result(OpponentProfile(name="OppPlayer", mmr=5269))
+        assert seen[-1]["opponent"]["mmr"] == 5223
+        assert seen[-1]["opponent"]["profile"]["mmr"] == 5269
+        lifecycle.publish(_build_in_progress_event(opp_name="Other"))
+        assert "mmr" not in seen[-1]["opponent"]
     finally:
         bridge.stop()
 

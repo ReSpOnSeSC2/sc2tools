@@ -1,35 +1,36 @@
+import { isBarcodeName } from "@/lib/sc2pulse";
+import { historyMatchesToon } from "./mergeLiveGameStreamerHistory";
 import type { LiveGameEnvelope } from "./types";
 
-/**
- * Single source of truth for "what MMR does the current opponent have"
- * when all we have is the agent's pre-game / in-game envelope.
- *
- * Precedence — SC2Pulse's live profile rating first, the cloud's saved
- * last-observed MMR second:
- *
- *   1. ``opponent.profile.mmr`` — the opponent's CURRENT season rating,
- *      resolved by the agent's live bridge a few hundred ms after the
- *      loading screen lands.
- *   2. ``streamerHistory.oppMmr`` — the value stamped on the opponents
- *      row the last time the streamer played them. Can be months and
- *      hundreds of points stale, so it's strictly a fallback for when
- *      Pulse has nothing (player under the season's game threshold,
- *      migrated account, Pulse outage, unranked/off-ladder match).
- *
- * Non-positive and non-finite values are treated as "unknown" at each
- * step, so a ``0`` or ``null`` from Pulse still falls through to the
- * stored value instead of rendering "0 MMR".
- */
-export function resolveLiveOpponentMmr(
-  liveGame: LiveGameEnvelope | null | undefined,
-): number | null {
-  return (
-    positiveMmr(liveGame?.opponent?.profile?.mmr)
-    ?? positiveMmr(liveGame?.streamerHistory?.oppMmr)
-  );
+function rating(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value < 10000
+    ? value : null;
 }
 
-function positiveMmr(value: unknown): number | null {
-  const mmr = Number(value);
-  return Number.isFinite(mmr) && mmr > 0 ? mmr : null;
+/**
+ * A directly observed match rating beats the ladder and saved history.
+ * Older agents can report full Pulse confidence for an unrelated barcode
+ * account. Neither its ratings nor its head-to-head record belongs on
+ * the live card. Even a direct MMR alone cannot identify that account.
+ */
+export function resolveLiveOpponent(liveGame: LiveGameEnvelope | null | undefined) {
+  const opponent = liveGame?.opponent;
+  const name = typeof opponent?.name === "string" ? opponent.name.trim() : "";
+  const saved = liveGame?.streamerHistory;
+  const savedName = typeof saved?.oppName === "string" ? saved.oppName.trim() : "";
+  // Strip decorations for detection only. Keep the full name for comparing history.
+  const barcode = isBarcodeName((name || savedName).replace(/^\[[^\]]*\]\s*/, "").replace(/#\d+$/, ""));
+  const profile = name && !barcode ? opponent?.profile : null;
+  const league = typeof profile?.league === "string" ? profile.league.trim() : "";
+  const toon = opponent?.toonHandle;
+  const matchesName = barcode ? name === savedName : name.toLowerCase() === savedName.toLowerCase();
+  const enriched = Boolean(name && matchesName && saved && historyMatchesToon(toon, saved));
+  const history = enriched && saved?.opponentIdentityMatched !== false && (!barcode || toon != null)
+    ? saved : undefined;
+  const mmr = rating(opponent?.mmr) ?? rating(profile?.mmr) ?? rating(history?.oppMmr);
+  return { mmr, league, barcode, history, enriched };
+}
+
+export function resolveLiveOpponentMmr(liveGame: LiveGameEnvelope | null | undefined): number | null {
+  return resolveLiveOpponent(liveGame).mmr;
 }

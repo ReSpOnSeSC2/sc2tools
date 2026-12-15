@@ -133,6 +133,50 @@ describe("ScoutingWidget — live envelope path", () => {
     expect(container.textContent).toContain("Grandmaster");
   });
 
+  it("keeps the observed barcode rating when the replay radar arrives", () => {
+    const opponent = {
+      name: "IIlIllII", race: "Protoss", mmr: 5200, toonHandle: "1-S2-1-90",
+      profile: { mmr: 6560, confidence: 1, league: "Grandmaster" },
+    };
+    const { container, rerender } = render(
+      <ScoutingWidget live={null} liveGame={envelope({ opponent })} />,
+    );
+    expect(container.textContent).toContain("5200 MMR");
+    expect(container.textContent).not.toMatch(/6560|Grandmaster/);
+
+    const streamerHistory = {
+      oppName: opponent.name, oppMmr: 6560, playerCard: playerCard(0),
+      opponentIdentityMatched: true, oppPulseId: "1-S2-1-90",
+    };
+    rerender(<ScoutingWidget live={null} liveGame={envelope({ opponent, streamerHistory })} />);
+    expect(container.querySelector('[data-testid="scouting-radar-panel"]')?.textContent).toContain("5200 MMR");
+    expect(container.textContent).not.toContain("6560");
+  });
+
+  it("hides a guessed barcode rating on both the thin and enriched card", () => {
+    const opponent = { name: "llllllllllll", race: "Protoss", profile: { mmr: 6560, confidence: 0.4 } };
+    const { container, rerender } = render(
+      <ScoutingWidget live={null} liveGame={envelope({ opponent })} />,
+    );
+    expect(container.textContent).toContain("Profile lookup unavailable");
+    expect(container.textContent).not.toContain("6560");
+    const streamerHistory = {
+      oppName: opponent.name, oppMmr: 6560, playerCard: playerCard(),
+      headToHead: { wins: 0, losses: 0 },
+      oppRevealedName: "Wrong account", opponentNotes: { text: "Private note", readAloud: true },
+    };
+    rerender(<ScoutingWidget live={null} liveGame={envelope({ opponent, streamerHistory })} />);
+    expect(container.textContent).not.toMatch(/6560|first meeting|0W-0L|Wrong account|Private note/i);
+    expect(container.textContent).toContain("Protoss");
+    expect(container.textContent).toContain("Record unavailable");
+    rerender(<ScoutingWidget live={null} liveGame={envelope({
+      opponent: { ...opponent, mmr: 5200 },
+      streamerHistory: { oppName: opponent.name, opponentIdentityMatched: false },
+    })} />);
+    expect(container.textContent).toContain("5200 MMR");
+    expect(container.textContent).not.toMatch(/6560|first meeting|0W-0L/i);
+  });
+
   it("falls back to 'Profile lookup unavailable' when Pulse returned without an MMR row", () => {
     // The agent surfaces this case as ``profile`` set with no ``mmr``
     // — the widget must be honest rather than misleadingly stuck on
@@ -686,9 +730,10 @@ describe("ScoutingWidget — live envelope path", () => {
     // name stays the raw bars. The rich scouting card surfaces both.
     const env = envelope({
       phase: "match_started",
-      opponent: { name: "llllllllll", race: "Terran" },
+      opponent: { name: "llllllllll", race: "Terran", toonHandle: "1-S2-1-90" },
       streamerHistory: {
         oppName: "llllllllll",
+        oppPulseId: "1-S2-1-90",
         oppRace: "Terran",
         oppRevealedName: "THERIDDLER",
         headToHead: { wins: 0, losses: 1 },

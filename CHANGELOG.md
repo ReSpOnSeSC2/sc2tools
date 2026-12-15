@@ -598,6 +598,14 @@ corresponding GitHub Release.
   term still reach Google until those two options are switched off in the Google
   Analytics stream settings.
 
+### Agent 0.27.8
+
+- Fixed inflated MMR on the desktop and in live scouting widgets when
+  multiple accounts shared a barcode. The Agent skips name searches for
+  barcodes and gives a rating from the current match priority.
+- The dashboard, overlays and spoken reports withhold unconfirmed barcode
+  history. An unknown record no longer appears as a first meeting.
+
 ### Agent 0.27.7
 
 - The desktop Agent checks batches of file hashes against the account's

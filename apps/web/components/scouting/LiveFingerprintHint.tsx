@@ -60,20 +60,26 @@ export function LiveFingerprintHint({ live, dossierId, compact }: {
   if (!opponent || !race || !isBarcodeName(opponent.name)) return null;
   const revealed = [opponent.revealedName, history?.oppRevealedName]
     .some(name => typeof name === "string" && name.trim() && !isBarcodeName(name));
-  if (revealed || (history?.oppRace && knownRace(history.oppRace) !== race)
-    || (history?.opponentNotesWritable && (!dossierId || history.opponentIdentityMatched !== true))) return null;
+  if (revealed || (history?.oppRace && knownRace(history.oppRace) !== race)) return null;
 
   const toon = opponent.toonHandle;
   if (toon != null && !isToon(toon)) return null;
   const cid = toon ? null : pulseLookup(opponent);
   if (!toon && !cid) return null;
   if (history?.oppPulseId && (!isToon(history.oppPulseId) || (toon && history.oppPulseId !== toon))) return null;
+  // On legacy Pulse lookups the tentative account can only link to the
+  // fingerprint comparison after its response confirms both IDs. It never
+  // unlocks this opponent's notes, record or rating in the live brief.
+  const reviewId = cid && history?.opponentNotesWritable && history.oppName === opponent.name
+    && isToon(history.oppPulseId) && (!history.opponentPulseId || history.opponentPulseId === history.oppPulseId)
+    ? history.oppPulseId : dossierId;
+  if (history?.opponentNotesWritable && (!reviewId || history.opponentIdentityMatched !== true)) return null;
   const lookup = toon ?? `pulse-${cid}`;
-  const expectedToon = toon ?? dossierId ?? (history?.opponentIdentityMatched ? history.oppPulseId : null);
+  const expectedToon = toon ?? reviewId ?? (history?.opponentIdentityMatched ? history.oppPulseId : null);
   // The fragment scopes SWR to one game without sending gameKey or player names to the API.
   const path = `/v1/opponents/${lookup}/identity-candidates?live=1#${encodeURIComponent(live.gameKey)}`;
   return <PriorReplayMatch key={path} path={path} cid={cid} expectedToon={expectedToon}
-    dossierId={dossierId} race={race} compact={compact} />;
+    dossierId={reviewId} race={race} compact={compact} />;
 }
 
 function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }: {
@@ -152,7 +158,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
           </> : message}
         </span>
       </div>
-      {!busy && !missing && dossierId ? (
+      {!busy && !missing && dossierId && data?.target?.pulseId === dossierId ? (
         <Link href={`/app/opponents/${encodeURIComponent(dossierId)}#dossier-identity`} prefetch={false}
           className="inline-flex min-h-11 items-center font-semibold text-accent underline">
           Review fingerprint

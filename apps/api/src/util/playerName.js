@@ -10,6 +10,17 @@
 const LEADING_CLAN_TAG_RE = /^\s*\[[^\]]*\]\s*/u;
 const TRAILING_DISCRIMINATOR_RE = /#\d+$/u;
 
+/** @param {unknown} value */
+function barePlayerName(value) {
+  if (typeof value !== "string") return "";
+  return value
+    .normalize("NFC")
+    .replace(LEADING_CLAN_TAG_RE, "")
+    .trim()
+    .replace(TRAILING_DISCRIMINATOR_RE, "")
+    .trim();
+}
+
 /**
  * NFC, strip one leading ``[TAG]`` clan tag and the spaces around it, strip a
  * trailing ``#1234`` discriminator, trim, lowercase.
@@ -20,14 +31,13 @@ const TRAILING_DISCRIMINATOR_RE = /#\d+$/u;
  * @returns {string} "" for non-strings and blank names
  */
 function normalizePlayerName(value) {
-  if (typeof value !== "string") return "";
-  return value
-    .normalize("NFC")
-    .replace(LEADING_CLAN_TAG_RE, "")
-    .trim()
-    .replace(TRAILING_DISCRIMINATOR_RE, "")
-    .trim()
-    .toLowerCase();
+  return barePlayerName(value).toLowerCase();
 }
 
-module.exports = { normalizePlayerName };
+/** Match the barcode glyph set used by SC2Pulse scouting, including tagged live names.
+ * @param {unknown} value */
+function isLiveBarcode(value) {
+  return /^[Il1i|ⅠΙＩｌｉ１｜]+$/u.test(barePlayerName(value));
+}
+
+module.exports = { normalizePlayerName, isLiveBarcode };

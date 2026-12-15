@@ -2,6 +2,7 @@
 
 const { buildSamplePayload } = require("./overlayLiveSamples");
 const {
+  canonicalLiveRace,
   enrichEnvelope: enrichEnvelopeImpl,
   LiveEnrichmentCoordinator,
   invalidateEnrichmentForOpponent: invalidateEnrichmentForOpponentImpl,
@@ -20,6 +21,8 @@ const {
 const { computePlayerCard } = require("./scouting/playerCard");
 const { recentBuilds } = require("./scouting/recentBuilds");
 const { ladderRegionFromToonHandle } = require("../util/regionFromToonHandle");
+const { isLiveBarcode } = require("../util/playerName");
+const { liveMmr } = require("./liveOpponent");
 const { NotesService } = require("./notes");
 
 const { bucketResult } = aggregations;
@@ -509,10 +512,9 @@ class OverlayLiveService {
    * phases) — result-specific fields (result/durationSec/mmrChangeBetweenStarts/map)
    * are NOT populated; those only land post-game.
    *
-   * Three-tier opponent-row lookup:
-   *   * Tier A — ``pulseCharacterId`` (most stable; survives toon_handle rotation).
-   *   * Tier B — ``pulseId`` (toon_handle) — covers pre-SC2Pulse rows.
-   *   * Tier C — display name narrowed by region and race (approximate).
+   * Look up the observed toon first. Without a toon, ordinary names
+   * can use a Pulse character id or the legacy display-name lookup.
+   * Barcodes require the exact toon for any account-specific history.
    *
    * @param {string} userId
    * @param {string} opponentName
@@ -540,21 +542,9 @@ class OverlayLiveService {
     const matchup = matchupLabel(myRace, opponentRace);
     if (matchup) payload.matchup = matchup;
 
-    // Three-tier opponent-row lookup — see JSDoc above for the order
-    // and rationale. The projection covers the union of every field
-    // the three tiers (and the downstream payload derivation) actually
-    // read: identity (pulseId / pulseCharacterId), display
-    // (displayNameSample), counters (gameCount, wins, losses), recency
-    // (lastSeen), the legacy strategy mix (openings, read only when the
-    // opponent's games carry no labels), race (used to break
-    // display-name collisions in Tier C), and the last-observed
-    // ``mmr`` so the scouting widget can show a record even when
-    // SC2Pulse's live profile lookup hasn't returned a current MMR
-    // (e.g. the opponent hasn't played enough ranked games this season
-    // for Pulse to expose one). The post-game card already surfaces
-    // this from the freshly-uploaded game; here we backstop the pre-
-    // game card so it doesn't fall to "MMR unavailable" against a
-    // repeat opponent whose stored MMR we already know.
+    const barcode = isLiveBarcode(opponentName);
+    if (barcode && !/^\d+-S2-\d+-\d+$/.test(opponentToonHandle || "")) opponentToonHandle = null;
+    const unresolvedBarcode = barcode && !opponentToonHandle;
     const projection = {
       _id: 0,
       pulseId: 1,
@@ -563,6 +553,7 @@ class OverlayLiveService {
       race: 1,
       region: 1,
       mmr: 1,
+      mmrFetchedAt: 1,
       gameCount: 1,
       wins: 1,
       losses: 1,
@@ -572,36 +563,24 @@ class OverlayLiveService {
     };
     /** @type {Record<string, any>|null} */
     let oppRow = null;
-    // Tier A — by SC2Pulse character id (stringified; the field is
-    // persisted as a string per OpponentsService.recordGame, but the
-    // envelope value arrives as a number from the JSON wire).
+    // A guessed Pulse id must never override an observed toon, including
+    // in the subsequent games queries that match either identifier.
     const pcidString =
-      opponentPulseCharacterId !== undefined
+      !barcode && !opponentToonHandle && opponentPulseCharacterId !== undefined
       && opponentPulseCharacterId !== null
       && String(opponentPulseCharacterId).length > 0
         ? String(opponentPulseCharacterId)
         : null;
-    if (pcidString) {
+    if (opponentToonHandle) {
       oppRow = await this.db.opponents
-        .findOne(
-          { userId, pulseCharacterId: pcidString },
-          { projection },
-        )
-        .catch(() => null);
-      if (oppRow) oppRow.matchedBy = "pulse_character_id";
-    }
-    // Tier B — by toon_handle (legacy ``pulseId`` field). Covers
-    // opponents whose row pre-dates SC2Pulse resolution OR whose
-    // ``pulseCharacterId`` hasn't been backfilled yet by the resolver
-    // cron.
-    if (!oppRow && typeof opponentToonHandle === "string" && opponentToonHandle.length > 0) {
-      oppRow = await this.db.opponents
-        .findOne(
-          { userId, pulseId: opponentToonHandle },
-          { projection },
-        )
+        .findOne({ userId, pulseId: opponentToonHandle }, { projection })
         .catch(() => null);
       if (oppRow) oppRow.matchedBy = "toon_handle";
+    } else if (pcidString) {
+      oppRow = await this.db.opponents
+        .findOne({ userId, pulseCharacterId: pcidString }, { projection })
+        .catch(() => null);
+      if (oppRow) oppRow.matchedBy = "pulse_character_id";
     }
     // The game write can succeed even when the opponent metadata write
     // failed. Check the confirmed account before trying a namesake.
@@ -609,7 +588,7 @@ class OverlayLiveService {
       ? await replayRecord(this.db.games, userId, { pulseId: opponentToonHandle, pulseCharacterId: pcidString })
       : null;
     // Tier C — one approximate name match, narrowed by server and race.
-    if (!oppRow && !directRecord) {
+    if (!oppRow && !directRecord && !barcode && !opponentToonHandle) {
       const candidates = await this.db.opponents
         .find({ userId, displayNameSample: opponentName }, { projection })
         .toArray()
@@ -625,13 +604,8 @@ class OverlayLiveService {
       : directRecord;
     if (linked && linked.mergedAccounts > 1) { payload.alsoPlaysAs = linked.alsoPlaysAs; payload.mergedAccounts = linked.mergedAccounts; }
 
-    // Notes belong to the exact toon identity the streamer edited. When
-    // the live envelope carries that handle, keep it authoritative even
-    // if Tier A matched an older row through the shared character id.
-    const notePulseId =
-      typeof opponentToonHandle === "string" && opponentToonHandle.trim()
-        ? opponentToonHandle
-        : oppRow?.pulseId;
+    payload.opponentIdentityMatched = barcode ? Boolean(record) : oppRow?.matchedBy !== "display_name";
+    const notePulseId = opponentToonHandle || (payload.opponentIdentityMatched ? oppRow?.pulseId : null);
     // A first meeting on a new account can still be a known player: resolve
     // the exact toon's links so player-scope notes from their other
     // accounts follow. Never for a display-name match.
@@ -644,9 +618,8 @@ class OverlayLiveService {
     // emit (agentScouting.overlayEnvelope).
     if (noteViews?.stream) payload.opponentNotes = noteViews.stream;
     if (noteViews?.private) payload.privateNotes = noteViews.private;
-    payload.opponentIdentityMatched = oppRow?.matchedBy !== "display_name";
+
     if (oppRow && payload.opponentIdentityMatched) payload.opponentPulseId = oppRow.pulseId;
-    // Exact current toon takes precedence over an older handle on a matched row.
     if (typeof notePulseId === "string" && /^\d+-S2-\d+-\d+$/.test(notePulseId)
       && (opponentToonHandle === notePulseId || (oppRow && payload.opponentIdentityMatched))) {
       payload.oppPulseId = notePulseId;
@@ -661,17 +634,16 @@ class OverlayLiveService {
       // captured it for this opponent. Lets the pre-game scouting card
       // label the bars with the real name.
       if (oppRow?.revealedName) payload.oppRevealedName = oppRow.revealedName;
-      // Last-observed MMR from the opponents row. The post-game card
-      // surfaces ``oppMmr`` from the just-uploaded game; pre-game we
-      // fall back to the most recent value the agent stamped on this
-      // opponent during a prior encounter. This is a FALLBACK for the
-      // renderers, not the preferred source: the overlay resolves the
-      // opponent's rating via ``resolveLiveOpponentMmr``, which takes
-      // SC2Pulse's ``profile.mmr`` first (it is the opponent's current
-      // season rating) and only reads this stored value when Pulse has
-      // none — a row stamped weeks ago can be hundreds of points off.
-      if (oppRow && Number.isFinite(Number(oppRow.mmr))) {
-        payload.oppMmr = Number(oppRow.mmr);
+      // The Pulse refresh stamps a race-agnostic rating alongside the
+      // last replay's race. It cannot verify a barcode's ladder rating.
+      const storedRace = canonicalLiveRace(oppRow?.race);
+      const currentRace = canonicalLiveRace(opponentRace);
+      const rating = liveMmr(oppRow?.mmr);
+      const compatibleRace = barcode
+        ? !oppRow?.mmrFetchedAt && currentRace && storedRace === currentRace
+        : !storedRace || !currentRace || storedRace === currentRace;
+      if (payload.opponentIdentityMatched && rating !== null && compatibleRace) {
+        payload.oppMmr = rating;
       }
       const games = Number(record.gameCount) || wins + losses;
       // Same RIVAL / FAMILIAR threshold as buildFromGame (3+ prior
@@ -698,7 +670,7 @@ class OverlayLiveService {
       ) {
         payload.rematch = { isRematch: true };
       }
-    } else {
+    } else if (!unresolvedBarcode) {
       // No opponents row matched any of the three identity tiers —
       // the cloud has never seen this player before. Stamp an explicit
       // zero-zero ``headToHead`` so the renderer (and the voice
@@ -726,7 +698,8 @@ class OverlayLiveService {
       ...(linked ? { pulseIds: linked.pulseIds, characterIds: linked.characterIds } : {}),
       pulseId: oppRow?.pulseId || opponentToonHandle || undefined,
       pulseCharacterId: oppRow?.pulseCharacterId || pcidString || undefined,
-      displayName: oppRow?.displayNameSample || opponentName,
+      // Recent games and phase aggregation can otherwise join by name.
+      displayName: barcode ? undefined : oppRow?.displayNameSample || opponentName,
       race: opponentRace,
     };
     const recent = await this._recentGamesForOpponent(
@@ -742,7 +715,7 @@ class OverlayLiveService {
     // Favourite opening, predictions and cheese from the streamer's
     // games vs this opponent in this matchup. Pre-game the cheese
     // alert reads "they tend to bring this", never this match.
-    // A display-name fallback can belong to a different barcode account.
+    // A display-name fallback can belong to a different account.
     // Only the live envelope's own identifiers may anchor its tendencies;
     // a resolved Tier A/B match can also supply the older row identifiers.
     const tendencyIdentity = oppRow?.matchedBy === "display_name"

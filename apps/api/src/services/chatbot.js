@@ -4,6 +4,7 @@ const { STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { createBuildGuideLink } = require("./chatCommandLinks");
 const { plainText } = require("./chatCommands");
 const { liveOpponentIdentity } = require("./chatStats");
+const { liveMmr } = require("./liveOpponent");
 
 /**
  * ChatbotService — one-line plain-text answers for Nightbot /
@@ -372,9 +373,9 @@ class ChatbotService {
     /** @type {string[]} */
     const details = [];
     if (typeof opp.race === "string" && opp.race) details.push(clean(opp.race));
-    const mmr =
-      finiteNumber(profile ? profile.mmr : null)
-      ?? finiteNumber(hist ? hist.oppMmr : null);
+    const mmr = liveMmr(opp.mmr)
+      ?? liveMmr(profile?.mmr)
+      ?? liveMmr(hist?.oppMmr);
     if (mmr !== null) details.push(`${mmr} MMR`);
     if (profile && typeof profile.league === "string" && profile.league) {
       const tier = finiteNumber(profile.league_tier);

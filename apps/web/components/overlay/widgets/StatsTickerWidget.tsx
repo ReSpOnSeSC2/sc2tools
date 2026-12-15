@@ -37,7 +37,7 @@ import { useStudioState } from "@/lib/multichat/useStudioState";
 import { useEngagementState } from "@/lib/multichat/useEngagementState";
 import { useTickerFacts } from "@/lib/multichat/useTickerFacts";
 import { useTestFireFlag } from "@/lib/multichat/useTestFireFlag";
-import { resolveLiveOpponentMmr } from "../liveGameOpponentMmr";
+import { resolveLiveOpponent } from "../liveGameOpponentMmr";
 import type { LiveGameEnvelope, LiveGamePayload } from "../types";
 import type { SessionSummary } from "./SessionWidget";
 import { formatNumber } from "@/lib/i18n/format";
@@ -282,14 +282,14 @@ function opponentSegments(
   ) {
     return [];
   }
-  const intel = liveGame.streamerHistory;
+  const { mmr: oppMmr, history, barcode } = resolveLiveOpponent(liveGame);
+  // Legacy ticker snapshots can carry only streamerHistory. Never use that
+  // shortcut for a barcode, even when the old name lookup claimed a match.
+  const intel = history ?? (!liveGame.opponent && !barcode && liveGame.streamerHistory.opponentIdentityMatched !== false
+    ? liveGame.streamerHistory
+    : { oppName: liveGame.opponent?.name ?? "", matchup: liveGame.streamerHistory.matchup });
   const out: string[] = [];
   const name = intel.oppName || "";
-  // Same precedence the opponent card and the voice readout use — the
-  // ticker read ``streamerHistory.oppMmr`` alone, so it announced the
-  // MMR from the LAST time these two met while the card above it
-  // showed the opponent's current Pulse rating.
-  const oppMmr = resolveLiveOpponentMmr(liveGame);
 
   if (name) {
     out.push(

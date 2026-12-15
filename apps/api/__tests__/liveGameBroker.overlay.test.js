@@ -70,6 +70,38 @@ function silentLogger() {
 const flushAsync = () => new Promise((r) => setImmediate(r));
 
 describe("LiveGameBroker — overlay Socket.io fan-out", () => {
+  test("a legacy barcode guess is removed before the initial broadcast and enrichment", async () => {
+    const { io, calls } = fakeIo();
+    const enrich = jest.fn(async (_, env) => ({ ...env, streamerHistory: { oppName: env.opponent.name } }));
+    const broker = new LiveGameBroker({
+      io, enrich, overlayTokens: fakeOverlayTokens({ owner: [{ token: "main" }] }),
+    });
+    const snapshots = [];
+    broker.subscribe("owner", (env) => snapshots.push(env));
+    const observed = { name: "[TAG] IlI1Ι｜#1234", race: "Protoss", mmr: 5200, toonHandle: "1-S2-1-12" };
+    const profile = { mmr: 6560, pulse_character_id: 888, confidence: 1, league: "Grandmaster" };
+    const original = {
+      phase: "match_loading", gameKey: "current", opponent: { ...observed, profile },
+      streamerHistory: { oppMmr: 6560 },
+    };
+    broker.publish("owner", original);
+    await flushAsync();
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[0].streamerHistory).toBeUndefined();
+    expect(enrich.mock.calls[0][1].opponent).toEqual(observed);
+    expect(snapshots.map(env => env.opponent)).toEqual([observed, observed]);
+    expect(calls.filter(call => call.event === "overlay:liveGame").map(call => call.payload.opponent))
+      .toEqual([observed, observed]);
+    expect(broker.latest("owner").opponent).toEqual(observed);
+    expect(original.opponent.profile).toBe(profile);
+  });
+
+  test.each([0, -1, 5200.1, "5200", null, true, 10000])("rejects invalid direct MMR %p", (mmr) => {
+    const broker = new LiveGameBroker();
+    broker.publish("owner", { phase: "match_started", opponent: { name: "IIIIIIII", mmr } });
+    expect(broker.latest("owner").opponent).toEqual({ name: "IIIIIIII" });
+  });
+
   test("publish emits overlay:liveGame to every active token of the user", async () => {
     const { io, calls } = fakeIo();
     const overlayTokens = fakeOverlayTokens({

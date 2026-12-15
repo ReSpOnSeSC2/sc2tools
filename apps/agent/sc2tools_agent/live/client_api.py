@@ -49,6 +49,8 @@ from .types import (
     LiveLifecyclePhase,
     LivePlayer,
     LiveUIState,
+    live_mmr,
+    live_toon,
     normalise_live_race,
 )
 
@@ -75,10 +77,11 @@ REQUEST_TIMEOUT_SEC = 2.0
 # an active match through two consecutive misses before clearing it.
 ACTIVE_POLL_MISS_GRACE = 2
 # Loading can start with an empty or ``?``-race roster. Re-emit
-# MATCH_LOADING (same key) as names and races fill in so consumers see
+# MATCH_LOADING (same key) as names, races and any ratings fill in so consumers see
 # the matchup before the game starts, but bound the emits per match so
 # a flickering roster cannot flood the bus.
-MAX_LOADING_EMITS_PER_MATCH = 3
+MAX_LOADING_EMITS_PER_MATCH = 4
+_LoadingIdentity = tuple[tuple[str, str, int, str], ...]
 
 _ACTIVE_PHASES = frozenset({
     LiveLifecyclePhase.MATCH_LOADING,
@@ -155,10 +158,10 @@ class LiveClientPoller:
         # repeats the same value within sub-second polls).
         self._last_in_progress_display_time: float = -1.0
         self._active_poll_misses = 0
-        # (normalised name, normalised race) of the humans as of the last
+        # (name, race, optional rating and toon) of the humans as of the last
         # MATCH_LOADING emit. Deliberately separate from
         # ``_current_player_roster``, which only healthy gameplay anchors.
-        self._loading_identity: Optional[tuple[tuple[str, str], ...]] = None
+        self._loading_identity: Optional[_LoadingIdentity] = None
         self._loading_emits = 0
 
     # ------------------------------------------------------------ control
@@ -468,7 +471,7 @@ class LiveClientPoller:
         self,
         ui: LiveUIState,
         game: LiveGameState,
-        loading_identity: tuple[tuple[str, str], ...],
+        loading_identity: _LoadingIdentity,
     ) -> None:
         self._loading_identity = loading_identity
         self._loading_emits += 1
@@ -591,16 +594,18 @@ def _fully_known_player_roster(
 
 def _loading_identity(
     players: List[LivePlayer],
-) -> tuple[tuple[str, str], ...]:
+) -> _LoadingIdentity:
     """What loading telemetry currently reveals about the humans.
 
-    Unknown names and races (``""`` / ``?``) stay empty strings, so the
-    tuple changes exactly when the roster or a race becomes known.
+    An optional player rating can arrive after the names and races
+    and disappear by the first in-game tick.
     """
     return tuple(sorted(
         (
             _normalise_player_name(player.name) if player.name.strip() else "",
             normalise_live_race(player.race) or "",
+            player.mmr or 0,
+            player.toon_handle or "",
         )
         for player in players
         if player.is_user
@@ -608,8 +613,8 @@ def _loading_identity(
 
 
 def _loading_identity_progressed(
-    previous: Optional[tuple[tuple[str, str], ...]],
-    current: tuple[tuple[str, str], ...],
+    previous: Optional[_LoadingIdentity],
+    current: _LoadingIdentity,
 ) -> bool:
     """True when ``current`` differs and reveals at least as much.
 
@@ -619,10 +624,8 @@ def _loading_identity_progressed(
     if current == previous:
         return False
 
-    def known(identity: Optional[tuple[tuple[str, str], ...]]) -> int:
-        return sum(
-            bool(name) + bool(race) for name, race in identity or ()
-        )
+    def known(identity: Optional[_LoadingIdentity]) -> int:
+        return sum(bool(field) for row in identity or () for field in row)
 
     return known(current) >= known(previous) and known(current) > 0
 
@@ -644,6 +647,11 @@ def _player_from_dict(raw: Dict[str, Any]) -> LivePlayer:
         player_id=pid,
         team_id=next((value for value in (raw.get("teamId"), raw.get("team"))
                       if type(value) is int and 0 <= value <= 16), None),
+        # Standard /game snapshots omit MMR. Use only explicit per-player
+        # ratings when supplied, never a slot, league, score or other stat.
+        mmr=(live_mmr(raw.get("scaledRating")) or live_mmr(raw.get("scaled_rating"))
+             or live_mmr(raw.get("mmr"))),
+        toon_handle=live_toon(raw.get("toonHandle")),
     )
 
 

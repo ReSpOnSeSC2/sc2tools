@@ -262,8 +262,8 @@ test("the enrichment cache keys pulse opponents by matchup, and invalidation sti
   expect(zerg.streamerHistory.favOpening.name).toBe("Zerg - Hatch First");
   expect(terran.streamerHistory.favOpening.name).toBe("Terran - Proxy Reaper");
   expect([...svc._enrichmentCache.keys()].sort()).toEqual([
-    `u1|pulse:${PCID}|terran|Protoss`,
-    `u1|pulse:${PCID}|zerg|Protoss`,
+    `u1|pulse:${PCID}|terran|Protoss|toon:${TOON}`,
+    `u1|pulse:${PCID}|zerg|Protoss|toon:${TOON}`,
   ]);
 
   svc.invalidateEnrichmentForOpponent("u1", "Shared", PCID);

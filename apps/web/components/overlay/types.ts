@@ -77,6 +77,8 @@ export type LiveGamePayload = {
   oppName?: string;
   /** Exact resolved current opponent toon; never inferred from a name alone. */
   oppPulseId?: string;
+  /** Toon of the saved opponent row, which can differ on older servers. */
+  opponentPulseId?: string;
   opponentIdentityMatched?: boolean;
   /** The exact current toon already has an owned opponent row for note writes. */
   opponentNotesWritable?: boolean;
@@ -572,6 +574,8 @@ export interface LiveGameEnvelope {
     toonHandle?: string | null;
     name?: string | null;
     race?: string | null;
+    /** Rating observed for this match, independent of the Pulse name search. */
+    mmr?: number | null;
     /** SC2Pulse "revealed" pro/main name behind a barcode, when known. */
     revealedName?: string | null;
     profile?: LiveGameEnvelopeProfile;
@@ -601,6 +605,7 @@ export interface LiveGameEnvelope {
     | "oppRace"
     | "oppName"
     | "oppPulseId"
+    | "opponentPulseId"
     | "opponentIdentityMatched"
     | "opponentNotesWritable"
     | "oppRevealedName"

@@ -2,24 +2,23 @@
 ladder profile.
 
 We hit ``https://sc2pulse.nephest.com/sc2/api`` — the same community API
-the legacy overlay backend uses for post-game MMR resolution. Two
+the legacy overlay backend uses for post-game MMR resolution. Three
 endpoints we need:
 
 * ``GET /character/search?term=<name>`` — name search returning up to N
   candidates, each with character ID, region, account handle, and
   per-race game counts.
+* ``GET /season/list/all`` — the latest season in each region.
 * ``GET /group/team?characterId=<id>&season=<id>&queue=LOTV_1V1`` — the
   candidate's current 1v1 team rating (MMR + league).
 
 Resolution flow when the bridge feeds us an in-game opponent:
 
-1. ``character/search?term=<name>`` returns 0..N candidates. We trim to
-   the user's race-aware preference and (optionally) region.
-2. Fetch the selected candidate's current regional season and 1v1
-   teams. Prefer the in-game race, then the most-recent ``lastPlayed``.
-3. Build an ``OpponentProfile`` with confidence ∈ [0, 1] reflecting
-   how clean the disambiguation was (1.0 = unique name, .65 = best of
-   N tied on region, .4 = no race agreement, etc.).
+1. Skip barcode searches. Even one result on a limited search page
+   cannot identify the account behind a shared barcode.
+2. Require a unique exact display name within the hinted region.
+3. Fetch that character's current regional 1v1 teams. Prefer the
+   in-game race, then the most recent ``lastPlayed``.
 
 Resilience:
 
@@ -47,6 +46,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+from ..opponent_identity import is_barcode_like_name
 from .metrics import METRICS
 from .types import OpponentProfile
 
@@ -68,7 +68,7 @@ PULSE_REGION_LABEL_TO_CODE = {v: k for k, v in PULSE_REGION_CODE_TO_LABEL.items(
 # ``regionFromToonHandle.js``) labels the Americas server "NA", but
 # SC2Pulse's own label for region code 1 is "US". Accept "NA" as an
 # alias so a region hint derived from the streamer's toon handle still
-# resolves to code 1 and contributes to candidate scoring. (SEA — byte
+# resolves to code 1 and filters candidates correctly. (SEA — byte
 # 6 — has no distinct SC2Pulse region and intentionally stays unmapped,
 # so it degrades to "no region constraint" rather than mis-filtering.)
 PULSE_REGION_LABEL_TO_CODE["NA"] = 1
@@ -102,7 +102,10 @@ def _region_code(raw: Any) -> Optional[int]:
     if type(raw) is int and raw in PULSE_REGION_CODE_TO_LABEL:
         return raw
     if isinstance(raw, str):
-        return PULSE_REGION_LABEL_TO_CODE.get(raw.strip().upper())
+        raw = raw.strip()
+        if raw in ("1", "2", "3", "5"):
+            return int(raw)
+        return PULSE_REGION_LABEL_TO_CODE.get(raw.upper())
     return None
 
 
@@ -113,20 +116,6 @@ def _positive_int(raw: Any) -> Optional[int]:
         value = int(raw.strip())
         return value if value > 0 else None
     return None
-
-
-def _has_server_namesake(best: Dict[str, Any], candidates: List[Dict[str, Any]], *, name: str) -> bool:
-    """Whether another hit has ``name`` exactly on ``best``'s server."""
-    region = _region_code(_pick_hit_character(best).get("region"))
-    target = name.casefold()
-    for candidate in candidates:
-        if candidate is best or not isinstance(candidate, dict):
-            continue
-        character = _pick_hit_character(candidate)
-        cand_name = _split_battletag(character.get("name"))
-        if cand_name and cand_name.casefold() == target and _region_code(character.get("region")) == region:
-            return True
-    return False
 
 
 def _toon_handle(character: Dict[str, Any]) -> Optional[str]:
@@ -173,8 +162,7 @@ def _league_label(value: Any) -> Optional[str]:
 
 
 def _candidate_top_race(member: Dict[str, Any]) -> Optional[str]:
-    """Pick the race the candidate has played most as a tiebreaker
-    against the in-game race the SC2 client reported."""
+    """Read a team's race or a search result's most-played race."""
     counts = {
         "Zerg": int(member.get("zergGamesPlayed") or 0),
         "Protoss": int(member.get("protossGamesPlayed") or 0),
@@ -199,7 +187,7 @@ def _pick_hit_character(hit: Dict[str, Any]) -> Dict[str, Any]:
 
     Without this helper the lookup misses every modern shape — the
     agent only checked ``hit.character``, got an empty dict, the name
-    didn't match, no candidates scored above zero, and every opponent
+    didn't match, no candidates were selected, and every opponent
     got reported as ``confidence=0.0 mmr=None``. The user-visible
     symptom was "Profile lookup unavailable" on every opponent.
     """
@@ -247,9 +235,13 @@ def _split_battletag(account_handle: Optional[str]) -> Optional[str]:
     """Pulse's ``character.name`` looks like ``Player#1234``. We pull
     the bare display name for matching against the in-game name (which
     Blizzard's local API gives without the discriminator)."""
-    if not account_handle:
+    if not isinstance(account_handle, str):
         return None
     return account_handle.split("#", 1)[0] or None
+
+
+def _character_id(hit: Dict[str, Any]) -> Optional[int]:
+    return _positive_int(_pick_hit_character(hit).get("id"))
 
 
 def _strip_clan_tag(name: str) -> str:
@@ -271,6 +263,14 @@ def _strip_clan_tag(name: str) -> str:
         if tail:
             return tail
     return name
+
+
+def is_barcode_name(name: Optional[str]) -> bool:
+    """Mirror the web and API barcode glyphs, ignoring clan tags and #IDs."""
+    if not isinstance(name, str):
+        return False
+    stem = _strip_clan_tag(name.strip()).partition("#")[0].strip()
+    return is_barcode_like_name(stem)
 
 
 class _Cache:
@@ -381,12 +381,11 @@ class PulseClient:
     ) -> Optional[OpponentProfile]:
         """Look up ``name`` and return a populated ``OpponentProfile``.
 
-        ``region`` and ``race`` are optional disambiguation hints —
-        when present they tighten the candidate filter; when absent we
-        return the highest-confidence guess across all regions.
+        ``region`` limits the identity search. The in-game ``race``
+        selects a ladder team only after the character is identified.
 
-        Returns ``None`` only when Pulse returned zero candidates for
-        the name AND we have nothing useful to put in the profile.
+        Returns ``None`` for empty names. An unresolved identity
+        keeps only the name, region and race supplied by the client.
         Partial failures (Pulse 502, missing MMR) still return a
         profile with the fields we have, so the widget can render
         opponent name + race even if MMR is missing.
@@ -394,6 +393,11 @@ class PulseClient:
         name_clean = _strip_clan_tag((name or "").strip())
         if not name_clean:
             return None
+        if is_barcode_name(name_clean):
+            return OpponentProfile(
+                name=name_clean, region=region, top_race=_canon_race(race),
+                confidence=0.0,
+            )
         cached = self._cache.get(name_clean, region, race)
         if cached is not None:
             METRICS.incr("pulse.resolve.cache_hit")
@@ -451,49 +455,48 @@ class PulseClient:
         region: Optional[str],
         race: Optional[str],
     ) -> Optional[OpponentProfile]:
-        candidates = self._search_character(name)
-        if not candidates:
-            # Pulse returned nothing. Surface a low-confidence stub so
-            # the widget can still show "vs <name>" — the alternative
-            # of silent failure was a UX dead-end the prompt explicitly
-            # called out.
-            return OpponentProfile(
-                name=name,
-                region=region,
-                top_race=_canon_race(race),
-                confidence=0.0,
-            )
-        scored = self._score_candidates(
-            candidates, name=name, region=region, race=race,
-        )
-        if not scored:
+        target_name = name.casefold()
+        target_region = _region_code(region)
+        exact = []
+        matches = []
+        for hit in self._search_character(name):
+            character = _pick_hit_character(hit)
+            display_name = _split_battletag(character.get("name"))
+            if not display_name or display_name.casefold() != target_name:
+                continue
+            exact.append(hit)
+            if target_region is None or _region_code(character.get("region")) == target_region:
+                matches.append(hit)
+        # Pulse can return multiple teams for one character. Distinct
+        # characters sharing a name cannot be separated by a race hint:
+        # any of them may be playing an off-race in this match.
+        ids = {_character_id(hit) for hit in matches}
+        if len(ids) != 1 or None in ids:
             return OpponentProfile(
                 name=name,
                 region=region,
                 top_race=_canon_race(race),
                 confidence=0.0,
                 alternatives=[
-                    self._candidate_label(c) for c in candidates[:3]
+                    self._candidate_label(c) for c in exact[:3]
                 ],
             )
-        best_score, best = scored[0]
-        confidence = self._confidence_for(best_score, scored)
-        if confidence >= 1.0 and _has_server_namesake(best, candidates, name=name):
-            # Another account with this exact name on the same server can
-            # be the real opponent playing off-race, so the race bonus
-            # alone never makes the pick certain.
-            confidence = 0.5
-        team_info = self._fetch_team_for(best, race=race)
+        candidate = matches[0]
+        target_race = _canon_race(race)
+        # Keep the existing confidence scale for unambiguous matches.
+        score = 1.0 + (0.3 if target_region is not None else 0.0)
+        if target_race and _candidate_top_race(_pick_hit_member(candidate)) == target_race:
+            score += 0.2
         return self._build_profile(
             name=name,
             region=region,
             race=race,
-            candidate=best,
-            team=team_info,
-            confidence=confidence,
+            candidate=candidate,
+            team=self._fetch_team_for(candidate, race=race),
+            confidence=round(score / 1.5, 2),
             alternatives=[
-                self._candidate_label(c) for _, c in scored[1:3]
-            ],
+                self._candidate_label(c) for c in exact if _character_id(c) not in ids
+            ][:2],
         )
 
     def _search_character(self, term: str) -> List[Dict[str, Any]]:
@@ -505,22 +508,17 @@ class PulseClient:
         data = self._get_with_retry(url, params=params)
         if not isinstance(data, list):
             return []
-        # SC2Pulse returns every match (450 for "Bob", 11,000+ for a
-        # barcode). Scoring is local and only the winner's team is fetched,
-        # so keep the whole list: a namesake past an early cut-off would
-        # otherwise let the wrong account look certain.
+        # A duplicate outside the first ten results still rules out a
+        # unique match. We fetch teams for at most one character.
         return data
 
     def _fetch_team_for(
         self, candidate: Dict[str, Any], *, race: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         ch = _pick_hit_character(candidate)
-        cid = ch.get("id")
-        if not isinstance(cid, int):
-            try:
-                cid = int(cid)
-            except (TypeError, ValueError):
-                return None
+        cid = _character_id(candidate)
+        if cid is None:
+            return None
         region_code = _region_code(ch.get("region"))
         season = self._ensure_season(region_code)
         if not season:
@@ -545,6 +543,9 @@ class PulseClient:
         for t in data:
             if not isinstance(t, dict):
                 continue
+            team_cid = _character_id(t)
+            if team_cid is not None and team_cid != cid:
+                continue
             team_region = _region_code(t.get("region"))
             if region_code is not None and team_region is not None and team_region != region_code:
                 continue
@@ -554,10 +555,12 @@ class PulseClient:
                 continue
             if r <= 0:
                 continue
-            race_match = int(
-                target_race is not None
-                and _candidate_top_race(_pick_hit_member(t)) == target_race
-            )
+            # Older rows can omit race counts. Keep that fallback, but
+            # never substitute a known different race's rating or league.
+            team_race = _candidate_top_race(_pick_hit_member(t))
+            if target_race and team_race and team_race != target_race:
+                continue
+            race_match = int(target_race is not None and team_race == target_race)
             key = (race_match, _last_played_timestamp(t.get("lastPlayed")), r)
             if key > best_key:
                 best_key = key
@@ -636,81 +639,8 @@ class PulseClient:
         return None
 
     # ------------------------------------------------------------------
-    # Scoring + profile assembly
+    # Profile assembly
     # ------------------------------------------------------------------
-
-    def _score_candidates(
-        self,
-        candidates: List[Dict[str, Any]],
-        *,
-        name: str,
-        region: Optional[str],
-        race: Optional[str],
-    ) -> List[Tuple[float, Dict[str, Any]]]:
-        """Score each candidate ∈ [0, 1] and sort descending.
-
-        Components:
-
-        * Name match: exact (1.0) > startswith (.6) > contains (.3).
-        * Region match: matches caller hint (+.3) > no hint (.0).
-        * Race match: top-played race agrees with hint (+.2).
-        """
-        # Live SC2Pulse labels regions ("US", "EU"); older fixtures and
-        # responses use the numeric code. Compare normalised codes, or a
-        # same-region account never outranks a namesake on another server.
-        target_region_code = _region_code(region) if region else None
-        target_race = _canon_race(race)
-        scored: List[Tuple[float, Dict[str, Any]]] = []
-        for c in candidates:
-            if not isinstance(c, dict):
-                continue
-            ch = _pick_hit_character(c)
-            cand_name = _split_battletag(ch.get("name"))
-            score = 0.0
-            # Name
-            if cand_name and cand_name.casefold() == name.casefold():
-                score += 1.0
-            elif cand_name and cand_name.casefold().startswith(name.casefold()):
-                score += 0.6
-            elif cand_name and name.casefold() in cand_name.casefold():
-                score += 0.3
-            # Region
-            if target_region_code is not None:
-                if _region_code(ch.get("region")) == target_region_code:
-                    score += 0.3
-            # Race — race counts live on the team-member object, which
-            # Pulse nests under ``members[0]`` (newer responses) or
-            # ``members`` (older). Helper handles both shapes.
-            member = _pick_hit_member(c)
-            top_race = _candidate_top_race(member)
-            if target_race and top_race and top_race == target_race:
-                score += 0.2
-            if score > 0:
-                scored.append((score, c))
-        scored.sort(key=lambda kv: kv[0], reverse=True)
-        return scored
-
-    def _confidence_for(
-        self,
-        best_score: float,
-        scored: List[Tuple[float, Dict[str, Any]]],
-    ) -> float:
-        """Map raw score → bridge-friendly confidence in [0, 1].
-
-        * 1.5+ (exact name + region + race agreement) → 1.0
-        * 1.0–1.5 → 0.85
-        * Tied with another candidate → halve the confidence to flag
-          the disambiguation risk.
-        """
-        if best_score <= 0:
-            return 0.0
-        base = min(1.0, best_score / 1.5)
-        if len(scored) >= 2 and abs(scored[0][0] - scored[1][0]) < 0.05:
-            base *= 0.5
-        # Floor at 0.2 so we never report 0.0 confidence for a
-        # candidate we did pick — 0.0 means "no candidate at all"
-        # (handled by the caller's stub branch).
-        return max(0.2, round(base, 2))
 
     def _candidate_label(self, candidate: Dict[str, Any]) -> str:
         ch = _pick_hit_character(candidate)
@@ -730,20 +660,13 @@ class PulseClient:
         alternatives: List[str],
     ) -> OpponentProfile:
         ch = _pick_hit_character(candidate)
-        # Live SC2Pulse sends "US"/"EU"; normalise before the label lookup
-        # so the profile reports the candidate's own server, not the hint.
         cand_region = PULSE_REGION_CODE_TO_LABEL.get(_region_code(ch.get("region")))
         # Display name from the candidate (preferred — has the right
         # discriminator), fall back to the in-game name from the
         # caller if Pulse withheld it.
         candidate_name = _split_battletag(ch.get("name")) or name
         battle_tag = ch.get("name") if isinstance(ch.get("name"), str) else None
-        cid = ch.get("id")
-        if not isinstance(cid, int):
-            try:
-                cid = int(cid)
-            except (TypeError, ValueError):
-                cid = None
+        cid = _character_id(candidate)
         mmr: Optional[int] = None
         league: Optional[str] = None
         league_tier: Optional[int] = None
@@ -807,4 +730,5 @@ __all__ = [
     "PULSE_REGION_CODE_TO_LABEL",
     "PULSE_REGION_LABEL_TO_CODE",
     "PulseClient",
+    "is_barcode_name",
 ]

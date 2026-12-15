@@ -7,7 +7,7 @@
  * opponent card directly above it read SC2Pulse's current-season
  * rating. A returning opponent who had climbed since the last meeting
  * showed two different numbers on the same scene. Both surfaces now go
- * through ``resolveLiveOpponentMmr``.
+ * through ``resolveLiveOpponent``.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -82,6 +82,17 @@ const SESSION = {
 };
 
 describe("StatsTickerWidget — opponent MMR source", () => {
+  it("shows a directly observed barcode rating without a guessed record", () => {
+    const name = "[Team] IIlllI#77";
+    render(<StatsTickerWidget token="tok" session={SESSION} liveGame={{
+      type: "liveGameState", phase: "match_in_progress", capturedAt: 1,
+      opponent: { name, mmr: 5200, profile: { mmr: 6560, confidence: 1 } },
+      streamerHistory: { oppName: name, oppMmr: 6560, headToHead: { wins: 4, losses: 1 } },
+    }} />);
+    expect(screen.getAllByText(/NOW PLAYING: .*5,200 MMR/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/6,560|HEAD-TO-HEAD/)).toHaveLength(0);
+  });
+
   it("quotes the opponent's current Pulse rating, not the stored one", () => {
     render(
       <StatsTickerWidget
