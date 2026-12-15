@@ -15,12 +15,12 @@ import { Badge, Button, Card, Icon } from "@/components/ui";
 import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
-import { CandidateEvidenceDetails, OpeningStyleSummary } from "./OpponentIdentityCandidateEvidence";
+import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { AliasRevision, useFingerprintSubject } from "./FingerprintSubject";
 import { CharacterNames, OpponentAliasResults } from "./OpponentAliasResults";
 import { CandidatesSkeleton, currentAssessment, databaseIncomplete, EmptyComparison, LoadError } from "./OpponentIdentitySearchStates";
-import { apmGapLimit, measurementLabel } from "./opponentFingerprintMetrics";
+import { apmGapLimit } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
@@ -318,8 +318,9 @@ function TargetEvidenceSummary({
   const { target, scope } = response;
   const { aliases, subject } = useFingerprintSubject();
   const pool = scope.community?.status === "searched" ? scope.community : undefined;
-  const paceExcluded = response.methodologyVersion === "behavior_match_v8" ? finiteCount(pool?.paceExcluded) : 0;
-  const fullSearch = ["behavior_match_v6", "behavior_match_v7", "behavior_match_v8"].includes(response.methodologyVersion)
+  const paceExcluded = ["behavior_match_v8", "behavior_match_v9"].includes(response.methodologyVersion)
+    ? finiteCount(pool?.paceExcluded) : 0;
+  const fullSearch = ["behavior_match_v6", "behavior_match_v7", "behavior_match_v8", "behavior_match_v9"].includes(response.methodologyVersion)
     || pool?.detailed !== undefined;
   const barcodeGames = fullSearch && pool?.targetGames != null
     ? finiteCount(pool.targetGames) : finiteCount(target.games) + finiteCount(target.communityGames);
@@ -507,6 +508,7 @@ function CandidateCard({
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h4
+                id={baseId}
                 className="max-w-full truncate font-display text-body font-bold text-text"
                 title={candidate.name}
               >
@@ -585,7 +587,8 @@ function CandidateCard({
           <button
             type="button"
             aria-expanded={expanded}
-            aria-controls={expanded ? detailId : undefined}
+            aria-controls={detailId}
+            aria-describedby={baseId}
             onClick={() => setExpanded((current) => !current)}
             className="inline-flex min-h-[44px] flex-auto items-center justify-center gap-1.5 rounded-full border border-line bg-bg-surface px-4 text-center font-display text-caption font-bold text-text shadow-hard transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
@@ -606,11 +609,11 @@ function CandidateCard({
         </div>
       </div>
 
-      {candidate.evidence.openingStyle ? <OpeningStyleSummary data={candidate.evidence.openingStyle} /> : null}
-      <MeasurementHighlights candidate={candidate} />
-      {expanded ? (
-        <CandidateEvidenceDetails id={detailId} candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />
-      ) : null}
+      <div id={detailId} hidden={!expanded}>
+        {expanded ? (
+          <CandidateEvidenceDetails candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -630,32 +633,6 @@ function EvidenceBadge({ confidence }: { confidence: EvidenceConfidence }) {
           ? "Medium evidence"
           : "Low evidence"}
     </Badge>
-  );
-}
-
-// Show contrasts in recurring habits. A first-use timestamp, common build
-// label, or two empty slots should never be the headline explanation.
-function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) {
-  const { controlGroups, actions } = candidate.evidence;
-  const compared = [...(controlGroups?.dimensions ?? []), ...(actions?.dimensions ?? [])]
-    .filter(row => row.targetSamples && row.candidateSamples && Number.isFinite(row.score)
-      && !/^(first_use_|camera_first_save_|shared_unit_groups|camera_saved_slots)/.test(row.key)
-      && !(row.targetValue === 0 && row.candidateValue === 0))
-    .sort((left, right) => Number(right.score) - Number(left.score));
-  const closest = compared[0], weakest = compared.at(-1);
-  if (!closest || !weakest || closest.score === weakest.score) return null;
-  return (
-    <dl aria-label="Behavioral contrasts" className={`${styles.contrasts} mt-3 grid gap-2 text-micro text-text-muted`}>
-      {[closest, weakest].map((row, index) => (
-        <div key={row.key}>
-          <dt className="font-semibold text-text">{index ? "Least similar habit" : "Most similar habit"}</dt>
-          <dd className="mt-0.5">
-            {measurementLabel(row)} · {formatPercent(row.score)} similarity
-            <span className="block tabular-nums">{row.targetSamples} target / {row.candidateSamples} candidate games</span>
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

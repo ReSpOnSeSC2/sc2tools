@@ -30,11 +30,51 @@ function intel(id) {
     linkedCharacters: aliasesFor(id).map((name, i) => ({ characterId: String(123456 + i), name, region: i % 2 ? 'KR' : 'NA', ratingMax: 6500 - i * 100, leagueMax: 6 })), pulseProfileUrl: 'https://sc2pulse.nephest.com/sc2/?type=character&id=123456' };
 }
 function identity(id) {
-  return { status: 'ready', calibrated: false, methodologyVersion: 'synthetic_layout_v1', generatedAt: '2026-10-27T12:00:00.000Z', eligibility: { eligible: true, isBarcode: true, pulseResolved: true, mmrPresent: true, reasons: [] },
-    target: { pulseId: id, name: nameFor(id), race: 'Zerg', raceCode: 'Z', games: 1234, buildGames: 234, controlGroupGames: 345, evidenceMode: 'build_and_control_groups', matchup: 'ZvP' },
-    candidates: [{ rank: 1, pulseId: 'candidate-layout', pulseCharacterId: '777777', name: KOREAN_NAME, race: 'Zerg', region: 'KR', mmr: 6200, gamesInProfile: 4321, likelihood: .42, patternMatch: .91, confidence: 'high', evidenceQuality: .84,
-      sample: { targetGames: 1234, candidateGames: 4321, targetEvidenceGames: 234, candidateEvidenceGames: 321 }, evidence: { coverage: 1, buildOrders: { score: .86, targetSamples: 234, candidateSamples: 321, sharedBuilds: ['Roach pressure'], sharedMilestones: [{ name: 'SpawningPool', deltaSec: 8 }], highlights: ['Synthetic opening comparison'] }, controlGroups: { score: .96, targetSamples: 345, candidateSamples: 456, matchedSlots: [1, 4], highlights: ['Synthetic group comparison'] } }, caveats: [] }],
-    unknownLikelihood: .32, otherLikelihood: .26, scope: { source: 'your_replay_history', searchedOpponents: 23456, searchedGames: 123456, truncated: false } };
+  return { status: 'ready', calibrated: false, methodologyVersion: 'behavior_match_v9', rankingSignals: true, generatedAt: '2026-10-27T12:00:00.000Z', eligibility: { eligible: true, isBarcode: true, pulseResolved: true, mmrPresent: true, reasons: [] },
+    target: { pulseId: id, name: nameFor(id), race: 'Zerg', raceCode: 'Z', games: 1234, signatureVersion: 3, buildGames: 234, controlGroupGames: 345, evidenceMode: 'build_and_control_groups', matchup: 'ZvP' },
+    candidates: [{ rank: 1, rankScore: .807, contextBonus: .007, pulseId: 'candidate-layout', pulseCharacterId: '777777', name: id === 'mobile-long' ? LONG_ALIAS : KOREAN_NAME, race: 'Zerg', region: 'KR', mmr: 6200, gamesInProfile: 4321, likelihood: .42, patternMatch: .91, confidence: 'high', evidenceQuality: .84,
+      sample: { targetGames: 1234, candidateGames: 4321, targetEvidenceGames: 234, candidateEvidenceGames: 321 },
+      evidence: { coverage: 1,
+        openingStyle: { build: .75, style: .91, commandMix: .85, preset: .5, targetGames: 234, candidateGames: 321, facingRaces: ['P', 'T', 'Z'] },
+        buildOrders: { score: .86, targetSamples: 234, candidateSamples: 321, sharedBuilds: ['Roach pressure'], sharedMilestones: [{ name: 'SpawningPool', deltaSec: 8 }], highlights: ['Synthetic opening comparison'] },
+        controlGroups: { score: .96, targetSamples: 345, candidateSamples: 456, matchedSlots: [1, 4], highlights: ['Synthetic group comparison'],
+          dimensions: ['Group assignments', 'Recall share'].map((label, i) => ({ key: 'habit-' + i, label, score: i ? .54 : .95, targetSamples: 345, candidateSamples: 456 })) },
+      }, caveats: [] }],
+    unknownLikelihood: .32, otherLikelihood: .26, scope: { source: 'replay_history_and_community', searchedOpponents: 12, searchedGames: 123, truncated: false,
+      community: { status: 'searched', profiles: 23456, compared: 21000, games: 123456, detailed: 30, targetGames: 1234 } } };
+}
+async function checkEvidence(page, width, key) {
+  const card = page.getByTestId('identity-candidate-row');
+  const toggle = card.getByRole('button', { name: /^(Compare|Hide) evidence$/ });
+  const activate = () => width <= 390 ? toggle.tap() : toggle.press('Enter');
+  const details = card.locator('[id$="-evidence"]');
+  const collapsed = async () => {
+    await expect(toggle).toHaveAccessibleName('Compare evidence');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(details).toBeHidden();
+    await expect(card.getByText(/Shortlist similarities|Timed builds|Similar replay dates and MMR|Most similar habit|Least similar habit|Shared builds/)).toHaveCount(0);
+    await expect(card.getByRole('radiogroup', { name: 'Evidence to show' })).toHaveCount(0);
+    await expect(card.getByRole('progressbar', { name: 'Control-group habits 96%' })).toBeVisible();
+  };
+  await expect(toggle).toHaveAttribute('aria-controls', await details.getAttribute('id'));
+  await toggle.scrollIntoViewIfNeeded();
+  expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await collapsed();
+  await card.screenshot({ path: path.join(output, `${key}-identity-collapsed.png`) });
+  await activate();
+  await expect(toggle).toHaveAccessibleName('Hide evidence');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(details).toBeVisible();
+  await expect(details.getByText('Shortlist similarities')).toBeVisible();
+  await expect(details.getByText(/Timed builds/)).toBeVisible();
+  await expect(details.getByText('Similar replay dates and MMR · +0.7 ranking points')).toBeVisible();
+  await expect(details.getByText('Most similar habit')).toBeVisible();
+  await expect(details.getByRole('radiogroup', { name: 'Evidence to show' })).toBeVisible();
+  expect(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'evidence fits inside its card').toBe(true);
+  await activate();
+  await collapsed();
+  await activate();
+  await expect(details).toBeVisible();
 }
 const phaseKeys = ['early', 'earlyMid', 'mid', 'midLate', 'late'];
 const analysis = { analysisSampleSize: 9, analysisSampleLimit: 100, analysisSampleTruncated: false, analysisCohortSize: 14, buildOrdersAvailable: 4, yourBuildOrdersAvailable: 3, buildOrdersTotal: 9, analyzedGameIds: games.slice(0, 9).map(row => row.id), medianTimingsOrder: [], medianTimingsLegacy: {}, matchupTimingsLegacy: {},
@@ -91,7 +131,7 @@ async function geometry(page) {
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(3234, '127.0.0.1', resolve); }); browser = await chromium.launch({ headless: true, executablePath });
     for (const width of [320, 390, 640, 768, 1280]) for (const theme of ['light', 'dark']) for (const mode of ['normal', 'long']) {
-      const id = `mobile-${mode}`, key = `${mode}-${theme}-${width}`, context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' }), errors = [];
+      const id = `mobile-${mode}`, key = `${mode}-${theme}-${width}`, context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width <= 390, reducedMotion: 'reduce' }), errors = [];
       await context.addInitScript(value => { localStorage.setItem('sc2tools.theme', value); }, theme);
       const page = await context.newPage();
       const record = { width, theme, mode, sourceBoundary: 'actual AppChrome/AnalyzerProvider/ProfileView/SWR; synthetic Next/auth/API, own-built CSS/fonts', errors, appearance: null, geometry: null, status: 'pending' };
@@ -101,8 +141,8 @@ async function geometry(page) {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme); await expect(page.locator('html')).toHaveAttribute('data-theme-mode', theme);
         record.appearance = await page.evaluate(() => { const html = document.documentElement, rootStyle = getComputedStyle(html), bodyStyle = getComputedStyle(document.body); return { theme: html.dataset.theme, mode: html.getAttribute('data-theme-mode'), stored: localStorage.getItem('sc2tools.theme'), rootBg: rootStyle.getPropertyValue('--bg').trim(), rootText: rootStyle.getPropertyValue('--text').trim(), rootColorScheme: rootStyle.colorScheme, bodyBackground: bodyStyle.backgroundColor, bodyColor: bodyStyle.color, bodyFont: bodyStyle.fontFamily, headingFont: getComputedStyle(document.querySelector('h1')).fontFamily, fontFaces: Array.from(document.fonts).map(font => ({ family: font.family, status: font.status })) }; });
         expect(record.appearance.stored).toBe(theme);
-        expect(record.appearance.rootBg.replace(/\s+/g, ' ')).toBe(theme === 'light' ? '244 246 250' : '6 9 14');
-        expect(record.appearance.bodyBackground).toBe(theme === 'light' ? 'rgb(244, 246, 250)' : 'rgb(6, 9, 14)');
+        expect(record.appearance.rootBg.replace(/\s+/g, ' ')).toBe(theme === 'light' ? '245 247 250' : '5 7 11');
+        expect(record.appearance.bodyBackground).toBe(theme === 'light' ? 'rgb(245, 247, 250)' : 'rgb(5, 7, 11)');
         expect(record.appearance.bodyFont).toContain('FixtureSans');
         expect(record.appearance.fontFaces.some(font => font.family.includes('FixtureSans') && font.status === 'loaded'), 'actual body font face must load').toBe(true);
         await page.screenshot({ path: path.join(output, `${key}-header.png`) }); const nav = page.getByRole('navigation', { name: 'Dossier sections' });
@@ -116,9 +156,11 @@ async function geometry(page) {
         expect(chartBox.height, 'ladder sparkline must retain positive height').toBeGreaterThan(0);
         await page.screenshot({ path: path.join(output, `${key}-ladder.png`) });
         await nav.getByRole('link', { name: 'Identity', exact: true }).click(); const details = page.locator('#dossier-identity details').first(); if (await details.getAttribute('open') === null) await details.locator('summary').first().click();
-        await expect(page.getByLabel('Identity comparison scope', { exact: true })).toBeVisible(); await page.getByRole('button', { name: 'Compare evidence', exact: true }).click(); await page.screenshot({ path: path.join(output, `${key}-identity.png`) });
+        await expect(page.getByLabel('Identity comparison scope', { exact: true })).toBeVisible();
+        await checkEvidence(page, width, key);
+        await page.screenshot({ path: path.join(output, `${key}-identity.png`) });
         record.geometry = await geometry(page); fs.writeFileSync(path.join(output, `${key}-geometry.json`), JSON.stringify(record, null, 2)); console.log(JSON.stringify({ key, appearance: record.appearance, document: record.geometry.document, viewport: width, scopeStats: record.geometry.scopeStats, culprits: record.geometry.culprits.slice(0, 8), raw: `${key}-geometry.json` }));
-        expect(record.geometry.sections.map(section => section.id)).toEqual(['dossier-brief', 'dossier-tendencies', 'dossier-timings', 'dossier-history', 'dossier-ladder', 'dossier-identity']);
+        expect(record.geometry.sections.map(section => section.id)).toEqual(['dossier-brief', 'dossier-tendencies', 'dossier-timings', 'dossier-history', 'dossier-ladder', 'dossier-notes', 'dossier-identity']);
         expect(record.geometry.scopeStats, 'the actual identity comparison stats grid must be mounted').not.toBeNull();
         expect(record.geometry.aliases, 'rich ladder aliases must be mounted').not.toBeNull();
         expect(record.geometry.raceScroll, 'the actual race table scroll viewport must be mounted').not.toBeNull();

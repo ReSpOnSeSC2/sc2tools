@@ -13,6 +13,13 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- **Compare evidence** now opens and closes all candidate details together,
+  including the shortlist similarities and behavioral contrasts. Play style
+  explains how the player divided actions during minutes 2–5 and 5–10.
+- Close barcode matches can gain up to one ranking point when historical
+  ladder MMR and replay dates line up in the same region. Expand the
+  evidence to see the bonus. This uses existing replays.
+
 - Barcode searches show the number of eligible same-race profiles across
   SC2 Tools. If every match is weak, you can still review the five nearest
   profiles. The Identity tab explains when another account is unlikely to

@@ -28,7 +28,7 @@ function assessMatchQuality(rows, separation, ranks, games) {
     && !best.caveats.some((/** @type {string} */ key) => [
       "partial_mechanics", "sparse_control_group_events", "sparse_action_events", "legacy_control_group_signature",
     ].includes(key));
-  if (!limited && measured && best.rankScore >= CLOSE_RANK && best.patternMatch >= RECENT_FIT
+  if (!limited && measured && (best.gameplayRank ?? best.rankScore) >= CLOSE_RANK && best.patternMatch >= RECENT_FIT
     && controlGroups.score >= 0.65 && actions.score >= 0.80) {
     return { ...separation, matchQuality: "close" };
   }

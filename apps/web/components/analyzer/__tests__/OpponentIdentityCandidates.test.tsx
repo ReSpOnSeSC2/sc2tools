@@ -639,8 +639,7 @@ describe("OpponentIdentityCandidates", () => {
     expect(within(camera).getAllByRole("columnheader", { name: /Slot / })).toHaveLength(8);
     expect(within(camera).getAllByText("—")).toHaveLength(8);
     expect(within(camera).getByText("50")).toBeTruthy();
-    expect(screen.getAllByText("Most similar habit")).toHaveLength(2);
-    expect(screen.getAllByText("Least similar habit")).toHaveLength(2);
+    expect(screen.queryByText(/Most similar habit|Least similar habit/)).toBeNull();
     const select = screen.getByRole("combobox", { name: "Compare barcode with" });
     fireEvent.change(select, { target: { value: second.pulseId } });
     expect(within(pace).getByText("221.1")).toBeTruthy();

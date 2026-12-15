@@ -1,7 +1,7 @@
 # Barcode fingerprint matching · December 2026
 
 The signed-in opponent dossier and Live scouting card use
-`behavior_match_v8`. A consistent readable name previously observed on
+`behavior_match_v9`. A consistent readable name previously observed on
 the exact replay character appears separately. The scorer compares an unresolved barcode to named
 characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
@@ -172,6 +172,36 @@ Short-opening searches skip this pass. A Live lead still requires separation
 on the original mechanics and agreement with recent evidence. The displayed
 similarities describe individual signals, not identity probabilities.
 
+### Replay dates and ladder MMR
+
+Version 9 uses replay context only to separate nearby barcode candidates.
+It keeps the site-wide gameplay search, the 64 selected reports and the
+named alias checks independent of ratings. Both replay positions count.
+During the existing index scan, keep monthly medians of date and MMR
+for deduplicated, active 1v1 ladder games with an explicit replay source
+and a valid rating (500–9,999). Store only the monthly summaries in the
+compressed profile. Current, estimated and unverified MMR supply no bonus.
+
+For each UTC month of rated barcode games, compare the nearest candidate
+month by median replay date in the same ladder region. Choose by date
+before looking at ratings. Multiply two factors, each at most one.
+Date similarity is one through 30 days and falls linearly to zero at
+365 days. MMR similarity is one through 100 MMR and falls linearly to
+zero at 500. Average the products weighted by the number of barcode games
+in each month. A single rated barcode game gets half weight. This compares
+the players in the same period even when both last played years ago.
+
+Both gameplay rankings must be at least 50/100 and within two points
+of a neighbor after the build and style adjustments. Add up to one point
+per qualifying candidate, capped at 100. Missing dates, incomparable
+regions and missing ratings give zero bonus. Short openings, distinctive
+timing decisions and a unique winning routine keep their priority.
+The API reports the bonus without other uploaders’ dates or ratings.
+The recent pattern match, strength threshold, mechanics separation check
+and model estimates use gameplay alone. **Compare evidence** shows the
+bonus and the play style definition. **Hide evidence** hides these
+details and the behavioral contrasts together.
+
 ### Timing across different control groups
 
 Version 8 checks the whole same-race pool for an opening in which one
@@ -243,8 +273,9 @@ Each candidate's full-history score and the average score of up to three
 recent individual games count equally. Both comparisons use the barcode's
 entire usable history. A singleton contributes its own score once. A
 public account link to the barcode cannot add points or eliminate a
-different character. Names, MMR, opponents, dates and results never enter
-the score. Dates select the recent sample.
+different character. Names, opponent identities and outcomes have no
+weight. Dates select the recent sample. The optional date and ladder MMR
+tie-break applies only after gameplay ranking.
 
 The separate recent pattern match uses nominal weights of 55% control
 groups, 40% replay actions and 5% matchup-specific openings. It adjusts for available evidence,
@@ -382,6 +413,18 @@ It cannot establish a physical click count. No keyboard or mouse hooks
 are required.
 
 ## What the real-game tests found
+
+### Version 9, replay context on close scores
+
+The 13,873-file comparison was repeated with original replay dates, regions
+and ladder ratings restored to anonymized accounts. The control reproduced
+all 205 top-five scores before the adjustment. Giving one rated barcode game
+full weight moved one correct first result to second. Halving the adjustment
+for a single rated barcode observation restored that case. The final run
+changed scores in nine searches and reordered two runners-up in one search.
+First place held at 35/41 (85.4%) and the top five held at 37/41 (90.2%).
+One nearly inactive query remained unranked. This development sample was
+used to choose the rule. It shows no aggregate accuracy gain.
 
 ### Version 8, two-pass search at 200 APM
 

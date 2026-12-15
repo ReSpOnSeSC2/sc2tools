@@ -6,6 +6,7 @@ import { formatNumber } from "@/lib/i18n/format";
 import { coerceRace } from "@/lib/race";
 import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
+import styles from "./OpponentIdentityCandidates.module.css";
 import type {
   BuildOrderMatchEvidence,
   ActionMatchEvidence,
@@ -15,7 +16,7 @@ import type {
   IdentityCandidate,
 } from "./OpponentIdentityCandidates";
 
-export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["evidence"]["openingStyle"]> }) {
+function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["evidence"]["openingStyle"]> }) {
   const { subject } = useFingerprintSubject();
   const { build, style, commandMix, preset, targetGames, candidateGames, facingRaces } = data;
   const gameCount = (value: number | undefined, side: string) => {
@@ -40,28 +41,72 @@ export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandid
     gameCount(candidateGames, "candidate"),
   ].filter(Boolean);
   return (
-    <section aria-label="Shortlist similarities" className="mt-3 border-t border-line pt-2 text-micro text-text-muted">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <strong className="text-text">Shortlist similarities</strong>
+    <section aria-label="Shortlist similarities" className="text-micro text-text-muted">
+      <strong className="text-text">Shortlist similarities</strong>
+      <div className={`${styles.contrasts} mt-1.5 grid gap-x-4 gap-y-1`}>
         {measured.map(([label, score]) => (
-          <span key={label}>{label} <strong className="tabular-nums text-text">{formatPercent(score)}</strong></span>
+          <span key={label} className="flex justify-between gap-2">{label} <strong className="tabular-nums text-text">{formatPercent(score)}</strong></span>
         ))}
       </div>
       {hasBuild && details.length ? (
-        <p className="mt-1">Timed builds {details.join(" · ")}</p>
+        <p className="mt-2 leading-relaxed">Timed builds {details.join(" · ")}</p>
+      ) : null}
+      {validScore(style) ? (
+        <p className="mt-2 leading-relaxed">
+          Play style compares the mix of commands, selections, camera moves and control-group
+          actions in minutes 2–5 and 5–10 where measured. It doesn’t rate aggression or strategy.
+        </p>
       ) : null}
     </section>
   );
 }
 
-/** Expandable, evidence-by-evidence explanation for one identity lead. */
+function ContextBonus({ candidate }: { candidate: IdentityCandidate }) {
+  const { contextBonus: value, rankScore } = candidate;
+  if (typeof value !== "number" || !(value > 0 && value <= 0.01)) return null;
+  const points = Math.round(value * 1000) / 10;
+  return (
+    <div className="mt-2 text-micro tabular-nums text-text-muted">
+      {typeof rankScore === "number" && rankScore >= value && rankScore <= 1 ? (
+        <p>Gameplay before bonus · {((rankScore - value) * 100).toFixed(1)} / 100</p>
+      ) : null}
+      <p>Similar replay dates and MMR · {value < 0.001 ? "<0.1" : `+${points.toFixed(1)}`} ranking {points === 1 ? "point" : "points"}</p>
+    </div>
+  );
+}
+
+// Show contrasts in recurring habits. A first-use timestamp, common build
+// label, or two empty slots should never be the headline explanation.
+function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) {
+  const { controlGroups, actions } = candidate.evidence;
+  const compared = [...(controlGroups?.dimensions ?? []), ...(actions?.dimensions ?? [])]
+    .filter(row => row.targetSamples && row.candidateSamples && Number.isFinite(row.score)
+      && !/^(first_use_|camera_first_save_|shared_unit_groups|camera_saved_slots)/.test(row.key)
+      && !(row.targetValue === 0 && row.candidateValue === 0))
+    .sort((left, right) => Number(right.score) - Number(left.score));
+  const closest = compared[0], weakest = compared.at(-1);
+  if (!closest || !weakest || closest.score === weakest.score) return null;
+  return (
+    <dl aria-label="Behavioral contrasts" className={`${styles.contrasts} mt-3 grid gap-2 text-micro text-text-muted`}>
+      {[closest, weakest].map((row, index) => (
+        <div key={row.key}>
+          <dt className="font-semibold text-text">{index ? "Least similar habit" : "Most similar habit"}</dt>
+          <dd className="mt-0.5">
+            {measurementLabel(row)} · {formatPercent(row.score)} similarity
+            <span className="block tabular-nums">{row.targetSamples} target / {row.candidateSamples} candidate games</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Everything below the candidate summary belongs to this disclosure. */
 export function CandidateEvidenceDetails({
-  id,
   candidate,
   databaseTargetGames = candidate.sample.databaseTargetGames ?? 0,
   showReplayActions = false,
 }: {
-  id: string;
   candidate: IdentityCandidate;
   databaseTargetGames?: number;
   showReplayActions?: boolean;
@@ -76,12 +121,15 @@ export function CandidateEvidenceDetails({
   const hasActions = Boolean(showReplayActions || actions);
   const visible = section === "actions" && !hasActions ? "all" : section;
   return (
-    <div id={id} className="mt-4 border-t border-border pt-4">
+    <div className="mt-4 min-w-0 border-t border-border pt-3 [overflow-wrap:anywhere]">
+      {candidate.evidence.openingStyle ? <OpeningStyleSummary data={candidate.evidence.openingStyle} /> : null}
+      <ContextBonus candidate={candidate} />
+      <MeasurementHighlights candidate={candidate} />
       <SegmentedControl
         label="Evidence to show"
         value={visible}
         onChange={setSection}
-        className="!rounded-xl sm:!rounded-full"
+        className="mt-3 !rounded-xl sm:!rounded-full"
         options={[
           { value: "all", label: "All" },
           { value: "groups", label: "Groups" },

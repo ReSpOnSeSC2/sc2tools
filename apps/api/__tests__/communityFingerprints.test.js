@@ -123,6 +123,52 @@ beforeEach(async () => {
 
 afterEach(() => { jest.restoreAllMocks(); });
 
+test.each(["opponent", "uploader"])("uses historical %s MMR from the full index only to separate gameplay ties", async side => {
+  await owned();
+  const staleId = "1-S2-1-921004";
+  const stale = contributions(staleId, 3);
+  const near = Array.from({ length: 28 }, (_, i) => side === "uploader" ? uploader(CANDIDATE, i) : game(CANDIDATE, i));
+  // All gameplay is identical. The matching month is older than the
+  // 24-game detail window and must survive compression on a warm search.
+  for (const row of stale) {
+    row.opponent.displayName = "Earlier";
+    row.date.setUTCFullYear(2020);
+    row.opponent.mmrSource = "replay";
+    row.isLadderGame = true;
+  }
+  near.forEach((row, i) => {
+    row.isLadderGame = true;
+    if (i >= 4) row.date.setUTCFullYear(2028);
+    if (side === "uploader") {
+      row.myMmrSource = "replay";
+      row.myMmr = 5432;
+    } else {
+      row.opponent.displayName = "Recent";
+      row.opponent.mmrSource = "replay";
+    }
+  });
+  await db.games.insertMany([...stale, ...near]);
+  const control = await search();
+  expect(control.candidates).toHaveLength(2);
+  expect(control.candidates.every(row => row.contextBonus === undefined)).toBe(true);
+  await db.games.updateMany({ userId: OWNER }, { $set: { isLadderGame: true, "opponent.mmrSource": "replay" } });
+  const result = await search();
+  const [first, second] = result.candidates;
+  expect(first).toMatchObject({ pulseId: CANDIDATE, contextBonus: 0.01, rank: 1 });
+  expect(second.pulseId).toBe(staleId);
+  expect(second.contextBonus).toBeUndefined();
+  expect(first.rankScore - second.rankScore).toBeCloseTo(0.01);
+  expect(result.assessment.gap).toBe(0.01);
+  expect(result.assessment.status).not.toBe("lead");
+  for (const before of control.candidates) {
+    const after = result.candidates.find(row => row.pulseId === before.pulseId);
+    expect(after.likelihood).toBe(before.likelihood);
+    expect(after.patternMatch).toBe(before.patternMatch);
+  }
+  expectNoPrivateRecords(result, [...stale, ...near]);
+  expect(JSON.stringify(result)).not.toMatch(/"(?:periods|gameplayRank|myMmr|mmrSource|day|month)":/);
+});
+
 test.each(["opponent", "uploader"])("matches a singleton %s observation only for a caller who owns the target", async side => {
   await owned(TARGET, 1);
   const row = side === "opponent" ? game(CANDIDATE, 10) : uploader(CANDIDATE, 10);
@@ -687,7 +733,7 @@ test("scores assignments for every same-race profile before fetching recent repo
     screenVector(decoys[0].opponent.playSignature))).toBe(0);
   await db.games.insertMany([...decoys, correct]);
   const result = await search();
-  expect(result.methodologyVersion).toBe("behavior_match_v8");
+  expect(result.methodologyVersion).toBe("behavior_match_v9");
   expect(result.scope.community).toMatchObject({ targetGames: 1, profiles: 91, compared: 91, detailed: 64 });
   expect(result.candidates[0].pulseId).toBe(actual);
   expect(result.candidates[0].evidence.controlGroups.layoutHabits).toMatchObject({
