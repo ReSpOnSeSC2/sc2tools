@@ -337,7 +337,7 @@ test("scores assignments for every same-race profile before fetching recent repo
     screenVector(decoys[0].opponent.playSignature))).toBe(0);
   await db.games.insertMany([...decoys, correct]);
   const result = await search();
-  expect(result.methodologyVersion).toBe("behavior_match_v6");
+  expect(result.methodologyVersion).toBe("behavior_match_v7");
   expect(result.scope.community).toMatchObject({ targetGames: 1, profiles: 91, compared: 91, detailed: 64 });
   expect(result.candidates[0].pulseId).toBe(actual);
   expect(result.candidates[0].evidence.controlGroups.layoutHabits).toMatchObject({
@@ -369,6 +369,11 @@ test("a verified late reassignment affects the full search across perspectives, 
   const layout = result.candidates[0].evidence.controlGroups.layoutHabits;
   expect(result.candidates[0].pulseId).toEqual(CANDIDATE);
   expect(layout).toMatchObject({ targetSamples: 30, candidateTimelineGames: 1 });
+  expect(layout.routines).toContainEqual(expect.objectContaining({
+    kind: "switch", steps: [{ type: "Probe", slot: 7 }, { type: "Zealot", slot: 7 }],
+    target: { games: 1, samples: 1, atSec: 745 }, candidate: { games: 1, samples: 1, atSec: 745 },
+    compared: 1, profiles: 1,
+  }));
   expect(layout.rows.find(r => r.unitType === "Zealot").slots[0]).toMatchObject({
     slot: 7, targetFirstSec: 745, candidateFirstSec: 745, targetGames: 1, candidateGames: 1,
   });

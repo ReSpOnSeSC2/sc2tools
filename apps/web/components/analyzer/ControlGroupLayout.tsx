@@ -3,6 +3,7 @@ import { useApi } from "@/lib/clientApi";
 import { formatNumber, formatPercent } from "@/lib/i18n/format";
 import { Button, Select } from "@/components/ui";
 import type { ArchivedGroupChanges, GroupLayout } from "./OpponentIdentityCandidates.types";
+import { formatGroupTime as clock, formatUnitType as readable } from "./opponentFingerprintMetrics";
 
 type Props = { layout?: GroupLayout; targetId?: string | null; candidateId: string };
 type Side = "target" | "candidate";
@@ -13,16 +14,6 @@ const actions = {
   add: "Add", set: "Set", stealSet: "Set and steal", stealAdd: "Add and steal",
   clear: "Clear", removed: "Removed by steal",
 };
-
-function readable(name: string) {
-  return name.replace(/([a-z])([A-Z])/g, "$1 $2");
-}
-
-function clock(seconds?: number) {
-  if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "Time unknown";
-  const ticks = Math.round(seconds * 10);
-  return Math.floor(ticks / 600) + ":" + ((ticks % 600) / 10).toFixed(1).padStart(4, "0");
-}
 
 function Slot({ slot, side }: { slot: number; side?: Side }) {
   return (

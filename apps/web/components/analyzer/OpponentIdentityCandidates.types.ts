@@ -119,9 +119,24 @@ export type GroupUsage = {
   candidateFirstSec?: number;
 };
 
+type RoutineObservation = { games: number; samples: number; atSec: number | null };
+type RoutineStep = { type: string; types?: string[]; slot: number };
+
+export type BarcodeRoutine = {
+  kind: "opening" | "shared" | "switch" | "camera";
+  steps: RoutineStep[];
+  opening?: RoutineStep[];
+  cameras: number[];
+  profiles: number;
+  compared: number;
+  target: RoutineObservation;
+  candidate: RoutineObservation;
+};
+
 export type GroupLayout = {
   targetSamples: number;
   candidateSamples: number;
+  routines?: BarcodeRoutine[];
   wholeHistory?: boolean;
   targetTimelineGames?: number;
   candidateTimelineGames?: number;
@@ -180,6 +195,7 @@ export type IdentityCandidate = {
   communityProfileAvailable?: boolean;
   rank: number;
   rankScore?: number;
+  routinePriority?: boolean;
   pulseId: string;
   pulseCharacterId: string | null;
   name: string;
@@ -203,6 +219,7 @@ export type IdentityCandidate = {
   };
   evidence: {
     coverage: number;
+    routines?: BarcodeRoutine[];
     buildOrders?: BuildOrderMatchEvidence | null;
     controlGroups?: ControlGroupMatchEvidence | null;
     actions?: ActionMatchEvidence | null;

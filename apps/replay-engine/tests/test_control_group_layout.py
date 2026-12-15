@@ -75,9 +75,15 @@ def test_one_archive_read_validates_both_positions_and_no_identifiers():
     result = _run(data, "--archive", TOON, "Protoss", other, "Z")
     assert result[0]["changes"][0]["types"] == ["Nexus"]
     assert result[1]["changes"][0]["types"] == ["Overlord"]
+    assert result[0]["sharedGroups"][:2] == [
+        {"type": "Nexus", "slots": [3, 5], "atSec": 2.543},
+        {"type": "Nexus", "slots": [0, 3, 5], "atSec": 3.078},
+    ]
+    assert result[1]["sharedGroups"] == []
     assert result[0]["opening"][:6] == [[4, 63], [5, 58], [5, 61], [7, 62], [18, 58], [20, 60]]
     assert result[1]["opening"][:6] == [[7, 63], [14, 58], [16, 58], [17, 61], [20, 58], [21, 60]]
     for side in result:
+        assert all(set(group) == {"type", "slots", "atSec"} for group in side["sharedGroups"])
         assert len(side["cameraPairs"]) == 36
         assert all(type(n) is int and n >= 0 for n in side["cameraPairs"])
         assert sum(side["cameraPairs"]) > 0
@@ -249,6 +255,71 @@ def test_changed_source_appears_even_if_steal_destination_has_the_same_type(deco
     assert _rows(decoder, events)[2:] == [(4, 2, "removed", [])]
 
 
+def test_archive_requires_one_identity_even_when_all_three_nexus_pairs_are_present(decoder):
+    a, b, c = [_unit(i, "Nexus") for i in (101, 102, 103)]
+    # Each pair has a distinct building. No single Nexus belongs to all three.
+    events = [_select(0, a, b), _group(1, 3), _select(2, a, c), _group(3, 5),
+              _select(4, b, c), _group(5, 0)]
+    pairs = _extract(decoder, events, archive=True)
+    assert pairs["sharedGroups"] == [
+        {"type": "Nexus", "slots": [3, 5], "atSec": 3},
+        {"type": "Nexus", "slots": [0, 3], "atSec": 5},
+        {"type": "Nexus", "slots": [0, 5], "atSec": 5},
+    ]
+    # Adding a to slot 0 changes no type lists. A repeat and recall add no rows.
+    events.extend([_select(6, a), _group(7, 0, 1), _group(8, 0, 1), _group(9, 0, 2)])
+    triple = _extract(decoder, events, archive=True)
+    assert triple["changes"] == pairs["changes"]
+    assert triple["sharedGroups"] == [
+        *pairs["sharedGroups"], {"type": "Nexus", "slots": [0, 3, 5], "atSec": 7},
+    ]
+    assert "sharedGroups" not in _extract(decoder, events)
+
+
+@pytest.mark.parametrize("steal", [4, 5])
+def test_archive_records_after_all_steal_removals_and_clear(decoder, steal):
+    unit = _unit(6, "Banshee")
+    events = [_select(0, unit), _group(1, 2), _group(1, 7), _group(2, 4),
+              _group(3, 2, 3), _group(4, 1, steal), _group(5, 9)]
+    assert _extract(decoder, events, archive=True)["sharedGroups"] == [
+        {"type": "Banshee", "slots": [2, 7], "atSec": 1},
+        {"type": "Banshee", "slots": [2, 4, 7], "atSec": 2},
+        {"type": "Banshee", "slots": [4, 7], "atSec": 3},
+        {"type": "Banshee", "slots": [1, 9], "atSec": 5},
+    ]
+
+
+def test_archive_suppresses_inexact_occupancy_and_uses_live_types(decoder):
+    unit, dead = _unit(1, "CommandCenter"), _unit(2, "SCV", died=3 * 16)
+    unit.type_history[6 * 16] = SimpleNamespace(name="OrbitalCommand")
+    events = [_select(0, unit, dead), _group(1, 3),
+              _select(2, slot=9, mode="OneIndices", mask=[99]), _group(3, 5),
+              # Unknown group 9 could contain this unit until cleared.
+              _group(4, 9, 3), _group(6, 0)]
+    assert _extract(decoder, events, archive=True)["sharedGroups"] == [
+        {"type": "CommandCenter", "slots": [3, 5], "atSec": 4},
+        {"type": "OrbitalCommand", "slots": [0, 3, 5], "atSec": 6},
+    ]
+
+
+def test_archive_bounds_shared_groups_preferring_early_triples_over_pairs(decoder):
+    events = []
+    for i in range(35):
+        events.extend([_select(i, _unit(i + 1, f"Type{i}")), _group(i, 1), _group(i, 2)])
+    events.append(_group(35, 3))
+    sampled = _extract(decoder, events, archive=True)
+    assert sampled["truncated"] is False
+    assert sampled["sharedGroups"] == [
+        *[{"type": f"Type{i}", "slots": [1, 2], "atSec": i} for i in range(31)],
+        {"type": "Type34", "slots": [1, 2, 3], "atSec": 35},
+    ]
+    for i in range(36, 70):
+        events.extend([_select(i, _unit(i + 1, f"Type{i}")), _group(i, 1), _group(i, 2), _group(i, 3)])
+    result = _extract(decoder, events, archive=True)
+    assert [row["atSec"] for row in result["sharedGroups"]] == list(range(35, 67))
+    assert result["changes"][-1]["atSec"] == 69
+
+
 def test_unknown_types_bad_masks_and_overfull_groups_break_instead_of_faking_empty(decoder):
     units = [_unit(i + 1, f"Type{i}") for i in range(9)]
     unknown = _unit(20, None)
@@ -291,8 +362,13 @@ def test_cap_requires_an_actual_omitted_change_and_preserves_prefix(decoder):
     assert full["changes"][:96] == result["changes"]
     camera = type("CameraEvent", (SimpleNamespace,), {})
     events.extend(camera(frame=550 * 16 + offset, pid=1) for offset in (0, 1))
+    events.extend([_group(700, 3), _group(701, 5)])
     after_cap = decoder.extract_layout(replay, 1, archive=True)
     assert after_cap["cameraPairs"] == [0, 1] + [0] * 34
+    assert after_cap["sharedGroups"] == [
+        {"type": "Nexus", "slots": [0, 3], "atSec": 700},
+        {"type": "Nexus", "slots": [0, 3, 5], "atSec": 701},
+    ]
     assert after_cap["changes"] == full["changes"]
     replay.events = []
     assert decoder.extract_layout(replay, 1, archive=True) == {

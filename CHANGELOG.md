@@ -23,9 +23,12 @@ corresponding GitHub Release.
 - Improved spacing in narrow panels. Screens per minute, selections per
   minute, queued command share and camera hotkey saves now have distinct
   labels and sample counts.
+- Barcode routines show which assignments, camera saves and group changes
+  happened together, and how many same-race profiles share them. Existing
+  backups can verify one unit in several groups simultaneously.
 - Scouting leads require agreement between full-history and recent
   gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
-  found 31 first-place matches in 42 known barcodes. Results remain tentative.
+  found 32 first-place matches in 42 known barcodes. Results remain tentative.
 - For a single short game with a verified opening, compare the first
   actions and camera timing. This additional evidence can change the
   candidate list but cannot trigger a live lead.

@@ -4,6 +4,7 @@ import { Select } from "@/components/ui/Select";
 import { formatMeasuredShare } from "./opponentFingerprintMetrics";
 import type { BehaviorMatchDimension, IdentityCandidate } from "./OpponentIdentityCandidates.types";
 import { ControlGroupLayout } from "./ControlGroupLayout";
+import { BarcodeRoutines } from "./BarcodeRoutines";
 import styles from "./OpponentFingerprintComparison.module.css";
 
 type Metric = { label: string; measurement: BehaviorMatchDimension };
@@ -55,11 +56,14 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
     player,
     metrics: measurementsFor(player),
     layout: player.evidence.controlGroups?.layoutHabits,
+    routines: player.evidence.controlGroups
+      ? player.evidence.controlGroups.layoutHabits?.routines : player.evidence.routines,
     cameras: cameraSlots(player),
-  })).filter(profile => archiveTarget || profile.metrics.length || profile.layout?.rows.length || profile.cameras.length);
+  })).filter(profile => archiveTarget || profile.metrics.length || profile.layout?.rows.length
+    || profile.routines?.length || profile.cameras.length);
   const current = profiles.find(profile => profile.player.pulseId === selected) ?? profiles[0];
   if (!current) return null;
-  const { player, metrics, layout, cameras } = current;
+  const { player, metrics, layout, routines, cameras } = current;
   const fullComparison = wholeHistory || layout?.wholeHistory;
   const hasSlots = Boolean(cameras.length);
 
@@ -99,6 +103,16 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
       {fullComparison ? <p className="mt-2 text-micro leading-relaxed text-text-muted">
         The ranking uses the full available history. Rates and camera charts below use the recent replay sample.
       </p> : null}
+      {player.routinePriority ? (
+        <p className="mt-3 border-l-2 border-accent-cyan pl-3 text-caption leading-relaxed text-text-muted">
+          <strong className="text-text">Ranked first by routine</strong>{" · "}
+          A repeated opening and two later control-group changes outweighed another candidate’s higher
+          overall score. The player’s identity remains uncertain.
+        </p>
+      ) : null}
+      {routines?.length ? (
+        <BarcodeRoutines key={player.pulseId} routines={routines} />
+      ) : null}
       {layout?.rows.length || archiveTarget ? (
         <ControlGroupLayout layout={layout} targetId={archiveTarget} candidateId={player.pulseId} />
       ) : null}

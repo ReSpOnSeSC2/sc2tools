@@ -14,12 +14,13 @@ const MINUTE = 60_000;
 const RESCAN = 6 * 60 * MINUTE;
 const IO = { maxTimeMS: 1500 };
 const STAMP = "replayFile.storedAt";
+const MARKERS = ["version", "routineVersion", "sha256", "perspective"];
 const PROJECTION = {
   userId: 1, gameId: 1, myToonHandle: 1, myRace: 1, playSignatureSha256: 1,
   "opponent.pulseId": 1, "opponent.toonHandle": 1, "opponent.race": 1,
   [STAMP]: 1, "replayFile.sha256": 1, "replayFile.sizeBytes": 1,
   ...Object.fromEntries(["myFullGroupLayout", "opponent.fullGroupLayout"].flatMap(field =>
-    ["version", "sha256", "perspective"].map(k => [field + "." + k, 1]))),
+    MARKERS.map(k => [field + "." + k, 1]))),
 };
 
 /** @param {string|undefined} raw @param {number} fallback @param {number} min @param {number} max */
@@ -74,7 +75,8 @@ function pending(row) {
     { field: "myFullGroupLayout", toon: row.myToonHandle, race: row.myRace, old: row.myFullGroupLayout },
   ].filter(({ toon, race, old }) => {
     const tag = perspectiveTag(toon, race);
-    return tag && !(old?.version === 1 && old.sha256 === sha256 && old.perspective === tag);
+    return tag && !(old?.version === 1 && old.routineVersion >= 1
+      && old.sha256 === sha256 && old.perspective === tag);
   });
 }
 
@@ -93,7 +95,7 @@ function fence(row, sides) {
     "opponent.race": opp.race ?? null, _replaySyncTagPending: { $exists: false },
   };
   for (const { field, old } of sides) {
-    for (const k of ["version", "sha256", "perspective"]) filter[field + "." + k] = old?.[k] ?? null;
+    for (const k of MARKERS) filter[field + "." + k] = old?.[k] ?? null;
   }
   return filter;
 }

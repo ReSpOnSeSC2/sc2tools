@@ -10,6 +10,20 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.routine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem;
+}
+
+@container fingerprint (min-width: 40rem) {
+  .routine {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 1.5rem;
+  }
+}
+
 .metrics thead th:first-child {
   width: 42%;
 }

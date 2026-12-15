@@ -4,6 +4,7 @@ const { STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { screenVector } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
+const { identifyRoutines } = require("./opponentRoutines");
 const { shortQuery, openingSignal, openingContext, adjustOpening } = require("./opponentShortOpening");
 
 /** @typedef {Record<string, any>} Row */
@@ -187,7 +188,7 @@ class CommunityFingerprints {
           _id: "$" + side.id,
           rows: { $sum: 1 }, updated: { $max: "$updatedAt" },
           versions: { $sum: "$" + side.signature + ".version" },
-          archived: { $sum: { $cond: [layout + ".version", 1, 0] } },
+          archived: { $sum: { $cond: [layout + ".routineVersion", 2, { $cond: [layout + ".version", 1, 0] }] } },
           // A previously named reference can have 24 recent barcode games.
           // Keep only its newest readable observation as a fallback.
           ...(faced ? {} : { older: { $max: { $cond: [
@@ -262,7 +263,8 @@ class CommunityFingerprints {
       if (!vector || !game.gameId || typeof pulseId !== "string" || !TOON.test(pulseId)) continue;
       const timeline = verifiedTimeline(self ? { replayFile: game.replayFile,
         opponent: { pulseId, race: game.myRace, fullGroupLayout: game.myFullGroupLayout } } : game);
-      const archived = !!(self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout)?.version;
+      const marker = self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout;
+      const archived = marker?.routineVersion ? 2 : Number(!!marker?.version);
       yield { pulseId, game, signature, vector, timeline, archived, named: !!name && !this.isBarcode(name) };
     }
   }
@@ -308,7 +310,7 @@ class CommunityFingerprints {
             const id = String(game._id);
             const keys = replayKeys(game);
             const prior = keys.map(key => seen.get(key)).find(Boolean);
-            const quality = (timeline ? 40 : 0) + 8 * signature.version +
+            const quality = (timeline ? 40 : 0) + (timeline?.sharedGroups ? 1 : 0) + 8 * signature.version +
               [signature.controlGroups, signature.actions, signature.camera, signature.actions?.pace,
                 signature.actions?.targeting, signature.actions?.flow].filter(Boolean).length;
             const winner = prior || { id, quality };
@@ -402,7 +404,9 @@ class CommunityFingerprints {
     if (!query.games) return null;
     const entries = await this.readyEntries(races);
     const cohort = entries.filter(row => row.named && row.pulseId !== pulseId && !faced.has(row.pulseId));
-    const frequencies = population(cohort.map(row => row.fingerprint));
+    const fingerprints = cohort.map(row => row.fingerprint);
+    const frequencies = population(fingerprints);
+    const routines = identifyRoutines(query, fingerprints);
     const { games, ranks, shortlist, context } = await compareAll(cohort, query, frequencies);
     const removed = await removedProfiles(this.db, [pulseId, ...shortlist]);
     if (removed.has(pulseId)) return null;
@@ -427,7 +431,7 @@ class CommunityFingerprints {
         adjustOpening(value, openingSignal(query, row.fingerprint, row.recent), context));
       else ranks.delete(row.pulseId);
     }
-    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories,
+    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines,
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }

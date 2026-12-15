@@ -7,7 +7,7 @@ export function MethodologyDetails({
 }: {
   response: OpponentIdentityCandidatesResponse;
 }) {
-  const wholeHistory = response.methodologyVersion === "behavior_match_v6";
+  const wholeHistory = ["behavior_match_v6", "behavior_match_v7"].includes(response.methodologyVersion);
   return (
     <details className="group rounded-xl border border-border bg-bg-elevated/25">
       <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
@@ -82,6 +82,14 @@ export function MethodologyDetails({
             unit and building types, camera saves and action rhythm. A lead requires
             the same player to qualify before and after this adjustment.
             Checking group changes in backups has no effect on the ranking.
+          </p>
+        ) : null}
+        {response.methodologyVersion === "behavior_match_v7" ? (
+          <p>
+            Routines combine assignments, later group changes and camera saves observed together in a game.
+            Each measured same-race character counts once when estimating rarity. A unique match for an
+            opening and two changes repeated in at least two reference games can move a top-five candidate
+            into first place. When that happens the scores remain visible and Live withholds a lead.
           </p>
         ) : null}
         {wholeHistory && response.scope.community?.targetGames != null ? (

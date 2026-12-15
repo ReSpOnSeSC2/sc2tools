@@ -84,6 +84,20 @@ test("one verified read decodes both positions, preserves original fields and sk
   expect((await db.games.findOne({})).opponent.fullGroupLayout).toEqual(fullGroupLayout);
 });
 
+test("upgrades old timelines once without decoding a completed perspective again", async () => {
+  await db.games.insertOne(game(1));
+  await fixture().tick();
+  await db.games.updateOne({}, { $unset: { "opponent.fullGroupLayout.routineVersion": "" } });
+  const { tick, run } = fixture();
+  run.mockResolvedValueOnce([[{ ...layout, sharedGroups: [{ type: "Nexus", slots: [0, 3, 5], atSec: 3 }] }]]);
+  for (let i = 0; i < 4; i++) await tick();
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0][0].args).toEqual(["--archive", A, "Protoss"]);
+  expect((await db.games.findOne({})).opponent.fullGroupLayout).toMatchObject({
+    routineVersion: 1, sharedGroups: [{ type: "Nexus", slots: [0, 3, 5], atSec: 3 }],
+  });
+});
+
 test("avoids invalid rows and active sync leases, then fences a concurrent participant change", async () => {
   const original = game(1);
   await db.games.insertMany([original, { ...game(2), _deleted: true }, { ...game(3), excluded: true },

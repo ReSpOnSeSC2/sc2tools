@@ -26,6 +26,30 @@ function validCameraPairs(value) {
   return true;
 }
 
+/** First observation of each unit type and exact simultaneous group set.
+ * Missing on older archives, empty when no combination was observed.
+ * @param {unknown} value @param {number} seconds */
+function validSharedGroups(value, seconds) {
+  if (!Array.isArray(value) || value.length > 32) return false;
+  const seen = new Set();
+  let previous = 0;
+  for (const group of value) {
+    if (typeof group?.type !== "string" || !group.type.trim() || group.type.length > 64
+      || !Number.isFinite(group.atSec) || group.atSec < previous || group.atSec > seconds
+      || !Array.isArray(group.slots) || group.slots.length < 2 || group.slots.length > 10) return false;
+    let last = -1;
+    for (const slot of group.slots) {
+      if (!Number.isInteger(slot) || slot <= last || slot > 9) return false;
+      last = slot;
+    }
+    const key = JSON.stringify([group.type, group.slots]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    previous = group.atSec;
+  }
+  return true;
+}
+
 /** Validate the output of the archive decoder before caching it. Keep
  * this contract separate from the existing desktop upload schema.
  * @param {any} layout @param {number} [limit]
@@ -34,6 +58,7 @@ function validGroupLayout(layout, limit = 96) {
   if (!Number.isInteger(layout?.activeSeconds) || layout.activeSeconds < 1 || layout.activeSeconds > 86400
       || typeof layout.truncated !== "boolean" || !Array.isArray(layout.changes)
       || !layout.changes.length || layout.changes.length > (limit === 512 ? 512 : 96)
+      || (Object.hasOwn(layout, "sharedGroups") && !validSharedGroups(layout.sharedGroups, layout.activeSeconds))
       || (Object.hasOwn(layout, "opening") && !validOpening(layout.opening))
       || (Object.hasOwn(layout, "cameraPairs") && !validCameraPairs(layout.cameraPairs))) return false;
   let previous = 0;
@@ -50,18 +75,22 @@ function validGroupLayout(layout, limit = 96) {
 }
 
 /** Copy only validated gameplay fields. Only archive and offline audit
- * records retain the timing features. Empty completion markers never do.
+ * records retain shared groups and timing. Empty completion markers never do.
  * @param {Row} layout @param {boolean} [archive] */
 function layoutEvidence(layout, archive = false) {
-  const timing = archive && layout.changes.length > 0;
+  const full = archive && layout.changes.length > 0;
   return {
     activeSeconds: layout.activeSeconds, truncated: layout.truncated,
     changes: layout.changes.map((/** @type {Row} */ row) =>
       ({ atSec: row.atSec, slot: row.slot, action: row.action, types: [...row.types] })),
-    ...(timing && Object.hasOwn(layout, "opening") ? {
+    ...(full && Object.hasOwn(layout, "sharedGroups") ? {
+      sharedGroups: layout.sharedGroups.map((/** @type {Row} */ group) =>
+        ({ type: group.type, slots: [...group.slots], atSec: group.atSec })),
+    } : {}),
+    ...(full && Object.hasOwn(layout, "opening") ? {
       opening: layout.opening.map((/** @type {number[]} */ pair) => [pair[0], pair[1]]),
     } : {}),
-    ...(timing && Object.hasOwn(layout, "cameraPairs") ? { cameraPairs: [...layout.cameraPairs] } : {}),
+    ...(full && Object.hasOwn(layout, "cameraPairs") ? { cameraPairs: [...layout.cameraPairs] } : {}),
   };
 }
 

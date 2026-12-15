@@ -32,6 +32,7 @@ from sc2tools_agent.play_signature import _clock, _slot, control_group_action, e
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHANGES = 96
 ARCHIVE_CHANGES = 512
+MAX_SHARED_GROUPS = 32
 OPENING_LIMIT = 80
 OPENING_FPS = 22.4
 OPENING_LAST_FRAME = 1344
@@ -91,10 +92,45 @@ class _Layout(_Membership):
     def __init__(self, replay: Any, archive: bool = False):
         super().__init__(replay)
         self.limit = ARCHIVE_CHANGES if archive else MAX_CHANGES
+        self.archive = archive
+        self.shared_groups: dict[tuple[str, int], float] = {}
+        self.pairs: list[tuple[str, int]] = []
         # A known empty group differs from an unknown group after a bad delta.
         self.types: list[tuple[str, ...] | None] = [()] * 10
         self.changes: list[dict] = []
         self.truncated = False
+
+    def _record_shared(self, sec: float, frame: float) -> None:
+        """Sample exact simultaneous slot sets, never unions of pairwise observations."""
+        if len(self.shared_groups) == MAX_SHARED_GROUPS and not self.pairs:
+            return
+        # A clear or replacement can also leave a smaller combination behind.
+        # Check the final buffers once per operation, including all steal removals.
+        masks: dict[int, int] = {}
+        for slot in range(10):
+            buffer = self.buffers[slot]
+            if buffer is None:
+                # An unknown group could contain any of these units.
+                return
+            for tag in buffer:
+                masks[tag] = masks.get(tag, 0) | (1 << slot)
+        shared = [tag for tag, mask in masks.items() if mask.bit_count() >= 2]
+        for tag in self._living(shared, frame):
+            mask = masks[tag]
+            name = self._unit_name(tag, frame)
+            if not name or (name, mask) in self.shared_groups:
+                continue
+            pair = mask.bit_count() == 2
+            if len(self.shared_groups) == MAX_SHARED_GROUPS:
+                if not self.pairs:
+                    return
+                if pair:
+                    continue
+                # Keep the earliest observations, preferring 3+ slots over pairs.
+                del self.shared_groups[self.pairs.pop()]
+            self.shared_groups[name, mask] = round(sec, 3)
+            if pair:
+                self.pairs.append((name, mask))
 
     def _observe(self, slot: int, action: str, sec: float, frame: float) -> None:
         # Reuse the selection buffers and steal handling, but replace the
@@ -123,6 +159,10 @@ class _Layout(_Membership):
         super().consume(event, sec=sec, frame=frame, action=action, slot=slot)
         if slot is None:
             return
+        # A different unit of the same type can replace the original without
+        # changing the type timeline. Track identities independently of that cap.
+        if self.archive and action is not None and action != "recall":
+            self._record_shared(sec, frame)
         if previous is not None:
             # Record the destination first, then any other groups actually
             # changed by removing those units, all at the same timestamp.
@@ -162,13 +202,17 @@ def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | No
                 _record_camera(recent, camera_pairs, normalized)
             if normalized <= OPENING_LAST_FRAME and len(opening) < OPENING_LIMIT:
                 _append_opening(opening, event, normalized)
-        if not tracker.truncated:
-            tracker.apply(event, sec, frame)
-        if tracker.truncated and (not archive or frame > 600 * fps):
+        tracker.apply(event, sec, frame)
+        if tracker.truncated and not archive:
             break
     if not tracker.changes and not archive:
         return None
     result = {"activeSeconds": seconds, "truncated": tracker.truncated, "changes": tracker.changes}
+    if archive and tracker.changes:
+        result["sharedGroups"] = [
+            {"type": name, "slots": [slot for slot in range(10) if mask & (1 << slot)], "atSec": at}
+            for (name, mask), at in tracker.shared_groups.items()
+        ]
     if opening:
         result["opening"] = opening
     if any(camera_pairs):

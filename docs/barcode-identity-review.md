@@ -1,7 +1,7 @@
 # Barcode fingerprint matching · December 2026
 
 The signed-in opponent dossier and Live scouting card use
-`behavior_match_v6`. A consistent readable name previously observed on
+`behavior_match_v7`. A consistent readable name previously observed on
 the exact replay character appears separately. The scorer compares an unresolved barcode to named
 characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
@@ -15,6 +15,17 @@ the separation from the next candidate. **Compare evidence** expands the
 game-level measurements behind a comparison. A pattern match is behavioral
 similarity. The likelihood estimate allocates weight to an unknown player
 as well as the candidates. Neither measure is a calibrated probability.
+
+**Barcode routines** shows up to five habits selected from the barcode.
+The same habits stay visible when switching candidates. An opening can
+combine the first distinct assignments in minute one with the first
+distinct camera saves in the same game. A group change shows the group’s
+previous and next unit types. An archived replay can also verify the same
+living unit was in several groups at once. Seeing three matching pairs at
+different times cannot establish simultaneous membership in three groups.
+The table shows games with that routine out of games with that measurement,
+and the median completion time in matching games. Camera-only times use
+the last listed slot's first save. Combined rows time the group steps.
 
 In **Control-group layout**, filter by unit type, building or group number.
 A type counts once per slot per game with reliable membership data. Each
@@ -82,6 +93,23 @@ An ambiguous name alone cannot identify an account.
   notes, contributor identities and private dossier corrections.
 
 ## How the scorer decides
+
+Version 7 also checks for a distinctive opening followed by later changes.
+Each routine counts at most once per game. Among the barcode's recurring
+habits, the report favors combinations observed in few measured same-race
+profiles. Each eligible character has one vote even with thousands of games.
+It considers up to four distinct opening assignments, the first four camera
+bookmark slots saved and the first twelve distinct group changes per game.
+It skips changes across unknown membership, clears or automatic removals.
+
+One narrow rule can reorder the five highest-ranked profiles. After the
+same two single-type opening assignments, two distinct group changes must
+each be unique to the same profile among at least 100 measured references
+covering at least half the pool. Both changes must occur together in at
+least half the measured games on both sides and in at least two reference
+games. The rule allows a switch and reversal as one routine. If two profiles
+qualify, neither gets priority. A promoted candidate retains the original
+score, is marked **Ranked first by routine** and blocks a live lead.
 
 The full-history ranking gives 60% weight to measured habits and 40% to
 a learned comparison of input distributions. It checks unit and building
@@ -199,7 +227,7 @@ are required.
 
 ## What the real-game tests found
 
-### Version 6, observed ladder barcodes
+### Version 7, observed ladder barcodes
 
 The local corpus contained 13,873 usable 1v1 replays. Independent public
 SC2Pulse character links identified 42 players with a real barcode and a
@@ -211,23 +239,23 @@ were excluded from references. Each absent test removed the linked
 player and their games before screening. This audit uses local gameplay
 signatures, without the live site's personal history or account resolver.
 
-| Full reference pool | v4 first | v5 first | v6 first | v6 top five | Correct leads / issued | Leads with player removed |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 19/31 | 21/31 | 25/31 | 27/31 | 1/1 | 0/31 |
-| Previously evaluated holdout | 6/11 | 6/11 | 6/11 | 9/11 | 1/2 | 1/11 |
-| Combined | 25/42 | 27/42 | 31/42 | 36/42 | 2/3 | 1/42 |
+| Full reference pool | v4 first | v5 first | v6 first | v7 first | v7 top five | Correct leads / issued | Leads with player removed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 19/31 | 21/31 | 25/31 | 26/31 | 27/31 | 1/1 | 0/31 |
+| Previously evaluated holdout | 6/11 | 6/11 | 6/11 | 6/11 | 9/11 | 1/2 | 1/11 |
+| Combined | 25/42 | 27/42 | 31/42 | 32/42 | 36/42 | 2/3 | 1/42 |
 
 An end-to-end check loaded the same games into a temporary local MongoDB
 and ran the live service with synthetic handles, no prior history for the
 caller and no roster resolver. All 42 searches together scored 50,130
 profiles, ranging from 1,121 to 1,262 per race-specific search. The service
-reproduced the 31 first-place and 36 top-five results and all three lead
+reproduced the 32 first-place and 36 top-five results and all three lead
 decisions. The offline evaluator makes its lead decision before using any
 answer-key links to consolidate results. Otherwise two very similar
 characters could appear to be a single uncontested lead.
 
 Of these 42 queries, 25 used characters never observed under a readable
-name in this collection. Of those, 17 ranked first and 22 ranked in the
+name in this collection. Of those, 18 ranked first and 22 ranked in the
 top five. Two earned a lead and one was correct. This subset overlaps
 the other rows. With the available summaries alone, v6 ranked 28/42
 first. Including 26,814 recovered player timelines raised this to 30/42.
@@ -235,7 +263,10 @@ Short-opening timing added one more correct match, an 11-second game.
 Only ten players had at least three barcode games. Using three games per
 query gave six first-place matches and eight top-five matches.
 
-The combined first-place rate of 73.8% includes development players.
+The v7 change recovered one development case from third place. The two
+changes were the addition and subsequent removal of a unit type, so the
+evidence is correlated. This change had no effect on the 11 other players.
+The combined first-place rate of 76.2% includes development players.
 The 11 other players were evaluated on previous versions. No 95%
 accuracy claim is supported. A fresh player-disjoint evaluation is
 needed, including trials with the true player missing from the pool.

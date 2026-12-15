@@ -6,6 +6,7 @@ const { observedTimes, layoutRows } = require("./opponentGroupLayout");
 const { BLOCKS, screenVector } = require("./opponentFingerprintScreen");
 const { newRhythm, recordRhythm, finishRhythm } = require("./opponentRhythm");
 const { newOpening, recordOpening } = require("./opponentShortOpening");
+const { newRoutines, recordRoutines, finishRoutines, routineReport } = require("./opponentRoutines");
 
 /** @typedef {Record<string,any>} Row */
 /** @typedef {Map<string, Map<number,{games:number,times:number[],timed?:number}>>} Layout */
@@ -18,7 +19,7 @@ const typed = () => /** @type {Histogram} */ (new Map());
 
 function newFingerprint() {
   return {
-    ...newOpening(),
+    ...newOpening(), routines: newRoutines(),
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
     setup: typed(), order: typed(), swaps: typed(), saves: typed(), first: typed(),
@@ -104,6 +105,7 @@ function appendChanges(slots, timeline, profile) {
 function recordFingerprint(p, signature, vector, timeline = null) {
   p.games++;
   recordOpening(p, p.games, timeline);
+  recordRoutines(p.routines, signature, timeline);
   recordRhythm(p.rhythm, signature);
   let offset = 0;
   for (let i = 0; i < BLOCKS.length; i++) {
@@ -147,6 +149,7 @@ function median(values) {
  * median and the count for assignment times, even for a long history.
  * @param {Fingerprint} p */
 function finishFingerprint(p) {
+  finishRoutines(p.routines);
   finishRhythm(p.rhythm);
   let offset = 0;
   for (let i = 0; i < BLOCKS.length; i++) {
@@ -196,8 +199,9 @@ function population(profiles) {
   return frequencies;
 }
 
-/** @param {Fingerprint} a @param {Fingerprint} b @param {Population} freq */
-function layoutReport(a, b, freq) {
+/** @param {Fingerprint} a @param {Fingerprint} b @param {Population} freq
+ * @param {ReturnType<typeof import("./opponentRoutines").identifyRoutines>} [routines] */
+function layoutReport(a, b, freq, routines) {
   const table = layoutRows(a.layout, b.layout, a.measured, b.measured);
   for (const row of table.rows) {
     const occurrence = freq.get(row.unitType);
@@ -209,6 +213,7 @@ function layoutReport(a, b, freq) {
     }
   }
   return { ...table, wholeHistory: true, targetTimelineGames: a.timelines, candidateTimelineGames: b.timelines,
+    ...(routines?.length ? { routines: routineReport(a, b, routines) } : {}),
     truncatedTimelines: a.truncated + b.truncated };
 }
 
