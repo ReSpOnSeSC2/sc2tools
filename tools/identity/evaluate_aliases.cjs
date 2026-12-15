@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const { parseArgs } = require("node:util");
 const { prepareGroups } = require("./evaluate_corpus.cjs");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
-const { centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const { centerVectors, isLowActivity } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
 const { identifyRoutines, routineMatch, preferRoutine, routineBonus } = require("../../apps/api/src/services/opponentRoutines");
 const { findAssignmentTiming, preferAssignmentTiming } = require("../../apps/api/src/services/opponentAssignmentTiming");
@@ -110,7 +110,10 @@ function prepare(corpus, manifest, fullPool) {
         pool.excludedSharedRows++;
         continue;
       }
-      games.push(evidence(row, file.id));
+      // Keep validation, account links and shared-file exclusions intact.
+      // Only usable play counts toward query depth and recent-game limits.
+      const game = evidence(row, file.id);
+      if (!isLowActivity(row.signature)) games.push(game);
     }
     if (!games.length) continue;
     if (target) players.get(player).targets.push({ games, race, order: digest("tie:" + label) });

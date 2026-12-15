@@ -5,6 +5,7 @@ const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGam
 const { layoutReport } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
+const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { previousName } = require("./opponentPreviousName");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
@@ -185,14 +186,16 @@ class OpponentIdentityMatcherService {
     // A current game takes precedence, then the newest replay. Aggregates store
     // only one last-known race, so preferring that row would contaminate a
     // race-switching/Random player's signature with games from another race.
-    const replayRace = allTargetGames
+    const activeGames = allTargetGames.filter(game => !isLowActivity(game.opponent?.playSignature));
+    const replayRace = (activeGames.length ? activeGames : allTargetGames)
       .map((game) => canonicalRace(game?.opponent?.race))
       .find(Boolean) || null;
     const targetRace = canonicalRace(live?.opponent?.race)
       || replayRace || (allTargetGames.length ? null : canonicalRace(targetDoc.race));
-    const targetGames = allTargetGames.filter(
+    const raceGames = allTargetGames.filter(
       (game) => targetRace && canonicalRace(game?.opponent?.race) === targetRace,
     );
+    const targetGames = raceGames.filter(game => !isLowActivity(game.opponent?.playSignature));
     const target = targetSummary(targetDoc, targetGames, targetRace);
     if (liveCharacter) target.livePulseCharacterId = liveCharacter;
     // A previously observed name on this exact character is a separate
@@ -225,6 +228,13 @@ class OpponentIdentityMatcherService {
       targetGames: raceSearch?.query.games, fullTimelineGames: raceSearch?.query.timelines } : null;
     const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
     if (!targetEvidence.buildGames && !targetEvidence.controlGroupGames && !targetEvidence.actionGames) {
+      if (raceGames.length > targetGames.length || (!shared && this.community
+        && await this.community.hasLowActivity(raceVariants(targetRace), cleanPulseId).catch(() => false))) {
+        return { ...base, target, status: "insufficient_data", insufficiency: {
+          code: "insufficient_activity",
+          message: "Too little gameplay was recorded to compare this barcode. Try again after another active game.",
+        } };
+      }
       return {
         ...base,
         status: "insufficient_data",
@@ -421,7 +431,7 @@ class OpponentIdentityMatcherService {
   async _targetGames(userId, targetDoc) {
     const identity = opponentIdentityClauses(targetDoc);
     if (identity.length === 0) return [];
-    return this.db.games
+    const rows = await this.db.games
       .find(
         {
           userId,
@@ -433,6 +443,12 @@ class OpponentIdentityMatcherService {
       .sort({ date: -1 })
       .limit(TARGET_GAME_LIMIT)
       .toArray();
+    // If idle games filled recent slots, give older active games a chance.
+    if (rows.length < TARGET_GAME_LIMIT || !rows.some(row => isLowActivity(row.opponent?.playSignature))) return rows;
+    const active = await this.db.games.find({
+      userId, ...MATCHABLE_GAME, $or: identity, $nor: [lowActivityFilter("opponent.playSignature")],
+    }, { projection: MATCH_GAME_PROJECTION }).sort({ date: -1 }).limit(TARGET_GAME_LIMIT).toArray();
+    return active.length ? active : rows;
   }
 
   /**
@@ -525,6 +541,7 @@ class OpponentIdentityMatcherService {
           ...MATCHABLE_GAME,
           "opponent.race": { $in: raceVariants(race) },
           $or: identityClauses,
+          $nor: [lowActivityFilter("opponent.playSignature")],
         },
         { projection: MATCH_GAME_PROJECTION },
       )
@@ -538,7 +555,7 @@ class OpponentIdentityMatcherService {
       const candidatePulseId = cleanString(game?.opponent?.pulseId);
       const group = (charId && byCharacter.get(charId))
         || (candidatePulseId && byPulse.get(candidatePulseId));
-      if (!group || group.games.length >= GAMES_PER_CANDIDATE_LIMIT) continue;
+      if (!group || group.games.length >= GAMES_PER_CANDIDATE_LIMIT || isLowActivity(game.opponent?.playSignature)) continue;
       group.games.push(game);
     }
     return { games, truncated: false };

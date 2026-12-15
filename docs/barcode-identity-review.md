@@ -68,6 +68,12 @@ An ambiguous name alone cannot identify an account.
   by replay character and actual race. The matcher skips team games,
   resumed games and games excluded, deleted or pending deletion. Removal decisions are
   checked before the database returns a result.
+- For v3 signatures with a recorded command count, the matcher ignores
+  a player observation with fewer than ten commands and selection changes
+  combined, no group events and no camera saves. This applies independently
+  to each player. A replay remains in the library and can still supply name
+  history. Camera motion alone cannot rescue an otherwise idle observation.
+  When all measured games are this sparse, the matcher waits for more play.
 - The first pass streams both player positions into a per-race index.
   Every usable distinct game contributes one normalized observation to
   its character. The first pass uses the full eligible history on both
@@ -278,12 +284,20 @@ are required.
 
 ### Version 8, assignment timing
 
-The same 42-player local evaluation ranked 33 first (78.6%) and 37 in
-the top five (88.1%). The subset of 25 barcode characters with no readable
-name in the collection ranked 19 first and 23 in the top five. The local
-MongoDB service reproduced these results across 50,130 comparisons. Two
-of three live suggestions were correct. Removing the known player still
-yielded a lead in one of 42 trials.
+The same 42-player local evaluation returned 41 rankings and one
+insufficient-activity result. Among the 41, 33 ranked first (80.5%)
+and 37 reached the top five (90.2%). Across all 42 attempts that is
+78.6% first and 88.1% top five. The subset of 25 barcode characters with
+no readable name in the collection ranked 19 first and 23 in the top five.
+The local MongoDB service reproduced these results across 48,677
+comparisons. Two of three live suggestions were correct. Removing the
+known player still yielded a lead in one of 41 trials.
+
+The omitted player had one 61-second replay with five commands, one
+selection change, no group events and no camera saves. The activity
+check preserved every correct first and top-five result. An exploratory
+one-minute cutoff instead lost a correct 11-second opening and kept the
+idle game. Ignoring an observation does not turn it into a correct match.
 
 The additional match was a previously inspected miss. Both replays
 showed a single Probe assigned to three groups with gaps of four and

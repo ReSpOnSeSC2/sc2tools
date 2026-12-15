@@ -4,9 +4,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { unverifiedNames } = require("./evaluate_public.cjs");
-const { fixture } = require("./evaluate_observed_database.cjs");
+const { fixture, evaluate } = require("./evaluate_observed_database.cjs");
+const { OpponentIdentityMatcherService } = require("../../apps/api/src/services/opponentIdentityMatcher");
 const { currentFullGroupLayout } = require("../../apps/api/src/services/archivedGroupLayout");
 const hash = x => createHash("sha256").update(x).digest("hex");
+
+test("live audit reports low activity separately without hiding other insufficient-data errors", async t => {
+  const data = { games: [], cases: [{ pulseId: "target", race: "Protoss", facingRace: "Zerg", expected: new Set() }] };
+  const response = { status: "insufficient_data", insufficiency: { code: "insufficient_activity" },
+    target: { games: 0 }, candidates: [] };
+  t.mock.method(OpponentIdentityMatcherService.prototype, "findCandidates", async () => response);
+  const report = await evaluate({}, data);
+  assert.equal(report.queries, 0);
+  assert.equal(report.skipped.insufficientActivity, 1);
+  assert.deepEqual(report.sameRaceProfiles, []);
+  response.insufficiency.code = "target_signature_missing";
+  await assert.rejects(evaluate({}, data), /Invalid live search/);
+});
 
 test("only unique, unlinked, consistent public event names get a post-ranking annotation", () => {
   const entries = ["A", "B", "B", "C"].map((displayName, i) => ({ displayName, proId: String(i + 1) }));

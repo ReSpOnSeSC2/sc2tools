@@ -86,7 +86,12 @@ export function MethodologyDetails({
             Checking group changes in backups has no effect on the ranking.
           </p>
         ) : null}
-        {timing ? (
+        {timing ? <>
+          <p>
+            The matcher skips nearly idle games on either side. With current replay measurements,
+            that means fewer than ten commands and selection changes combined, no control group
+            activity and no camera saves. Short games with useful activity still count.
+          </p>
           <p>
             Before narrowing the search, the matcher looks for one unit assigned to three groups
             within 1.2 seconds in the first minute. The group numbers can differ. The gaps shown in
@@ -95,7 +100,7 @@ export function MethodologyDetails({
             A rare timing match can move a candidate into first place while the pattern score stays
             the same. Live withholds a lead whenever this evidence appears.
           </p>
-        ) : null}
+        </> : null}
         {routines ? <>
           <p>
             Routines combine assignments, later group changes and camera saves observed together in a game.

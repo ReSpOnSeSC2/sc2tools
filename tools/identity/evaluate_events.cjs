@@ -10,7 +10,7 @@ const { metric } = require("./evaluate_aliases.cjs");
 const { scoreCandidate, candidateSort, assessCandidates, MIN_CREDIBLE_PATTERN_MATCH } =
   require("../../apps/api/src/services/opponentIdentityMatcher");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
-const { screenDistance, centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const { screenDistance, centerVectors, isLowActivity } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const roster = require("../../apps/api/data/player-channel-pulse-seeds.json").entries;
 const hash = (input) => createHash("sha256").update(input).digest("hex");
 
@@ -61,11 +61,11 @@ function profiles(events, directory, publicToons) {
       if (listed && verified.has(label) && String(listed) !== String(verified.get(label))) continue;
       const pro = verified.get(label) || listed;
       const player = pro ? "roster-" + pro : "unlinked-" + label;
-      const games = rows.map(r => ({
+      const games = rows.filter(r => !isLowActivity(r.signature)).map(r => ({
         gameId: r.replayHash, date: new Date(r.timestamp * 1000), durationSec: r.durationSec,
         myRace: r.facingRace, opponent: { race, playSignature: r.signature },
       }));
-      result.push({ index, label, race, first, last, games, player, linked: !!pro,
+      result.push({ index, label, race, first, last, games, files: rows.map(r => r.replayHash), player, linked: !!pro,
         verified: verified.has(label), barcode: rows.some(r => r.barcode) });
     }
   }
@@ -113,7 +113,7 @@ function evaluateEvents(events, count = 1, directory = roster, publicToons = [])
   for (const p of all) {
     if (!p.linked || p.games.length < count || players.has(p.player)) continue;
     const earlier = all.filter(r => r.last < p.first);
-    const pool = earlier.filter(r => r.label !== p.label && !r.barcode);
+    const pool = earlier.filter(r => r.games.length && r.label !== p.label && !r.barcode);
     if (!pool.some(r => r.race === p.race && r.player === p.player)) continue;
     const query = { ...p, games: p.games.slice(0, count) };
     const hit = rank(query, pool);
@@ -127,7 +127,7 @@ function evaluateEvents(events, count = 1, directory = roster, publicToons = [])
     if (hit.lead) { leads++; if (hit.rank === 1) correct++; }
     // Remove both perspectives of every earlier game by this player, even
     // those on the query account itself or a barcode excluded from the pool.
-    const removed = new Set(earlier.filter(r => r.player === p.player).flatMap(r => r.games.map(g => g.gameId)));
+    const removed = new Set(earlier.filter(r => r.player === p.player).flatMap(r => r.files));
     const miss = rank(query, pool, removed);
     if (miss.comparable) { absent++; if (miss.lead) absentLeads++; }
   }

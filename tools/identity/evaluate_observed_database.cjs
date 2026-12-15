@@ -11,6 +11,7 @@ const api = createRequire(require.resolve("../../apps/api/package.json"));
 const { MongoMemoryServer } = api("mongodb-memory-server");
 const { connect } = api("./src/db/connect");
 const { OpponentIdentityMatcherService } = api("./src/services/opponentIdentityMatcher");
+const { isLowActivity } = api("./src/services/opponentFingerprintScreen");
 const { perspectiveTag } = api("./src/services/archivedGroupLayout");
 const { validGroupLayout, layoutEvidence } = api("./src/services/opponentGroupChanges");
 
@@ -59,9 +60,14 @@ function fixture({ corpus, manifest }) {
   }
   const cases = [];
   for (const [label, expected] of queries) {
-    const races = new Set(corpus.rows.filter(r => expected.has(handles.get(r.label))).map(r => r.race));
-    const latest = corpus.rows.filter(r => r.label === label && races.has(r.race))
-      .sort((a, b) => b.timestamp - a.timestamp)[0];
+    const references = corpus.rows.filter(r => expected.has(handles.get(r.label)));
+    const races = new Set(references.map(r => r.race));
+    const usable = new Set(references.filter(r => !isLowActivity(r.signature)).map(r => r.race));
+    const targets = corpus.rows.filter(r => r.label === label && races.has(r.race))
+      .sort((a, b) => b.timestamp - a.timestamp);
+    // Still submit an all-sparse character so the audit checks the service's
+    // abstention path and reports how many cases it skipped.
+    const latest = targets.find(r => usable.has(r.race) && !isLowActivity(r.signature)) || targets[0];
     if (!latest) continue;
     cases.push({ pulseId: handles.get(label), expected, race: latest.race, facingRace: latest.facingRace });
   }
@@ -74,6 +80,7 @@ async function evaluate(db, { games, cases }) {
   const matcher = new OpponentIdentityMatcherService(db);
   let top1 = 0, top5 = 0, leads = 0, wrongLeads = 0;
   const pools = [];
+  const skipped = { insufficientActivity: 0 };
   let coldRetries = 0, profilesCompared = 0, withTimeline = 0;
   for (const { pulseId, expected, race, facingRace } of cases) {
     // Simulate an active first encounter with an exact character and no
@@ -90,9 +97,14 @@ async function evaluate(db, { games, cases }) {
       result = await matcher.findCandidates("audit-caller", pulseId, { live });
     }
     const community = result?.scope?.community;
-    if (community?.status !== "searched" || result.target.games || !result.target.communityGames
-      || result.candidates.some(c => c.source !== "community")
+    if (!result || result.target.games || result.candidates.some(c => c.source !== "community")
       || JSON.stringify(result).includes("audit-")) throw new Error("Invalid live search");
+    if (result.status === "insufficient_data" && result.insufficiency?.code === "insufficient_activity") {
+      if (community?.status === "unavailable" || result.candidates.length) throw new Error("Invalid abstention");
+      skipped.insufficientActivity++;
+      continue;
+    }
+    if (community?.status !== "searched" || !result.target.communityGames) throw new Error("Invalid live search");
     pools.push(community.profiles);
     profilesCompared += community.compared;
     if (community.fullTimelineGames) withTimeline++;
@@ -104,8 +116,9 @@ async function evaluate(db, { games, cases }) {
       if (!first) wrongLeads++;
     }
   }
-  return { games: games.length, queries: cases.length, top1, top5, leads, wrongLeads,
-    sameRaceProfiles: [Math.min(...pools), Math.max(...pools)], profilesCompared, withTimeline, coldRetries };
+  return { games: games.length, queries: pools.length, skipped, top1, top5, leads, wrongLeads,
+    sameRaceProfiles: pools.length ? [Math.min(...pools), Math.max(...pools)] : [],
+    profilesCompared, withTimeline, coldRetries };
 }
 
 async function main() {

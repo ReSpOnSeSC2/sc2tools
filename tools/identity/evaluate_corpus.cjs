@@ -8,7 +8,7 @@ const { isDeepStrictEqual, parseArgs } = require("node:util");
 const {
   scoreCandidate, assessCandidates, candidateSort, MIN_CREDIBLE_PATTERN_MATCH,
 } = require("../../apps/api/src/services/opponentIdentityMatcher");
-const { centerVectors, screenDistance } = require("../../apps/api/src/services/opponentFingerprintScreen");
+const { centerVectors, screenDistance, isLowActivity } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
 const { sanitizePlaySignature } = require("../../apps/api/src/validation/playSignature");
 const { validateGameRecord } = require("../../apps/api/src/validation/gameRecord");
@@ -95,7 +95,10 @@ function prepareGroups(rows, minimumDuration = 120) {
 function partition(groups, targetGames) {
   const queries = [];
   const heldout = new Set();
-  for (const [label, rows] of groups) {
+  const usable = new Map();
+  for (const [label, history] of groups) {
+    const rows = history.filter(row => !isLowActivity(row.signature));
+    usable.set(label, rows);
     if (rows.length <= targetGames) continue;
     const targets = rows.slice(0, targetGames);
     queries.push({ label, targets });
@@ -103,7 +106,7 @@ function partition(groups, targetGames) {
   }
   // Exclude the other perspective of every held-out game from every profile.
   const references = new Map();
-  for (const [label, rows] of groups) {
+  for (const [label, rows] of usable) {
     const training = rows.filter((row) => !heldout.has(row.replayHash));
     if (training.length) references.set(label, training.map(game));
   }

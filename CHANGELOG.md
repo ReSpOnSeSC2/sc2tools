@@ -13,6 +13,9 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Nearly idle games no longer affect fingerprint comparisons. Short games
+  with active group use or camera saves still count. When only inactive
+  games are available, the dossier asks for more gameplay.
 - A player who changes group numbers can still stand out. The comparison
   shows how quickly they assigned the same unit to three groups and which
   camera locations they saved first. A unique match can bring a player

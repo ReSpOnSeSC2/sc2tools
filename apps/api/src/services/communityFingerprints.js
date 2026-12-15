@@ -1,7 +1,7 @@
 "use strict";
 
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
-const { screenVector } = require("./opponentFingerprintScreen");
+const { screenVector, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
 const { identifyRoutines, routineBonus } = require("./opponentRoutines");
@@ -51,7 +51,7 @@ function filter(side, races, toons) {
     $nor: [{ [side.signature + ".version"]: 2, $or: [
       { [side.signature + ".controlGroups.slots.stealSet"]: { $gt: 0 } },
       { [side.signature + ".controlGroups.slots.stealAdd"]: { $gt: 0 } },
-    ] }],
+    ] }, lowActivityFilter(side.signature)],
   };
 }
 
@@ -166,6 +166,21 @@ class CommunityFingerprints {
     // contributor identities, replay samples, names or a previous verdict.
     /** @type {Map<string, {expires:number, entries:Promise<Entry[]>}>} */
     this.index = new Map();
+  }
+
+  /** Only used to explain an empty barcode search. No contributor or
+   * replay information leaves this lookup.
+   * @param {string[]} races @param {string} pulseId */
+  async hasLowActivity(races, pulseId) {
+    if (!TOON.test(pulseId)) return false;
+    for (const side of SIDES) {
+      const row = await this.db.games.findOne({
+        ...MATCHABLE_GAME, [side.id]: pulseId, [side.race]: { $in: races },
+        userId: { $type: "string", $ne: "" }, ...lowActivityFilter(side.signature),
+      }, { projection: { _id: 1 }, maxTimeMS: 1500 });
+      if (row) return true;
+    }
+    return false;
   }
 
   /** Fetch a bounded recent sample for detailed scoring. Project only

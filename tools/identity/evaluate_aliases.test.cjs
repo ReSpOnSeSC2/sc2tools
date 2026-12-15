@@ -161,6 +161,30 @@ test("accepts short matches without borrowing missing target depth from another 
   assert.equal(result.known.leadCoverage.rate, null);
 });
 
+test("idle games cannot occupy a query or reference slot, but still reserve their replay hashes", () => {
+  const a = link("idle");
+  function idle(label, index) {
+    const game = row(label, index);
+    game.durationSec = 61;
+    game.signature = { version: 3, windowSec: 600, actions: {
+      activeSeconds: 61, events: 25, commands: 5, selectionChanges: 1, cameraMoves: 19,
+      queuedCommands: 0, repeatCommands: 0, actionIntervals: [12, 4, 3, 2, 2, 1],
+    } };
+    return game;
+  }
+  const rows = [idle(a.barcode, 100), row(a.known, 100), row(a.known, 1)];
+  const run = (targetGames = 1) => evaluateAliases(corpus(rows), { links: [a] },
+    { fullPool: true, targetGames }).results.holdout;
+  assert.equal(run().skipped.insufficientBarcodeHistory, 1);
+  rows.push(row(a.barcode, 2), ...Array.from({ length: 25 }, (_, i) => idle(a.known, 10 + i)));
+  const report = run();
+  assert.equal(report.excludedSharedRows, 1);
+  assert.equal(report.known.top1.count, 1);
+  assert.equal(run(2).skipped.insufficientBarcodeHistory, 1);
+  rows.splice(2, 1);
+  assert.equal(run().skipped.noSameRaceReference, 1);
+});
+
 test("rejects invalid alias roles, labels, provenance, samples and conflicting player groups", () => {
   const a = link("a");
   const input = corpus([row(a.barcode, 1), row(a.known, 2)]);
