@@ -36,20 +36,28 @@ function buildOpponentsRouter(deps) {
   // Both routes materialize the same detailed replay samples. Keep only
   // one comparison in memory at a time, even if a mobile client disconnects.
   // Release on settlement of the work, not on the response's close event.
-  let comparing = false;
+  /** @typedef {{key: string, response: import("express").Response}} Subscriber */
+  /** @type {{work: Promise<Record<string,any>|null>, subscriber?: Subscriber}|null} */
+  let comparing = null;
   /** @param {import("express").Response} res */
   function comparisonBusy(res) {
     res.status(503).set({ "Cache-Control": "private, no-store", "Retry-After": "5" })
       .json({ error: { code: "identity_busy", message: "The site-wide replay search is busy." } });
   }
-  /** @param {()=>Promise<Record<string,any>|null>} search */
-  async function compare(search) {
-    comparing = true;
-    try {
-      return await search();
-    } finally {
-      comparing = false;
+  /** Only a disconnected dossier can hand off its pending work, and only
+   * to the same authenticated comparison. Never cache a completed answer,
+   * share live-game state, or allow additional work into the memory slot.
+   * @param {()=>Promise<Record<string,any>|null>} search @param {Subscriber} [subscriber] */
+  function compare(search, subscriber) {
+    if (comparing) {
+      const prior = comparing.subscriber;
+      if (!subscriber || !prior || prior.key !== subscriber.key || !prior.response.destroyed) return null;
+      comparing.subscriber = subscriber;
+      return comparing.work;
     }
+    const work = Promise.resolve().then(() => search()).finally(() => { comparing = null; });
+    comparing = { work, subscriber };
+    return work;
   }
 
   const layoutLimit = rateLimit({
@@ -141,13 +149,17 @@ function buildOpponentsRouter(deps) {
           res.status(404).json({ error: { code: "not_found" } });
           return;
         }
-        if (comparing) return comparisonBusy(res);
-        const result = await compare(deps.identityMatcher.findCandidates.bind(deps.identityMatcher,
-          auth.userId,
-          String(req.params.pulseId),
-          { limit: parseLimit(req.query.limit), ...(live ? { live: current ?? null } : {}),
+        const pulseId = String(req.params.pulseId);
+        const limit = parseLimit(req.query.limit);
+        const subscriber = live ? undefined
+          : { key: JSON.stringify([auth.userId, pulseId, aliases, limit]), response: res };
+        const work = compare(deps.identityMatcher.findCandidates.bind(deps.identityMatcher,
+          auth.userId, pulseId, { limit, ...(live ? { live: current ?? null } : {}),
             ...(aliases ? { aliases: true } : {}) },
-        ));
+        ), subscriber);
+        if (!work) return comparisonBusy(res);
+        const result = await work;
+        if (res.destroyed) return;
         if (!result || (key && !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
           res.status(404).json({ error: { code: "not_found" } });
           return;

@@ -11,6 +11,28 @@ const { layoutDetails } = require("./opponentGroupLayout");
 /** @typedef {Record<string, any>} Row */
 /** @typedef {{key:string,label:string,score:number|null,targetSamples:number,candidateSamples:number,targetValue?:number,candidateValue?:number,unit?:string,weight:number}} Dimension */
 
+/** @typedef {Row[] & {features?:Map<string,unknown>}} Samples */
+
+// Only the derived target rows receive a cache, scoped to one search. Each
+// subset owns its features because eligible clocks and legacy rules can vary
+// across opponents. Caller-owned replay rows are never modified or retained.
+/** @template T @param {Samples} rows @param {string} key @param {()=>T} compute @returns {T} */
+function measure(rows, key, compute) {
+  const cache = rows.features;
+  if (!cache) return compute();
+  if (!cache.has(key)) cache.set(key, compute());
+  return /** @type {T} */ (cache.get(key));
+}
+
+/** @param {Samples} rows @param {string} key @param {(r:Row)=>boolean} select @returns {Samples} */
+function subset(rows, key, select) {
+  return measure(rows, "rows:" + key, () => {
+    const selected = /** @type {Samples} */ (rows.filter(select));
+    if (rows.features) selected.features = new Map();
+    return selected;
+  });
+}
+
 /** @param {unknown} value @returns {number} */
 function count(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
@@ -36,7 +58,14 @@ function normalize(values) {
 function overlap(a, b) { return a.reduce((sum, value, i) => sum + Math.min(value, b[i] || 0), 0); }
 /** @param {number[][]} rows @returns {number[]} */
 function averageVector(rows) {
-  return Array.from({ length: Math.max(0, ...rows.map((r) => r.length)) }, (_, i) => mean(rows.map((r) => r[i] || 0)));
+  let width = 0;
+  for (const row of rows) width = Math.max(width, row.length);
+  const sums = Array(width).fill(0);
+  for (const row of rows) {
+    for (let i = 0; i < row.length; i++) sums[i] += row[i] || 0;
+  }
+  for (let i = 0; i < width; i++) sums[i] /= rows.length;
+  return sums;
 }
 /** @param {Row} signature @returns {boolean} */
 function supported(signature) { return [1, 2, 3].includes(signature?.version); }
@@ -100,6 +129,25 @@ function compatibleBehaviorGames(targetGames, candidateGames) {
     candidateGames.filter((game) => !legacyStealEvents(game))];
 }
 
+/** A v2 target can use its legacy steal games against v2 opponents but
+ * must drop those games against v3. Keep both variants within the request.
+ * @param {Row[]} games */
+function prepareBehavior(games) {
+  /** @type {Map<string,Samples>} */
+  const cache = new Map();
+  /** @param {Row[]} eligible @param {"controlGroups"|"actions"} family */
+  return (eligible, family) => {
+    const key = family + (eligible === games ? "" : ":compatible");
+    let rows = cache.get(key);
+    if (!rows) {
+      rows = observations(eligible, family);
+      rows.features = new Map();
+      cache.set(key, rows);
+    }
+    return rows;
+  };
+}
+
 /** @param {Row} row @param {string[]} fields @returns {number[]|null} */
 function slotVector(row, fields) {
   const out = Array(10 * fields.length).fill(0);
@@ -127,24 +175,34 @@ function transitionVector(row) {
 function histogram(value) {
   return Array.isArray(value) && value.length === 6 ? normalize(value.map(count)) : null;
 }
+/** @param {Row[]} rows @param {(row:Row)=>number[]|null} feature @param {string} key */
+function averageFeature(rows, feature, key) {
+  return measure(rows, key, () => {
+    const values = rows.map(feature).filter(v => v !== null);
+    return { samples: values.length, vector: averageVector(values) };
+  });
+}
 /** @param {Row[]} left @param {Row[]} right @param {(row:Row)=>number[]|null} feature
  * @param {string} key @param {string} label @param {number} weight @returns {Dimension} */
 function vectorDimension(left, right, feature, key, label, weight) {
-  const a = left.map(feature).filter((v) => v !== null);
-  const b = right.map(feature).filter((v) => v !== null);
-  return { key, label, weight, targetSamples: a.length, candidateSamples: b.length,
-    score: a.length && b.length ? round(overlap(averageVector(a), averageVector(b))) : null };
+  const a = averageFeature(left, feature, key);
+  const b = averageFeature(right, feature, key);
+  return { key, label, weight, targetSamples: a.samples, candidateSamples: b.samples,
+    score: a.samples && b.samples ? round(overlap(a.vector, b.vector)) : null };
 }
 /** @param {Row[]} left @param {Row[]} right @param {(row:Row)=>number|null} feature
  * @param {string} key @param {string} label @param {number} weight @param {string} unit
  * @param {number} [scale] @returns {Dimension} */
 function scalarDimension(left, right, feature, key, label, weight, unit, scale) {
-  const a = left.map(feature).filter((v) => v !== null).filter(Number.isFinite);
-  const b = right.map(feature).filter((v) => v !== null).filter(Number.isFinite);
-  const av = median(a); const bv = median(b);
-  return { key, label, weight, unit, targetSamples: a.length, candidateSamples: b.length,
-    ...(a.length ? { targetValue: round(av) } : {}), ...(b.length ? { candidateValue: round(bv) } : {}),
-    score: a.length && b.length ? round(scale
+  const sample = (/** @type {Row[]} */ rows) => {
+    const values = rows.map(feature).filter(v => v !== null).filter(Number.isFinite);
+    return { samples: values.length, value: median(values) };
+  };
+  const { samples: targetSamples, value: av } = measure(left, key, () => sample(left));
+  const { samples: candidateSamples, value: bv } = sample(right);
+  return { key, label, weight, unit, targetSamples, candidateSamples,
+    ...(targetSamples ? { targetValue: round(av) } : {}), ...(candidateSamples ? { candidateValue: round(bv) } : {}),
+    score: targetSamples && candidateSamples ? round(scale
       ? Math.exp(-Math.abs(av - bv) / scale)
       : Math.exp(-Math.abs(Math.log((av + 0.05) / (bv + 0.05))))) : null };
 }
@@ -177,7 +235,7 @@ function observedPhase(values, size) {
 
 /** @param {Row[]} left @param {Row[]} right @returns {Dimension[]} */
 function advancedControlDimensions(left, right) {
-  const a = left.filter((r) => r.version >= 2);
+  const a = subset(left, "rich", r => r.version >= 2);
   const b = right.filter((r) => r.version >= 2);
   const dims = [vectorDimension(a, b, (r) => r.slots.every((/** @type {Row} */ s) => typeof s.stealSet === "number" && typeof s.stealAdd === "number" && typeof s.clear === "number")
     ? slotVector(r, ["set", "add", "stealSet", "stealAdd", "clear"]) : null,
@@ -251,10 +309,42 @@ function abilities(row, bySlot) {
   } else add(row.abilityUsage, "", 12);
   return out;
 }
+/** Build one sparse, equally weighted distribution per side. Replay
+ * counters are bounded integers. Add each token in replay order, then
+ * compare in target first-seen order as in the dense union of both sets.
+ * Candidate-only tokens contribute zero overlap.
+ * @param {Row[]} left @param {Row[]} right
+ * @param {(r:Row)=>Map<string,number>|null} feature
+ * @param {string} key @param {string} label @param {number} weight @returns {Dimension} */
+function tokenDimension(left, right, feature, key, label, weight) {
+  /** @param {Row[]} rows */
+  function summarize(rows) {
+    /** @type {Map<string,number>} */
+    const mass = new Map();
+    let samples = 0;
+    for (const row of rows) {
+      const values = feature(row);
+      if (!values) continue;
+      let total = 0;
+      for (const value of values.values()) total += count(value);
+      if (!total) continue;
+      samples++;
+      for (const [token, value] of values) mass.set(token, (mass.get(token) || 0) + count(value) / total);
+    }
+    return { samples, mass };
+  }
+  const a = measure(left, key, () => summarize(left));
+  const b = summarize(right);
+  let score = 0;
+  if (a.samples && b.samples) {
+    for (const [token, mass] of a.mass) score += Math.min(mass / a.samples, (b.mass.get(token) || 0) / b.samples);
+  }
+  return { key, label, weight, targetSamples: a.samples, candidateSamples: b.samples,
+    score: a.samples && b.samples ? round(score) : null };
+}
 /** @param {Row[]} left @param {Row[]} right @param {boolean} bySlot @returns {Dimension} */
 function abilityDimension(left, right, bySlot) {
-  const keys = [...new Set([...left, ...right].flatMap((r) => [...abilities(r, bySlot).keys()]))];
-  return vectorDimension(left, right, (r) => { const values = abilities(r, bySlot); return normalize(keys.map((k) => values.get(k) || 0)); },
+  return tokenDimension(left, right, r => abilities(r, bySlot),
     bySlot ? "group_abilities" : "abilities", bySlot ? "Ability use after each group recall" : "Command ability mix", bySlot ? 0.10 : 0.08);
 }
 
@@ -296,7 +386,7 @@ function weightedScore(dimensions, targetCount, candidateCount) {
 function finishComponent(target, candidate, dimensions, stabilityFeature, eventThreshold) {
   const score = weightedScore(dimensions, target.length, candidate.length);
   if (score === null) return null;
-  const targetConsistency = consistency(target, stabilityFeature);
+  const targetConsistency = measure(target, "consistency", () => consistency(target, stabilityFeature));
   const candidateConsistency = consistency(candidate, stabilityFeature);
   const stability = Math.min(targetConsistency ?? 1, candidateConsistency ?? 1);
   const eventQuality = Math.min(
@@ -313,15 +403,16 @@ function finishComponent(target, candidate, dimensions, stabilityFeature, eventT
     highlights: dimensions.filter((d) => d.score !== null && d.score >= 0.85).slice(0, 4).map((d) => `Similar ${d.label.toLowerCase()}`) };
 }
 
-/** @param {Row[]} targetGames @param {Row[]} candidateGames @returns {Row|null} */
-function controlGroupComponent(targetGames, candidateGames) {
+/** @param {Row[]} targetGames @param {Row[]} candidateGames
+ * @param {ReturnType<typeof prepareBehavior>} [prepared] @returns {Row|null} */
+function controlGroupComponent(targetGames, candidateGames, prepared = observations) {
   [targetGames, candidateGames] = compatibleBehaviorGames(targetGames, candidateGames);
-  const a = observations(targetGames, "controlGroups"); const b = observations(candidateGames, "controlGroups");
+  const a = prepared(targetGames, "controlGroups"); const b = observations(candidateGames, "controlGroups");
   if (!a.length || !b.length) return null;
   // v1 used unbounded transitions and looser double-tap semantics. Prefer
   // compatible v2/v3 observations after excluding legacy steal transactions.
   const richRhythm = a.some((r) => r.version >= 2) && b.some((r) => r.version >= 2);
-  const rhythmA = a.filter((r) => richRhythm ? r.version >= 2 : r.version === 1);
+  const rhythmA = subset(a, richRhythm ? "rich" : "legacy", r => richRhythm ? r.version >= 2 : r.version === 1);
   const rhythmB = b.filter((r) => richRhythm ? r.version >= 2 : r.version === 1);
   const dimensions = [
     vectorDimension(a, b, (r) => slotVector(r, ["recall"]), "recall_slots", "Preferred recall slots", 0.14),
@@ -335,17 +426,17 @@ function controlGroupComponent(targetGames, candidateGames) {
   ];
   const result = finishComponent(a, b, dimensions, (r) => slotVector(r, ["set", "add", "recall", "stealSet", "stealAdd"]), 80);
   if (!result) return null;
-  const recall = (/** @type {Row[]} */ rows) => averageVector(rows.map((r) => slotVector(r, ["recall"])).filter((r) => r !== null));
+  const recall = (/** @type {Row[]} */ rows) => averageFeature(rows, r => slotVector(r, ["recall"]), "recall_slots").vector;
   const av = recall(a); const bv = recall(b);
   const top = (/** @type {number[]} */ values) => values.map((v, i) => ({ v, i })).filter((r) => r.v > 0).sort((x, y) => y.v - x.v).slice(0, 3).map((r) => r.i);
   const slotHabits = Array.from({ length: 10 }, (_, slot) => {
     const used = (/** @type {Row} */ r) => r.slots.some((/** @type {Row} */ s) =>
       s.slot === slot && count(s.set) + count(s.add) + count(s.recall) > 0);
     return {
-      slot, targetGames: a.filter(used).length, candidateGames: b.filter(used).length,
+      slot, targetGames: measure(a, "usage:" + slot, () => a.filter(used).length), candidateGames: b.filter(used).length,
       targetRecallShare: av.length ? round(av[slot]) : null,
       candidateRecallShare: bv.length ? round(bv[slot]) : null,
-      targetAbilities: primaryGroupAbilities(a, slot),
+      targetAbilities: measure(a, "abilities:" + slot, () => primaryGroupAbilities(a, slot)).slice(),
       candidateAbilities: primaryGroupAbilities(b, slot),
     };
   });
@@ -404,47 +495,48 @@ function membershipVector(row, shared) {
 }
 /** @param {Row[]} left @param {Row[]} right @param {boolean} shared @returns {Dimension} */
 function membershipDistribution(left, right, shared) {
-  const keys = [...new Set([...left, ...right].flatMap((r) => [...(membershipVector(r, shared)?.keys() || [])]))];
-  return vectorDimension(left, right, (r) => {
-    const values = membershipVector(r, shared);
-    return values ? normalize(keys.map((key) => values.get(key) || 0)) : null;
-  }, shared ? "shared_unit_groups" : "assigned_unit_groups", shared ? "Same units assigned to multiple groups" : "Unit and building types assigned to each group", shared ? 0.065 : 0.16);
+  return tokenDimension(left, right, r => membershipVector(r, shared),
+    shared ? "shared_unit_groups" : "assigned_unit_groups", shared ? "Same units assigned to multiple groups" : "Unit and building types assigned to each group", shared ? 0.065 : 0.16);
 }
 /** @param {Row} step @returns {string} */
 function setupToken(step) {
   return `${step.slot}:${step.action}:${(step.units || []).map((/** @type {Row} */ unit) => unit.name).sort().join(",")}`;
 }
-/** @param {Row[]} left @param {Row[]} right @returns {number} */
-function openingSimilarity(left, right) {
-  // Early setup is repeatable even when the rest of the build changes.
-  // A long midgame must not dilute the opening or force unrelated steps
-  // into alignment. Weight matched steps and the denominator identically.
-  const prepare = (/** @type {Row[]} */ steps) => steps.slice(0, 24).map((step) => ({
-    key: setupToken(step), at: step.atSec, weight: 1 / (1 + step.atSec / 40),
-  }));
-  const a = prepare(left); const b = prepare(right);
-  if (!a.length || !b.length) return 0;
-  let previous = Array(b.length + 1).fill(0);
+/** @param {Row[]} rows */
+function openingSteps(rows) {
+  return rows.filter(r => usableMembership(r) && r.openingSequence?.length > 0).slice(0, 4)
+    .map(r => /** @type {Row[]} */ (r.openingSequence).slice(0, 24).map(step => ({
+      key: setupToken(step), at: step.atSec, weight: 1 / (1 + step.atSec / 40),
+    })));
+}
+/** @param {ReturnType<typeof openingSteps>[number]} a @param {ReturnType<typeof openingSteps>[number]} b */
+function openingSimilarity(a, b) {
+  // Weighted sequence alignment using one reusable row. Preserve addition
+  // order for the denominator so even borderline timings round identically.
+  const scores = Array(b.length + 1).fill(0);
+  let total = 0;
   for (const step of a) {
-    const next = [0];
-    for (let j = 0; j < b.length; j += 1) {
+    total += step.weight;
+    let diagonal = 0;
+    for (let j = 0; j < b.length; j++) {
+      const prior = scores[j + 1];
       const match = step.key === b[j].key
         ? Math.min(step.weight, b[j].weight) * Math.exp(-Math.abs(step.at - b[j].at) / 5) : 0;
-      next.push(Math.max(previous[j + 1], next[j], previous[j] + match));
+      scores[j + 1] = Math.max(prior, scores[j], diagonal + match);
+      diagonal = prior;
     }
-    previous = next;
   }
-  return 2 * previous[b.length] / [...a, ...b].reduce((sum, step) => sum + step.weight, 0);
+  for (const step of b) total += step.weight;
+  return total ? 2 * scores[b.length] / total : 0;
 }
 /** @param {Row[]} left @param {Row[]} right @returns {Dimension[]} */
 function membershipDimensions(left, right) {
-  const a = left.filter(usableMembership); const b = right.filter(usableMembership);
-  const openingA = a.filter((r) => r.openingSequence?.length > 0).slice(0, 4);
-  const openingB = b.filter((r) => r.openingSequence?.length > 0).slice(0, 4);
+  const openingA = measure(left, "opening", () => openingSteps(left));
+  const openingB = openingSteps(right);
   return [membershipDistribution(left, right, false), membershipDistribution(left, right, true), {
     key: "opening_group_sequence", label: "Opening group setup order and timing", weight: 0.25,
     targetSamples: openingA.length, candidateSamples: openingB.length,
-    score: openingA.length && openingB.length ? round(mean(openingA.flatMap((x) => openingB.map((y) => openingSimilarity(x.openingSequence, y.openingSequence))))) : null,
+    score: openingA.length && openingB.length ? round(mean(openingA.flatMap((x) => openingB.map((y) => openingSimilarity(x, y))))) : null,
   }];
 }
 /** @param {Row[]} rows @returns {Map<string,{unitType:string,slots:number[],games:number,times:number[]}>} */
@@ -473,7 +565,7 @@ function summarizeMembership(rows) {
 }
 /** @param {Row[]} left @param {Row[]} right @returns {Row} */
 function membershipDetails(left, right) {
-  const a = summarizeMembership(left); const b = summarizeMembership(right);
+  const a = measure(left, "membership", () => summarizeMembership(left)); const b = summarizeMembership(right);
   const keys = [...new Set([...a.keys(), ...b.keys()])];
   const habits = keys.map((key) => {
     const av = a.get(key); const bv = b.get(key); const row = av || bv;
@@ -492,7 +584,7 @@ function membershipDetails(left, right) {
 }
 /** @param {Row[]} left @param {Row[]} right @returns {Dimension[]} */
 function cameraDimensions(left, right) {
-  const a = left.filter((r) => r.camera); const b = right.filter((r) => r.camera);
+  const a = subset(left, "camera", r => !!r.camera); const b = right.filter((r) => r.camera);
   const dimensions = [vectorDimension(a, b, (r) => {
     const values = Array(9).fill(0);
     for (const slot of r.camera.slots) values[slot.slot] += count(slot.saves);
@@ -545,7 +637,7 @@ function paceDimensions(a, b) {
   const common = sources.find((source) => has(a, source) && has(b, source));
   const source = common || sources.find((s) => has(a, s)) || sources.find((s) => has(b, s));
   const compatible = (/** @type {Row} */ r) => r.version === 3 && !!source && r.pace?.source === source;
-  const left = a.filter(compatible); const right = b.filter(compatible);
+  const left = subset(a, "pace:" + source, compatible); const right = b.filter(compatible);
   const measured = (/** @type {unknown} */ v) => typeof v === "number" && v >= 0 && v <= 5000 ? v : null;
   const sourceLabel = source === "events" ? "event estimate" : "SC2 replay";
   return [
@@ -581,7 +673,7 @@ function sequenceDimensions(a, b) {
 /** @param {Row[]} a @param {Row[]} b @returns {Dimension[]} */
 function targetingDimensions(a, b) {
   const rich = (/** @type {Row} */ r) => r.version === 3 && r.targeting;
-  const left = a.filter(rich); const right = b.filter(rich);
+  const left = subset(a, "targeting", rich); const right = b.filter(rich);
   const targets = (/** @type {Row} */ r) => r.targeting.point + r.targeting.unit;
   // A handful of rapid pairs or camera changes cannot characterize cadence.
   const rhythm = (/** @type {unknown} */ values) =>
@@ -625,10 +717,11 @@ function cameraDetails(left, right) {
   }
   return { targetSamples: a.length, candidateSamples: b.length, slots, returnAttribution: "position_only" };
 }
-/** @param {Row[]} targetGames @param {Row[]} candidateGames @returns {Row|null} */
-function actionComponent(targetGames, candidateGames) {
+/** @param {Row[]} targetGames @param {Row[]} candidateGames
+ * @param {ReturnType<typeof prepareBehavior>} [prepared] @returns {Row|null} */
+function actionComponent(targetGames, candidateGames, prepared = observations) {
   [targetGames, candidateGames] = compatibleBehaviorGames(targetGames, candidateGames);
-  const a = observations(targetGames, "actions"); const b = observations(candidateGames, "actions");
+  const a = prepared(targetGames, "actions"); const b = observations(candidateGames, "actions");
   if (!a.length || !b.length) return null;
   const dimensions = [
     vectorDimension(a, b, actionMix, "action_mix", "Commands, selection changes and camera events", 0.075),
@@ -655,5 +748,5 @@ function actionComponent(targetGames, candidateGames) {
   return result ? { ...result, cameraHabits: cameraDetails(a, b) } : null;
 }
 
-module.exports = { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera,
+module.exports = { prepareBehavior, controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera,
   hasIncompatibleLegacySteals };

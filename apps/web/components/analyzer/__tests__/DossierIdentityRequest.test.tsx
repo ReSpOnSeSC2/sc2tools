@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SWRConfig } from "swr";
@@ -16,12 +16,14 @@ const ready = (name: string) => Response.json({
   target: { pulseId: "target", name: "IlIlIl", race: "Protoss", games: 1, otherNames: [{ name, games: 2 }] },
   candidates: [], scope: { searchedGames: 0, searchedOpponents: 0 }, methodologyVersion: "behavior_match_v9",
 });
-const app = (mode: "pending" | "barcode" | null) => (
+const app = (mode: "pending" | "barcode" | null, panel?: ReactNode) => (
   <StrictMode>
     <SWRConfig value={{ provider: () => new Map() }}>
-      <DossierIdentityRequest key={scope.userId} pulseId="target" mode={mode}>
-        {mode === "barcode" ? <OpponentIdentityCandidates pulseId="target" enabled /> : <div>Loading profile</div>}
-      </DossierIdentityRequest>
+      <Suspense fallback={<div>Loading route</div>}>
+        <DossierIdentityRequest key={scope.userId} pulseId="target" mode={mode}>
+          {panel ?? (mode === "barcode" ? <OpponentIdentityCandidates pulseId="target" enabled /> : <div>Loading profile</div>)}
+        </DossierIdentityRequest>
+      </Suspense>
     </SWRConfig>
   </StrictMode>
 );
@@ -43,6 +45,38 @@ afterEach(() => {
 });
 
 describe("dossier identity request ownership", () => {
+  it("keeps the authenticated GET alive while lazy dossier panels suspend on first profile load", async () => {
+    let complete!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { complete = resolve; }));
+    const view = render(app("pending"));
+    await act(async () => {});
+    const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+    let reveal!: () => void;
+    let loaded = false;
+    const chunk = new Promise<void>(resolve => { reveal = () => { loaded = true; resolve(); }; });
+    function LazyPanel() {
+      if (!loaded) throw chunk;
+      return <OpponentIdentityCandidates pulseId="target" enabled />;
+    }
+    view.rerender(app("barcode", <LazyPanel />));
+    await act(async () => {});
+    expect(signal.aborted).toBe(false);
+    await act(async () => { reveal(); });
+    await act(async () => { complete(ready("EarlyRecord")); });
+    expect(await screen.findByText("EarlyRecord")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("still aborts a pending GET when its owner actually leaves", async () => {
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    const view = render(app("pending"));
+    await act(async () => {});
+    const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+    view.unmount();
+    await act(async () => {});
+    expect(signal.aborted).toBe(true);
+  });
+
   it("loads a direct comparison before the profile and reuses it beyond SWR's deduplication window", async () => {
     vi.useFakeTimers();
     fetchMock.mockResolvedValueOnce(ready("EarlyRecord")).mockResolvedValueOnce(ready("RefreshedRecord"));

@@ -734,10 +734,22 @@ cache leaves the replay library intact.
   authorized comparison while the dossier loads. The panel shares that
   request and checks the selected character and current revision before
   showing results. Named alias searches still require an explicit click.
+  Other dossier panels load independently. If the browser disconnects,
+  only an identical request from the same user for that character, mode
+  and result limit can rejoin pending work. This excludes live games.
+- Each search prepares the target's recent gameplay once. For comparisons
+  that already suppress replay examples, a process can also reuse up to
+  256 intermediate pair scores within a 4 MiB serialized data budget.
+  Reuse requires identical ordered scoring inputs from freshly selected
+  games. Names, context, eligibility and the final ranking are checked
+  again for each request.
 - For completed comparisons, inspect `opponent_fingerprint_timing` for
   server-side `totalMs` and individual stages. Some stages overlap.
   `community.screenMs` measures ranking and `community.sampleMs` includes
-  moderation and reading the latest eligible games. Browser startup,
+  moderation and reading the latest eligible games. When `reused` is 1,
+  the full-history screen was available from memory. Otherwise `compiled`
+  and `decoded` count prepared profiles and profiles read through the
+  full decoder, respectively. Browser startup,
   authentication middleware, transport and rendering are outside this timer.
 - Monitor `fingerprint_catalog_ready` for counts and duration and
   `fingerprint_catalog_deferred` or `fingerprint_restore_deferred` for

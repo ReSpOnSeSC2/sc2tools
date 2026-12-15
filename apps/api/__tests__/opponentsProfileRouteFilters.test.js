@@ -129,6 +129,57 @@ function candidateRoute(findCandidates, liveGameBroker) {
 }
 
 describe("GET /opponents/:pulseId/identity-candidates", () => {
+  test("a disconnected dossier can rejoin only its own unfinished comparison", async () => {
+    let release, disconnect, entered, closed;
+    const started = new Promise(resolve => { entered = resolve; });
+    const finished = new Promise(resolve => { release = resolve; });
+    const lost = new Promise(resolve => { closed = resolve; });
+    const payload = { status: "ready", candidates: [{ name: "Current" }] };
+    const match = jest.fn(async () => { entered(); await finished; return payload; });
+    const app = express();
+    app.use((req, res, next) => {
+      if (!disconnect) {
+        disconnect = () => res.destroy();
+        res.once("close", closed);
+      }
+      next();
+    });
+    app.use(layoutRoute(match));
+    const path = "/opponents/target/identity-candidates";
+    const get = (url, user = "owner") => request(app).get(url).set("x-test-user", user);
+    const original = get(path).then(() => false, () => true);
+    await started;
+    disconnect();
+    await lost;
+    expect(await original).toBe(true);
+    try {
+      await request(app).get(path).expect(401);
+      await get(path, "other").expect(503);
+      await get(path + "?limit=1").expect(503);
+      await get(path + "?aliases=1").expect(503);
+      await get("/opponents/other/identity-candidates").expect(503);
+      await get("/opponents/target/identity-layout?candidate=1").expect(503);
+      // Wait for the replacement to be admitted before settling the
+      // original computation. A second attached reader stays bounded.
+      let accepted;
+      const admitted = new Promise(resolve => { accepted = resolve; });
+      const retry = express();
+      retry.use((req, res, next) => { next(); setImmediate(accepted); });
+      retry.use(app);
+      const joined = request(retry).get(path).set("x-test-user", "owner").then(res => res);
+      await admitted;
+      await get(path).expect(503);
+      release();
+      const result = await joined;
+      expect(result.status).toBe(200);
+      expect(result.body).toEqual(payload);
+      expect(result.headers["cache-control"]).toBe("private, no-store");
+      expect(match).toHaveBeenCalledTimes(1);
+    } finally { release(); }
+    await get(path).expect(200);
+    expect(match).toHaveBeenCalledTimes(2);
+  });
+
   test("bounds concurrent replay comparisons across both routes and releases after settlement", async () => {
     let release, started;
     const entered = new Promise(resolve => { started = resolve; });

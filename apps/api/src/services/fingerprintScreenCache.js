@@ -160,6 +160,11 @@ class Writer {
   }
 }
 
+// The caller supplies one scratch profile per recent-game position.
+// Keep the integer views with those buffers for just that comparison.
+/** @type {WeakMap<Float32Array,Uint32Array>} */
+const bitViews = new WeakMap();
+
 class Reader {
   /** @param {Compiled} record */
   constructor({ data, dictionary }) {
@@ -177,15 +182,25 @@ class Reader {
     return value;
   }
 
+  /** @returns {number[]} */
   numbers() {
-    const n = this.word(), values = [];
-    for (let i = 0; i < n; i++) values.push(this.number());
+    const n = this.word();
+    // Finalized assignment times and rates are single medians. A push
+    // into [] allocates spare capacity for each of these tiny arrays.
+    if (!n) return [];
+    if (n === 1) return [this.number()];
+    const values = new Array(n);
+    for (let i = 0; i < n; i++) values[i] = this.number();
     return values;
   }
 
   /** @template {Float32Array|Uint32Array} T @param {T} array @returns {T} */
   channel(array) {
-    const bits = new Uint32Array(array.buffer, array.byteOffset, array.length);
+    let bits = array instanceof Uint32Array ? array : bitViews.get(array);
+    if (!bits) {
+      bits = new Uint32Array(array.buffer, array.byteOffset, array.length);
+      bitViews.set(/** @type {Float32Array} */ (array), bits);
+    }
     bits.fill(0);
     for (let i = 0; i < bits.length; i += 32) {
       let mask = this.word();
@@ -204,15 +219,17 @@ class Reader {
       const name = this.text(), slots = new Map();
       for (let j = this.word(); j; j--) {
         const slot = this.word(), games = this.word(), timed = this.word();
-        slots.set(slot, { games, times: this.numbers(), ...(timed && { timed: timed - 1 }) });
+        const times = this.numbers();
+        slots.set(slot, timed ? { games, times, timed: timed - 1 } : { games, times });
       }
       layout.set(name, slots);
     }
     return layout;
   }
 
-  histogram() {
-    const map = new Map();
+  /** @param {Map<string,number>} [map] */
+  histogram(map = new Map()) {
+    if (map.size) map.clear();
     for (let i = this.word(); i; i--) map.set(this.text(), this.number());
     return map;
   }
@@ -230,14 +247,19 @@ class Reader {
       const key = this.text(), end = this.word();
       if (!query.routines.records.has(key)) { this.offset = end; continue; }
       const games = this.word(), times = this.numbers(), size = this.word();
-      const together = size ? Array.from(this.data.subarray(this.offset, end)) : undefined;
-      records.set(key, { games, times, ...(together && { together }) });
+      if (size) {
+        const together = new Array(size - 1);
+        for (let i = 0; i < together.length; i++) together[i] = this.word();
+        records.set(key, { games, times, together });
+      } else records.set(key, { games, times });
       this.offset = end;
     }
     return { layout, assignmentTiming: { measured, patterns }, routines: { samples, records } };
   }
 
-  /** @param {Profile["layout"]} layout @param {Profile} [scratch] @returns {Profile} */
+  /** Scratch maps and channels belong to one synchronous scoring pass.
+   * A caller keeping a profile across rows must omit scratch.
+   * @param {Profile["layout"]} layout @param {Profile} [scratch] @returns {Profile} */
   profile(layout, scratch) {
     const games = this.word(), measured = this.word();
     const vector = this.channel(scratch?.vector || new Float32Array(shape.vector.length));
@@ -247,8 +269,8 @@ class Reader {
     rates.clear();
     for (let n = this.word(); n; n--) rates.set(this.text(), this.numbers());
     return { layout, games, measured, vector, counts, rhythm, rates,
-      first: this.histogram(), setup: this.histogram(), order: this.histogram(),
-      saves: this.histogram(), swaps: this.histogram() };
+      first: this.histogram(scratch?.first), setup: this.histogram(scratch?.setup), order: this.histogram(scratch?.order),
+      saves: this.histogram(scratch?.saves), swaps: this.histogram(scratch?.swaps) };
   }
 
   /** @param {Survey} survey @param {Profile[]} [scratch] */

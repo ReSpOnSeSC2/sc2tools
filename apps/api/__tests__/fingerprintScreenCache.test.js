@@ -129,6 +129,25 @@ test("all ranks, cutoffs and the unique assignment timing match the full decoder
   expect(warm).toStrictEqual(baseline);
 });
 
+test("reusing scratch maps and channel buffers does not carry a previous player's evidence into a sparse profile", async () => {
+  const cache = new FingerprintScreenCache();
+  const dense = entry(1, 3, { recent: true });
+  const fp = newFingerprint();
+  fp.games = 1;
+  fp.vector[2] = -0;
+  fp.setup.set("Probe", 0.25);
+  const sparse = new PackedProfile({ pulseId: "1-S2-1-2", fingerprint: fp, vector: fp.vector, games: 1,
+    named: true, recent: [], revision: "1/0/3/0" });
+  const scratch = Array.from({ length: 4 }, newFingerprint);
+  await cache.warm([dense, sparse], active);
+  for (const row of [dense, sparse, dense]) {
+    const reader = requireReader(cache, row);
+    const result = reader.read(reader.survey(sample(3)), scratch);
+    expect(scoringFields(result.fingerprint)).toStrictEqual(scoringFields(row.fingerprint));
+    expect(result.recent.map(scoringFields)).toStrictEqual(row.recent.map(scoringFields));
+  }
+});
+
 test("a tiny memory budget falls back to the full decoder without excluding a candidate", async () => {
   const service = community();
   const rows = [entry(1, 3), entry(2, 4, { recent: true })];

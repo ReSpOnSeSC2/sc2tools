@@ -150,6 +150,9 @@ const server = http.createServer((req, res) => {
     if (suffix === '/pulse-races') return json(res, { resolved: true, races: ['Z', 'P', 'T', 'R'].map((race, i) => ({ race, mmr: 6280 - i * 100, games: 1234 - i * 100, league: i < 2 ? 'Grandmaster' : 'Master', region: 'KR' })), topRace: 'Z', topMmr: 6280 });
     if (suffix === '/pulse-intel') return json(res, { intel: intel(id) });
     if (suffix === '/analysis') return json(res, analysis);
+    // Keep the first authenticated request pending across the profile
+    // transition, including the lazy panels' initial Suspense fallback.
+    if (suffix === '/identity-candidates' && id === 'mobile-long') return setTimeout(() => json(res, identity(id)), 850);
     if (suffix === '/identity-candidates') return json(res, identity(id));
     if (suffix === '/identity-submissions') return json(res, { isAdmin: false, eligible: true, source: { key: `pulse:${id}`, pulseId: id, displayName: nameFor(id), race: 'Z', region: 'KR' }, confirmed: null, submission: null, replayCount: 14 });
     if (suffix === '/diagnostics') return json(res, { pulseId: id, pulseCharacterId: '123456', toonHandle: '1-S2-1-123456', displayNameSample: nameFor(id), region: 'KR', mmr: 6280, mmrFetchedAt: games[0].date, pulseResolveAttemptedAt: games[0].date, leagueId: 6, gameCount: 14, inReplayMmrCount: 14, pulseIdStatus: 'resolved', mmrStatus: 'present', findings: [] });
@@ -184,6 +187,9 @@ async function geometry(page) {
       const direct = mode === 'long', profilePath = `/v1/opponents/${id}`;
       let profileReturned = false;
       record.comparisonRequests = [];
+      page.on('requestfailed', request => {
+        if (new URL(request.url()).pathname === profilePath + '/identity-candidates') errors.push('Identity request failed: ' + request.failure()?.errorText);
+      });
       page.on('response', response => { if (new URL(response.url()).pathname === profilePath) profileReturned = true; });
       page.on('request', request => {
         if (new URL(request.url()).pathname === profilePath + '/identity-candidates') record.comparisonRequests.push({ profileReturned });

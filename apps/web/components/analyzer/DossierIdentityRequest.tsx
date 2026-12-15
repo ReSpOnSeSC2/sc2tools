@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import type { OpponentIdentityCandidatesResponse } from "./OpponentIdentityCandidates.types";
+import { DossierSkeleton } from "./OpponentDossierStates";
 
 type Mode = "barcode" | "aliases" | null;
 
@@ -67,5 +68,12 @@ export function DossierIdentityRequest({ pulseId, mode, selectedBarcode = false,
     // Ordinary visits load this chunk lazily through next/dynamic.
     if (active && mode === "pending") void import("./OpponentIdentityCandidates").catch(() => {});
   }, [active, mode]);
-  return <IdentityRequestContext.Provider value={request}>{children}</IdentityRequestContext.Provider>;
+  // A route-level fallback would hide the authenticated request owner.
+  // React runs layout cleanups when hiding it, aborting the in-flight GET
+  // even if only a lazy panel is waiting for its first chunk.
+  return (
+    <IdentityRequestContext.Provider value={request}>
+      <Suspense fallback={<DossierSkeleton />}>{children}</Suspense>
+    </IdentityRequestContext.Provider>
+  );
 }

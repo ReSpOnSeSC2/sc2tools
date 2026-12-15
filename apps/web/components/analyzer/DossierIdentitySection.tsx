@@ -3,11 +3,15 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui";
 import type { OpponentRetryPulseResp } from "./OpponentDiagnosticsPanel";
-const Submission = dynamic(() => import("./OpponentIdentitySubmission").then(module => module.OpponentIdentitySubmission));
+const Submission = dynamic(() => import("./OpponentIdentitySubmission").then(module => module.OpponentIdentitySubmission), {
+  loading: () => <div role="status" className="text-caption text-text-muted">Loading identity controls…</div>,
+});
 const Candidates = dynamic(() => import("./OpponentIdentityCandidates").then(module => module.OpponentIdentityCandidates), {
   loading: () => <div role="status" className="min-h-[70vh] p-4 text-caption text-text-muted">Loading fingerprint…</div>,
 });
-const Diagnostics = dynamic(() => import("./OpponentDiagnosticsPanel").then(module => module.OpponentDiagnosticsPanel));
+const Diagnostics = dynamic(() => import("./OpponentDiagnosticsPanel").then(module => module.OpponentDiagnosticsPanel), {
+  loading: () => <div role="status" className="text-caption text-text-muted">Loading diagnostics…</div>,
+});
 
 export function DossierIdentitySection({ pulseId, open, onOpenChange, diagnosticsOpen, submission, candidates, aliases, race, onChanged, onRetried }: {
   pulseId: string; open: boolean; onOpenChange: (open: boolean) => void; diagnosticsOpen: boolean; submission: boolean; candidates: boolean; race?: string;
