@@ -48,6 +48,25 @@ test("accepts old archives and bounded optional timing without exposing it throu
     .toEqual(compareChanges({ target: [plain], candidate: [] }));
 });
 
+test("only nonempty archives retain the four recognized hotkey preset categories", () => {
+  const plain = trace(step(3, 1, "set", "Nexus"));
+  expect(validGroupLayout(plain, 512)).toBe(true);
+  expect(layoutEvidence(plain, true)).toEqual(plain);
+  for (const hotkeyPreset of ["custom", "default", "gridLeft", "usDefault"]) {
+    const enriched = { ...plain, hotkeyPreset };
+    expect(validGroupLayout(enriched, 512)).toBe(true);
+    expect(layoutEvidence({ ...enriched, hotkey_profile: "private" }, true)).toEqual(enriched);
+    expect(layoutEvidence(enriched)).toEqual(plain);
+    expect(layoutEvidence({ ...enriched, changes: [] }, true)).not.toHaveProperty("hotkeyPreset");
+  }
+  for (const hotkeyPreset of [null, undefined, {}, [], 0, false, "CUSTOM", " custom", "<custom>",
+    "0_Default", "2_GridLeftSide", "5_enUSDefault", "private", "grid", "__proto__"]) {
+    const malformed = { ...plain, hotkeyPreset };
+    expect(validGroupLayout(malformed, 512)).toBe(false);
+    expect(layoutEvidence(malformed, true)).toEqual(plain);
+  }
+});
+
 test("stores exact shared groups only for archives and copies no identifiers", () => {
   const plain = trace(step(3, 1, "set", "Nexus"), step(5, 2, "set", "Nexus"), step(0, 3, "set", "Nexus"));
   const sharedGroups = [

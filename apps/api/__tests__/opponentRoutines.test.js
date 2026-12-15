@@ -1,7 +1,7 @@
 "use strict";
 
 const { newRoutines, recordRoutines, finishRoutines, identifyRoutines, routineReport,
-  routineMatch, preferRoutine } = require("../src/services/opponentRoutines");
+  routineMatch, preferRoutine, routineBonus } = require("../src/services/opponentRoutines");
 const { assessCandidates } = require("../src/services/opponentIdentityMatcher");
 
 /** @param {number} slot @param {number} atSec @param {...string} types */
@@ -73,6 +73,33 @@ const full = game([...start, ...pair]);
 const barcode = profile(full);
 const reference = profile(full, full);
 const pool = Array.from({ length: 100 }, () => profile(game()));
+
+test("rarity and timing improve the routine score across all candidates, without counting overlapping prefixes twice", () => {
+  const reference = profile(game(), game());
+  const uncommon = identifyRoutines(reference, [reference, ...pool.map(() => profile(game([...start].reverse(), [])))]);
+  const common = identifyRoutines(reference, pool);
+  const paired = uncommon.filter(r => r.kind === "paired");
+  const nested = uncommon.filter(r => r.kind === "paired" || r.kind === "opening");
+  const later = profile(game(start.map(r => ({ ...r, atSec: r.atSec + 20 }))));
+  const exact = routineBonus(reference, reference, paired);
+  expect(exact).toBeGreaterThan(0);
+  expect(exact).toBeLessThanOrEqual(0.02);
+  expect(routineBonus(reference, reference, nested)).toBeCloseTo(exact);
+  expect(routineBonus(reference, later, paired)).toBeLessThan(exact);
+  expect(routineBonus(reference, reference, common)).toBeLessThan(exact);
+  expect(routineBonus(reference, reference, uncommon)).toBeGreaterThan(exact);
+  expect(routineBonus(reference, reference, uncommon)).toBeLessThanOrEqual(0.06);
+  expect(routineBonus(reference, profile(game([], [])), uncommon)).toBe(0);
+  expect(routineBonus(barcode, barcode, uncommon)).toBeLessThanOrEqual(0.02);
+});
+
+test("a routine bonus cannot on its own create enough separation for a live lead", () => {
+  const rows = [0.87, 0.81].map((rankScore, i) => ({
+    rankScore, patternMatch: 0.92, recentRank: i ? 0.7 : 0.88, routineBonus: i ? 0 : 0.05,
+    confidence: "high", caveats: [], sample: {}, evidence: {},
+  }));
+  expect(assessCandidates(rows, false)).toMatchObject({ status: "ambiguous" });
+});
 
 test("a distinctive opening and two changes can resolve a shortlist, never issue a live lead", () => {
   const selected = identifyRoutines(barcode, [reference, ...pool]);

@@ -26,6 +26,9 @@ corresponding GitHub Release.
 - Barcode routines show which assignments, camera saves and group changes
   happened together, and how many same-race profiles share them. Existing
   backups can verify one unit in several groups simultaneously.
+- Rare, recurring setups now contribute to the full ranking before the
+  shortlist is selected. The comparison shows the hotkey preset category
+  when recorded. A custom preset does not reveal individual key bindings.
 - Scouting leads require agreement between full-history and recent
   gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
   found 32 first-place matches in 42 known barcodes. Results remain tentative.

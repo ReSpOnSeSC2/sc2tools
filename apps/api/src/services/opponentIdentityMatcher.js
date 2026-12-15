@@ -288,6 +288,12 @@ class OpponentIdentityMatcherService {
         score.recentRank = score.rankScore;
         if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
+        const bonus = raceSearch.bonuses.get(ranked[0]);
+        if (bonus && bonus > 0) score.routineBonus = round6(bonus);
+        const presets = { target: raceSearch.query.presets, candidate: profile.presets };
+        if (Object.values(presets.target).some(Boolean) || Object.values(presets.candidate).some(Boolean)) {
+          score.evidence.hotkeyProfiles = presets;
+        }
         if (raceSearch.histories.has(ranked[0]) && routineMatch(profile, raceSearch.routines)) {
           score.routineMatch = true;
         }
@@ -1414,13 +1420,18 @@ function assessCandidates(candidates, truncated) {
   if (candidates[0]?.recentRank != null) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;
+    // A shared routine can reorder the search, never manufacture a lead
+    // by itself. Check separation again with all routine bonuses removed.
+    const baseline = best.rankScore - (best.routineBonus || 0);
+    const contested = best.routineBonus > 0 && candidates.slice(1).some(row =>
+      round6(baseline - (row.rankScore - (row.routineBonus || 0))) < (best.confidence === "low" ? 0.07 : 0.05));
     // Full-history similarity determines rank. A lead additionally needs
     // independent agreement from the recent-game evidence checks.
     /** @type {LooseRecord[]} */
     const recent = candidates.map(row => ({ ...row, rankScore: row.recentRank, recentRank: undefined,
       caveats: [...row.caveats], original: row })).sort(candidateSort);
     const check = assessCandidates(recent, truncated);
-    const uncertain = (gap !== null && gap < (best.confidence === "low" ? 0.07 : 0.05))
+    const uncertain = contested || (gap !== null && gap < (best.confidence === "low" ? 0.07 : 0.05))
       || recent[0].original !== best;
     for (const row of recent) {
       row.original.caveats = row.caveats;

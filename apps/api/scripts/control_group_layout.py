@@ -7,6 +7,7 @@ layout could not be verified or there were no observable assignment changes.
 
 from __future__ import annotations
 
+import copy
 import io
 import json
 import os
@@ -39,6 +40,70 @@ OPENING_LAST_FRAME = 1344
 CAMERA_PAIR_BINS = 36
 _GROUP_CODES = {"recall": 0, "set": 10, "add": 20, "stealSet": 30, "stealAdd": 40}
 _RACES = {"t": "terran", "p": "protoss", "z": "zerg"}
+_HOTKEY_PRESETS = {
+    "<custom>": "custom", "0_Default": "default",
+    "2_GridLeftSide": "gridLeft", "5_enUSDefault": "usDefault",
+}
+
+
+class _StartupComplete(Exception):
+    """Stop the private game-event reader after frame zero."""
+
+
+def _hotkey_presets(replay: Any) -> dict[int, str]:
+    """Resolve the recorded preset category by player ID. Bindings are not in this event."""
+    try:
+        players = list(replay.players)
+        participants = players + list(getattr(replay, "observers", ()))
+        users = {}
+        for player in players:
+            uid, pid = getattr(player, "uid", None), getattr(player, "pid", None)
+            if (type(uid) is int and 0 <= uid <= 15 and type(pid) is int and 1 <= pid <= 16
+                    and sum(getattr(person, "uid", None) == uid for person in participants) == 1
+                    and sum(getattr(person, "pid", None) == pid for person in players) == 1):
+                users[uid] = pid
+        if not users:
+            return {}
+
+        # sc2reader drops hotkey_profile when constructing UserOptionsEvent.
+        # Use the replay's versioned parsers without changing its shared reader.
+        reader = copy.copy(replay._get_reader("replay.game.events"))
+        observed: dict[int, str | None] = {}
+        count = 0
+
+        def startup(frame: int, uid: int, data: Any) -> None:
+            nonlocal count
+            count += 1
+            if type(frame) is not int or frame < 0 or count > 64:
+                raise ValueError("Invalid replay startup")
+            if frame > 0:
+                raise _StartupComplete()
+
+        def options(frame: int, uid: int, data: Any) -> None:
+            startup(frame, uid, data)
+            if type(uid) is not int or uid not in users:
+                return
+            value = data.get("hotkey_profile") if isinstance(data, dict) else None
+            preset = _HOTKEY_PRESETS.get(value) if isinstance(value, str) else None
+            # A later valid record cannot repair an ambiguous startup.
+            observed[uid] = preset if observed.get(uid, preset) == preset else None
+
+        reader.EVENT_DISPATCH = {
+            code: (options if getattr(parser, "__name__", "") == "user_options_event" else startup, parser)
+            for code, (_, parser) in reader.EVENT_DISPATCH.items()
+        }
+        if not any(factory is options for factory, _ in reader.EVENT_DISPATCH.values()):
+            return {}
+        context = copy.copy(replay)
+        context.opt = {**replay.opt, "debug": False}
+        try:
+            reader(replay.archive.read_file("replay.game.events"), context)
+        except _StartupComplete:
+            pass
+        return {users[uid]: preset for uid, preset in observed.items() if preset is not None}
+    except Exception:
+        # This optional metadata must never discard an otherwise usable layout.
+        return {}
 
 
 def _opening_code(event: Any) -> int | None:
@@ -180,7 +245,8 @@ class _Layout(_Membership):
                     self._observe(other, "unknown", sec, frame)
 
 
-def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | None:
+def extract_layout(replay: Any, pid: int, *, archive: bool = False,
+                   presets: dict[int, str] | None = None) -> dict | None:
     """Use the complete replay clock. Only a changed assignment creates a row."""
     fps, seconds = _clock(replay, replay.length.seconds, whole_game=True)
     tracker = _Layout(replay, archive)
@@ -209,6 +275,9 @@ def extract_layout(replay: Any, pid: int, *, archive: bool = False) -> dict | No
         return None
     result = {"activeSeconds": seconds, "truncated": tracker.truncated, "changes": tracker.changes}
     if archive and tracker.changes:
+        preset = (presets if presets is not None else _hotkey_presets(replay)).get(pid)
+        if type(pid) is int and preset in _HOTKEY_PRESETS.values():
+            result["hotkeyPreset"] = preset
         result["sharedGroups"] = [
             {"type": name, "slots": [slot for slot in range(10) if mask & (1 << slot)], "atSec": at}
             for (name, mask), at in tracker.shared_groups.items()
@@ -254,7 +323,8 @@ def decode_archive(data: bytes, *args: str) -> list | None:
     if not verified:
         return None
     replay, pids = verified
-    return [extract_layout(replay, pid, archive=True) for pid in pids]
+    presets = _hotkey_presets(replay)
+    return [extract_layout(replay, pid, archive=True, presets=presets) for pid in pids]
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 /** @typedef {Record<string, any>} Row */
 const OPERATIONS = new Set(["set", "add", "stealSet", "stealAdd", "clear", "removed", "unknown"]);
+const HOTKEY_PRESETS = new Set(["custom", "default", "gridLeft", "usDefault"]);
 
 /** The first minute is measured in normalized 22.4 Hz frames. Camera
  * bookmark saves have their own signature and cannot enter this stream.
@@ -58,6 +59,7 @@ function validGroupLayout(layout, limit = 96) {
   if (!Number.isInteger(layout?.activeSeconds) || layout.activeSeconds < 1 || layout.activeSeconds > 86400
       || typeof layout.truncated !== "boolean" || !Array.isArray(layout.changes)
       || !layout.changes.length || layout.changes.length > (limit === 512 ? 512 : 96)
+      || (Object.hasOwn(layout, "hotkeyPreset") && !HOTKEY_PRESETS.has(layout.hotkeyPreset))
       || (Object.hasOwn(layout, "sharedGroups") && !validSharedGroups(layout.sharedGroups, layout.activeSeconds))
       || (Object.hasOwn(layout, "opening") && !validOpening(layout.opening))
       || (Object.hasOwn(layout, "cameraPairs") && !validCameraPairs(layout.cameraPairs))) return false;
@@ -74,8 +76,8 @@ function validGroupLayout(layout, limit = 96) {
   return true;
 }
 
-/** Copy only validated gameplay fields. Only archive and offline audit
- * records retain shared groups and timing. Empty completion markers never do.
+/** Copy only validated gameplay fields. Only archive and offline audit records
+ * retain the preset, shared groups and timing. Empty completion markers never do.
  * @param {Row} layout @param {boolean} [archive] */
 function layoutEvidence(layout, archive = false) {
   const full = archive && layout.changes.length > 0;
@@ -83,6 +85,8 @@ function layoutEvidence(layout, archive = false) {
     activeSeconds: layout.activeSeconds, truncated: layout.truncated,
     changes: layout.changes.map((/** @type {Row} */ row) =>
       ({ atSec: row.atSec, slot: row.slot, action: row.action, types: [...row.types] })),
+    ...(full && Object.hasOwn(layout, "hotkeyPreset") && HOTKEY_PRESETS.has(layout.hotkeyPreset)
+      ? { hotkeyPreset: layout.hotkeyPreset } : {}),
     ...(full && Object.hasOwn(layout, "sharedGroups") ? {
       sharedGroups: layout.sharedGroups.map((/** @type {Row} */ group) =>
         ({ type: group.type, slots: [...group.slots], atSec: group.atSec })),

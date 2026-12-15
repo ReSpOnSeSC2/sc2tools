@@ -20,6 +20,7 @@ const typed = () => /** @type {Histogram} */ (new Map());
 function newFingerprint() {
   return {
     ...newOpening(), routines: newRoutines(),
+    presets: { custom: 0, default: 0, gridLeft: 0, usDefault: 0 },
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
     setup: typed(), order: typed(), swaps: typed(), saves: typed(), first: typed(),
@@ -106,6 +107,11 @@ function recordFingerprint(p, signature, vector, timeline = null) {
   p.games++;
   recordOpening(p, p.games, timeline);
   recordRoutines(p.routines, signature, timeline);
+  /** @type {unknown} */
+  const preset = timeline?.hotkeyPreset;
+  if (preset === "custom" || preset === "default" || preset === "gridLeft" || preset === "usDefault") {
+    p.presets[preset]++;
+  }
   recordRhythm(p.rhythm, signature);
   let offset = 0;
   for (let i = 0; i < BLOCKS.length; i++) {

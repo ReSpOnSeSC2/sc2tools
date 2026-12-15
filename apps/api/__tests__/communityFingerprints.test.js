@@ -361,7 +361,9 @@ test("a verified late reassignment affects the full search across perspectives, 
     ],
   });
   history[0].opponent.fullGroupLayout = timeline(history[0], TARGET);
+  history[0].opponent.fullGroupLayout.hotkeyPreset = "custom";
   hit.myFullGroupLayout = timeline(hit, CANDIDATE);
+  hit.myFullGroupLayout.hotkeyPreset = "gridLeft";
   stale.opponent.fullGroupLayout = timeline(stale, CANDIDATE); // wrong perspective
   await db.games.insertMany([...history, hit, stale]);
   const result = await search();
@@ -369,6 +371,11 @@ test("a verified late reassignment affects the full search across perspectives, 
   const layout = result.candidates[0].evidence.controlGroups.layoutHabits;
   expect(result.candidates[0].pulseId).toEqual(CANDIDATE);
   expect(layout).toMatchObject({ targetSamples: 30, candidateTimelineGames: 1 });
+  expect(result.candidates[0].routineBonus).toBeGreaterThan(0);
+  expect(result.candidates[0].evidence.hotkeyProfiles).toEqual({
+    target: { custom: 1, default: 0, usDefault: 0, gridLeft: 0 },
+    candidate: { custom: 0, default: 0, usDefault: 0, gridLeft: 1 },
+  });
   expect(layout.routines).toContainEqual(expect.objectContaining({
     kind: "switch", steps: [{ type: "Probe", slot: 7 }, { type: "Zealot", slot: 7 }],
     target: { games: 1, samples: 1, atSec: 745 }, candidate: { games: 1, samples: 1, atSec: 745 },

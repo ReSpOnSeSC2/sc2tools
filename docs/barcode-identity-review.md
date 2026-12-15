@@ -102,6 +102,18 @@ It considers up to four distinct opening assignments, the first four camera
 bookmark slots saved and the first twelve distinct group changes per game.
 It skips changes across unknown membership, clears or automatic removals.
 
+Every eligible candidate can earn up to six points on the 100-point
+full-history scale before shortlisting. A routine's strength combines
+the geometric mean of its two game shares (with one extra game in each
+denominator), its rarity among measured profiles, and the agreement of
+its median times. Timing contributes up to one quarter of that strength.
+The strongest routine alone adds at most two points. Further credit
+requires a pair of routines from different measurements, with at least
+one repeated in two games on either side. A group-and-camera observation
+cannot earn pair credit again for the same opening or camera prefix.
+Short opening comparisons skip this adjustment. A lead still needs a
+clear winner when the routine points are removed.
+
 One narrow rule can reorder the five highest-ranked profiles. After the
 same two single-type opening assignments, two distinct group changes must
 each be unique to the same profile among at least 100 measured references
@@ -111,7 +123,7 @@ games. The rule allows a switch and reversal as one routine. If two profiles
 qualify, neither gets priority. A promoted candidate retains the original
 score, is marked **Ranked first by routine** and blocks a live lead.
 
-The full-history ranking gives 60% weight to measured habits and 40% to
+The base full-history score gives 60% weight to measured habits and 40% to
 a learned comparison of input distributions. It checks unit and building
 assignments by slot, first assignment times, opening sequences, later
 changes, camera bookmarks, group use and action timing. A rare assignment
@@ -184,6 +196,16 @@ share** is the median of per-game queued commands divided by all commands
 including repeats, excluding retargets and skipping games with no commands.
 
 ## What replay data can establish
+
+The comparison shows **Custom**, **Default**, **Grid (left side)** or
+**US default** where the replay's startup options provide that category.
+The category is shown separately and does not contribute points. Of 27,735
+recognized player preset records in this test, 26,924 said only
+`<custom>`. The protocol distinguishes command events, camera saves and
+control group operations from optional trigger events. Only 12 of the
+13,873 test files contained any key-pressed triggers, all from 2018–2019.
+None contained a separate bindings file. This check does not establish
+how a particular client renders its replay interface or handles Take Command.
 
 SC2 replay events expose logical game commands and group numbers. They do not
 record the opponent's physical key presses, key bindings, keyboard layout, or
@@ -274,9 +296,10 @@ needed, including trials with the true player missing from the pool.
 In a separate test, we hid the names of 75 other players' readable
 characters. We excluded all 42 observed-barcode players from the query
 set and required a readable reference on a different account. Among
-3,436 character/race profiles, the correct player ranked first 59 times
-and in the top five 68 times, down from 69 before the short-opening
-adjustment. All 10 issued leads were correct when
+3,436 character/race profiles, the correct player ranked first 61 times
+and in the top five 68 times. The routine points improved first-place
+matches from 59 to 61 on this exploratory test and had no effect on
+the 42 observed barcode rankings. All 10 issued leads were correct when
 the player was present. Two of 75 searches issued a lead after the
 player was removed. This test measures masked names and cannot establish
 the success rate on real barcodes.

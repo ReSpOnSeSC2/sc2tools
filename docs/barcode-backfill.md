@@ -34,6 +34,13 @@ perspectives with `routineVersion: 1`, including verified empty results.
 An older perspective can be upgraded on the next pass within the same
 lease, daily budget and delay. No additional replay file is created.
 
+The archive reader checks startup options once for both players and
+matches unique replay user IDs to player IDs. For nonempty layouts it
+can store one of four normalized hotkey preset categories. An unknown
+value, conflicting record, ambiguous player or unreadable startup
+leaves the category missing. Raw strings and physical keys are never
+stored. Older timelines without this field can still be compared.
+
 Each game can have a single `opponent.fullGroupLayout` and `myFullGroupLayout`. Each holds version 1, the replay digest, a character-and-race digest, observed duration, truncation flag and timed changes. The worker stores up to 512 changes and 128 KiB per perspective, retaining the earliest events when a limit is reached. It stores no player names, unit IDs, file paths or additional replay copies. A verified empty timeline prevents repeat decoding and provides no comparison evidence. A changed digest, character or race invalidates the old perspective.
 
 The separate historical-name lookup reads indexed, eligible observations of the exact character across races. Opponent names can come from older records. Uploader names require a record covered by the existing player signature index. Conflicting names, a moderator removal, an unavailable index or more than 1,024 candidate rows in either position suppress the result. Historical names describe that game account. A name alone cannot establish who was playing.

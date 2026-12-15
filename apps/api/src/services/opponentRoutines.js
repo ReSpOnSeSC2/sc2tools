@@ -259,6 +259,41 @@ function routineMatch(profile, selected) {
   return !!selected[0]?.paired && repeated(profile, selected[0].key, selected[1].key, 2);
 }
 
+// A combined routine already includes its components. For example, a
+// group prefix with camera saves cannot corroborate the same saves again.
+/** @type {Record<string,number>} */
+const CHANNELS = { opening: 1, camera: 2, paired: 3, shared: 4, switch: 8, change: 9 };
+
+/** Compare the barcode's selected habits with every eligible character.
+ * A single matching pattern contributes at most two points. A second
+ * channel can help only when at least one pattern has been repeated.
+ * @param {Profile} a @param {Profile} b
+ * @param {ReturnType<typeof identifyRoutines>} selected */
+function routineBonus(a, b, selected) {
+  let peak = 0, pair = 0;
+  const matches = [];
+  for (const { key, kind, profiles, compared } of selected) {
+    const left = a.routines.records.get(key), right = b.routines.records.get(key);
+    if (!left || !right || !profiles || !compared) continue;
+    const x = a.routines.samples.get(kind), y = b.routines.samples.get(kind);
+    if (!x || !y) continue;
+    const frequency = Math.sqrt((left.games * right.games) / ((x + 1) * (y + 1)));
+    const rarity = Math.min(1, Math.log((compared + 4) / (profiles + 2)) / 4);
+    const [t] = left.times, [u] = right.times;
+    const timing = t == null || u == null ? 1 : Math.exp(-Math.abs(t - u) / (2 + 0.2 * Math.min(t, u)));
+    const strength = frequency * rarity * (0.75 + 0.25 * timing);
+    const recurring = left.games >= 2 || right.games >= 2;
+    const mask = CHANNELS[kind];
+    peak = Math.max(peak, strength);
+    for (const prior of matches) {
+      if ((prior.mask & mask) || !(prior.recurring || recurring)) continue;
+      pair = Math.max(pair, Math.sqrt(prior.strength * strength));
+    }
+    matches.push({ mask, recurring, strength });
+  }
+  return 0.06 * Math.min(1, peak / 3 + pair);
+}
+
 /** Preserve the actual similarity scores. This only orders the five closest
  * matches and any disagreement blocks a live recommendation.
  * @param {Row[]} scores */
@@ -282,5 +317,5 @@ function routineReport(a, b, selected) {
   });
 }
 
-module.exports = { newRoutines, recordRoutines, finishRoutines, identifyRoutines, routineReport,
+module.exports = { newRoutines, recordRoutines, finishRoutines, identifyRoutines, routineReport, routineBonus,
   routineMatch, preferRoutine };

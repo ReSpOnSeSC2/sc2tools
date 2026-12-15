@@ -83,6 +83,8 @@ def test_one_archive_read_validates_both_positions_and_no_identifiers():
     assert result[0]["opening"][:6] == [[4, 63], [5, 58], [5, 61], [7, 62], [18, 58], [20, 60]]
     assert result[1]["opening"][:6] == [[7, 63], [14, 58], [16, 58], [17, 61], [20, 58], [21, 60]]
     for side in result:
+        assert side["hotkeyPreset"] == "custom"
+        assert "<custom>" not in json.dumps(side)
         assert all(set(group) == {"type", "slots", "atSec"} for group in side["sharedGroups"])
         assert len(side["cameraPairs"]) == 36
         assert all(type(n) is int and n >= 0 for n in side["cameraPairs"])
@@ -159,6 +161,84 @@ def _extract(decoder, events, *, archive=False):
 def _rows(decoder, events):
     return [(r["atSec"], r["slot"], r["action"], r["types"])
             for r in _extract(decoder, events)["changes"]]
+
+
+def _options_replay(records):
+    def user_options_event():
+        pass
+
+    class Reader:
+        EVENT_DISPATCH = {7: (None, user_options_event), 12: (None, None)}
+
+        def __call__(self, stream, context):
+            for code, frame, uid, data in stream:
+                visited.append((code, frame, context.opt["debug"]))
+                self.EVENT_DISPATCH[code][0](frame, uid, data)
+
+    visited = []
+    reader = Reader()
+    events = [_select(0, _unit(12, "Nexus")), _group(1, 3),
+              _select(2, _unit(13, "Probe")), _group(3, 5)]
+    for event in events[2:]:
+        event.player.pid = 2
+    return SimpleNamespace(
+        players=[SimpleNamespace(pid=1, uid=5), SimpleNamespace(pid=2, uid=0)],
+        length=SimpleNamespace(seconds=1200), frames=16 * 1200, events=events, opt={"debug": True},
+        archive=SimpleNamespace(read_file=lambda source: records), _get_reader=lambda source: reader,
+        visited=visited,
+    )
+
+
+def test_hotkey_presets_use_uid_not_pid_and_read_only_startup_once(decoder, monkeypatch):
+    replay = _options_replay([
+        (7, 0, 0, {"hotkey_profile": "2_GridLeftSide"}),
+        (7, 0, 5, {"hotkey_profile": "5_enUSDefault"}),
+        (12, 1, 5, {}),
+        (7, 2, 5, {"hotkey_profile": "0_Default"}),
+    ])
+    monkeypatch.setattr(decoder, "_verified", lambda *_: (replay, [2, 1]))
+    result = decoder.decode_archive(b"x", "second", "P", "first", "P")
+    assert [side["hotkeyPreset"] for side in result] == ["gridLeft", "usDefault"]
+    assert replay.visited == [(7, 0, False), (7, 0, False), (12, 1, False)]
+    assert replay.opt == {"debug": True}
+    assert replay._get_reader("replay.game.events").EVENT_DISPATCH[7][0] is None
+    assert "hotkeyPreset" not in decoder.extract_layout(replay, 1)
+    replay.events = []
+    assert "hotkeyPreset" not in decoder.extract_layout(replay, 1, archive=True)
+    assert len(replay.visited) == 3
+
+
+@pytest.mark.parametrize("value", [None, {}, [], 1, False, "", "custom", "<Custom>", " 0_Default", "private"])
+def test_hotkey_presets_discard_unknowns_and_conflicts_per_user(decoder, value):
+    records = [(7, 0, 0, {"hotkey_profile": "0_Default"}), (7, 0, 5, {"hotkey_profile": value})]
+    replay = _options_replay(records)
+    assert decoder._hotkey_presets(replay) == {2: "default"}
+    result = decoder.extract_layout(replay, 1, archive=True)
+    assert result["changes"] and "hotkeyPreset" not in result
+    assert "private" not in json.dumps(result)
+    records.append((7, 0, 5, {"hotkey_profile": "<custom>"}))
+    assert decoder._hotkey_presets(replay) == {2: "default"}
+
+
+def test_incomplete_or_ambiguous_hotkey_evidence_does_not_discard_group_changes(decoder):
+    first = (7, 0, 5, {"hotkey_profile": "0_Default"})
+    replay = _options_replay([first, (7, 0, 5, {"hotkey_profile": "<custom>"})])
+    assert decoder._hotkey_presets(replay) == {}
+    for records in [[], [first, (99, 0, 5, None)], [first] * 65,
+                    [(7, 0, False, {"hotkey_profile": "<custom>"})], [(7, 1, 5, first[3])]]:
+        result = decoder.extract_layout(_options_replay(records), 1, archive=True)
+        assert result["changes"] and "hotkeyPreset" not in result
+    for field, value in [("pid", 1), ("uid", 5)]:
+        replay = _options_replay([first])
+        setattr(replay.players[1], field, value)
+        assert decoder._hotkey_presets(replay) == {}
+    replay = _options_replay([first])
+    replay.observers = [SimpleNamespace(uid=5)]
+    assert decoder._hotkey_presets(replay) == {}
+    del replay.archive
+    replay.observers = []
+    result = decoder.extract_layout(replay, 1, archive=True)
+    assert result["changes"] and "hotkeyPreset" not in result
 
 
 def test_archive_opening_normalizes_frames_caps_runs_and_ignores_unobserved_inputs(decoder):

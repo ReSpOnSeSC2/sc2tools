@@ -9,7 +9,7 @@ const { prepareGroups } = require("./evaluate_corpus.cjs");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
 const { centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
-const { identifyRoutines, routineMatch, preferRoutine } = require("../../apps/api/src/services/opponentRoutines");
+const { identifyRoutines, routineMatch, preferRoutine, routineBonus } = require("../../apps/api/src/services/opponentRoutines");
 const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
 const { openingSignal, openingContext, adjustOpening } = require("../../apps/api/src/services/opponentShortOpening");
 const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
@@ -150,12 +150,17 @@ function rank(query, profiles, removed) {
   const observed = cohort.map(row => ({ ...row, rank: crossMatch(query.fp, row.fp, row.recent, frequencies),
     signal: openingSignal(query.fp, row.fp, row.recent) })).filter(row => row.rank !== null);
   const context = openingContext(query.fp, observed.map(row => row.signal));
-  const ranked = observed.map(row => ({ ...row, rank: adjustOpening(row.rank, row.signal, context) }))
+  const ranked = observed.map(row => {
+    const base = adjustOpening(row.rank, row.signal, context);
+    const bonus = context ? 0 : Math.min(1 - base, routineBonus(query.fp, row.fp, routines));
+    return { ...row, rank: base + bonus, bonus };
+  })
     .sort((a, b) => b.rank - a.rank || a.profile.order.localeCompare(b.profile.order));
   const scored = [];
-  for (const { profile, games, fp, rank } of ranked.slice(0, 64)) {
+  for (const { profile, games, fp, rank, bonus } of ranked.slice(0, 64)) {
     const score = scoreCandidate(query.games.slice(0, 24), games.slice(0, 24), query.games[0].myRace[0]);
-    if (score) scored.push({ profile, score: { ...score, routineMatch: routineMatch(fp, routines),
+    if (score) scored.push({ profile, score: { ...score, routineBonus: Math.round(bonus * 1e6) / 1e6,
+      routineMatch: routineMatch(fp, routines),
       shortOpening: !!context, recentRank: score.rankScore,
       rankScore: Math.round(rank * 1e6) / 1e6 } });
   }

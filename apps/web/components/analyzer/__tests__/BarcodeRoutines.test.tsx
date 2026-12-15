@@ -36,7 +36,65 @@ function player(rank: number, routines?: BarcodeRoutine[]) {
 const section = () => within(screen.getByRole("region", { name: "Barcode routines" }));
 afterEach(cleanup);
 
+describe("Replay hotkey presets", () => {
+  const empty = { default: 0, custom: 0, gridLeft: 0, usDefault: 0 };
+  const presetsOnly = (rank: number, target: typeof empty, other: typeof empty) =>
+    candidate(rank, { evidence: { coverage: 1, hotkeyProfiles: { target, candidate: other } } });
+
+  it("compares preset counts without claiming physical bindings or including unrecorded presets", () => {
+    const first = presetsOnly(1, { ...empty, custom: 5, gridLeft: 1200 }, { ...empty, usDefault: 1 });
+    render(<OpponentFingerprintComparison candidates={[first]} />);
+    const table = within(screen.getByRole("table", { name: "Games by hotkey preset" }));
+    expect(table.getByRole("columnheader", { name: /Barcode.*1,205 games/ })).toBeTruthy();
+    expect(table.getByRole("columnheader", { name: /Candidate.*1 game/ })).toBeTruthy();
+    expect(table.getByRole("row", { name: "Custom 5 0" })).toBeTruthy();
+    expect(table.getByRole("row", { name: "Grid (left side) 1,200 0" })).toBeTruthy();
+    expect(table.getByRole("row", { name: "US Default 0 1" })).toBeTruthy();
+    expect(table.queryByText("Default")).toBeNull();
+    expect(screen.getByText(/Z for Patrol, are unavailable/)).toBeTruthy();
+  });
+
+  it("distinguishes missing preset measurements on either side from a measured zero", () => {
+    const defaults = { ...empty, default: 2 };
+    const { rerender } = render(<OpponentFingerprintComparison
+      candidates={[presetsOnly(1, empty, defaults), presetsOnly(2, defaults, empty)]} />);
+    expect(screen.getByRole("row", { name: "Default No data 2" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Compare barcode with" }), { target: { value: "candidate-2" } });
+    expect(screen.getByRole("row", { name: "Default 2 No data" })).toBeTruthy();
+    rerender(<OpponentFingerprintComparison candidates={[presetsOnly(1, empty, empty)]} />);
+    expect(screen.queryByRole("region", { name: "Hotkey presets" })).toBeNull();
+  });
+});
+
 describe("Barcode routines", () => {
+  it("displays ranking points separately from recent similarity and routine priority", () => {
+    const first = { ...player(1, [change]), routineBonus: 0.0268, routinePriority: true };
+    const second = { ...player(2, [change]), routineBonus: 0.06 };
+    const old = player(3, [change]);
+    render(<OpponentFingerprintComparison candidates={[first, second, old]} />);
+    expect(screen.getByText(/91% recent pattern match/)).toBeTruthy();
+    expect(screen.getByText("Ranked first by routine")).toBeTruthy();
+    expect(section().getByText("+2.7 / 100").parentElement?.textContent).toContain("Full-history bonus");
+    const selector = screen.getByRole("combobox", { name: "Compare barcode with" });
+    fireEvent.change(selector, { target: { value: "candidate-2" } });
+    expect(section().getByText("+6.0 / 100")).toBeTruthy();
+    expect(screen.queryByText("Ranked first by routine")).toBeNull();
+    fireEvent.change(selector, { target: { value: "candidate-3" } });
+    expect(section().queryByText(/Full-history bonus/)).toBeNull();
+  });
+
+  it("shows an explicit zero and suppresses out-of-range bonuses", () => {
+    const renderBonus = (routineBonus: number) => (
+      <OpponentFingerprintComparison candidates={[{ ...player(1, [change]), routineBonus }]} />
+    );
+    const view = render(renderBonus(0));
+    expect(section().getByText("+0.0 / 100")).toBeTruthy();
+    for (const bonus of [-0.1, 0.061, Number.NaN]) {
+      view.rerender(renderBonus(bonus));
+      expect(section().queryByText(/Full-history bonus/)).toBeNull();
+    }
+  });
+
   it("explains a routine taking priority over the overall score only for that candidate", () => {
     const first = { ...player(1, [change]), routinePriority: true, rankScore: 0.72 };
     const second = { ...player(2, [change]), rankScore: 0.8 };

@@ -4,7 +4,7 @@ const { STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { screenVector } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
-const { identifyRoutines } = require("./opponentRoutines");
+const { identifyRoutines, routineBonus } = require("./opponentRoutines");
 const { shortQuery, openingSignal, openingContext, adjustOpening } = require("./opponentShortOpening");
 
 /** @typedef {Record<string, any>} Row */
@@ -407,7 +407,7 @@ class CommunityFingerprints {
     const fingerprints = cohort.map(row => row.fingerprint);
     const frequencies = population(fingerprints);
     const routines = identifyRoutines(query, fingerprints);
-    const { games, ranks, shortlist, context } = await compareAll(cohort, query, frequencies);
+    const { games, ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
     const removed = await removedProfiles(this.db, [pulseId, ...shortlist]);
     if (removed.has(pulseId)) return null;
     const eligible = shortlist.filter(id => !removed.has(id));
@@ -427,21 +427,27 @@ class CommunityFingerprints {
     for (const row of confirmed) {
       histories.set(row.pulseId, row.fingerprint);
       const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
-      if (value !== null) ranks.set(row.pulseId,
-        adjustOpening(value, openingSignal(query, row.fingerprint, row.recent), context));
-      else ranks.delete(row.pulseId);
+      if (value !== null) {
+        const base = adjustOpening(value, openingSignal(query, row.fingerprint, row.recent), context);
+        const bonus = context ? 0 : Math.min(1 - base, routineBonus(query, row.fingerprint, routines));
+        bonuses.set(row.pulseId, bonus);
+        ranks.set(row.pulseId, base + bonus);
+      } else ranks.delete(row.pulseId);
     }
-    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines,
+    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines, bonuses,
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }
 }
 
 /** All game-derived comparisons run before ordering or requesting names.
- * @param {Entry[]} cohort @param {Fingerprint} query @param {ReturnType<typeof population>} frequencies */
-async function compareAll(cohort, query, frequencies) {
+ * @param {Entry[]} cohort @param {Fingerprint} query @param {ReturnType<typeof population>} frequencies
+ * @param {ReturnType<typeof identifyRoutines>} routines */
+async function compareAll(cohort, query, frequencies, routines) {
   /** @type {Map<string,number>} */
   const ranks = new Map();
+  /** @type {Map<string,number>} */
+  const bonuses = new Map();
   const short = shortQuery(query);
   const openings = new Map();
   let games = 0;
@@ -455,9 +461,18 @@ async function compareAll(cohort, query, frequencies) {
   }
   const context = openingContext(query, openings.values());
   if (context) for (const [id, value] of ranks) ranks.set(id, adjustOpening(value, openings.get(id), context));
+  else if (routines.length) for (const row of cohort) {
+    const value = ranks.get(row.pulseId);
+    if (value == null) continue;
+    const bonus = Math.min(1 - value, routineBonus(query, row.fingerprint, routines));
+    if (bonus > 0) {
+      bonuses.set(row.pulseId, bonus);
+      ranks.set(row.pulseId, value + bonus);
+    }
+  }
   const shortlist = [...ranks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, REPORTS).map(([id]) => id);
-  return { games, ranks, shortlist, context };
+  return { games, ranks, shortlist, context, bonuses };
 }
 
 module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor, removedProfiles, fromGames };

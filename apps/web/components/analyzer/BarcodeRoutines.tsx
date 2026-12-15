@@ -107,22 +107,32 @@ function Routine({ routine }: { routine: BarcodeRoutine }) {
 }
 
 /** Keep the barcode's order, including routines absent from this candidate's games. */
-export function BarcodeRoutines({ routines }: { routines: BarcodeRoutine[] }) {
+export function BarcodeRoutines({ routines, bonus }: { routines: BarcodeRoutine[]; bonus?: number }) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const measured = routines.filter(row => row.candidate.samples);
   const shared = measured.filter(row => row.candidate.games).length;
-  if (!routines.length) return null;
+  if (!routines.length && !bonus) return null;
   return (
     <section aria-label="Barcode routines" className="mt-4 min-w-0 space-y-3 border-t border-border pt-4 text-caption tabular-nums [overflow-wrap:anywhere]">
       <div className="space-y-1">
-        <h5 className="font-semibold text-text">Barcode routines</h5>
-        <p className="text-micro leading-relaxed text-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h5 className="font-semibold text-text">Barcode routines</h5>
+          {bonus != null ? (
+            <p className="text-micro text-text-muted">
+              Full-history bonus{" "}
+              <strong className="whitespace-nowrap text-text">
+                +{formatNumber(100 * bonus, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 100
+              </strong>
+            </p>
+          ) : null}
+        </div>
+        {routines.length ? <p className="text-micro leading-relaxed text-text-muted">
           Each game counts once per routine. Times mark the last group step or the last save
           for camera-only routines. A match can’t prove identity.
-        </p>
+        </p> : null}
       </div>
-      <Routine routine={routines[0]} />
+      {routines.length ? <Routine routine={routines[0]} /> : null}
       {routines.length > 1 ? <>
         <div className="flex flex-wrap items-center justify-between gap-x-2">
           <p className="text-micro text-text-muted" aria-live="polite">

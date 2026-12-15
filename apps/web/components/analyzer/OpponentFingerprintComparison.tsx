@@ -10,6 +10,55 @@ import styles from "./OpponentFingerprintComparison.module.css";
 type Metric = { label: string; measurement: BehaviorMatchDimension };
 type Slot = { barcode: number | null; candidate: number | null };
 
+const presets = [
+  ["custom", "Custom"], ["default", "Default"], ["gridLeft", "Grid (left side)"], ["usDefault", "US Default"],
+] as const;
+
+function hotkeyRows({ evidence: { hotkeyProfiles } }: IdentityCandidate) {
+  if (!hotkeyProfiles) return [];
+  const count = (n: number) => Number.isSafeInteger(n) && n > 0 ? n : 0;
+  return presets.map(([key, label]) => ({
+    label, target: count(hotkeyProfiles.target[key]), candidate: count(hotkeyProfiles.candidate[key]),
+  })).filter(row => row.target || row.candidate);
+}
+
+function HotkeyPresets({ rows }: { rows: ReturnType<typeof hotkeyRows> }) {
+  const target = rows.reduce((sum, row) => sum + row.target, 0);
+  const candidate = rows.reduce((sum, row) => sum + row.candidate, 0);
+  return (
+    <section aria-label="Hotkey presets" className="mt-4 border-t border-border pt-4">
+      <h5 className="text-caption font-semibold text-text">Hotkey presets</h5>
+      <p className="mt-1 text-micro leading-relaxed text-text-muted">
+        Counts show games with each preset recorded at the start of play. Individual key bindings,
+        such as Z for Patrol, are unavailable.
+      </p>
+      <table className={`${styles.metrics} mt-3 w-full table-fixed text-right text-caption tabular-nums [overflow-wrap:anywhere]`}>
+        <caption className="sr-only">Games by hotkey preset</caption>
+        <thead className="border-b border-border text-micro">
+          <tr className="align-top">
+            <th scope="col" className="pb-2 text-left text-text-muted">Preset</th>
+            <th scope="col" className="pb-2 pl-1 text-accent-cyan">
+              Barcode{target ? <SampleCount count={target} /> : null}
+            </th>
+            <th scope="col" className="pb-2 pl-1 text-editorial">
+              Candidate{candidate ? <SampleCount count={candidate} /> : null}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {rows.map(row => (
+            <tr key={row.label}>
+              <th scope="row" className="py-1.5 text-left font-medium">{row.label}</th>
+              <td className="py-1.5 pl-1">{target ? formatNumber(row.target) : "No data"}</td>
+              <td className="py-1.5 pl-1">{candidate ? formatNumber(row.candidate) : "No data"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function measurementsFor({ evidence }: IdentityCandidate) {
   const rows = [...(evidence.actions?.dimensions ?? []), ...(evidence.controlGroups?.dimensions ?? [])];
   const metrics: Metric[] = [];
@@ -55,16 +104,19 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
   const profiles = candidates.map(player => ({
     player,
     metrics: measurementsFor(player),
+    presets: hotkeyRows(player),
+    bonus: typeof player.routineBonus === "number" && player.routineBonus >= 0 && player.routineBonus <= 0.06
+      ? player.routineBonus : undefined,
     layout: player.evidence.controlGroups?.layoutHabits,
     routines: player.evidence.controlGroups
       ? player.evidence.controlGroups.layoutHabits?.routines : player.evidence.routines,
     cameras: cameraSlots(player),
   })).filter(profile => archiveTarget || profile.metrics.length || profile.layout?.rows.length
-    || profile.routines?.length || profile.cameras.length);
+    || profile.routines?.length || profile.cameras.length || profile.presets.length || profile.bonus);
   const current = profiles.find(profile => profile.player.pulseId === selected) ?? profiles[0];
   if (!current) return null;
   const { player, metrics, layout, routines, cameras } = current;
-  const fullComparison = wholeHistory || layout?.wholeHistory;
+  const fullComparison = wholeHistory || layout?.wholeHistory || current.bonus != null;
   const hasSlots = Boolean(cameras.length);
 
   return (
@@ -103,6 +155,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
       {fullComparison ? <p className="mt-2 text-micro leading-relaxed text-text-muted">
         The ranking uses the full available history. Rates and camera charts below use the recent replay sample.
       </p> : null}
+      {current.presets.length ? <HotkeyPresets rows={current.presets} /> : null}
       {player.routinePriority ? (
         <p className="mt-3 border-l-2 border-accent-cyan pl-3 text-caption leading-relaxed text-text-muted">
           <strong className="text-text">Ranked first by routine</strong>{" · "}
@@ -110,8 +163,8 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
           overall score. The player’s identity remains uncertain.
         </p>
       ) : null}
-      {routines?.length ? (
-        <BarcodeRoutines key={player.pulseId} routines={routines} />
+      {routines?.length || current.bonus ? (
+        <BarcodeRoutines key={player.pulseId} routines={routines ?? []} bonus={current.bonus} />
       ) : null}
       {layout?.rows.length || archiveTarget ? (
         <ControlGroupLayout layout={layout} targetId={archiveTarget} candidateId={player.pulseId} />
@@ -173,7 +226,7 @@ function sharedSamples(metrics: Metric[], key: "targetSamples" | "candidateSampl
 function SampleCount({ count }: { count: number }) {
   return (
     <span className="mt-0.5 block text-micro font-normal tabular-nums text-text-muted">
-      {count} {count === 1 ? "game" : "games"}
+      {formatNumber(count)} {count === 1 ? "game" : "games"}
     </span>
   );
 }
