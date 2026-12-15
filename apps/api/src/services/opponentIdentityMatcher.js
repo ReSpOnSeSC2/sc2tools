@@ -23,6 +23,11 @@ const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIn
 
 /** @typedef {'P'|'T'|'Z'} RaceCode */
 /** @typedef {Record<string, any>} LooseRecord */
+/** @typedef {{limit?: number, live?: LooseRecord|null, layoutFor?: string, aliases?: boolean}} SearchOptions */
+/** @typedef {{eligibilityMs?:number, ownerGamesMs?:number, nameHistoryMs?:number, directoryMs?:number,
+ * scoringMs?:number, annotationsMs?:number, community?:Record<string,number>}} SearchTimings */
+/** @param {number} start */
+const elapsed = start => Math.round(performance.now() - start);
 /** @typedef {{name: string, key: string, atSec: number}} Milestone */
 /** @typedef {Milestone[]} MilestoneSet */
 /** @typedef {{weight: number, target: number, candidate: number, quality?: number}} ComponentSample */
@@ -144,10 +149,27 @@ class OpponentIdentityMatcherService {
   /**
    * @param {string} userId
    * @param {string} pulseId
-   * @param {{limit?: number, live?: LooseRecord|null, layoutFor?: string, aliases?:boolean}} [opts]
+   * @param {SearchOptions} [opts]
    * @returns {Promise<Record<string, any>|null>}
    */
   async findCandidates(userId, pulseId, opts = {}) {
+    const started = performance.now();
+    /** @type {SearchTimings} */
+    const durations = {};
+    const result = await this._findCandidates(userId, pulseId, opts, durations);
+    // Name history overlaps gameplay. Only the wall-clock total represents
+    // elapsed time. Neither the request nor the result goes to the logger.
+    if (result && durations.community) {
+      try { this.logger?.info?.({ ...durations, totalMs: elapsed(started) }, "opponent_fingerprint_timing"); }
+      catch { /* Diagnostics must not affect a completed comparison. */ }
+    }
+    return result;
+  }
+
+  /** @param {string} userId @param {string} pulseId @param {SearchOptions} opts
+   * @param {SearchTimings} durations @returns {Promise<Record<string, any>|null>} */
+  async _findCandidates(userId, pulseId, opts, durations) {
+    const started = performance.now();
     const requestId = cleanString(pulseId);
     if (!requestId) return null;
     const limit = clampResultLimit(opts.limit);
@@ -200,29 +222,20 @@ class OpponentIdentityMatcherService {
       },
     };
     if (!eligibility.eligible) return base;
+    durations.eligibilityMs = elapsed(started);
 
     // Name history remains available even when gameplay is insufficient or
     // the comparison index is still warming. Never stop at the first name.
-    const [games, history] = await Promise.all([
-      this._targetGames(userId, targetDoc),
+    const lookup = performance.now();
+    const [{ targetRace, raceGames, targetGames, shared }, history] = await Promise.all([
+      this._targetGameplay(userId, targetDoc, cleanPulseId, live, durations),
       this.community && (!opts.layoutFor || aliases)
-        ? targetNameHistory(this.community.db, targetDoc, this.playerIdentities)
+        ? targetNameHistory(this.community.db, targetDoc, this.playerIdentities).then(names => {
+          durations.nameHistoryMs = elapsed(lookup);
+          return names;
+        })
         : null,
     ]);
-    const allTargetGames = distinctGames(games);
-    // A current game takes precedence, then the newest replay. Aggregates store
-    // only one last-known race, so preferring that row would contaminate a
-    // race-switching/Random player's signature with games from another race.
-    const activeGames = allTargetGames.filter(game => !isLowActivity(game.opponent?.playSignature));
-    const replayRace = (activeGames.length ? activeGames : allTargetGames)
-      .map((game) => canonicalRace(game?.opponent?.race))
-      .find(Boolean) || null;
-    const targetRace = canonicalRace(live?.opponent?.race)
-      || replayRace || (allTargetGames.length ? null : canonicalRace(targetDoc.race));
-    const raceGames = allTargetGames.filter(
-      (game) => targetRace && canonicalRace(game?.opponent?.race) === targetRace,
-    );
-    const targetGames = raceGames.filter(game => !isLowActivity(game.opponent?.playSignature));
     const target = targetSummary(targetDoc, targetGames, targetRace);
     if (liveCharacter) target.livePulseCharacterId = liveCharacter;
     if (history) Object.assign(target, history);
@@ -238,12 +251,16 @@ class OpponentIdentityMatcherService {
       };
     }
 
-    const shared = await this._communitySearch(targetRace, cleanPulseId, targetGames, userId);
     const pooledTarget = poolGames(targetGames, shared?.pooled || []);
     const combined = pooledTarget.games;
     const targetEvidence = summarizeEvidence(combined);
     target.communityGames = pooledTarget.additional;
     const raceSearch = shared && "query" in shared ? shared : null;
+    if (raceSearch?.timings) {
+      const { targetMs, indexMs, screenMs, sampleMs, verifyMs } = raceSearch.timings;
+      durations.community = Object.fromEntries(Object.entries({ targetMs, indexMs, screenMs, sampleMs, verifyMs })
+        .filter(([, ms]) => Number.isFinite(ms) && ms >= 0));
+    }
     const community = shared ? { status: shared.status, profiles: shared.profiles,
       ...("preparation" in shared && shared.preparation ? { preparation: shared.preparation } : {}),
       ...("reason" in shared ? { reason: shared.reason, retryAfterMs: shared.retryAfterMs } : {}),
@@ -290,6 +307,7 @@ class OpponentIdentityMatcherService {
     // The database already includes the caller's games on both sides.
     // Resolve links to their own dossiers only after ranking the entire
     // cohort. A personal recency cap must never select site-wide candidates.
+    const directoryStart = performance.now();
     const candidateDocsResult = await this._candidateDocuments(userId, targetDoc, raceSearch?.candidates);
     const documents = [...candidateDocsResult.documents, ...(raceSearch ? [] : [targetDoc]), ...(shared?.candidates || [])];
     const links = new Map(await this._candidateLinks(documents));
@@ -303,6 +321,8 @@ class OpponentIdentityMatcherService {
     // Use one key per verified character in both copies of a finalist.
     // The uploader perspective often lacks a Pulse ID in the replay.
     const playerKeys = raceSearch ? await candidateLinkKeys(this.playerIdentities, documents, links) : undefined;
+    durations.directoryMs = elapsed(directoryStart);
+    const scoringStart = performance.now();
     const groups = buildCandidateGroups(candidateDocsResult.documents, targetDoc, links, targetRace, playerKeys);
     const scan = raceSearch ? { games: 0, truncated: false } : await this._candidateGames(userId, targetRace, groups);
     const targetFacingRace = live ? canonicalRace(live.user?.race) : canonicalRace(targetGames[0]?.myRace);
@@ -425,6 +445,7 @@ class OpponentIdentityMatcherService {
       ...(community ? { community } : {}),
     };
 
+    durations.scoringMs = elapsed(scoringStart);
     if (scored.length === 0) {
       return {
         ...base,
@@ -493,12 +514,16 @@ class OpponentIdentityMatcherService {
         targetId: cleanPulseId, candidateId: opts.layoutFor, ...compareChanges(layouts) };
     }
 
-    if (this.community) await annotateCandidates(this.community.db, target, top, candidateHandles);
-    // Unverified regional similarities are a separate comparison. They
-    // cannot remove competitors, increase confidence or alter likelihoods.
-    const pair = !aliases && raceSearch && playerKeys && assessment.status === "ambiguous"
-      && !raceSearch.openingSeconds && !raceSearch.timing && !top[0]?.routinePriority
-      ? await regionalPair(this.db.games, top, raceSearch, candidateHandles, playerKeys) : null;
+    // Regional comparison reads the fixed ranking and its gameplay only.
+    // Name annotations can finish independently without affecting either.
+    const annotationStart = performance.now();
+    const [pair] = await Promise.all([
+      !aliases && raceSearch && playerKeys && assessment.status === "ambiguous"
+        && !raceSearch.openingSeconds && !raceSearch.timing && !top[0]?.routinePriority
+        ? regionalPair(this.db.games, top, raceSearch, candidateHandles, playerKeys) : null,
+      this.community && annotateCandidates(this.community.db, target, top, candidateHandles),
+    ]);
+    durations.annotationsMs = elapsed(annotationStart);
     return {
       ...base,
       status: "ready",
@@ -521,6 +546,31 @@ class OpponentIdentityMatcherService {
       otherLikelihood: round4(clamp01(hiddenCandidateMass)),
       scope,
     };
+  }
+
+  /** Only the owner's replays and current game determine which race to
+   * search. The name lookup has separate access and moderation checks.
+   * @param {string} userId @param {LooseRecord} targetDoc
+   * @param {string} pulseId @param {LooseRecord|null|undefined} live @param {SearchTimings} durations */
+  async _targetGameplay(userId, targetDoc, pulseId, live, durations) {
+    const started = performance.now();
+    const allTargetGames = distinctGames(await this._targetGames(userId, targetDoc));
+    durations.ownerGamesMs = elapsed(started);
+    // A current game takes precedence, then the newest replay. Aggregates store
+    // only one last-known race, so preferring that row would contaminate a
+    // race-switching/Random player's signature with games from another race.
+    const activeGames = allTargetGames.filter(game => !isLowActivity(game.opponent?.playSignature));
+    const replayRace = (activeGames.length ? activeGames : allTargetGames)
+      .map((game) => canonicalRace(game?.opponent?.race))
+      .find(Boolean) || null;
+    const targetRace = canonicalRace(live?.opponent?.race)
+      || replayRace || (allTargetGames.length ? null : canonicalRace(targetDoc.race));
+    const raceGames = allTargetGames.filter(
+      (game) => targetRace && canonicalRace(game?.opponent?.race) === targetRace,
+    );
+    const targetGames = raceGames.filter(game => !isLowActivity(game.opponent?.playSignature));
+    const shared = targetRace ? await this._communitySearch(targetRace, pulseId, targetGames, userId) : null;
+    return { targetRace, raceGames, targetGames, shared };
   }
 
   /** @param {RaceCode} race @param {string} pulseId @param {LooseRecord[]} games @param {string} userId */

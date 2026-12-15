@@ -22,6 +22,7 @@ vi.mock("../PredictedStrategiesList", () => ({ PredictedStrategiesList: () => nu
 vi.mock("../h2h/H2HTrendsSection", () => ({ H2HTrendsSection: ({ onSelectBuildMatchup }: { onSelectBuildMatchup: (selection: unknown) => void }) => <button onClick={() => onSelectBuildMatchup({ myBuild: "Blink", oppStrategy: "Macro" })}>Select build pairing</button> }));
 vi.mock("@/lib/clientApi", () => ({ useApi: (...args: unknown[]) => harness.api(...args) }));
 import { ProfileView } from "../ProfileView";
+import { rememberBarcodeVisit } from "../opponentBarcodeVisit";
 const profile = { name: "Rival", pulseCharacterId: "123", totals: { total: 2, wins: 1, losses: 1, winRate: .5 },
   byMap: { Alcyone: { wins: 1, losses: 0 }, River: { wins: 0, losses: 1 } }, byStrategy: { Macro: { wins: 1, losses: 0 }, Cheese: { wins: 0, losses: 1 } },
   games: [{ id: "one", date: "2026-10-22T12:00:00Z", map: "Alcyone", my_build: "Blink", opp_strategy: "Macro", result: "Victory" }, { id: "two", date: "2026-10-20T12:00:00Z", map: "River", my_build: "Expand", opp_strategy: "Cheese", result: "Defeat" }],
@@ -124,13 +125,55 @@ it("requires a deliberate alias search even for an automatically opened dossier 
   expect(action.getAttribute("href")).toBe("#dossier-identity");
   expect(screen.getByRole("button", { name: "Check possible aliases" })).toBeTruthy();
   expect(screen.queryByText("Named comparison mounted")).toBeNull();
+  const searches = () => harness.api.mock.calls.map(([path]) => path).filter(path => path?.includes("/identity-candidates"));
+  expect(searches()).toEqual([]);
   fireEvent.click(action);
+  expect(searches()).toContain("/v1/opponents/target/identity-candidates?aliases=1#7");
   expect(await screen.findByText("Named comparison mounted")).toBeTruthy();
   expect(screen.queryByText("Submit identity")).toBeNull();
   harness.rev++;
   view.rerender(<ProfileView pulseId="target" onBack={() => undefined} />);
   expect(screen.queryByText("Named comparison mounted")).toBeNull();
   expect(screen.getByRole("button", { name: "Check possible aliases" })).toBeTruthy();
+  expect(searches()).not.toContain("/v1/opponents/target/identity-candidates?aliases=1#8");
+});
+
+it("starts only the barcode lookup on a direct Identity visit while the dossier is still loading", () => {
+  harness.api.mockImplementation(() => ({ data: undefined, isLoading: true }));
+  const ordinary = render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  expect(harness.api.mock.calls.some(([path]) => path?.includes("identity-candidates"))).toBe(false);
+  ordinary.unmount();
+  window.history.replaceState(null, "", "/app/opponents/target#dossier-identity");
+  render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  expect(screen.getByRole("status").textContent).toContain("Loading opponent dossier");
+  expect(harness.api).toHaveBeenCalledWith("/v1/opponents/target/identity-candidates#7",
+    expect.objectContaining({ keepPreviousData: false, shouldRetryOnError: false }), { timeoutMs: 30_000 });
+  expect(harness.api.mock.calls.some(([path]) => path?.includes("aliases=1"))).toBe(false);
+});
+
+it("starts a selected barcode comparison alongside the unfiltered dossier but cannot reuse that intent after an account switch", () => {
+  harness.api.mockImplementation(() => ({ data: undefined, isLoading: true }));
+  rememberBarcodeVisit("owner-a", 7, { pulseId: "target", name: "GroupLabel", displayNameSample: "IlIlIl" });
+  const view = render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  const searches = () => harness.api.mock.calls.map(([path]) => path).filter(path => path?.includes("/identity-candidates"));
+  expect(searches()).toContain("/v1/opponents/target/identity-candidates#7");
+  harness.api.mockClear();
+  harness.ownerId = "owner-b";
+  view.rerender(<ProfileView pulseId="target" onBack={() => undefined} />);
+  expect(searches()).toEqual([]);
+  rememberBarcodeVisit(null, 7);
+});
+
+it("opens Identity immediately from the sticky navigation without starting a named search", () => {
+  const view = render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  const section = view.container.querySelector<HTMLElement>("#dossier-identity")!;
+  section.scrollIntoView = vi.fn();
+  const nav = within(screen.getByRole("navigation", { name: "Dossier sections" }));
+  fireEvent.click(nav.getByRole("link", { name: "Identity" }));
+  expect(window.location.hash).toBe("#dossier-identity");
+  expect(section.querySelector("details")?.open).toBe(true);
+  expect(screen.getByRole("button", { name: "Check possible aliases" })).toBeTruthy();
+  expect(harness.api.mock.calls.some(([path]) => path?.includes("identity-candidates"))).toBe(false);
 });
 
 it("exposes a fingerprint jump for unresolved barcodes even with a Pulse ID", () => {
@@ -138,6 +181,7 @@ it("exposes a fingerprint jump for unresolved barcodes even with a Pulse ID", ()
     ? { data: { ...profile, name: "IIIIIlllll", mmr: 4100 }, isLoading: false, mutate: harness.retry } : { data: undefined });
   render(<ProfileView pulseId="target" onBack={() => undefined} />);
   const jump = screen.getByRole("link", { name: "Compare barcode fingerprint" });
+  expect(harness.api.mock.calls.some(([path]) => path === "/v1/opponents/target/identity-candidates#7")).toBe(true);
   expect(screen.queryByRole("link", { name: "Possible aliases" })).toBeNull();
   expect(jump.getAttribute("href")).toBe("#dossier-identity");
   expect(screen.getByText("Identity & data quality").closest("details")?.open).toBe(true);

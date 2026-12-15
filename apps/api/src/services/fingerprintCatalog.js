@@ -37,6 +37,8 @@ class FingerprintCatalog {
     this.repair = new Set();
     /** @type {WeakMap<Entry[],Pick<Snapshot,"version"|"verifiedAt">>} */
     this.loaded = new WeakMap();
+    /** @type {WeakMap<Entry[],Promise<void>>} */
+    this.warming = new WeakMap();
     /** @type {Map<string,Pick<Snapshot,"version"|"verifiedAt">>} */
     this.current = new Map();
     this.checkedAt = 0;
@@ -107,6 +109,33 @@ class FingerprintCatalog {
     else hot.expires = Math.min(hot.expires, head.verifiedAt + REFRESH_MS);
   }
 
+  /** Only the background worker waits for compilation. A visitor can
+   * always compare against the complete original snapshot immediately.
+   * @param {string} race @param {Entry[]} rows */
+  prepareScreen(race, rows) {
+    if (rows.length < BATCH || this.stopped) return;
+    const existing = this.warming.get(rows);
+    if (existing) return existing;
+    const active = () => !this.stopped && this.index.races.get(race)?.ready === rows;
+    if (!active()) return;
+    // Preserve other resident races when a queued edit changes only one.
+    const resident = [...this.index.races.values()].flatMap(state => state.ready || []);
+    const job = this.community.screenCache.warm(resident, active).catch(() => {
+      this.logger?.warn?.({ race }, "fingerprint_screen_deferred");
+    });
+    this.warming.set(rows, job);
+    return job;
+  }
+
+  /** An on-demand restore already needs the CPU for the visitor's first
+   * comparison. Don't unpack the same records in parallel for warmup.
+   * @param {string} race @param {Entry[]} rows */
+  afterSearch(race, rows) {
+    if (!this.warming.has(rows) && rows.length >= BATCH) {
+      setTimeout(() => { void this.prepareScreen(race, rows); }, 500).unref?.();
+    }
+  }
+
   /** @param {Race} race @param {Date} [cutoff] */
   async sync(race, cutoff) {
     if (!this.initialized) {
@@ -170,6 +199,8 @@ class FingerprintCatalog {
     this.current.set(race, { version: next.version, verifiedAt: next.verifiedAt });
     this.repair.delete(race);
     this.activate(race, patchable ? hot : undefined, previous, next, delta, initial);
+    const ready = this.index.races.get(race)?.ready;
+    if (ready) await this.prepareScreen(race, ready);
     // Boot may have joined a scan that started before this queue read.
     // Leave those tokens for the next pass. Concurrent uploads always
     // change the token, even when timestamps happen to be identical.
@@ -193,10 +224,16 @@ class FingerprintCatalog {
   /** Restore on boot where it fits without evicting a player's current race.
    * @param {Race} race @param {Snapshot} snapshot */
   async prewarm(race, snapshot) {
-    if (this.index.races.has(race) || this.stopped) return;
+    if (this.stopped) return;
+    const state = this.index.races.get(race);
+    if (state) {
+      if (state.ready) await this.prepareScreen(race, state.ready);
+      return;
+    }
     const used = [...this.index.races.values()].reduce((n, state) => n + state.bytes, 0);
     if (used && used + snapshot.bytes > this.index.budget) return;
-    await this.community.entries(raceVariants(race));
+    const rows = await this.community.entries(raceVariants(race));
+    await this.prepareScreen(race, rows);
   }
 
   /** @param {Race} race @param {Manifest} profiles */

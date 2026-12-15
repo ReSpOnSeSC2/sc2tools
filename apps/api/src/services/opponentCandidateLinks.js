@@ -99,11 +99,13 @@ async function candidateLinkKeys(directory, docs, links) {
   const result = new Map();
   const { rows, claim, isolate } = finalistRows(docs, result);
   if (!rows.length) return result;
-  // Only local caches and active, reviewed identities. No external lookups.
-  const [expanded, approved] = await Promise.all([
-    Promise.resolve().then(() => directory?.expandedKeys?.(rows)).catch(() => null),
-    Promise.resolve().then(() => directory?.resolveMany(rows)).catch(() => null),
-  ]);
+  // Use the same exact-key lookup for conflict checks and active reviews.
+  // A failed approval read must not discard conflicts already observed.
+  /** @type {{expanded?:string[][]}} */
+  const lookup = {};
+  const approved = await Promise.resolve().then(() => directory?.resolveMany(rows, lookup)).catch(() => null);
+  // Older directory adapters may resolve approvals without exposing keys.
+  const expanded = lookup.expanded ?? await Promise.resolve().then(() => directory?.expandedKeys?.(rows)).catch(() => null);
   /** @type {Map<string,Set<string>>} */
   const accountPros = new Map();
   const candidates = [];

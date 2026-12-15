@@ -715,8 +715,30 @@ cache leaves the replay library intact.
 - A writer lease prevents competing jobs during deployments. About every
   12 minutes the worker checks the change markers for both replay seats
   to catch missed writes. A race older than 15 minutes without verification
-  requires a fresh eligibility check. The in-memory limit is 64 MiB across
-  races, allowing one large race up to 96 MiB. A race must fit in full.
+  requires a fresh eligibility check. Compressed snapshots have a 64 MiB
+  budget across races, allowing one large race up to 96 MiB. A race must
+  fit in full.
+- The worker also prepares a compact copy of the exact inputs to the
+  population, routine and full-history comparisons. Unchanged profiles
+  can reuse this copy after an upload. Its budget is 60 MiB or the
+  balance of 112 MiB after compressed snapshots, whichever is smaller.
+  These budgets cover cached data. The Node runtime, queries and temporary
+  allocations use additional memory. No extra database collection or
+  desktop reanalysis is needed.
+- A short opening comparison, an oversized character or a profile that
+  has yet to be prepared uses the full decoder. The same scorer compares
+  every eligible character in either case. The server still checks the
+  latest sample, moderation, ownership and links before returning results.
+  The first search following an eviction or restart may take longer.
+- A direct Identity link and an explicit barcode selection can begin the
+  authorized comparison while the dossier loads. The panel shares that
+  request and checks the selected character and current revision before
+  showing results. Named alias searches still require an explicit click.
+- For completed comparisons, inspect `opponent_fingerprint_timing` for
+  server-side `totalMs` and individual stages. Some stages overlap.
+  `community.screenMs` measures ranking and `community.sampleMs` includes
+  moderation and reading the latest eligible games. Browser startup,
+  authentication middleware, transport and rendering are outside this timer.
 - Monitor `fingerprint_catalog_ready` for counts and duration and
   `fingerprint_catalog_deferred` or `fingerprint_restore_deferred` for
   failures. Check Atlas storage before the initial population. Allow

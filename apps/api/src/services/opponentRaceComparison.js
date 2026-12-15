@@ -1,6 +1,7 @@
 "use strict";
 
-/** @typedef {ReturnType<import("./opponentRaceFingerprint").fingerprint>} Profile */
+/** @typedef {Pick<ReturnType<import("./opponentRaceFingerprint").fingerprint>,
+ * "games"|"measured"|"layout"|"vector"|"counts"|"rates"|"rhythm"|"first"|"setup"|"order"|"saves"|"swaps">} Profile */
 /** @typedef {ReturnType<import("./opponentRaceFingerprint").population>} Population */
 /** @typedef {Map<string,number>} Histogram */
 /** @typedef {Record<string,number>} Measurements */

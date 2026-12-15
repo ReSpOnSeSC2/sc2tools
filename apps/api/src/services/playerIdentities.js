@@ -127,10 +127,15 @@ class PlayerIdentitiesService {
     });
   }
 
-  /** @param {any[]} identities @returns {Promise<Array<any|null>>} */
-  async resolveMany(identities) {
+  /** A comparison may need the exact local keys independently of approval.
+   * Share them only within this invocation. Never accept caller-supplied
+   * equivalences or attach private keys to the returned identity records.
+   * @param {any[]} identities @param {{expanded?:string[][]}} [lookup]
+   * @returns {Promise<Array<any|null>>} */
+  async resolveMany(identities, lookup) {
     if (!identities.length) return [];
     const keySets = await this.expandedKeys(identities);
+    if (lookup) lookup.expanded = keySets.map(keys => [...keys]);
     const allKeys = [...new Set(keySets.flat())];
     const rows = await this.links.find({ active: true, $or: [{ sourceKeys: { $in: allKeys } }, { targetKeys: { $in: allKeys } }] }, { projection: { sourceKeys: 1, targetKeys: 1, target: 1, groupKey: 1, revision: 1 } }).toArray();
     // Targets may have been approved before their Pulse account was

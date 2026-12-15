@@ -1,18 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  Fingerprint,
-  Users,
-  RefreshCw,
-  ShieldQuestion,
-} from "lucide-react";
+import { useContext, useId, useState } from "react";
+import { ArrowUpRight, ChevronDown, Fingerprint, Users, RefreshCw, ShieldQuestion } from "lucide-react";
 
 import { Badge, Button, Card, Icon } from "@/components/ui";
-import { useApi } from "@/lib/clientApi";
+import { IdentityRequestContext, useIdentityRequest, type IdentityRequest } from "./DossierIdentityRequest";
 import { opponentRegion } from "@/lib/opponentPresentation";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
@@ -40,24 +33,26 @@ export type { IdentityNameSource, IdentityNameRecord, AssociatedIdentityName, Id
  * The matcher is intentionally a separate request: ordinary opponent profiles
  * never pay for its database scan. Pooled comparisons show aggregates only.
  */
-export function OpponentIdentityCandidates({
+export function OpponentIdentityCandidates(props: OpponentIdentityCandidatesProps) {
+  const request = useContext(IdentityRequestContext);
+  return request ? <IdentityPanel {...props} request={request} /> : <StandaloneComparison {...props} />;
+}
+
+function StandaloneComparison(props: OpponentIdentityCandidatesProps) {
+  const { dbRev } = useFilters();
+  const request = useIdentityRequest(props.pulseId, !props.enabled ? null : props.aliases ? "aliases" : "barcode", dbRev);
+  return <IdentityPanel {...props} request={request} />;
+}
+
+function IdentityPanel({
   pulseId,
   enabled,
   aliases = false,
   race,
-}: OpponentIdentityCandidatesProps) {
-  const { dbRev } = useFilters();
-  const path = enabled
-    ? `/v1/opponents/${encodeURIComponent(pulseId)}/identity-candidates${aliases ? "?aliases=1" : ""}#${dbRev}`
-    : null;
-  const { data: result, error, isLoading, isValidating, isPreviousData, mutate } =
-    useApi<OpponentIdentityCandidatesResponse>(path, {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-      refreshInterval: 0,
-      keepPreviousData: false,
-      shouldRetryOnError: false,
-    }, { timeoutMs: 30_000 });
+  request,
+}: OpponentIdentityCandidatesProps & { request: IdentityRequest }) {
+  if (!enabled || request.pulseId !== pulseId || request.mode !== (aliases ? "aliases" : "barcode")) return null;
+  const { path, dbRev, data: result, error, isLoading, isValidating, isPreviousData, mutate } = request;
   const inaccessible = error && [401, 403, 404, 410].includes(error.status);
   const currentMode = aliases
     ? result?.mode === "aliases" && result.eligibility?.isBarcode === false && result.status !== "linked_identity"
@@ -67,7 +62,7 @@ export function OpponentIdentityCandidates({
   const data = !inaccessible && !isPreviousData && currentMode && result?.target?.pulseId === pulseId
     ? result : undefined;
 
-  if (!enabled || (data?.status === "not_eligible" && !aliases)) return null;
+  if (data?.status === "not_eligible" && !aliases) return null;
   if (data?.status === "linked_identity" && !error) {
     const record = linkedCharacterName(data);
     return (

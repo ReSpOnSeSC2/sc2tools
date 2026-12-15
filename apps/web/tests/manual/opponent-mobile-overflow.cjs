@@ -143,6 +143,8 @@ const server = http.createServer((req, res) => {
     if (pathname === '/v1/coaching/alerts' || pathname.endsWith('/unread-count')) return json(res, { pending: 0, count: 0, items: [] });
     const match = /^\/v1\/opponents\/([^/]+)(.*)$/.exec(pathname); if (!match) return json(res, {});
     const id = decodeURIComponent(match[1]), suffix = match[2];
+    // The long-name fixture also simulates a slow profile on direct entry.
+    if (!suffix && id === 'mobile-long') return setTimeout(() => json(res, profile(id)), 300);
     if (!suffix) return json(res, profile(id));
     if (suffix === '/games') return json(res, { items: games, nextCursor: null });
     if (suffix === '/pulse-races') return json(res, { resolved: true, races: ['Z', 'P', 'T', 'R'].map((race, i) => ({ race, mmr: 6280 - i * 100, games: 1234 - i * 100, league: i < 2 ? 'Grandmaster' : 'Master', region: 'KR' })), topRace: 'Z', topMmr: 6280 });
@@ -179,9 +181,20 @@ async function geometry(page) {
       await context.addInitScript(value => { localStorage.setItem('sc2tools.theme', value); }, theme);
       const page = await context.newPage();
       const record = { width, theme, mode, sourceBoundary: 'actual AppChrome/AnalyzerProvider/ProfileView/SWR; synthetic Next/auth/API, own-built CSS/fonts', errors, appearance: null, geometry: null, status: 'pending' };
+      const direct = mode === 'long', profilePath = `/v1/opponents/${id}`;
+      let profileReturned = false;
+      record.comparisonRequests = [];
+      page.on('response', response => { if (new URL(response.url()).pathname === profilePath) profileReturned = true; });
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === profilePath + '/identity-candidates') record.comparisonRequests.push({ profileReturned });
+      });
       page.on('pageerror', error => errors.push(error.message)); await context.route('**/*', route => { if (new URL(route.request().url()).origin === origin) return route.continue(); external.push(route.request().url()); return route.abort(); });
       try {
-        await page.goto(`${origin}/app/opponents/${id}?theme=${theme}`); await expect(page.getByRole('heading', { level: 1, name: nameFor(id), exact: true })).toBeVisible(); await page.evaluate(() => document.fonts.ready);
+        await page.goto(`${origin}/app/opponents/${id}?theme=${theme}${direct ? '#dossier-identity' : ''}`); await expect(page.getByRole('heading', { level: 1, name: nameFor(id), exact: true })).toBeVisible(); await page.evaluate(() => document.fonts.ready);
+        if (direct) {
+          await expect(page.getByLabel('Identity comparison scope', { exact: true })).toBeVisible();
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        }
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme); await expect(page.locator('html')).toHaveAttribute('data-theme-mode', theme);
         record.appearance = await page.evaluate(() => { const html = document.documentElement, rootStyle = getComputedStyle(html), bodyStyle = getComputedStyle(document.body); return { theme: html.dataset.theme, mode: html.getAttribute('data-theme-mode'), stored: localStorage.getItem('sc2tools.theme'), rootBg: rootStyle.getPropertyValue('--bg').trim(), rootText: rootStyle.getPropertyValue('--text').trim(), rootColorScheme: rootStyle.colorScheme, bodyBackground: bodyStyle.backgroundColor, bodyColor: bodyStyle.color, bodyFont: bodyStyle.fontFamily, headingFont: getComputedStyle(document.querySelector('h1')).fontFamily, fontFaces: Array.from(document.fonts).map(font => ({ family: font.family, status: font.status })) }; });
         expect(record.appearance.stored).toBe(theme);
@@ -199,8 +212,9 @@ async function geometry(page) {
         expect(chartBox.width, 'ladder sparkline must retain positive width').toBeGreaterThan(0);
         expect(chartBox.height, 'ladder sparkline must retain positive height').toBeGreaterThan(0);
         await page.screenshot({ path: path.join(output, `${key}-ladder.png`) });
-        await nav.getByRole('link', { name: 'Identity', exact: true }).click(); const details = page.locator('#dossier-identity details').first(); if (await details.getAttribute('open') === null) await details.locator('summary').first().click();
+        await nav.getByRole('link', { name: 'Identity', exact: true }).click();
         await expect(page.getByLabel('Identity comparison scope', { exact: true })).toBeVisible();
+        expect(record.comparisonRequests, 'a single request, parallel with the profile only for explicit intent').toEqual([{ profileReturned: !direct }]);
         await checkNames(page, width, key);
         await checkEvidence(page, width, key);
         await page.screenshot({ path: path.join(output, `${key}-identity.png`) });
