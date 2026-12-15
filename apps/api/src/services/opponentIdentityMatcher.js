@@ -9,7 +9,8 @@ const { openingStyleReport, refineShortlist } = require("./opponentOpeningStyle"
 const { breakReplayTies } = require("./opponentReplayContext");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
-const { previousName, otherNames, readable } = require("./opponentPreviousName");
+const { normalizedName, readable } = require("./opponentPreviousName");
+const { targetNameHistory, annotateCandidates } = require("./opponentIdentityNames");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
@@ -163,8 +164,8 @@ class OpponentIdentityMatcherService {
       ...stored, pulseId: cleanPulseId, race: live.opponent.race,
       pulseCharacterId: liveCharacter || stored?.pulseCharacterId,
       displayNameSample: live.opponent.name,
-      revealedName: readableName(stored?.revealedName) || readableName(live.opponent.revealedName)
-        || readableName(stored?.displayNameSample),
+      // A previous display name on the same character is a replay observation.
+      revealedName: readableName(stored?.revealedName) || readableName(live.opponent.revealedName),
     } : stored;
     if (!targetDoc) return null;
 
@@ -198,7 +199,15 @@ class OpponentIdentityMatcherService {
     };
     if (!eligibility.eligible) return base;
 
-    const allTargetGames = distinctGames(await this._targetGames(userId, targetDoc));
+    // Name history remains available even when gameplay is insufficient or
+    // the comparison index is still warming. Never stop at the first name.
+    const [games, history] = await Promise.all([
+      this._targetGames(userId, targetDoc),
+      this.community && (!opts.layoutFor || aliases)
+        ? targetNameHistory(this.community.db, targetDoc, this.playerIdentities)
+        : null,
+    ]);
+    const allTargetGames = distinctGames(games);
     // A current game takes precedence, then the newest replay. Aggregates store
     // only one last-known race, so preferring that row would contaminate a
     // race-switching/Random player's signature with games from another race.
@@ -214,16 +223,7 @@ class OpponentIdentityMatcherService {
     const targetGames = raceGames.filter(game => !isLowActivity(game.opponent?.playSignature));
     const target = targetSummary(targetDoc, targetGames, targetRace);
     if (liveCharacter) target.livePulseCharacterId = liveCharacter;
-    // A previously observed name on this exact character is a separate
-    // result. Never add it to gameplay evidence or count it as a prediction.
-    const seenNames = aliases && this.community
-      ? await otherNames(this.community.db, cleanPulseId, targetDoc.displayNameSample) : [];
-    if (aliases) {
-      target.otherNames = seenNames.slice(0, 5);
-    } else if (this.community) {
-      const identity = await previousName(this.community.db, cleanPulseId);
-      if (identity) return { ...base, target, status: "linked_identity", identity };
-    }
+    if (history) Object.assign(target, history);
     if (!targetRace) {
       return {
         ...base,
@@ -319,18 +319,20 @@ class OpponentIdentityMatcherService {
     const scored = [];
     /** @type {Map<LooseRecord, number>} */
     const contextBonuses = new Map();
+    /** @type {Map<string,string[]>} */
+    const candidateHandles = new Map();
     /** @type {LooseRecord[]|undefined} */
     let layoutGames;
     const targetKeys = new Set();
     distinctGames(combined, targetKeys);
     const queryPace = raceSearch?.query ?? paceForGames(combined);
-    const existingNames = aliases ? new Set([target.name, ...seenNames.map(r => r.name)]
-      .map(name => readable(name)?.normalize("NFKC").toLowerCase())) : null;
+    const existingNames = aliases ? new Set([target.name, ...(history?.otherNames || []).map(r => r.name)]
+      .map(name => normalizedName(readable(name) || ""))) : null;
     for (const [index, { group, database, owned }] of merged.entries()) {
       // Yield between CPU-heavy comparisons on large personal histories.
       if (index && index % 16 === 0) await new Promise((resolve) => setImmediate(resolve));
       if (existingNames) {
-        const name = readable(group.name)?.normalize("NFKC").toLowerCase();
+        const name = normalizedName(readable(group.name) || "");
         if (!name || existingNames.has(name)) continue;
       }
       // Personal history and linked aliases must not reintroduce a
@@ -343,12 +345,12 @@ class OpponentIdentityMatcherService {
       if (!database.length && incompatiblePace(queryPace, paceForGames(pooled.games))) continue;
       const score = scoreCandidate(combined, pooled.games, targetFacingRace);
       if (!score) continue;
+      const ids = new Set([...group.pulseIds, ...extra.map(g => g.opponent.pulseId)]);
       let contextBonus = 0;
       if (community && database.length) community.detailed++;
       if (raceSearch) {
         // Aliases are eligibility/deduplication information only. Never add
         // similarity points for a name, a link or a number of aliases.
-        const ids = new Set([...group.pulseIds, ...extra.map(g => g.opponent.pulseId)]);
         const ranked = [...ids].filter(id => raceSearch.ranks.has(id))
           .sort((a,b) => (raceSearch.ranks.get(b) || 0) - (raceSearch.ranks.get(a) || 0));
         const profile = raceSearch.histories.get(ranked[0]) || fromGames(pooled.games);
@@ -395,6 +397,7 @@ class OpponentIdentityMatcherService {
       }
       const result = { source: owned ? "history" : "community", ...identity, ...score };
       scored.push(result);
+      if (identity.pulseId) candidateHandles.set(identity.pulseId, [...ids]);
       if (contextBonus) contextBonuses.set(result, contextBonus);
     }
     const scope = {
@@ -471,6 +474,7 @@ class OpponentIdentityMatcherService {
         targetId: cleanPulseId, candidateId: opts.layoutFor, ...compareChanges(layouts) };
     }
 
+    if (this.community) await annotateCandidates(this.community.db, target, top, candidateHandles);
     return {
       ...base,
       status: "ready",

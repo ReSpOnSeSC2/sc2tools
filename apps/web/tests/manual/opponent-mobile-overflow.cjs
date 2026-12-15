@@ -30,9 +30,20 @@ function intel(id) {
     linkedCharacters: aliasesFor(id).map((name, i) => ({ characterId: String(123456 + i), name, region: i % 2 ? 'KR' : 'NA', ratingMax: 6500 - i * 100, leagueMax: 6 })), pulseProfileUrl: 'https://sc2pulse.nephest.com/sc2/?type=character&id=123456' };
 }
 function identity(id) {
+  const overlap = id === 'mobile-long' ? LONG_ALIAS.slice(0, 75) : 'SharedFixtureName';
+  const otherNames = Array.from({ length: 7 }, (_, index) => ({
+    name: index === 6 ? overlap : `AliasExample${index}`, games: 12 + index,
+    firstSeen: `2025-09-${index + 10}T23:00:00Z`, lastSeen: `2026-10-${index + 10}T10:00:00Z`,
+  }));
   return { status: 'ready', calibrated: false, methodologyVersion: 'behavior_match_v9', rankingSignals: true, generatedAt: '2026-10-27T12:00:00.000Z', eligibility: { eligible: true, isBarcode: true, pulseResolved: true, mmrPresent: true, reasons: [] },
-    target: { pulseId: id, name: nameFor(id), race: 'Zerg', raceCode: 'Z', games: 1234, signatureVersion: 3, buildGames: 234, controlGroupGames: 345, evidenceMode: 'build_and_control_groups', matchup: 'ZvP' },
+    target: { pulseId: id, name: nameFor(id), race: 'Zerg', raceCode: 'Z', games: 1234, signatureVersion: 3, buildGames: 234, controlGroupGames: 345, evidenceMode: 'build_and_control_groups', matchup: 'ZvP',
+      otherNames, associatedNames: [
+        { source: 'account', name: 'RelatedFixture', games: 2, firstSeen: '2026-01-02T06:30:00Z', lastSeen: '2026-06-15T21:01:00Z' },
+        { source: 'player', name: 'RelatedFixtureTwo', games: 1, firstSeen: '2026-04-05T06:30:00Z', lastSeen: '2026-04-05T06:30:00Z' },
+      ] },
     candidates: [{ rank: 1, rankScore: .807, contextBonus: .007, pulseId: 'candidate-layout', pulseCharacterId: '777777', name: id === 'mobile-long' ? LONG_ALIAS : KOREAN_NAME, race: 'Zerg', region: 'KR', mmr: 6200, gamesInProfile: 4321, likelihood: .42, patternMatch: .91, confidence: 'high', evidenceQuality: .84,
+      nameMatches: otherNames.slice(id === 'mobile-long' ? 2 : 6).reverse().map(({ name }) => ({ name, source: 'character' })),
+      associatedNames: [overlap, 'SampleAlternative', 'FixtureB', 'FixtureC', 'FixtureD', 'FixtureE', 'FixtureF'],
       sample: { targetGames: 1234, candidateGames: 4321, targetEvidenceGames: 234, candidateEvidenceGames: 321 },
       evidence: { coverage: 1,
         openingStyle: { build: .75, style: .91, commandMix: .85, preset: .5, targetGames: 234, candidateGames: 321, facingRaces: ['P', 'T', 'Z'] },
@@ -42,6 +53,39 @@ function identity(id) {
       }, caveats: [] }],
     unknownLikelihood: .32, otherLikelihood: .26, scope: { source: 'replay_history_and_community', searchedOpponents: 12, searchedGames: 123, truncated: false,
       community: { status: 'searched', profiles: 23456, compared: 21000, games: 123456, detailed: 30, targetGames: 1234 } } };
+}
+async function checkNames(page, width, key) {
+  const history = page.getByRole('region', { name: 'Replay name history' });
+  const exact = history.getByRole('region', { name: 'Also seen on this character' });
+  const linked = history.getByRole('region', { name: 'Names on linked characters' });
+  await expect(exact.getByText('Name matches #1').first()).toBeVisible();
+  await expect(linked.getByText('RelatedFixture', { exact: true })).toBeVisible();
+  await expect(exact.getByText('AliasExample0')).toBeHidden();
+  const toggle = exact.getByText('3 more character names');
+  const activate = control => width <= 390 ? control.tap() : control.press('Enter');
+  await activate(toggle);
+  await expect(exact.getByText('AliasExample0')).toBeVisible();
+  expect(await history.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'all name records fit').toBe(true);
+  await activate(toggle);
+  await expect(exact.getByText('AliasExample0')).toBeHidden();
+  await history.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await history.screenshot({ path: path.join(output, `${key}-identity-history.png`) });
+  const candidate = page.getByTestId('identity-candidate-row');
+  await expect(candidate.getByText(/Name match ·/).first()).toBeVisible();
+  if (key.startsWith('long-')) {
+    const matches = candidate.getByText('1 more name match');
+    await expect(candidate.getByText('AliasExample2')).toBeHidden();
+    await activate(matches);
+    await expect(candidate.getByText('AliasExample2')).toBeVisible();
+    await activate(matches);
+    await expect(candidate.getByText('AliasExample2')).toBeHidden();
+  }
+  const more = candidate.getByText('2 more profile names');
+  await activate(more);
+  await expect(candidate.getByText('FixtureF')).toBeVisible();
+  expect(await candidate.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'candidate names fit').toBe(true);
+  await activate(more);
+  await expect(candidate.getByText('FixtureF')).toBeHidden();
 }
 async function checkEvidence(page, width, key) {
   const card = page.getByTestId('identity-candidate-row');
@@ -157,6 +201,7 @@ async function geometry(page) {
         await page.screenshot({ path: path.join(output, `${key}-ladder.png`) });
         await nav.getByRole('link', { name: 'Identity', exact: true }).click(); const details = page.locator('#dossier-identity details').first(); if (await details.getAttribute('open') === null) await details.locator('summary').first().click();
         await expect(page.getByLabel('Identity comparison scope', { exact: true })).toBeVisible();
+        await checkNames(page, width, key);
         await checkEvidence(page, width, key);
         await page.screenshot({ path: path.join(output, `${key}-identity.png`) });
         record.geometry = await geometry(page); fs.writeFileSync(path.join(output, `${key}-geometry.json`), JSON.stringify(record, null, 2)); console.log(JSON.stringify({ key, appearance: record.appearance, document: record.geometry.document, viewport: width, scopeStats: record.geometry.scopeStats, culprits: record.geometry.culprits.slice(0, 8), raw: `${key}-geometry.json` }));

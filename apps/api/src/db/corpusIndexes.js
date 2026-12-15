@@ -41,6 +41,9 @@ async function startFingerprintIndexes(ctx, logger) {
         partialFilterExpression: { "opponent.playSignature.version": { $exists: true } } },
       { name: name + "_player", key: { myRace: 1, myToonHandle: 1, date: -1 },
         partialFilterExpression: { "myPlaySignature.version": { $exists: true } } },
+      // A recorded display name predates gameplay analysis on some uploads.
+      { name: "games_name_history_player", key: { myToonHandle: 1 },
+        partialFilterExpression: { myDisplayName: { $exists: true } } },
     ], { timeoutMS: 0 });
     logger?.info({ index: name }, "background_index_ready");
   } catch {

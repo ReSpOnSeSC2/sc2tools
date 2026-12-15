@@ -5,11 +5,13 @@ import { Fingerprint } from "lucide-react";
 import { OpponentDatabaseSearchNotice } from "@/components/analyzer/OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "@/components/analyzer/LinkedCharacterName";
 import { hasAssignmentTiming } from "@/components/analyzer/opponentFingerprintMetrics";
+import { displayName } from "@/components/analyzer/opponentIdentityNameRecords";
 import type { IdentityCandidate, OpponentIdentityCandidatesResponse } from "@/components/analyzer/OpponentIdentityCandidates.types";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { useApi } from "@/lib/clientApi";
 import { liveScoutingActive } from "@/lib/liveScouting";
 import { isBarcodeName } from "@/lib/sc2pulse";
+import { LiveNameHistory, liveNameHistory } from "./LiveNameHistory";
 
 type LiveComparison = OpponentIdentityCandidatesResponse & {
   target: { livePulseCharacterId?: string };
@@ -99,31 +101,37 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
   const missing = error?.status === 404;
   const incomplete = community?.status === "unavailable" || data?.insufficiency?.code === "database_unavailable"
     || ((data?.status === "ready" || data?.status === "no_candidates") && community?.status !== "searched");
-  if (error ? !missing : incomplete) {
-    return <div className="mt-2 rounded-lg border border-warning/30 px-3 py-2">
-      <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} error={error}
-        reason={community?.reason} retryAfterMs={error ? error.retryAfterMs : community?.retryAfterMs} />
-    </div>;
-  }
   const first = data?.candidates?.[0];
   const timing = hasAssignmentTiming(data?.candidates);
   // Personal history alone cannot establish either a lead or an absent account.
-  const complete = !busy && !error && matchingRace && data?.status === "ready"
+  const complete = !busy && !error && !incomplete && matchingRace && data?.status === "ready"
     && community?.status === "searched" && community.compared > 0 && community.openingSeconds == null && !timing;
   const assessment = data?.assessment;
   const unlikely = complete && (community.targetGames ?? 0) >= 2 && assessment?.status === "insufficient"
     && assessment.matchQuality === "unlikely";
   const lead = complete && assessment?.status === "lead" && first?.rank === 1
     && (assessment.matchQuality === undefined || assessment.matchQuality === "close")
-    && knownRace(first.race) === race && typeof first.name === "string"
-    && !isBarcodeName(first.name) ? first.name.trim() : "";
-  if (compact && !lead && !unlikely) return null;
+    && knownRace(first.race) === race ? displayName(first.name) : "";
+  // Dated observations survive missing gameplay evidence, never stale or failed requests.
+  const history = !busy && !error && matchingRace && data
+    && (data.status === "ready" || data.status === "insufficient_data" || data.status === "no_candidates")
+    ? liveNameHistory(data.target, lead ? first : undefined) : null;
+  const names = history ? <LiveNameHistory history={history} compact={compact} tentative={Boolean(cid)} /> : null;
+  if (error ? !missing : incomplete) {
+    return <div className="mt-2 space-y-2 rounded-lg border border-warning/30 px-3 py-2">
+      <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} error={error}
+        reason={community?.reason} retryAfterMs={error ? error.retryAfterMs : community?.retryAfterMs} />
+      {names}
+    </div>;
+  }
+  if (compact && !lead && !unlikely && !history) return null;
 
   let message = "Prior replays don’t show a clear match.";
   if (busy) message = "Comparing prior replays…";
   else if (missing || !matchingRace || data?.status === "insufficient_data") message = `Too little prior ${race} replay data.`;
   else if (timing) message = "Opening assignment timing needs review.";
-  else if (unlikely) message = "No close match. This player likely has no other recognizable account in the replay database.";
+  else if (unlikely) message = history ? "No close gameplay match in the replay database."
+    : "No close match. This player likely has no other recognizable account in the replay database.";
   else if (assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
 
   return (
@@ -146,6 +154,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
           Review fingerprint
         </Link>
       ) : null}
+      {names}
     </div>
   );
 }

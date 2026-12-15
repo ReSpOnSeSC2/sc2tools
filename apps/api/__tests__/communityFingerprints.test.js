@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const { connect } = require("../src/db/connect");
 const { OpponentIdentityMatcherService } = require("../src/services/opponentIdentityMatcher");
+const { PlayerIdentitiesService } = require("../src/services/playerIdentities");
 const { fromGames } = require("../src/services/communityFingerprints");
 const { screenDistance, screenVector } = require("../src/services/opponentFingerprintScreen");
 const { sanitizePlaySignature } = require("../src/validation/playSignature");
@@ -117,7 +118,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([db.opponents.deleteMany({}), db.games.deleteMany({}), db.communityReports.deleteMany({})]);
+  await Promise.all([db.opponents, db.games, db.communityReports, db.pulseCharacterLinks,
+    db.playerIdentities, db.pulseAccounts].map(collection => collection.deleteMany({})));
   matcher = new OpponentIdentityMatcherService(db);
 });
 
@@ -576,7 +578,8 @@ describe("opt-in alias search for a named opponent", () => {
     await db.games.insertMany(namedReference());
     const result = await aliases();
     expect(result).toMatchObject({ status: "ready", mode: "aliases", candidates: [{ pulseId: CANDIDATE }] });
-    expect(result.target.otherNames).toEqual([{ name: "EarlierName", games: 2 }]);
+    expect(result.target.otherNames).toEqual([{ name: "EarlierName", games: 2,
+      firstSeen: game(TARGET, 0).date.toISOString(), lastSeen: game(TARGET, 1).date.toISOString() }]);
     expect(result.identity).toBeUndefined();
   });
 });
@@ -654,15 +657,138 @@ describe("alias search eligibility", () => {
   });
 });
 
-test("an exact character's previous name is reported separately before gameplay analysis", async () => {
+function pastName(toon, name, minute) {
+  const row = game(toon, minute);
+  row.opponent.displayName = name;
+  row.opponent.race = "Terran";
+  delete row.opponent.playSignature;
+  return row;
+}
+
+test("one name and then multiple previous names annotate the gameplay results without moving any ranks", async () => {
   await owned();
-  const previous = game(TARGET, 58);
-  previous.opponent.displayName = "OldName";
-  await db.games.insertMany([previous, ...contributions()]);
-  const build = jest.spyOn(matcher.community, "build");
-  expect(await search()).toMatchObject({ status: "linked_identity", candidates: [],
-    identity: { name: "OldName", source: "previous_name", games: 1 } });
-  expect(build).not.toHaveBeenCalled();
+  const other = contributions(OTHER);
+  for (const row of other) row.opponent.displayName = NAME + "Suffix";
+  await db.games.insertMany([...contributions(), ...other]);
+  const before = await search();
+  const gameplay = result => result.candidates.map(({ nameMatches: _matches, associatedNames: _names, ...candidate }) => candidate);
+  expect(before.candidates).toHaveLength(2);
+  await db.games.insertOne(pastName(TARGET, "FirstName", 51));
+  const single = await search();
+  expect(single).toMatchObject({ status: "ready", target: { otherNames: [{ name: "FirstName", games: 1 }] } });
+  expect(single.identity).toBeUndefined();
+  expect(gameplay(single)).toEqual(gameplay(before));
+  const rows = [pastName(TARGET, "[Clan] exampleOpponent", 52), pastName(CANDIDATE, "FIRSTNAME", 53)];
+  await db.games.insertMany(rows);
+  const result = await search();
+  expect(result.target.otherNames).toEqual([
+    { name: "exampleOpponent", games: 1, firstSeen: rows[0].date.toISOString(), lastSeen: rows[0].date.toISOString() },
+    { name: "FirstName", games: 1, firstSeen: game(TARGET, 51).date.toISOString(), lastSeen: game(TARGET, 51).date.toISOString() },
+  ]);
+  expect(result.candidates.find(c => c.pulseId === CANDIDATE)).toMatchObject({
+    associatedNames: ["FIRSTNAME"], nameMatches: [
+      { name: "exampleOpponent", source: "character" }, { name: "FirstName", source: "character" },
+    ],
+  });
+  expect(result.candidates.find(c => c.pulseId === OTHER).nameMatches).toBeUndefined();
+  expect(gameplay(result)).toEqual(gameplay(before));
+  expect(result.assessment).toEqual(before.assessment);
+  expectNoPrivateRecords(result, rows);
+});
+
+test("preserves the exact history while showing independent account, player and approved links", async () => {
+  await owned();
+  const linked = "1-S2-1-921006";
+  const reviewed = "1-S2-1-921007";
+  const ambiguous = "1-S2-1-921008";
+  const removed = "1-S2-1-921009";
+  const rows = [pastName(TARGET, "Exact", 11), pastName(OTHER, "Exact", 12),
+    pastName(OTHER, "Sibling", 13), pastName(linked, "SecondAccount", 14),
+    pastName(reviewed, "Reviewed", 15), pastName(ambiguous, "Disputed", 16),
+    pastName(removed, "Moderated", 17), pastName(CANDIDATE, "Sibling", 18), pastName(linked, "Sibling", 19),
+    ...contributions()];
+  await db.games.insertMany(rows);
+  const link = (toonHandle, accountId, proId) => ({
+    toonHandle, pulseCharacterId: toonHandle.split("-").at(-1), accountId, proId, fetchedAt: new Date(),
+  });
+  await db.pulseCharacterLinks.insertMany([
+    link(TARGET, "701", "101"), link(OTHER, "701", null), link(linked, "702", "101"),
+    link(ambiguous, "701", null), link(removed, "701", null),
+  ]);
+  await db.pulseAccounts.insertOne({ toonHandle: ambiguous, pulseCharacterId: "555" });
+  await db.communityReports.insertOne({ targetId: removed, targetType: "opponent", resolvedAt: new Date(), resolution: "remove" });
+  await db.playerIdentities.insertOne({ active: true, sourceKeys: ["toon:" + TARGET], targetKeys: ["toon:" + reviewed],
+    groupKey: "identity:toon:" + reviewed, target: { toonHandle: reviewed, displayName: "private-dossier" } });
+  matcher = new OpponentIdentityMatcherService(db, { playerIdentities: new PlayerIdentitiesService(db) });
+  const result = await search();
+  expect(result.target.otherNames).toMatchObject([{ name: "Exact", games: 1 }]);
+  expect(result.target.associatedNames).toMatchObject([
+    { name: "Reviewed", games: 1, source: "player" },
+    { name: "SecondAccount", games: 1, source: "player" },
+    { name: "Sibling", games: 1, source: "account", firstSeen: rows[2].date.toISOString(), lastSeen: rows[2].date.toISOString() },
+  ]);
+  expect(result.candidates[0]).toMatchObject({ associatedNames: ["Sibling"],
+    nameMatches: [{ name: "Sibling", source: "account" }] });
+  expect(JSON.stringify(result)).not.toMatch(/accountId|proId|Disputed|Moderated|sourceKeys|targetKeys/);
+  expectNoPrivateRecords(result, rows);
+});
+
+test("an uncorroborated dossier label cannot manufacture a shared replay name", async () => {
+  await owned();
+  await owned(CANDIDATE);
+  await db.games.insertOne(pastName(TARGET, "KnownLocally", 51));
+  const result = await search();
+  expect(result.candidates[0]).toMatchObject({ name: "KnownLocally", associatedNames: [NAME] });
+  expect(result.candidates[0].nameMatches).toBeUndefined();
+});
+
+test("includes older cached account links and rechecks active approvals on every lookup", async () => {
+  await owned();
+  const anchor = "1-S2-1-921007";
+  const source = "1-S2-1-921008";
+  await db.games.insertMany([pastName(OTHER, "FromCache", 11), pastName(source, "AlsoReviewed", 12)]);
+  await db.pulseCharacterLinks.insertMany([
+    { pulseCharacterId: "921001", accountId: "701", toonHandle: TARGET },
+    { pulseCharacterId: "921003", accountId: "701" },
+  ]);
+  await db.pulseAccounts.insertOne({ pulseCharacterId: "921003", toonHandle: OTHER });
+  await db.playerIdentities.insertMany([TARGET, source].map(toon => ({
+    active: true, sourceKeys: ["toon:" + toon], targetKeys: ["toon:" + anchor],
+    groupKey: "identity:toon:" + anchor, target: { toonHandle: anchor }, source: { toonHandle: toon },
+  })));
+  matcher = new OpponentIdentityMatcherService(db, { playerIdentities: new PlayerIdentitiesService(db) });
+  expect((await search()).target.associatedNames).toMatchObject([
+    { name: "AlsoReviewed", source: "player" }, { name: "FromCache", source: "account" },
+  ]);
+  await db.playerIdentities.updateOne({ sourceKeys: "toon:" + source }, { $set: { active: false } });
+  expect((await search()).target.associatedNames).toMatchObject([{ name: "FromCache", source: "account" }]);
+});
+
+test("a failed associated lookup preserves exact names and independent gameplay", async () => {
+  await owned();
+  await db.games.insertMany([pastName(TARGET, NAME, 51), ...contributions()]);
+  const directory = new PlayerIdentitiesService(db);
+  jest.spyOn(directory, "resolveMany").mockRejectedValue(new Error("temporary failure"));
+  matcher = new OpponentIdentityMatcherService(db, { playerIdentities: directory });
+  expect(await search()).toMatchObject({ status: "ready", target: { nameHistoryIncomplete: true,
+    otherNames: [{ name: NAME }] }, candidates: [{ nameMatches: [{ name: NAME, source: "character" }] }] });
+});
+
+test("returns prior names without any usable gameplay, even if the race is unknown", async () => {
+  await owned(TARGET, 0);
+  await db.opponents.updateOne({ userId: OWNER }, { $unset: { race: "" } });
+  await db.games.insertOne(pastName(TARGET, "Previous", 50));
+  expect(await search()).toMatchObject({ status: "insufficient_data", candidates: [],
+    target: { otherNames: [{ name: "Previous" }] }, insufficiency: { code: "race_missing" } });
+});
+
+test("an old readable dossier name cannot block the current live barcode", async () => {
+  await owned();
+  await db.opponents.updateOne({ userId: OWNER }, { $set: { displayNameSample: "Previous" } });
+  await db.games.insertMany([pastName(TARGET, "Previous", 50), ...contributions()]);
+  const live = await matcher.findCandidates(OWNER, TARGET, { live: liveMatch() });
+  expect(live).toMatchObject({ status: "ready", target: { name: BARCODE, otherNames: [{ name: "Previous" }] },
+    candidates: [{ name: NAME }] });
 });
 
 test("full, recent and fallback fingerprints group timed builds by the race faced from either side", async () => {

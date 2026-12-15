@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
+import { formatDate } from "@/lib/i18n/format";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { DockScout } from "@/components/dock/DockScout";
 import { ScoutingBriefCard } from "./ScoutingBriefCard";
@@ -44,6 +45,29 @@ function unlikelyResult() {
   };
 }
 
+const firstSeen = "2024-05-17T00:00:01.000Z";
+const lastSeen = "2026-01-10T20:45:00.000Z";
+const date = (value: string) => formatDate(value, { dateStyle: "medium", timeZone: "UTC" });
+function withNames() {
+  const data = result();
+  return {
+    ...data,
+    target: {
+      ...data.target,
+      otherNames: [{ name: "PastCharacter", games: 7, firstSeen, lastSeen }],
+      associatedNames: [
+        { name: "Alongside", games: 1, source: "account", firstSeen, lastSeen: firstSeen },
+        { name: "Elsewhere", games: 3, source: "player", lastSeen },
+      ],
+    },
+    candidates: [{
+      ...data.candidates[0],
+      nameMatches: [{ name: "PastCharacter", source: "character" }, { name: "Alongside", source: "player" }],
+      associatedNames: ["ExampleOpponent", "PastCharacter", "OtherAccount", "otheraccount", "MoreNames"],
+    }],
+  };
+}
+
 function pulseLive() {
   return {
     ...live(), streamerHistory: undefined,
@@ -72,6 +96,82 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("private live barcode comparison", () => {
+  it("shows UTC replay dates, exact-source overlaps and expanded associated names beside a gameplay lead", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(withNames()));
+    render(card({ ...live(), phase: "match_in_progress" }));
+    expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
+    const history = screen.getByRole("region", { name: "Replay name history" });
+    expect(history.closest("[hidden]")).toBeNull();
+    expect(history.textContent).toContain("Names add no points");
+    const row = screen.getByText("PastCharacter").closest("li");
+    expect(row?.textContent).toContain("This character");
+    expect(row?.textContent).toContain(`${date(firstSeen)} – ${date(lastSeen)} · 7 games`);
+    expect(row?.textContent).toContain("Name matches gameplay lead");
+    const details = screen.getByText("2 more names");
+    expect(details.closest("details")?.open).toBe(false);
+    fireEvent.click(details);
+    const linked = screen.getByText("Alongside").closest("li");
+    expect(linked?.textContent).toContain("Same Battle.net account");
+    expect(linked?.textContent).toContain(`${date(firstSeen)} · 1 game`);
+    expect(linked?.textContent).not.toMatch(/matches gameplay lead|–/);
+    expect(screen.getByText("Elsewhere").closest("li")?.textContent).toContain(`Last seen ${date(lastSeen)}`);
+    expect(screen.getByText("OtherAccount")).toBeTruthy();
+    expect(screen.queryByText("otheraccount")).toBeNull();
+    fireEvent.click(screen.getByText("1 more profile name"));
+    expect(screen.getByText("MoreNames").closest("details")?.open).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { status: "insufficient_data" },
+    { status: "no_candidates" },
+    { assessment: { status: "ambiguous" } },
+    { scope: { community: { status: "unavailable" } } },
+    { scope: { community: { status: "searched", compared: 60, openingSeconds: 24 } } },
+  ])("keeps name records without surfacing a withheld candidate or implying a gameplay match %#", async patch => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...withNames(), ...patch }));
+    render(card({ ...live(), phase: "match_in_progress" }));
+    expect(await screen.findByText("PastCharacter")).toBeTruthy();
+    expect(screen.getByText("Elsewhere")).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|OtherAccount|MoreNames|Possible match|matches gameplay lead/)).toBeNull();
+  });
+
+  it("indicates partial history and missing dates without treating earlier names as proof of another account", async () => {
+    const data = unlikelyResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...data, target: { ...data.target, nameHistoryIncomplete: true,
+      otherNames: [{ name: "OldName", games: 2, firstSeen: "invalid" }, { name: "IIIIIIII", games: 1 }] } }));
+    render(card(live()));
+    expect(await screen.findByText("OldName")).toBeTruthy();
+    expect(screen.getByText(/Dates unavailable/)).toBeTruthy();
+    expect(screen.getByText(/history may be incomplete/)).toBeTruthy();
+    expect(screen.getByText(/No close gameplay match/)).toBeTruthy();
+    expect(screen.queryByText(/likely has no other|Invalid Date|IIIIIIII|ExampleOpponent/)).toBeNull();
+  });
+
+  it("labels a tentative Pulse lookup and removes its history before a failed rematch", async () => {
+    const names = withNames();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...names, target: { ...names.target, livePulseCharacterId: "123" } }))
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    const view = render(card(pulseLive()));
+    const history = await screen.findByRole("region", { name: "Replay name history" });
+    expect(history.textContent).toContain("Tentative SC2Pulse lookup");
+    view.rerender(card({ ...pulseLive(), gameKey: "next-game" }));
+    expect(screen.queryByText("PastCharacter")).toBeNull();
+    expect(await screen.findByText(/Possible identities stay hidden/)).toBeTruthy();
+    expect(screen.queryByText(/PastCharacter|Alongside|OtherAccount/)).toBeNull();
+  });
+
+  it.each([{ pulseId: "1-S2-1-77" }, { raceCode: "P" }, { livePulseCharacterId: "345" }])(
+    "suppresses history for the wrong target, race or Pulse account %#", async patch => {
+      const data = withNames();
+      fetchMock.mockResolvedValueOnce(Response.json({ ...data, target: { ...data.target, livePulseCharacterId: "123", ...patch } }));
+      render(card({ ...pulseLive(), streamerHistory: live().streamerHistory }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+      await waitFor(() => expect(screen.queryByText("Comparing prior replays…")).toBeNull());
+      expect(screen.queryByText(/PastCharacter|Alongside|OtherAccount|ExampleOpponent/)).toBeNull();
+    },
+  );
+
   it.each([
     { assignmentTimingPriority: true },
     { evidence: { assignmentTiming: { unitType: "Drone", profiles: 1, compared: 912 } } },

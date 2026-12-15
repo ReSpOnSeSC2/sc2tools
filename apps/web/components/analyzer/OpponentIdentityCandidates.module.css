@@ -11,6 +11,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.nameColumns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+
 /* A wide viewport can still have a narrow opponent rail. */
 @container identity-panel (min-width: 38rem) {
   .header {
