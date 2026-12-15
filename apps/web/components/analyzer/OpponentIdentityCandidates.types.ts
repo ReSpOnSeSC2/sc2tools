@@ -246,6 +246,8 @@ export type IdentityCandidate = {
   name: string;
   race: string | null;
   region: string | null;
+  /** Confirmed linked profiles only. The scoring region is first. */
+  linkedRegions?: string[];
   mmr: number | null;
   gamesInProfile: number;
   /** Open-set, uncalibrated estimate. It is not the raw match score. */
@@ -328,6 +330,14 @@ export type OpponentIdentityCandidatesResponse = {
     reason: string;
     /** Gap between the two highest ranking scores. */
     gap?: number | null;
+    /** A direct comparison of two separately ranked regional profiles. */
+    regionalPair?: {
+      unitType: string;
+      slots: number[];
+      nextRank?: number;
+      /** Fractional gap to the next alternative, measured from #1. */
+      nextGap?: number;
+    };
   };
 };
 

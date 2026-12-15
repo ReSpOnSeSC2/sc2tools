@@ -6,6 +6,7 @@ import { OpponentDatabaseSearchNotice } from "@/components/analyzer/OpponentData
 import { LinkedCharacterName, linkedCharacterName } from "@/components/analyzer/LinkedCharacterName";
 import { hasAssignmentTiming } from "@/components/analyzer/opponentFingerprintMetrics";
 import { displayName } from "@/components/analyzer/opponentIdentityNameRecords";
+import { regionalComparison } from "@/components/analyzer/opponentIdentityRegions";
 import type { IdentityCandidate, OpponentIdentityCandidatesResponse } from "@/components/analyzer/OpponentIdentityCandidates.types";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { useApi } from "@/lib/clientApi";
@@ -107,6 +108,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
   const complete = !busy && !error && !incomplete && matchingRace && data?.status === "ready"
     && community?.status === "searched" && community.compared > 0 && community.openingSeconds == null && !timing;
   const assessment = data?.assessment;
+  const regional = complete ? regionalComparison(data, false) : null;
   const unlikely = complete && (community.targetGames ?? 0) >= 2 && assessment?.status === "insufficient"
     && assessment.matchQuality === "unlikely";
   const lead = complete && assessment?.status === "lead" && first?.rank === 1
@@ -124,7 +126,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
       {names}
     </div>;
   }
-  if (compact && !lead && !unlikely && !history) return null;
+  if (compact && !lead && !unlikely && !history && !regional?.pair) return null;
 
   let message = "Prior replays don’t show a clear match.";
   if (busy) message = "Comparing prior replays…";
@@ -132,7 +134,9 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
   else if (timing) message = "Opening assignment timing needs review.";
   else if (unlikely) message = history ? "No close gameplay match in the replay database."
     : "No close match. This player likely has no other recognizable account in the replay database.";
-  else if (assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
+  else if (regional?.pair) message = "The top two regional profiles may belong to one player.";
+  else if (assessment?.status === "ambiguous") message = regional
+    ? "Several profiles have similar replay patterns." : "Several players have similar replay patterns.";
 
   return (
     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg border border-accent-cyan/30 bg-accent-cyan/5 px-3 text-caption">

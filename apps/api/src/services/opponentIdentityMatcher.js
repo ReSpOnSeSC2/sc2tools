@@ -11,6 +11,8 @@ const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScree
 const { combine, measurements } = require("./opponentRaceComparison");
 const { normalizedName, readable } = require("./opponentPreviousName");
 const { targetNameHistory, annotateCandidates } = require("./opponentIdentityNames");
+const { candidateLinkKeys } = require("./opponentCandidateLinks");
+const { regionalPair } = require("./opponentRegionalPair");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
@@ -288,9 +290,8 @@ class OpponentIdentityMatcherService {
     // Resolve links to their own dossiers only after ranking the entire
     // cohort. A personal recency cap must never select site-wide candidates.
     const candidateDocsResult = await this._candidateDocuments(userId, targetDoc, raceSearch?.candidates);
-    const links = new Map(await this._candidateLinks(
-      [...candidateDocsResult.documents, ...(raceSearch ? [] : [targetDoc]), ...(shared?.candidates || [])],
-    ));
+    const documents = [...candidateDocsResult.documents, ...(raceSearch ? [] : [targetDoc]), ...(shared?.candidates || [])];
+    const links = new Map(await this._candidateLinks(documents));
     // Consolidate equivalent references after ranking. A public roster
     // link to the barcode must neither promote nor remove the right answer.
     // Exact character and direct opponent exclusions still apply.
@@ -298,15 +299,13 @@ class OpponentIdentityMatcherService {
       links.delete(targetDoc.pulseCharacterId);
       for (const game of combined) links.delete(game.opponent?.pulseCharacterId);
     }
-    const groups = buildCandidateGroups(
-      candidateDocsResult.documents,
-      targetDoc,
-      links,
-      targetRace,
-    );
+    // Use one key per verified character in both copies of a finalist.
+    // The uploader perspective often lacks a Pulse ID in the replay.
+    const playerKeys = raceSearch ? await candidateLinkKeys(this.playerIdentities, documents, links) : undefined;
+    const groups = buildCandidateGroups(candidateDocsResult.documents, targetDoc, links, targetRace, playerKeys);
     const scan = raceSearch ? { games: 0, truncated: false } : await this._candidateGames(userId, targetRace, groups);
     const targetFacingRace = live ? canonicalRace(live.user?.race) : canonicalRace(targetGames[0]?.myRace);
-    const merged = mergeProfiles(groups, shared?.candidates || [], combined, targetDoc, links, targetRace, shared?.faced);
+    const merged = mergeProfiles(groups, shared?.candidates || [], combined, targetDoc, links, targetRace, shared?.faced, playerKeys);
     if (raceSearch) {
       for (const { group, database, owned } of merged) {
         if (!owned) continue;
@@ -338,21 +337,25 @@ class OpponentIdentityMatcherService {
       // Personal history and linked aliases must not reintroduce a
       // profile that failed the full-history pace check.
       if (raceSearch && [...group.pulseIds].some(id => raceSearch.paceExcluded.has(id))) continue;
-      const history = distinctGames(group.games, new Set(targetKeys));
+      const local = distinctGames(group.games, new Set(targetKeys));
       const extra = distinctGames(database, new Set(targetKeys));
-      const pooled = poolGames(history, extra);
+      const ids = new Set([...group.pulseIds, ...extra.map(g => g.opponent.pulseId)]);
+      // Keep the full and recent comparisons on the same character. An
+      // owned sibling can supply the dossier link, never extra evidence.
+      const ranked = raceSearch ? [...ids].filter(id => raceSearch.ranks.has(id))
+        .sort((a, b) => (raceSearch.ranks.get(b) || 0) - (raceSearch.ranks.get(a) || 0)
+          || a.localeCompare(b)) : [];
+      const selected = (/** @type {LooseRecord} */ game) => !ranked.length || game.opponent.pulseId === ranked[0];
+      const pooled = poolGames(local.filter(selected), extra.filter(selected));
       if (!pooled.games.length) continue;
       if (!database.length && incompatiblePace(queryPace, paceForGames(pooled.games))) continue;
       const score = scoreCandidate(combined, pooled.games, targetFacingRace);
       if (!score) continue;
-      const ids = new Set([...group.pulseIds, ...extra.map(g => g.opponent.pulseId)]);
       let contextBonus = 0;
       if (community && database.length) community.detailed++;
       if (raceSearch) {
         // Aliases are eligibility/deduplication information only. Never add
         // similarity points for a name, a link or a number of aliases.
-        const ranked = [...ids].filter(id => raceSearch.ranks.has(id))
-          .sort((a,b) => (raceSearch.ranks.get(b) || 0) - (raceSearch.ranks.get(a) || 0));
         const profile = raceSearch.histories.get(ranked[0]) || fromGames(pooled.games);
         const rank = raceSearch.ranks.get(ranked[0]) ?? combine(measurements(raceSearch.query, profile, raceSearch.frequencies));
         if (rank == null) continue;
@@ -390,12 +393,27 @@ class OpponentIdentityMatcherService {
         delete score.evidence.controlGroups.openingExamples;
       }
       const identity = publicCandidateIdentity(group);
+      const regions = [...new Set(ranked.map(regionFromToonHandle).filter(Boolean))];
+      if (raceSearch) identity.region = regionFromToonHandle(identity.pulseId) || identity.region;
+      if (ranked.length > 1 && ranked[0] !== identity.pulseId) {
+        // Never display a rating belonging to a different ladder character.
+        identity.mmr = null;
+        if (!owned) {
+          const winner = group.docs.find(doc => doc.pulseId === ranked[0]);
+          if (winner && readable(winner.displayNameSample)) {
+            identity.pulseId = ranked[0];
+            identity.name = winner.displayNameSample;
+            identity.region = regionFromToonHandle(ranked[0]);
+          }
+        }
+      }
       if (opts.layoutFor && opts.layoutFor === identity.pulseId) layoutGames = pooled.games;
       if (!owned) {
         identity.pulseCharacterId = null;
         identity.gamesInProfile = score.sample.candidateGames;
       }
-      const result = { source: owned ? "history" : "community", ...identity, ...score };
+      const result = { source: owned ? "history" : "community", ...identity, ...score,
+        ...(regions.length > 1 ? { linkedRegions: regions } : {}) };
       scored.push(result);
       if (identity.pulseId) candidateHandles.set(identity.pulseId, [...ids]);
       if (contextBonus) contextBonuses.set(result, contextBonus);
@@ -475,12 +493,18 @@ class OpponentIdentityMatcherService {
     }
 
     if (this.community) await annotateCandidates(this.community.db, target, top, candidateHandles);
+    // Unverified regional similarities are a separate comparison. They
+    // cannot remove competitors, increase confidence or alter likelihoods.
+    const pair = !aliases && raceSearch && playerKeys && assessment.status === "ambiguous"
+      && !raceSearch.openingSeconds && !raceSearch.timing && !top[0]?.routinePriority
+      ? await regionalPair(this.db.games, top, raceSearch, candidateHandles, playerKeys) : null;
     return {
       ...base,
       status: "ready",
       rankingSignals: Boolean(raceSearch),
       archiveLayoutsAvailable: Boolean(this.archivedLayout && !live),
-      assessment,
+      assessment: pair ? { ...assessment, regionalPair: pair,
+        reason: "The two leading profiles share a name and similar control-group assignments across regions. They may belong to one player." } : assessment,
       target: {
         ...target,
         ...targetEvidence,
@@ -831,9 +855,10 @@ function summarizeEvidence(games) {
  * @param {LooseRecord} targetDoc
  * @param {Map<string, CharacterLink>} [links]
  * @param {RaceCode|null} [race]
+ * @param {Map<string,string>} [playerKeys]
  * @returns {CandidateGroup[]}
  */
-function buildCandidateGroups(documents, targetDoc, links = new Map(), race = null) {
+function buildCandidateGroups(documents, targetDoc, links = new Map(), race = null, playerKeys) {
   const targetPulseId = cleanString(targetDoc?.pulseId);
   const targetCharacterId = cleanString(targetDoc?.pulseCharacterId);
   const targetLinkKey = linkGroupKey(
@@ -846,7 +871,7 @@ function buildCandidateGroups(documents, targetDoc, links = new Map(), race = nu
     const characterId = cleanString(doc?.pulseCharacterId);
     if (!pulseId || pulseId === targetPulseId) continue;
     if (targetCharacterId && characterId === targetCharacterId) continue;
-    const linkedKey = linkGroupKey(characterId ? links.get(characterId) : null);
+    const linkedKey = playerKeys?.get(pulseId) || linkGroupKey(characterId ? links.get(characterId) : null);
     if (targetLinkKey && linkedKey === targetLinkKey) continue;
     const key = linkedKey
       || (characterId ? `character:${characterId}` : `pulse:${pulseId}`);
@@ -926,8 +951,9 @@ function publicCandidateIdentity(group) {
  * @param {LooseRecord[]} target @param {LooseRecord} targetDoc
  * @param {Map<string,CharacterLink>} links @param {RaceCode} race
  * @param {Set<string>} [faced]
+ * @param {Map<string,string>} [playerKeys]
  */
-function mergeProfiles(groups, profiles, target, targetDoc, links, race, faced = new Set()) {
+function mergeProfiles(groups, profiles, target, targetDoc, links, race, faced = new Set(), playerKeys) {
   const excludedToons = new Set([targetDoc.pulseId, targetDoc.toonHandle, ...faced,
     ...target.flatMap((g) => [g.opponent?.pulseId, g.myToonHandle])]);
   const targetToons = new Set([targetDoc.pulseId, targetDoc.toonHandle, ...target.map(g => g.opponent?.pulseId)].filter(Boolean));
@@ -951,7 +977,7 @@ function mergeProfiles(groups, profiles, target, targetDoc, links, race, faced =
     pulseCharacterId: profile.pulseCharacterId, region: regionFromToonHandle(profile.pulseId),
     samples: profile.games,
   }));
-  for (const group of buildCandidateGroups(docs, targetDoc, links, race)) {
+  for (const group of buildCandidateGroups(docs, targetDoc, links, race, playerKeys)) {
     if (excludedLinks.has(group.key) || [...group.pulseIds].some((id) => excludedToons.has(id))
       || [...group.characterIds].some((id) => excludedIds.has(id))) continue;
     let item = byKey.get(group.key) || [...group.pulseIds].map((id) => byToon.get(id)).find(Boolean);

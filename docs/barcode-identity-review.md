@@ -146,7 +146,10 @@ An ambiguous name alone cannot identify an account.
   recent games per character. The caller's games enter the same index
   as all other contributions. Up to 20 recent personal games also supply
   target context. After ranking, only the finalists need a dossier lookup.
-  Personal counts refer to the detailed sample. Compatible Pulse links collapse aliases.
+  Personal counts refer to the detailed sample. Compatible Pulse account,
+  player and approved identity links give each linked group one place.
+  The best full-history character supplies its own recent comparison,
+  layout and rating context. An owned sibling can still supply the dossier link.
   Up to five candidates are shown. The API reports the initial database
   profile and observation counts separately from detailed comparisons.
   The same match can supply two different players' observations.
@@ -158,6 +161,21 @@ An ambiguous name alone cannot identify an account.
   notes, contributor identities and private dossier corrections.
 
 ## How the scorer decides
+
+### Regional profiles
+
+Two characters can share a name without a verified link. If the top two
+profiles share a readable name across regions and the result is ambiguous,
+the matcher compares their gameplay directly. It checks control-group timing,
+action rhythm, opening assignments and a recurring layout with at least
+three shared slots for one unit type and a second shared assignment.
+Conflicting player identities or a recorded game against one another rule
+out the suggestion. An unavailable head-to-head check also withholds it.
+
+The comparison explains the gap between the two regional profiles and shows
+how far behind the next differently named candidate is when available at
+rank three. This comparison cannot merge accounts, add points, or turn an
+ambiguous result into a Live lead.
 
 ### Mechanics first, then builds and play style
 

@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Verified regional profiles share one place in the ranking. If the two
+  leading profiles may belong to one player, the comparison shows the
+  control groups they share and the gap to the next alternative.
+
 - The Identity tab and Live scouting show all readable names recorded for
   a barcode, with UTC replay dates and game counts. Names on linked characters
   appear separately. Fingerprinting still runs, and shared names are highlighted

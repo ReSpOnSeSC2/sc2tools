@@ -505,6 +505,117 @@ test("keeps unrelated toons with the same displayed name separate", async () => 
   const result = await search();
   expect(result.candidates.map(row => row.pulseId).sort()).toEqual([CANDIDATE, OTHER].sort());
   expect(result.assessment.status).toBe("ambiguous");
+  expect(result.assessment.regionalPair).toBeUndefined();
+});
+
+const PTR = "98-S2-1-921008";
+async function regionalGames() {
+  function layout(id, i, name) {
+    const row = timedAssignmentGame(id, i, [1, 2, 3], [7.5, 7.679, 7.813], [7, 0, 1, 2, 5, 6]);
+    row.opponent.displayName = name;
+    if (id === PTR) delete row.opponent.pulseCharacterId;
+    return row;
+  }
+
+  await owned(TARGET, 0);
+  const rows = [layout(TARGET, 1, BARCODE), layout(TARGET, 2, BARCODE), layout(PTR, 3, "Example"),
+    layout(OTHER, 4, "EXAMPLE"), layout(OTHER, 5, "EXAMPLE"), ...contributions()];
+  await db.games.insertMany(rows);
+  return rows;
+}
+
+describe("regional profiles in the site-wide comparison", () => {
+  test("compares the top pair directly, showing the next gap without changing either profile's rank", async () => {
+    const rows = await regionalGames();
+    const result = await search();
+    expect(result.candidates.slice(0, 2).map(c => c.region).sort()).toEqual(["EU", "PTR"]);
+    expect(result.candidates[2].pulseId).toBe(CANDIDATE);
+    expect(result.assessment).toMatchObject({ status: "ambiguous", regionalPair: {
+      unitType: "Probe", slots: [1, 2, 3], nextRank: 3,
+    } });
+    expect(result.assessment.regionalPair.nextGap)
+      .toBeCloseTo(result.candidates[0].rankScore - result.candidates[2].rankScore);
+    expect(result.assessment.gap).toBeCloseTo(result.candidates[0].rankScore - result.candidates[1].rankScore);
+    const two = await matcher.findCandidates(OWNER, TARGET, { limit: 2 });
+    expect(two.assessment.regionalPair).toEqual({ unitType: "Probe", slots: [1, 2, 3] });
+    expectNoPrivateRecords(result, rows);
+    await db.games.updateMany({ "opponent.pulseId": PTR }, { $set: { "opponent.displayName": "Unrelated" } });
+    const control = await search();
+    expect(control.assessment.regionalPair).toBeUndefined();
+    const ranks = found => found.candidates.map(c => [c.pulseId, c.rankScore, c.likelihood, c.confidence]);
+    expect(ranks(result)).toEqual(ranks(control));
+    expect(result.unknownLikelihood).toBe(control.unknownLikelihood);
+  });
+
+  test.each([PTR, OTHER])("a head-to-head match in either seat vetoes a regional suggestion (%s)", async self => {
+    await regionalGames();
+    const direct = pastName(self === PTR ? OTHER : PTR, "Example", 57);
+    direct.myToonHandle = self;
+    await db.games.insertOne(direct);
+    const result = await search();
+    expect(result.candidates).toHaveLength(3);
+    expect(result.assessment.regionalPair).toBeUndefined();
+  });
+
+  test("a failed head-to-head check cannot suggest a regional pair or break the comparison", async () => {
+    await regionalGames();
+    jest.spyOn(db.games, "findOne").mockRejectedValueOnce(new Error("pair lookup unavailable"));
+    const result = await search();
+    expect(result.candidates).toHaveLength(3);
+    expect(result.assessment.regionalPair).toBeUndefined();
+    expect(result.assessment.status).toBe("ambiguous");
+  });
+
+  test("different registered players with identical assignments and names stay separate", async () => {
+    await regionalGames();
+    await db.pulseCharacterLinks.insertMany([
+      { pulseCharacterId: "921003", accountId: "1", proId: "51", toonHandle: OTHER },
+      { pulseCharacterId: "921008", accountId: "2", proId: "52", toonHandle: PTR },
+    ]);
+    matcher = new OpponentIdentityMatcherService(db, { playerIdentities: new PlayerIdentitiesService(db) });
+    const result = await search();
+    expect(result.candidates).toHaveLength(3);
+    expect(result.assessment.regionalPair).toBeUndefined();
+  });
+
+});
+
+describe("verified regional identities", () => {
+  test("an active reviewed link counts once and a revoked link no longer suppresses the second profile", async () => {
+    await regionalGames();
+    matcher = new OpponentIdentityMatcherService(db, { playerIdentities: new PlayerIdentitiesService(db) });
+    await db.playerIdentities.insertOne({ active: true, sourceKeys: ["toon:" + PTR], targetKeys: ["toon:" + OTHER],
+      groupKey: "identity:toon:" + OTHER, target: { toonHandle: OTHER, displayName: "Example" } });
+    const result = await search();
+    expect(result.scope.community.compared).toBe(3);
+    expect(result.candidates).toHaveLength(2);
+    const [first, next] = result.candidates;
+    expect(first.linkedRegions.slice().sort()).toEqual(["EU", "PTR"]);
+    expect(first.linkedRegions[0]).toBe(first.region);
+    expect(first.sample.candidateGames).toBe(first.region === "PTR" ? 1 : 2);
+    expect(next.pulseId).toBe(CANDIDATE);
+    expect(result.assessment.gap).toBeCloseTo(first.rankScore - next.rankScore);
+    expect(result.assessment.regionalPair).toBeUndefined();
+    await db.playerIdentities.updateOne({ active: true }, { $set: { active: false } });
+    expect((await search()).candidates).toHaveLength(3);
+  });
+
+  test("an uploader without a Pulse ID shares one place via its cached account and keeps a local link", async () => {
+    await owned();
+    await owned(CANDIDATE, 2);
+    await db.games.insertMany([uploader(OTHER, 21), uploader(OTHER, 22), uploader(OTHER, 23)]);
+    await db.pulseCharacterLinks.insertMany([
+      { pulseCharacterId: "921002", accountId: "73", proId: "961", toonHandle: CANDIDATE },
+      { pulseCharacterId: "921003", accountId: "73", toonHandle: OTHER },
+    ]);
+    matcher = new OpponentIdentityMatcherService(db, { playerIdentities: new PlayerIdentitiesService(db) });
+    const result = await search();
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]).toMatchObject({ pulseId: CANDIDATE, source: "history",
+      linkedRegions: expect.arrayContaining(["NA", "EU"]), associatedNames: expect.arrayContaining(["ObservedUploader"]) });
+    expect(result.assessment.gap).toBeNull();
+    expect(JSON.stringify(result)).not.toMatch(/proId|accountId|groupKey/);
+  });
 });
 
 test("a previously named reference remains eligible beyond the recent sample", async () => {
