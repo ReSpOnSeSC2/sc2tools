@@ -75,9 +75,17 @@ def test_one_archive_read_validates_both_positions_and_no_identifiers():
     result = _run(data, "--archive", TOON, "Protoss", other, "Z")
     assert result[0]["changes"][0]["types"] == ["Nexus"]
     assert result[1]["changes"][0]["types"] == ["Overlord"]
+    assert result[0]["sharedGroups"][:2] == [
+        {"type": "Nexus", "slots": [3, 5], "atSec": 2.543},
+        {"type": "Nexus", "slots": [0, 3, 5], "atSec": 3.078},
+    ]
+    assert result[1]["sharedGroups"] == []
     assert result[0]["opening"][:6] == [[4, 63], [5, 58], [5, 61], [7, 62], [18, 58], [20, 60]]
     assert result[1]["opening"][:6] == [[7, 63], [14, 58], [16, 58], [17, 61], [20, 58], [21, 60]]
     for side in result:
+        assert side["hotkeyPreset"] == "custom"
+        assert "<custom>" not in json.dumps(side)
+        assert all(set(group) == {"type", "slots", "atSec"} for group in side["sharedGroups"])
         assert len(side["cameraPairs"]) == 36
         assert all(type(n) is int and n >= 0 for n in side["cameraPairs"])
         assert sum(side["cameraPairs"]) > 0
@@ -153,6 +161,84 @@ def _extract(decoder, events, *, archive=False):
 def _rows(decoder, events):
     return [(r["atSec"], r["slot"], r["action"], r["types"])
             for r in _extract(decoder, events)["changes"]]
+
+
+def _options_replay(records):
+    def user_options_event():
+        pass
+
+    class Reader:
+        EVENT_DISPATCH = {7: (None, user_options_event), 12: (None, None)}
+
+        def __call__(self, stream, context):
+            for code, frame, uid, data in stream:
+                visited.append((code, frame, context.opt["debug"]))
+                self.EVENT_DISPATCH[code][0](frame, uid, data)
+
+    visited = []
+    reader = Reader()
+    events = [_select(0, _unit(12, "Nexus")), _group(1, 3),
+              _select(2, _unit(13, "Probe")), _group(3, 5)]
+    for event in events[2:]:
+        event.player.pid = 2
+    return SimpleNamespace(
+        players=[SimpleNamespace(pid=1, uid=5), SimpleNamespace(pid=2, uid=0)],
+        length=SimpleNamespace(seconds=1200), frames=16 * 1200, events=events, opt={"debug": True},
+        archive=SimpleNamespace(read_file=lambda source: records), _get_reader=lambda source: reader,
+        visited=visited,
+    )
+
+
+def test_hotkey_presets_use_uid_not_pid_and_read_only_startup_once(decoder, monkeypatch):
+    replay = _options_replay([
+        (7, 0, 0, {"hotkey_profile": "2_GridLeftSide"}),
+        (7, 0, 5, {"hotkey_profile": "5_enUSDefault"}),
+        (12, 1, 5, {}),
+        (7, 2, 5, {"hotkey_profile": "0_Default"}),
+    ])
+    monkeypatch.setattr(decoder, "_verified", lambda *_: (replay, [2, 1]))
+    result = decoder.decode_archive(b"x", "second", "P", "first", "P")
+    assert [side["hotkeyPreset"] for side in result] == ["gridLeft", "usDefault"]
+    assert replay.visited == [(7, 0, False), (7, 0, False), (12, 1, False)]
+    assert replay.opt == {"debug": True}
+    assert replay._get_reader("replay.game.events").EVENT_DISPATCH[7][0] is None
+    assert "hotkeyPreset" not in decoder.extract_layout(replay, 1)
+    replay.events = []
+    assert "hotkeyPreset" not in decoder.extract_layout(replay, 1, archive=True)
+    assert len(replay.visited) == 3
+
+
+@pytest.mark.parametrize("value", [None, {}, [], 1, False, "", "custom", "<Custom>", " 0_Default", "private"])
+def test_hotkey_presets_discard_unknowns_and_conflicts_per_user(decoder, value):
+    records = [(7, 0, 0, {"hotkey_profile": "0_Default"}), (7, 0, 5, {"hotkey_profile": value})]
+    replay = _options_replay(records)
+    assert decoder._hotkey_presets(replay) == {2: "default"}
+    result = decoder.extract_layout(replay, 1, archive=True)
+    assert result["changes"] and "hotkeyPreset" not in result
+    assert "private" not in json.dumps(result)
+    records.append((7, 0, 5, {"hotkey_profile": "<custom>"}))
+    assert decoder._hotkey_presets(replay) == {2: "default"}
+
+
+def test_incomplete_or_ambiguous_hotkey_evidence_does_not_discard_group_changes(decoder):
+    first = (7, 0, 5, {"hotkey_profile": "0_Default"})
+    replay = _options_replay([first, (7, 0, 5, {"hotkey_profile": "<custom>"})])
+    assert decoder._hotkey_presets(replay) == {}
+    for records in [[], [first, (99, 0, 5, None)], [first] * 65,
+                    [(7, 0, False, {"hotkey_profile": "<custom>"})], [(7, 1, 5, first[3])]]:
+        result = decoder.extract_layout(_options_replay(records), 1, archive=True)
+        assert result["changes"] and "hotkeyPreset" not in result
+    for field, value in [("pid", 1), ("uid", 5)]:
+        replay = _options_replay([first])
+        setattr(replay.players[1], field, value)
+        assert decoder._hotkey_presets(replay) == {}
+    replay = _options_replay([first])
+    replay.observers = [SimpleNamespace(uid=5)]
+    assert decoder._hotkey_presets(replay) == {}
+    del replay.archive
+    replay.observers = []
+    result = decoder.extract_layout(replay, 1, archive=True)
+    assert result["changes"] and "hotkeyPreset" not in result
 
 
 def test_archive_opening_normalizes_frames_caps_runs_and_ignores_unobserved_inputs(decoder):
@@ -249,6 +335,71 @@ def test_changed_source_appears_even_if_steal_destination_has_the_same_type(deco
     assert _rows(decoder, events)[2:] == [(4, 2, "removed", [])]
 
 
+def test_archive_requires_one_identity_even_when_all_three_nexus_pairs_are_present(decoder):
+    a, b, c = [_unit(i, "Nexus") for i in (101, 102, 103)]
+    # Each pair has a distinct building. No single Nexus belongs to all three.
+    events = [_select(0, a, b), _group(1, 3), _select(2, a, c), _group(3, 5),
+              _select(4, b, c), _group(5, 0)]
+    pairs = _extract(decoder, events, archive=True)
+    assert pairs["sharedGroups"] == [
+        {"type": "Nexus", "slots": [3, 5], "atSec": 3},
+        {"type": "Nexus", "slots": [0, 3], "atSec": 5},
+        {"type": "Nexus", "slots": [0, 5], "atSec": 5},
+    ]
+    # Adding a to slot 0 changes no type lists. A repeat and recall add no rows.
+    events.extend([_select(6, a), _group(7, 0, 1), _group(8, 0, 1), _group(9, 0, 2)])
+    triple = _extract(decoder, events, archive=True)
+    assert triple["changes"] == pairs["changes"]
+    assert triple["sharedGroups"] == [
+        *pairs["sharedGroups"], {"type": "Nexus", "slots": [0, 3, 5], "atSec": 7},
+    ]
+    assert "sharedGroups" not in _extract(decoder, events)
+
+
+@pytest.mark.parametrize("steal", [4, 5])
+def test_archive_records_after_all_steal_removals_and_clear(decoder, steal):
+    unit = _unit(6, "Banshee")
+    events = [_select(0, unit), _group(1, 2), _group(1, 7), _group(2, 4),
+              _group(3, 2, 3), _group(4, 1, steal), _group(5, 9)]
+    assert _extract(decoder, events, archive=True)["sharedGroups"] == [
+        {"type": "Banshee", "slots": [2, 7], "atSec": 1},
+        {"type": "Banshee", "slots": [2, 4, 7], "atSec": 2},
+        {"type": "Banshee", "slots": [4, 7], "atSec": 3},
+        {"type": "Banshee", "slots": [1, 9], "atSec": 5},
+    ]
+
+
+def test_archive_suppresses_inexact_occupancy_and_uses_live_types(decoder):
+    unit, dead = _unit(1, "CommandCenter"), _unit(2, "SCV", died=3 * 16)
+    unit.type_history[6 * 16] = SimpleNamespace(name="OrbitalCommand")
+    events = [_select(0, unit, dead), _group(1, 3),
+              _select(2, slot=9, mode="OneIndices", mask=[99]), _group(3, 5),
+              # Unknown group 9 could contain this unit until cleared.
+              _group(4, 9, 3), _group(6, 0)]
+    assert _extract(decoder, events, archive=True)["sharedGroups"] == [
+        {"type": "CommandCenter", "slots": [3, 5], "atSec": 4},
+        {"type": "OrbitalCommand", "slots": [0, 3, 5], "atSec": 6},
+    ]
+
+
+def test_archive_bounds_shared_groups_preferring_early_triples_over_pairs(decoder):
+    events = []
+    for i in range(35):
+        events.extend([_select(i, _unit(i + 1, f"Type{i}")), _group(i, 1), _group(i, 2)])
+    events.append(_group(35, 3))
+    sampled = _extract(decoder, events, archive=True)
+    assert sampled["truncated"] is False
+    assert sampled["sharedGroups"] == [
+        *[{"type": f"Type{i}", "slots": [1, 2], "atSec": i} for i in range(31)],
+        {"type": "Type34", "slots": [1, 2, 3], "atSec": 35},
+    ]
+    for i in range(36, 70):
+        events.extend([_select(i, _unit(i + 1, f"Type{i}")), _group(i, 1), _group(i, 2), _group(i, 3)])
+    result = _extract(decoder, events, archive=True)
+    assert [row["atSec"] for row in result["sharedGroups"]] == list(range(35, 67))
+    assert result["changes"][-1]["atSec"] == 69
+
+
 def test_unknown_types_bad_masks_and_overfull_groups_break_instead_of_faking_empty(decoder):
     units = [_unit(i + 1, f"Type{i}") for i in range(9)]
     unknown = _unit(20, None)
@@ -291,8 +442,13 @@ def test_cap_requires_an_actual_omitted_change_and_preserves_prefix(decoder):
     assert full["changes"][:96] == result["changes"]
     camera = type("CameraEvent", (SimpleNamespace,), {})
     events.extend(camera(frame=550 * 16 + offset, pid=1) for offset in (0, 1))
+    events.extend([_group(700, 3), _group(701, 5)])
     after_cap = decoder.extract_layout(replay, 1, archive=True)
     assert after_cap["cameraPairs"] == [0, 1] + [0] * 34
+    assert after_cap["sharedGroups"] == [
+        {"type": "Nexus", "slots": [0, 3], "atSec": 700},
+        {"type": "Nexus", "slots": [0, 3, 5], "atSec": 701},
+    ]
     assert after_cap["changes"] == full["changes"]
     replay.events = []
     assert decoder.extract_layout(replay, 1, archive=True) == {

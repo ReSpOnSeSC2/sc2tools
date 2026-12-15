@@ -47,7 +47,7 @@ function storageLayout(value, sha256, perspective) {
   const empty = Number.isInteger(value?.activeSeconds) && value.activeSeconds >= 1 && value.activeSeconds <= 86400
     && value.truncated === false && Array.isArray(value.changes) && !value.changes.length;
   if (!empty && !validGroupLayout(value, 512)) return null;
-  const layout = { version: 1, sha256, perspective, ...layoutEvidence(value, true) };
+  const layout = { version: 1, routineVersion: 1, sha256, perspective, ...layoutEvidence(value, true) };
   // BSON array keys and non-ASCII strings count against the storage limit.
   // Preserve the earliest changes even for unusually large type lists.
   while (BSON.calculateObjectSize(layout) > MAX_LAYOUT_BYTES) {

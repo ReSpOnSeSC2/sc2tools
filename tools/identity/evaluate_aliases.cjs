@@ -9,6 +9,7 @@ const { prepareGroups } = require("./evaluate_corpus.cjs");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
 const { centerVectors } = require("../../apps/api/src/services/opponentFingerprintScreen");
 const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
+const { identifyRoutines, routineMatch, preferRoutine, routineBonus } = require("../../apps/api/src/services/opponentRoutines");
 const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
 const { openingSignal, openingContext, adjustOpening } = require("../../apps/api/src/services/opponentShortOpening");
 const { validGroupLayout } = require("../../apps/api/src/services/opponentGroupChanges");
@@ -145,18 +146,30 @@ function rank(query, profiles, removed) {
   // Rebuild the population for absent-player trials. No alias or label
   // enters feature extraction, frequency calculation or pair comparison.
   const frequencies = population(cohort.map(row => row.fp));
+  const routines = identifyRoutines(query.fp, cohort.map(row => row.fp));
   const observed = cohort.map(row => ({ ...row, rank: crossMatch(query.fp, row.fp, row.recent, frequencies),
     signal: openingSignal(query.fp, row.fp, row.recent) })).filter(row => row.rank !== null);
   const context = openingContext(query.fp, observed.map(row => row.signal));
-  const ranked = observed.map(row => ({ ...row, rank: adjustOpening(row.rank, row.signal, context) }))
+  const ranked = observed.map(row => {
+    const base = adjustOpening(row.rank, row.signal, context);
+    const bonus = context ? 0 : Math.min(1 - base, routineBonus(query.fp, row.fp, routines));
+    return { ...row, rank: base + bonus, bonus };
+  })
     .sort((a, b) => b.rank - a.rank || a.profile.order.localeCompare(b.profile.order));
   const scored = [];
-  for (const { profile, games, rank } of ranked.slice(0, 64)) {
+  for (const { profile, games, fp, rank, bonus } of ranked.slice(0, 64)) {
     const score = scoreCandidate(query.games.slice(0, 24), games.slice(0, 24), query.games[0].myRace[0]);
-    if (score) scored.push({ profile, score: { ...score, shortOpening: !!context, recentRank: score.rankScore,
+    if (score) scored.push({ profile, score: { ...score, routineBonus: Math.round(bonus * 1e6) / 1e6,
+      routineMatch: routineMatch(fp, routines),
+      shortOpening: !!context, recentRank: score.rankScore,
       rankScore: Math.round(rank * 1e6) / 1e6 } });
   }
   scored.sort((a, b) => candidateSort(a.score, b.score) || a.profile.order.localeCompare(b.profile.order));
+  const ordered = scored.map(row => row.score);
+  preferRoutine(ordered);
+  if (ordered[0]?.routinePriority) {
+    scored.unshift(...scored.splice(scored.findIndex(row => row.score === ordered[0]), 1));
+  }
   // A second account is a rival until the decision is complete. Using the
   // answer key to remove it first can turn an ambiguous tie into a lead.
   const lead = scored.length > 0 && assessCandidates(scored.map(row => row.score), false).status === "lead";

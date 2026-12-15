@@ -3,6 +3,7 @@
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
 const { layoutReport } = require("./opponentRaceFingerprint");
+const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { previousName } = require("./opponentPreviousName");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
@@ -84,7 +85,7 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v6";
+const METHODOLOGY_VERSION = "behavior_match_v7";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
 // Keep legacy evidence coverage comparable across upgrades. Ranking gives
@@ -287,8 +288,21 @@ class OpponentIdentityMatcherService {
         score.recentRank = score.rankScore;
         if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
+        const bonus = raceSearch.bonuses.get(ranked[0]);
+        if (bonus && bonus > 0) score.routineBonus = round6(bonus);
+        const presets = { target: raceSearch.query.presets, candidate: profile.presets };
+        if (Object.values(presets.target).some(Boolean) || Object.values(presets.candidate).some(Boolean)) {
+          score.evidence.hotkeyProfiles = presets;
+        }
+        if (raceSearch.histories.has(ranked[0]) && routineMatch(profile, raceSearch.routines)) {
+          score.routineMatch = true;
+        }
         if (score.evidence.controlGroups && profile.games) {
-          score.evidence.controlGroups.layoutHabits = layoutReport(raceSearch.query, profile, raceSearch.frequencies);
+          score.evidence.controlGroups.layoutHabits = layoutReport(
+            raceSearch.query, profile, raceSearch.frequencies, raceSearch.routines,
+          );
+        } else if (raceSearch.routines?.length && profile.games) {
+          score.evidence.routines = routineReport(raceSearch.query, profile, raceSearch.routines);
         }
       } else if (score.patternMatch < MIN_CREDIBLE_PATTERN_MATCH) continue;
       score.sample.databaseGames = pooled.additional;
@@ -328,6 +342,7 @@ class OpponentIdentityMatcherService {
     }
 
     scored.sort(candidateSort);
+    preferRoutine(scored);
     const assessment = assessCandidates(scored, scope.truncated || shared?.status === "unavailable");
     if (shared?.status === "unavailable" && assessment.status === "lead") {
       assessment.status = "insufficient";
@@ -335,7 +350,8 @@ class OpponentIdentityMatcherService {
     }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent, shortOpening: _short, ...candidate }, index) => ({
+    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent,
+      routineMatch: _routine, shortOpening: _short, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
@@ -1391,6 +1407,11 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
 
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
+  if (candidates[0]?.routinePriority) {
+    for (const row of candidates) row.confidence = "low";
+    return { status: "ambiguous", gap: null,
+      reason: "A repeated control-group routine and the overall similarity score favor different players." };
+  }
   if (candidates[0]?.shortOpening) {
     for (const row of candidates) row.confidence = "low";
     return { status: "insufficient", gap: null,
@@ -1399,13 +1420,18 @@ function assessCandidates(candidates, truncated) {
   if (candidates[0]?.recentRank != null) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;
+    // A shared routine can reorder the search, never manufacture a lead
+    // by itself. Check separation again with all routine bonuses removed.
+    const baseline = best.rankScore - (best.routineBonus || 0);
+    const contested = best.routineBonus > 0 && candidates.slice(1).some(row =>
+      round6(baseline - (row.rankScore - (row.routineBonus || 0))) < (best.confidence === "low" ? 0.07 : 0.05));
     // Full-history similarity determines rank. A lead additionally needs
     // independent agreement from the recent-game evidence checks.
     /** @type {LooseRecord[]} */
     const recent = candidates.map(row => ({ ...row, rankScore: row.recentRank, recentRank: undefined,
       caveats: [...row.caveats], original: row })).sort(candidateSort);
     const check = assessCandidates(recent, truncated);
-    const uncertain = (gap !== null && gap < (best.confidence === "low" ? 0.07 : 0.05))
+    const uncertain = contested || (gap !== null && gap < (best.confidence === "low" ? 0.07 : 0.05))
       || recent[0].original !== best;
     for (const row of recent) {
       row.original.caveats = row.caveats;

@@ -38,6 +38,13 @@ def archive_timeline(layout: dict | None) -> dict | None:
     result = {key: layout[key] for key in ("activeSeconds", "truncated")}
     result["changes"] = [{key: step[key] for key in ("slot", "atSec", "action", "types")}
                          for step in layout["changes"]]
+    if "sharedGroups" in layout:
+        shared = layout["sharedGroups"]
+        if not isinstance(shared, list) or len(shared) > 32:
+            raise ValueError("Invalid simultaneous group sets")
+        result["sharedGroups"] = [{key: item[key] for key in ("type", "slots", "atSec")} for item in shared]
+    if layout.get("hotkeyPreset") in ("custom", "default", "gridLeft", "usDefault"):
+        result["hotkeyPreset"] = layout["hotkeyPreset"]
     if "opening" in layout:
         opening = layout["opening"]
         if not isinstance(opening, list) or not 1 <= len(opening) <= 80:

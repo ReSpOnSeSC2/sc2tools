@@ -13,3 +13,13 @@ export function formatMeasuredShare(value: number) {
   if (value > 0 && value < 0.001) return "<0.1%";
   return formatNumber(value, { style: "percent", maximumFractionDigits: 1 });
 }
+
+export function formatUnitType(name: string) {
+  return name.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+export function formatGroupTime(seconds?: number | null) {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "Time unknown";
+  const ticks = Math.round(seconds * 10);
+  return Math.floor(ticks / 600) + ":" + ((ticks % 600) / 10).toFixed(1).padStart(4, "0");
+}

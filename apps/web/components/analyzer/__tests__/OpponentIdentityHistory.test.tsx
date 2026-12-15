@@ -35,6 +35,20 @@ beforeEach(() => { vi.clearAllMocks(); answer(direct); });
 afterEach(cleanup);
 
 describe("character records and full-history matching", () => {
+  it("explains routine ranking across the same-race population without changing recent similarity", () => {
+    answer({ ...ranking, methodologyVersion: "behavior_match_v7" });
+    render(panel());
+    fireEvent.click(screen.getByText("How identity matching works"));
+    const method = screen.getByText(/every eligible same-race profile/);
+    expect(method.textContent).toContain("how often each player repeats");
+    expect(method.textContent).toContain("timings agree");
+    expect(method.textContent).toContain("estimating rarity");
+    const bonus = screen.getByText(/One matching routine can add up to 2 points/);
+    expect(bonus.textContent).toContain("non-overlapping routines");
+    expect(bonus.textContent).toContain("total bonus to 6 points");
+    expect(bonus.textContent).toContain("recent pattern match stays separate");
+  });
+
   it("shows only the character record and count, then falls back to gameplay on a fresh response", () => {
     const view = render(panel());
     const name = screen.getByRole("region", { name: "Character name" });

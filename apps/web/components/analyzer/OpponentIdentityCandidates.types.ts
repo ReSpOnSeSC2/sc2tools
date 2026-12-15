@@ -119,9 +119,24 @@ export type GroupUsage = {
   candidateFirstSec?: number;
 };
 
+type RoutineObservation = { games: number; samples: number; atSec: number | null };
+type RoutineStep = { type: string; types?: string[]; slot: number };
+
+export type BarcodeRoutine = {
+  kind: "opening" | "shared" | "switch" | "camera";
+  steps: RoutineStep[];
+  opening?: RoutineStep[];
+  cameras: number[];
+  profiles: number;
+  compared: number;
+  target: RoutineObservation;
+  candidate: RoutineObservation;
+};
+
 export type GroupLayout = {
   targetSamples: number;
   candidateSamples: number;
+  routines?: BarcodeRoutine[];
   wholeHistory?: boolean;
   targetTimelineGames?: number;
   candidateTimelineGames?: number;
@@ -174,12 +189,17 @@ export type ActionMatchEvidence = BehavioralEvidence & {
   };
 };
 
+type HotkeyPresetCounts = { custom: number; default: number; gridLeft: number; usDefault: number };
+
 export type IdentityCandidate = {
   source?: "history" | "community";
   /** A database match may lack a public community page. */
   communityProfileAvailable?: boolean;
   rank: number;
   rankScore?: number;
+  routinePriority?: boolean;
+  /** Already included in rankScore, independent of patternMatch. */
+  routineBonus?: number;
   pulseId: string;
   pulseCharacterId: string | null;
   name: string;
@@ -203,6 +223,8 @@ export type IdentityCandidate = {
   };
   evidence: {
     coverage: number;
+    hotkeyProfiles?: { target: HotkeyPresetCounts; candidate: HotkeyPresetCounts };
+    routines?: BarcodeRoutine[];
     buildOrders?: BuildOrderMatchEvidence | null;
     controlGroups?: ControlGroupMatchEvidence | null;
     actions?: ActionMatchEvidence | null;

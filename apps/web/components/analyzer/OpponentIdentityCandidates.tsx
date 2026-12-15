@@ -358,7 +358,8 @@ function TargetEvidenceSummary({
 }) {
   const { target, scope } = response;
   const pool = scope.community?.status === "searched" ? scope.community : undefined;
-  const fullSearch = response.methodologyVersion === "behavior_match_v6" || pool?.detailed !== undefined;
+  const fullSearch = ["behavior_match_v6", "behavior_match_v7"].includes(response.methodologyVersion)
+    || pool?.detailed !== undefined;
   const barcodeGames = fullSearch && pool?.targetGames != null
     ? finiteCount(pool.targetGames) : finiteCount(target.games) + finiteCount(target.communityGames);
   const needsUpdate = response.status === "ready" && ((target.signatureVersion ?? 1) < 3 || target.paceGames === 0);

@@ -3,7 +3,7 @@
 
 const { createHash } = require("node:crypto");
 const { Readable, PassThrough } = require("node:stream");
-const { ObjectId } = require("mongodb");
+const { BSON, ObjectId } = require("mongodb");
 const { GetObjectCommand } = require("@aws-sdk/client-s3");
 const { ArchivedGroupLayout } = require("../src/services/archivedGroupLayout");
 const { MATCHABLE_GAME } = require("../src/services/communityFingerprints");
@@ -40,6 +40,26 @@ function fixture(opts = {}) {
   }
   return { service, game, games, rows, send, run };
 }
+
+test("bounded shared observations and both timing samples survive BSON truncation of changes", async () => {
+  const { service, game, rows, run } = fixture();
+  const marker = rows.get(game(4)._id);
+  const types = Array.from({ length: 8 }, (_, i) => "甲".repeat(63) + i);
+  const changes = Array.from({ length: 512 }, (_, i) => ({ slot: i % 10, action: "set", types, atSec: i }));
+  const samples = {
+    sharedGroups: Array.from({ length: 32 }, (_, i) => ({
+      type: "甲".repeat(62) + i, slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], atSec: 620 + i,
+    })),
+    opening: Array.from({ length: 80 }, (_, i) => [i, 63]),
+    cameraPairs: Array(36).fill(1_000_000),
+  };
+  run.mockResolvedValueOnce([[{ ...layout, changes, ...samples }]]);
+  const [stored] = await service.background(marker, [{ toon: A, race: "P" }]);
+  expect(stored).toMatchObject({ ...samples, truncated: true });
+  expect(stored.changes.length).toBeGreaterThan(0);
+  expect(stored.changes).toEqual(changes.slice(0, stored.changes.length));
+  expect(BSON.calculateObjectSize(stored)).toBeLessThanOrEqual(128 * 1024);
+});
 
 test("reads the latest two distinct backups per side serially, checking eligibility and both perspectives", async () => {
   const { service, game, games, send, run } = fixture();

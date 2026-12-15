@@ -48,6 +48,62 @@ test("accepts old archives and bounded optional timing without exposing it throu
     .toEqual(compareChanges({ target: [plain], candidate: [] }));
 });
 
+test("only nonempty archives retain the four recognized hotkey preset categories", () => {
+  const plain = trace(step(3, 1, "set", "Nexus"));
+  expect(validGroupLayout(plain, 512)).toBe(true);
+  expect(layoutEvidence(plain, true)).toEqual(plain);
+  for (const hotkeyPreset of ["custom", "default", "gridLeft", "usDefault"]) {
+    const enriched = { ...plain, hotkeyPreset };
+    expect(validGroupLayout(enriched, 512)).toBe(true);
+    expect(layoutEvidence({ ...enriched, hotkey_profile: "private" }, true)).toEqual(enriched);
+    expect(layoutEvidence(enriched)).toEqual(plain);
+    expect(layoutEvidence({ ...enriched, changes: [] }, true)).not.toHaveProperty("hotkeyPreset");
+  }
+  for (const hotkeyPreset of [null, undefined, {}, [], 0, false, "CUSTOM", " custom", "<custom>",
+    "0_Default", "2_GridLeftSide", "5_enUSDefault", "private", "grid", "__proto__"]) {
+    const malformed = { ...plain, hotkeyPreset };
+    expect(validGroupLayout(malformed, 512)).toBe(false);
+    expect(layoutEvidence(malformed, true)).toEqual(plain);
+  }
+});
+
+test("stores exact shared groups only for archives and copies no identifiers", () => {
+  const plain = trace(step(3, 1, "set", "Nexus"), step(5, 2, "set", "Nexus"), step(0, 3, "set", "Nexus"));
+  const sharedGroups = [
+    { type: "Nexus", slots: [3, 5], atSec: 2 },
+    { type: "Nexus", slots: [0, 3, 5], atSec: 3 },
+  ];
+  const enriched = { ...plain, sharedGroups: sharedGroups.map(group => ({ ...group, unitId: "private" })) };
+  expect(validGroupLayout(enriched, 512)).toBe(true);
+  expect(validGroupLayout({ ...plain, sharedGroups: [] }, 512)).toBe(true);
+  expect(layoutEvidence(plain, true)).not.toHaveProperty("sharedGroups");
+  expect(layoutEvidence({ ...plain, sharedGroups: [] }, true)).toHaveProperty("sharedGroups", []);
+  expect(layoutEvidence({ ...enriched, changes: [] }, true)).not.toHaveProperty("sharedGroups");
+  const stored = layoutEvidence(enriched, true);
+  expect(stored).toEqual({ ...plain, sharedGroups });
+  expect(stored.sharedGroups[0].slots).not.toBe(sharedGroups[0].slots);
+  expect(layoutEvidence(enriched)).toEqual(plain);
+  expect(compareChanges({ target: [enriched], candidate: [] }))
+    .toEqual(compareChanges({ target: [plain], candidate: [] }));
+});
+
+test("rejects invalid, repeated, oversized or out-of-order shared group observations", () => {
+  const plain = trace(step(3, 1, "set", "Nexus"));
+  const group = { type: "Nexus", slots: [0, 3, 5], atSec: 2 };
+  const max = Array.from({ length: 32 }, (_, i) => ({
+    type: "X".repeat(62) + i, slots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], atSec: 1200,
+  }));
+  expect(validGroupLayout({ ...plain, sharedGroups: max }, 512)).toBe(true);
+  for (const sharedGroups of [null, undefined, {}, [null], [{}], Array(1), [group, ...max],
+    [group, { ...group, atSec: 4 }], [group, { ...group, type: "Probe", atSec: 1 }],
+    ...[0, "", "   ", "X".repeat(65)].map(type => [{ ...group, type }]),
+    ...[null, "2", false, NaN, -1, 1200.1, Infinity].map(atSec => [{ ...group, atSec }]),
+    ...[null, [], [0], [3, 3], [5, 3], [-1, 1], [0, 10], [0, 1.2], [false, 3], [0, "3"], Array(2)]
+      .map(slots => [{ ...group, slots }])]) {
+    expect(validGroupLayout({ ...plain, sharedGroups }, 512)).toBe(false);
+  }
+});
+
 test("rejects malformed, unsorted or overlong archive timings", () => {
   const plain = trace(step(3, 1, "set", "CommandCenter"));
   for (const opening of [null, undefined, [], {}, Array(81).fill([1, 5]), [null], [[1]], [[1, 0, 5]],

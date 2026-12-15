@@ -7,7 +7,7 @@ export function MethodologyDetails({
 }: {
   response: OpponentIdentityCandidatesResponse;
 }) {
-  const wholeHistory = response.methodologyVersion === "behavior_match_v6";
+  const wholeHistory = ["behavior_match_v6", "behavior_match_v7"].includes(response.methodologyVersion);
   return (
     <details className="group rounded-xl border border-border bg-bg-elevated/25">
       <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
@@ -84,6 +84,24 @@ export function MethodologyDetails({
             Checking group changes in backups has no effect on the ranking.
           </p>
         ) : null}
+        {response.methodologyVersion === "behavior_match_v7" ? <>
+          <p>
+            Routines combine assignments, later group changes and camera saves observed together in a game.
+            The matcher checks every eligible same-race profile. It compares how often each player repeats
+            the routine and how closely the timings agree. Each measured profile counts once when estimating rarity.
+          </p>
+          <p>
+            One matching routine can add up to 2 points to the full-history score. The strongest
+            pair of non-overlapping routines can raise the total bonus to 6 points when either player
+            repeats at least one routine. For example, camera saves can’t count as a second match
+            if the first routine already includes them. The recent pattern match stays separate.
+          </p>
+          <p>
+            A unique match for an opening and two changes
+            repeated in at least two reference games can move a top-five candidate into first place.
+            When that happens the scores remain visible and Live withholds a lead.
+          </p>
+        </> : null}
         {wholeHistory && response.scope.community?.targetGames != null ? (
           <p>
             The ranking compares assignment order and timing, unit and building types, camera
