@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Cloud,
   Download,
+  Fingerprint,
   Gamepad2,
   MonitorSmartphone,
   Shield,
@@ -20,6 +21,7 @@ import {
   type HeroCarouselSlide,
 } from "@/components/landing/HeroCarousel";
 import { HeroAuthCtas } from "@/components/landing/HeroAuthCtas";
+import { BarcodeShowcase } from "@/components/landing/BarcodeShowcase";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { RealGameShowcase } from "@/components/landing/RealGameShowcase";
 import { HumdingersShowcase } from "@/components/landing/HumdingersShowcase";
@@ -55,6 +57,7 @@ export function LandingPageContent({ supportDetails }: { supportDetails?: ReactN
   return (
     <>
       <LandingHero />
+      <BarcodeShowcase />
       <RealGameShowcase />
       <OutcomeRail />
       <LiveFromTheLadder />
@@ -105,10 +108,18 @@ function LandingHero() {
           <LandingToolLinks />
           <LandingTrustStrip />
           <Link
-            href="#stream-sessions"
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full text-caption font-semibold text-accent-cyan underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            href="#barcode-matching"
+            className="mt-5 flex min-h-11 w-fit items-center gap-2 rounded-lg text-caption font-semibold text-accent-cyan underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            New: shared stream titles and two YouTube formats
+            <Fingerprint className="h-5 w-5 shrink-0" aria-hidden />
+            New · See how barcode matching works
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+          </Link>
+          <Link
+            href="#stream-sessions"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full text-caption font-semibold text-text-muted underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            Explore shared stream titles and two YouTube formats
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
           </Link>
         </div>
