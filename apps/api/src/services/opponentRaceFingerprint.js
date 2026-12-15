@@ -19,7 +19,7 @@ const SIZE = BLOCKS.reduce((n, [size]) => n + size, 0);
 const ASSIGN = new Set(["set", "add", "stealSet", "stealAdd"]);
 const typed = () => /** @type {Histogram} */ (new Map());
 const PACE_SOURCES = /** @type {const} */ (["sc2", "events"]);
-const APM_GAP_LIMIT = 100;
+const APM_GAP_LIMIT = 200;
 
 function newPace() {
   return { sc2: /** @type {number[]} */ ([]), events: /** @type {number[]} */ ([]) };

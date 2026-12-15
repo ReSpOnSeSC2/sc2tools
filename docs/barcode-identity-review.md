@@ -87,7 +87,7 @@ An ambiguous name alone cannot identify an account.
   measurement source. Use only positive APM in v3 observations with at
   least 120 seconds of action tracking. SC2 APM and estimates from events
   are different clocks. If both have data for the same source and every
-  shared source differs by at least 100 APM, exclude that profile before
+  shared source differs by at least 200 APM, exclude that profile before
   calculating rarity and selecting routines. Short or missing samples
   cannot cause this exclusion. The threshold is a scouting choice and
   does not prove that two accounts belong to different people.
@@ -323,7 +323,7 @@ are required.
 
 ## What the real-game tests found
 
-### Version 8, two-pass search at 100 APM
+### Version 8, two-pass search at 200 APM
 
 The local MongoDB test used 13,873 replays and the same 42 linked cases
 for both versions. The separate-account run withheld readable games on
@@ -334,23 +334,30 @@ of the 41 ranked cases. Public roster links may be disputed.
 
 | Test | Mechanics first | Two passes first | Mechanics top five | Two passes top five |
 | --- | ---: | ---: | ---: | ---: |
-| Separate accounts | 32/41 | 34/41 (82.9%) | 36/41 | 36/41 (87.8%) |
+| Separate accounts | 33/41 | 35/41 (85.4%) | 37/41 | 37/41 (90.2%) |
 | Never named in this library | 19/25 | 21/25 (84%) | 23/25 | 23/25 (92%) |
 | Full library after 7 direct name results | 27/35 | 29/35 (82.9%) | 32/35 | 32/35 (91.4%) |
-| Masked non-barcode accounts | 60/75 | 60/75 | 67/75 | 67/75 |
-| Exact character after a name change | 61/133 | 61/133 | 110/133 | 111/133 |
+| Masked non-barcode accounts | 62/75 | 62/75 (82.7%) | 69/75 | 69/75 (92%) |
+| Exact character after a name change | 61/133 | 61/133 (45.9%) | 113/133 | 113/133 (85%) |
 
 The separate-account search screened 48,677 candidate comparisons, excluded
-16,895 on pace and ranked 31,782. Across all 42 attempts it found 34 first
-and 36 in the top five. Only three qualified for a Live lead. Two agreed
+3,558 on pace and ranked 45,119. Across all 42 attempts it found 35 first
+and 37 in the top five. Only three qualified for a Live lead. Two agreed
 with the roster. The full-library search screened 43,439 comparisons and
-ranked 28,830. It counted any linked character for the same player as a hit.
+ranked 40,375. It counted any linked character for the same player as a hit.
 The seven direct results are actual names on a character, scored separately
 from the gameplay ranking. Games can postdate the barcode replay.
 
-Comparing later action shares accounted for the two first-place gains.
-Build order alone did not improve first-place retrieval in these cases.
-An earlier, wider adjustment lost one first-place match in the 75 masked
+With the same second pass, a 100 APM cutoff found 34/41 first and 36/41
+top five. It eliminated a matching four-step Zerg opening with a 102.5
+APM gap and an unrelated-looking Protoss reference with a 105 APM gap.
+At 200 APM they ranked first and 996th respectively. Removing the cutoff
+entirely also found 35 first and 37 top five. The masked controls still
+lost one linked reference to the 200 APM cutoff.
+
+In the 100 APM trials, comparing later action shares accounted for the
+two first-place gains. Build order alone did not improve first-place
+retrieval. A wider adjustment lost one first-place match in the 75 masked
 controls. Restricting refinement to near ties preserved both gains and
 removed that loss. The last two tests used anonymized gameplay with no
 query replay shared with the references. The exact-character test requires
@@ -361,8 +368,8 @@ new players or on a different database.
 
 ### Version 8, median APM cutoff before the second pass
 
-The current cutoff is **100 APM**, inclusive in both directions. A gap
-of 99.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
+The current cutoff is **200 APM**, inclusive in both directions. A gap
+of 199.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
 Earlier v8 responses without this field used 200. The cutoff requires
 two minutes of tracked play. An active short game can still contribute
 to the fingerprint. The previous-name check is independent of pace.

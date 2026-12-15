@@ -17,7 +17,7 @@ corresponding GitHub Release.
   candidates by opening build order and timing against the same race,
   play style after two minutes, command choices and hotkey preset.
   The dossier shows these similarities and the matchup sample counts.
-- Profiles with a median speed difference of at least 100 APM are
+- Profiles with a median speed difference of at least 200 APM are
   excluded before ranking when both sides have comparable measurements
   from at least two minutes of play. The search reports the exclusion count.
 - Nearly idle games no longer affect fingerprint comparisons. Short games
@@ -45,7 +45,7 @@ corresponding GitHub Release.
   when recorded. A custom preset does not reveal individual key bindings.
 - Scouting leads require agreement between full-history and recent
   gameplay comparisons. [Cross-account tests](docs/barcode-identity-review.md)
-  found 34 first-place matches and 36 top-five matches in 41 ranked
+  found 35 first-place matches and 37 top-five matches in 41 ranked
   barcodes. One additional case had too little activity to rank.
 - For a single short game with a verified opening, compare the first
   actions and camera timing. This additional evidence can change the

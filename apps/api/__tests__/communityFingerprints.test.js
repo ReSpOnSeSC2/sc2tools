@@ -320,7 +320,7 @@ function withPace(row, apm, source = "sc2", activeSeconds = 600) {
   return row;
 }
 
-test.each(["local", "community", "combined"])("the %s search excludes a 100 APM gap in either direction but keeps 99", async mode => {
+test.each(["local", "community", "combined"])("the %s search excludes a 200 APM gap in either direction but keeps 199", async mode => {
   const faster = "1-S2-1-921004";
   const justFaster = "1-S2-1-921005";
   await owned(TARGET, 0);
@@ -331,13 +331,13 @@ test.each(["local", "community", "combined"])("the %s search excludes a 100 APM 
   const reference = (id, i) => mode === "community" ? uploader(id, i) : game(id, i, OWNER);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401, "sc2", 120),
-    withPace(reference(CANDIDATE, 2), 301, "sc2", 120),
-    withPace(reference(faster, 3), 501),
-    withPace(reference(OTHER, 4), 302), withPace(reference(justFaster, 5), 500),
+    withPace(reference(CANDIDATE, 2), 201, "sc2", 120),
+    withPace(reference(faster, 3), 601),
+    withPace(reference(OTHER, 4), 202), withPace(reference(justFaster, 5), 600),
   ]);
   const result = await search();
   const expected = [OTHER, justFaster].sort();
-  expect(result.apmGapLimit).toBe(100);
+  expect(result.apmGapLimit).toBe(200);
   expect(result.candidates.map(c => c.pulseId).sort()).toEqual(expected);
   if (matcher.community) {
     expect(result.scope.community).toMatchObject({ profiles: 4, games: 4, paceExcluded: 2, compared: 2 });
@@ -346,23 +346,23 @@ test.each(["local", "community", "combined"])("the %s search excludes a 100 APM 
   }
 });
 
-test("an entirely pace-excluded community pool explains the 100 APM limit", async () => {
+test("an entirely pace-excluded community pool explains the 200 APM limit", async () => {
   await owned(TARGET, 0);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401),
-    withPace(game(CANDIDATE, 2), 201), withPace(uploader(OTHER, 3), 501),
+    withPace(game(CANDIDATE, 2), 201), withPace(uploader(OTHER, 3), 601),
   ]);
   expect(await search()).toMatchObject({
-    status: "no_candidates", candidates: [], apmGapLimit: 100,
-    insufficiency: { code: "incompatible_apm", message: expect.stringContaining("100 APM") },
+    status: "no_candidates", candidates: [], apmGapLimit: 200,
+    insufficiency: { code: "incompatible_apm", message: expect.stringContaining("200 APM") },
     scope: { community: { paceExcluded: 2, compared: 0 } },
   });
 });
 
 test("missing APM, unlike sources and 119 seconds of measured play cannot exclude a candidate", async () => {
   await owned(TARGET, 0);
-  const rows = [withPace(game(CANDIDATE, 2), null), withPace(game(OTHER, 3), 301, "events"),
-    withPace(game("1-S2-1-921004", 4), 301, "sc2", 119)];
+  const rows = [withPace(game(CANDIDATE, 2), null), withPace(game(OTHER, 3), 201, "events"),
+    withPace(game("1-S2-1-921004", 4), 201, "sc2", 119)];
   await db.games.insertMany([withPace(game(TARGET, 1, OWNER), 401), ...rows]);
   expect((await search()).candidates.map(c => c.pulseId).sort()).toEqual(rows.map(g => g.opponent.pulseId).sort());
 });
@@ -371,9 +371,9 @@ test("APM exclusion requires disagreement across every shared source, including 
   await owned(TARGET, 0);
   // Pooling both sources would give the target and excluded candidate the same median.
   await db.games.insertMany([
-    withPace(game(TARGET, 1, OWNER), 401), withPace(uploader(TARGET, 2), 301, "events"),
-    withPace(game(CANDIDATE, 3), 301), withPace(uploader(CANDIDATE, 4), 401, "events"),
-    withPace(game(OTHER, 5), 301), withPace(uploader(OTHER, 6), 400, "events"),
+    withPace(game(TARGET, 1, OWNER), 401), withPace(uploader(TARGET, 2), 201, "events"),
+    withPace(game(CANDIDATE, 3), 201), withPace(uploader(CANDIDATE, 4), 401, "events"),
+    withPace(game(OTHER, 5), 201), withPace(uploader(OTHER, 6), 400, "events"),
   ]);
   expect((await search()).candidates.map(c => c.pulseId)).toEqual([OTHER]);
 });
@@ -382,8 +382,8 @@ test("source medians override a single recent APM outlier in either direction", 
   await owned(TARGET, 0);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401),
-    ...[301, 301, 401].map((apm, i) => withPace(game(CANDIDATE, 2 + i), apm)),
-    ...[401, 401, 301].map((apm, i) => withPace(game(OTHER, 5 + i), apm)),
+    ...[201, 201, 401].map((apm, i) => withPace(game(CANDIDATE, 2 + i), apm)),
+    ...[401, 401, 201].map((apm, i) => withPace(game(OTHER, 5 + i), apm)),
   ]);
   expect((await search()).candidates.map(c => c.pulseId)).toEqual([OTHER]);
 });
@@ -638,7 +638,7 @@ test("timed builds break a mechanics tie across perspectives without rescuing a 
   query.opponent.playSignature.build.milestones = opening;
   match.myPlaySignature.build.milestones = opening;
   fast.opponent.playSignature.build.milestones = opening;
-  fast.opponent.playSignature.actions.pace.apm += 100;
+  fast.opponent.playSignature.actions.pace.apm += 200;
   rival.opponent.playSignature.build.milestones = steps(["Forge", "PhotonCannon", "Stargate", "Oracle"]);
   await db.games.insertMany([query, match, rival, fast]);
   const firstPass = await matcher.community.search(["P", "Protoss"], TARGET, []);
