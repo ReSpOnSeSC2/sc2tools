@@ -1,7 +1,7 @@
 # Barcode fingerprint matching · December 2026
 
 The signed-in opponent dossier and Live scouting card use
-`behavior_match_v7`. A consistent readable name previously observed on
+`behavior_match_v8`. A consistent readable name previously observed on
 the exact replay character appears separately. The scorer compares an unresolved barcode to named
 characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
@@ -93,6 +93,33 @@ An ambiguous name alone cannot identify an account.
   notes, contributor identities and private dossier corrections.
 
 ## How the scorer decides
+
+### Timing across different control groups
+
+Version 8 checks the whole same-race pool for an opening in which one
+unit went into three different groups in rapid succession. The slot
+numbers can change. The two gaps between assignments must each agree
+within one normalized replay frame. The same games must also have
+equal-length first-save orders with at least five identical camera slots
+in the same positions and at most one difference.
+
+The first qualifying sequence per game must occur in the first minute
+and span at most 1.2 seconds. The upload must show three consecutive
+single-unit sets. The archived changes and opening inputs must agree,
+with the same unit present simultaneously in the first two groups at
+step two and all three at step three. This requires verified archive
+evidence. A count of recalls or three pairs collected at different times
+cannot establish it. No physical key is inferred.
+
+The matcher requires at least 100 measured profiles covering at least
+half the pool. A qualifying example must recur in at least half of the
+measured games on each side. Each matching profile counts once. Another
+matching profile cancels priority. A unique result can take the last
+of 64 detailed comparison slots and move to first place. It cannot
+override a short-opening comparison or a competing routine promotion.
+The original scores are preserved and Live withholds an automatic lead.
+
+### Recurring routines
 
 Version 7 also checks for a distinctive opening followed by later changes.
 Each routine counts at most once per game. Among the barcode's recurring
@@ -248,6 +275,23 @@ It cannot establish a physical click count. No keyboard or mouse hooks
 are required.
 
 ## What the real-game tests found
+
+### Version 8, assignment timing
+
+The same 42-player local evaluation ranked 33 first (78.6%) and 37 in
+the top five (88.1%). The subset of 25 barcode characters with no readable
+name in the collection ranked 19 first and 23 in the top five. The local
+MongoDB service reproduced these results across 50,130 comparisons. Two
+of three live suggestions were correct. Removing the known player still
+yielded a lead in one of 42 trials.
+
+The additional match was a previously inspected miss. Both replays
+showed a single Probe assigned to three groups with gaps of four and
+three frames. The groups differed and the last five camera slots agreed.
+This case informed the rule, including the choice of signals. All 42
+players have now been evaluated during development. Random identifiers
+and grading after scoring prevent direct answer lookup but cannot
+establish performance on new players. There is no verified 95% accuracy.
 
 ### Version 7, observed ladder barcodes
 

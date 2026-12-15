@@ -337,13 +337,83 @@ test("scores assignments for every same-race profile before fetching recent repo
     screenVector(decoys[0].opponent.playSignature))).toBe(0);
   await db.games.insertMany([...decoys, correct]);
   const result = await search();
-  expect(result.methodologyVersion).toBe("behavior_match_v7");
+  expect(result.methodologyVersion).toBe("behavior_match_v8");
   expect(result.scope.community).toMatchObject({ targetGames: 1, profiles: 91, compared: 91, detailed: 64 });
   expect(result.candidates[0].pulseId).toBe(actual);
   expect(result.candidates[0].evidence.controlGroups.layoutHabits).toMatchObject({
     wholeHistory: true, targetSamples: 1, candidateSamples: 1, rows: [{ unitType: "Nexus" }],
   });
   expectNoPrivateRecords(result, [correct]);
+});
+
+function timedAssignmentGame(id, index, slots, times, cameraOrder) {
+  const { perspectiveTag } = require("../src/services/archivedGroupLayout");
+  const row = game(id, index);
+  moveControlGroup(row, id === CANDIDATE ? 8 : 5);
+  const s = row.opponent.playSignature, groups = s.controlGroups;
+  for (const [i, slot] of slots.entries()) {
+    const units = [{ name: "Probe", count: 1 }];
+    const step = { action: "set", atSec: times[i], units };
+    groups.slots.push({ slot, set: 1, add: 0, recall: 0, doubleTap: 0, firstUseSec: Math.round(times[i]),
+      stealSet: 0, stealAdd: 0, clear: 0 });
+    groups.unitAssignments.push({ slot, assignments: 1, unitTypes: units, firstAssignment: step });
+    groups.openingSequence.push({ slot, ...step });
+  }
+  groups.events += 3;
+  s.actions.events += 3;
+  groups.membershipCoverage = { assignments: 13, decodedAssignments: 13, selectionErrors: 0 };
+  s.camera = {
+    activeSeconds: 600, events: 406, positionUpdates: 400, saves: 6, returns: 0, saveOrder: cameraOrder,
+    slots: cameraOrder.map((slot, i) => ({ slot, saves: 1, returns: 0, firstSaveSec: 10 + i })),
+    phases: [{ startSec: 0, endSec: 120, saves: 6, returns: 0 }],
+  };
+  const changes = groups.openingSequence.map(({ slot, atSec, action, units }) =>
+    ({ slot, atSec, action, types: [units[0].name] }));
+  row.opponent.fullGroupLayout = {
+    version: 1, routineVersion: 1, sha256: row.replayFile.sha256, perspective: perspectiveTag(id, "Protoss"),
+    activeSeconds: 600, truncated: false, changes,
+    opening: changes.map(({ slot, atSec }) => [Math.round(atSec * 22.4), 10 + slot]),
+    sharedGroups: [2, 3].map(n => ({ type: "Probe", slots: slots.slice(0, n).sort((a, b) => a - b), atSec: times[n - 1] })),
+  };
+  return row;
+}
+
+test("verified same-unit timing can recover a match below the 64 reports without declaring a lead", async () => {
+  await owned(TARGET, 0);
+  const targetOrder = [7, 0, 1, 2, 5, 6], candidateOrder = [4, 0, 1, 2, 5, 6];
+  const target = timedAssignmentGame(TARGET, 1, [1, 2, 3], [7.5, 7.679, 7.813], targetOrder);
+  const match = timedAssignmentGame(CANDIDATE, 2, [6, 9, 5], [8.75, 8.929, 9.063], candidateOrder);
+  // Every rival matches the exact slot numbers and saves, but takes longer
+  // to set the groups. Only the distant candidate reproduces both intervals.
+  const rivals = Array.from({ length: 101 }, (_, i) =>
+    timedAssignmentGame("1-S2-1-" + (930000 + i), 3 + i, [1, 2, 3], [7.5, 7.902, 8.259], targetOrder));
+  for (const row of [target, match, rivals[0]]) {
+    expect(sanitizePlaySignature(row.opponent.playSignature)).toEqual(row.opponent.playSignature);
+  }
+  await db.games.insertMany([target, match, ...rivals]);
+  const lookup = jest.spyOn(matcher.community, "search");
+  const result = await search();
+  const { ranks } = await lookup.mock.results[0].value;
+  expect([...ranks.values()].filter(score => score > ranks.get(CANDIDATE))).toHaveLength(101);
+  expect(result.scope.community).toMatchObject({ profiles: 102, compared: 102 });
+  expect(result.candidates[0]).toMatchObject({
+    pulseId: CANDIDATE, rank: 1, assignmentTimingPriority: true,
+    evidence: { assignmentTiming: {
+      unitType: "Probe", profiles: 1, compared: 102,
+      target: { slots: [1, 2, 3], gapsMs: [179, 134], cameraOrder: targetOrder, games: 1 },
+      candidate: { slots: [6, 9, 5], gapsMs: [179, 134], cameraOrder: candidateOrder, games: 1 },
+    } },
+  });
+  expect(result.assessment.status).toBe("ambiguous");
+  expectNoPrivateRecords(result, [target, match]);
+
+  // The shortlist is warm. A revised archive no longer confirms the triple.
+  await db.games.updateOne({ "opponent.pulseId": CANDIDATE }, { $set: {
+    updatedAt: new Date(), "opponent.fullGroupLayout.sharedGroups": match.opponent.fullGroupLayout.sharedGroups.slice(0, 1),
+  } });
+  const revised = await search();
+  expect(revised.candidates[0].pulseId).not.toBe(CANDIDATE);
+  expect(revised.candidates.some(c => c.assignmentTimingPriority || c.evidence.assignmentTiming)).toBe(false);
 });
 
 test("a verified late reassignment affects the full search across perspectives, including games outside recent reports", async () => {

@@ -4,6 +4,7 @@ const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
 const { layoutReport } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
+const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { previousName } = require("./opponentPreviousName");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
@@ -85,7 +86,7 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v7";
+const METHODOLOGY_VERSION = "behavior_match_v8";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
 // Keep legacy evidence coverage comparable across upgrades. Ranking gives
@@ -290,6 +291,9 @@ class OpponentIdentityMatcherService {
         score.rankScore = round6(rank);
         const bonus = raceSearch.bonuses.get(ranked[0]);
         if (bonus && bonus > 0) score.routineBonus = round6(bonus);
+        if (raceSearch.timing && raceSearch.timing.profile === profile) {
+          score.evidence.assignmentTiming = raceSearch.timing.evidence;
+        }
         const presets = { target: raceSearch.query.presets, candidate: profile.presets };
         if (Object.values(presets.target).some(Boolean) || Object.values(presets.candidate).some(Boolean)) {
           score.evidence.hotkeyProfiles = presets;
@@ -343,6 +347,7 @@ class OpponentIdentityMatcherService {
 
     scored.sort(candidateSort);
     preferRoutine(scored);
+    preferAssignmentTiming(scored);
     const assessment = assessCandidates(scored, scope.truncated || shared?.status === "unavailable");
     if (shared?.status === "unavailable" && assessment.status === "lead") {
       assessment.status = "insufficient";
@@ -1407,6 +1412,11 @@ function candidateCaveats(buildOrders, controlGroups, targetSamples, actions) {
 
 /** @param {LooseRecord[]} candidates @param {boolean} truncated @returns {LooseRecord} */
 function assessCandidates(candidates, truncated) {
+  if (candidates.some(row => row.evidence?.assignmentTiming)) {
+    for (const row of candidates) row.confidence = "low";
+    return { status: "ambiguous", gap: null,
+      reason: "The timing of three group assignments and the camera save order match. Verify the player with more games." };
+  }
   if (candidates[0]?.routinePriority) {
     for (const row of candidates) row.confidence = "low";
     return { status: "ambiguous", gap: null,

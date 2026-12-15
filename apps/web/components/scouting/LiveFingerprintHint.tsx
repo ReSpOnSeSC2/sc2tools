@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fingerprint } from "lucide-react";
 import { OpponentDatabaseSearchNotice } from "@/components/analyzer/OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "@/components/analyzer/LinkedCharacterName";
+import { hasAssignmentTiming } from "@/components/analyzer/opponentFingerprintMetrics";
 import type { IdentityCandidate, OpponentIdentityCandidatesResponse } from "@/components/analyzer/OpponentIdentityCandidates.types";
 import type { LiveGameEnvelope } from "@/components/overlay/types";
 import { useApi } from "@/lib/clientApi";
@@ -100,8 +101,9 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
     </div>;
   }
   const first = data?.candidates?.[0];
+  const timing = hasAssignmentTiming(data?.candidates);
   const lead = !busy && !error && matchingRace && data?.status === "ready"
-    && data.assessment?.status === "lead" && first?.rank === 1
+    && !timing && data.assessment?.status === "lead" && first?.rank === 1
     && knownRace(first.race) === race && typeof first.name === "string"
     && !isBarcodeName(first.name) ? first.name.trim() : "";
   const missing = error?.status === 404;
@@ -112,6 +114,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
   if (busy) message = "Comparing prior replays…";
   else if (retryable) message = "Replay comparison unavailable.";
   else if (missing || !matchingRace || data?.status === "insufficient_data") message = `Too little prior ${race} replay data.`;
+  else if (timing) message = "Opening assignment timing needs review.";
   else if (data?.assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
 
   return (

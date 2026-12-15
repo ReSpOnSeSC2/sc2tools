@@ -1,5 +1,10 @@
 import { formatNumber } from "@/lib/i18n/format";
-import type { BehaviorMatchDimension } from "./OpponentIdentityCandidates.types";
+import type { BehaviorMatchDimension, IdentityCandidate } from "./OpponentIdentityCandidates.types";
+
+/** A timing comparison is for review only, even if a stale lead flag accompanies it. */
+export function hasAssignmentTiming(candidates?: IdentityCandidate[]) {
+  return candidates?.some(player => player?.assignmentTimingPriority || player?.evidence?.assignmentTiming) ?? false;
+}
 
 /** Keep old API labels and the "spm" wire key from conflating two measurements. */
 export function measurementLabel({ key, label }: BehaviorMatchDimension) {

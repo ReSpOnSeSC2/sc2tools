@@ -6,6 +6,7 @@ const { observedTimes, layoutRows } = require("./opponentGroupLayout");
 const { BLOCKS, screenVector } = require("./opponentFingerprintScreen");
 const { newRhythm, recordRhythm, finishRhythm } = require("./opponentRhythm");
 const { newOpening, recordOpening } = require("./opponentShortOpening");
+const { newAssignmentTiming, recordAssignmentTiming } = require("./opponentAssignmentTiming");
 const { newRoutines, recordRoutines, finishRoutines, routineReport } = require("./opponentRoutines");
 
 /** @typedef {Record<string,any>} Row */
@@ -19,7 +20,7 @@ const typed = () => /** @type {Histogram} */ (new Map());
 
 function newFingerprint() {
   return {
-    ...newOpening(), routines: newRoutines(),
+    ...newOpening(), routines: newRoutines(), assignmentTiming: newAssignmentTiming(),
     presets: { custom: 0, default: 0, gridLeft: 0, usDefault: 0 },
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
@@ -107,6 +108,7 @@ function recordFingerprint(p, signature, vector, timeline = null) {
   p.games++;
   recordOpening(p, p.games, timeline);
   recordRoutines(p.routines, signature, timeline);
+  recordAssignmentTiming(p.assignmentTiming, signature, timeline);
   /** @type {unknown} */
   const preset = timeline?.hotkeyPreset;
   if (preset === "custom" || preset === "default" || preset === "gridLeft" || preset === "usDefault") {

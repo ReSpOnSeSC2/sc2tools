@@ -65,6 +65,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("private live barcode comparison", () => {
+  it.each([
+    { assignmentTimingPriority: true },
+    { evidence: { assignmentTiming: { unitType: "Drone", profiles: 1, compared: 912 } } },
+  ])("suppresses an inconsistent lead when assignment timing requires review %#", async patch => {
+    const data = result();
+    fetchMock.mockResolvedValueOnce(Response.json({
+      ...data, candidates: [{ ...data.candidates[0], ...patch }],
+    }));
+    render(card(live()));
+    expect(await screen.findByText("Opening assignment timing needs review.")).toBeTruthy();
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    expect(screen.queryByText(/Possible match|Provisional match/)).toBeNull();
+  });
+
   it("labels the recent fit separately from the full history for a new encounter", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ ...result(),
       scope: { community: { status: "searched", targetGames: 19, fullTimelineGames: 8 } } }));

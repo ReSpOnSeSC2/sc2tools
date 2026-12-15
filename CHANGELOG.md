@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- A player who changes group numbers can still stand out. The comparison
+  shows how quickly they assigned the same unit to three groups and which
+  camera locations they saved first. A unique match can bring a player
+  into the shortlist. Live withholds a name when this evidence appears.
 - Opponent scouting checks for a previous name on the exact character,
   then builds a gameplay fingerprint for unresolved barcodes. It compares
   that fingerprint with every eligible named profile of the same race.

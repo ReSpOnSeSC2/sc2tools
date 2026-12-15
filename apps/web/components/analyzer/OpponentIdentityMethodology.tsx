@@ -7,7 +7,9 @@ export function MethodologyDetails({
 }: {
   response: OpponentIdentityCandidatesResponse;
 }) {
-  const wholeHistory = ["behavior_match_v6", "behavior_match_v7"].includes(response.methodologyVersion);
+  const timing = response.methodologyVersion === "behavior_match_v8";
+  const routines = timing || response.methodologyVersion === "behavior_match_v7";
+  const wholeHistory = routines || response.methodologyVersion === "behavior_match_v6";
   return (
     <details className="group rounded-xl border border-border bg-bg-elevated/25">
       <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
@@ -84,7 +86,17 @@ export function MethodologyDetails({
             Checking group changes in backups has no effect on the ranking.
           </p>
         ) : null}
-        {response.methodologyVersion === "behavior_match_v7" ? <>
+        {timing ? (
+          <p>
+            Before narrowing the search, the matcher looks for one unit assigned to three groups
+            within 1.2 seconds in the first minute. The group numbers can differ. The gaps shown in
+            milliseconds must agree within one replay frame each. In those same games, the first
+            camera saves must match in at least five positions and differ in at most one.
+            A rare timing match can move a candidate into first place while the pattern score stays
+            the same. Live withholds a lead whenever this evidence appears.
+          </p>
+        ) : null}
+        {routines ? <>
           <p>
             Routines combine assignments, later group changes and camera saves observed together in a game.
             The matcher checks every eligible same-race profile. It compares how often each player repeats

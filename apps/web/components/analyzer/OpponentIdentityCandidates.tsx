@@ -17,7 +17,7 @@ import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
-import { measurementLabel } from "./opponentFingerprintMetrics";
+import { hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
@@ -285,7 +285,9 @@ function ReadyCandidates({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const candidates = response.candidates.slice(0, 5);
-  const { assessment } = response;
+  const assessment = response.assessment?.status === "lead" && hasAssignmentTiming(response.candidates)
+    ? { status: "insufficient", reason: "Opening assignment timing needs review.", gap: null }
+    : response.assessment;
   const lead = assessment?.status === "lead";
   const wholeHistory = response.scope.community?.status === "searched" && response.scope.community.targetGames != null;
   return (
@@ -358,7 +360,7 @@ function TargetEvidenceSummary({
 }) {
   const { target, scope } = response;
   const pool = scope.community?.status === "searched" ? scope.community : undefined;
-  const fullSearch = ["behavior_match_v6", "behavior_match_v7"].includes(response.methodologyVersion)
+  const fullSearch = ["behavior_match_v6", "behavior_match_v7", "behavior_match_v8"].includes(response.methodologyVersion)
     || pool?.detailed !== undefined;
   const barcodeGames = fullSearch && pool?.targetGames != null
     ? finiteCount(pool.targetGames) : finiteCount(target.games) + finiteCount(target.communityGames);

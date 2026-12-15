@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OpponentIdentityCandidates, type OpponentIdentityCandidatesResponse } from "../OpponentIdentityCandidates";
-import { candidate } from "./opponentIdentityFixtures";
+import { candidate, detailedCandidate } from "./opponentIdentityFixtures";
 
 const harness = vi.hoisted(() => ({ useApi: vi.fn(), mutate: vi.fn() }));
 vi.mock("@/lib/clientApi", () => ({ useApi: harness.useApi }));
@@ -26,6 +26,11 @@ const ranking: OpponentIdentityCandidatesResponse = {
   ...direct, status: "ready", candidates: [candidate(1, { rankScore: 0.841 })], identity: undefined,
   scope: { ...direct.scope, source: "replay_history_and_community", community: pool },
 };
+const timing = {
+  unitType: "Probe", profiles: 1, compared: 1234,
+  target: { slots: [1, 2, 3], gapsMs: [178, 134], cameraOrder: [7, 0, 1, 2, 5, 6], games: 1 },
+  candidate: { slots: [6, 9, 5], gapsMs: [178, 134], cameraOrder: [4, 0, 1, 2, 5, 6], games: 3 },
+};
 
 function answer(data: unknown, state: Record<string, unknown> = {}) {
   harness.useApi.mockReturnValue({ data, mutate: harness.mutate, ...state });
@@ -35,6 +40,57 @@ beforeEach(() => { vi.clearAllMocks(); answer(direct); });
 afterEach(cleanup);
 
 describe("character records and full-history matching", () => {
+  it("compares observed assignment timing and camera order without treating the promotion as an identity", () => {
+    const match = candidate(1, {
+      race: "Protoss", rankScore: 0.62, patternMatch: 0.73, assignmentTimingPriority: true,
+      evidence: { coverage: 1, assignmentTiming: timing },
+    });
+    answer({
+      ...ranking, methodologyVersion: "behavior_match_v8", target: { ...ranking.target, race: "Protoss", raceCode: "P" },
+      candidates: [match, detailedCandidate(2, 185)], assessment: { status: "lead", reason: "Stale lead" },
+    });
+    render(panel());
+    const comparison = within(screen.getByRole("region", { name: "Opening assignment timing" }));
+    expect(comparison.getByText("Ranked first by assignment timing")).toBeTruthy();
+    expect(comparison.getByText("Probe")).toBeTruthy();
+    expect(comparison.getByText("1 of 1,234")).toBeTruthy();
+    expect(comparison.getByText(/Assignment gaps match/).textContent)
+      .toContain("Group order differs. Only camera save 1 differs (slot 7 vs 4).");
+    expect(comparison.getByText(/pattern score stays the same/).textContent).toContain("Live withholds a lead");
+    const left = within(comparison.getByRole("group", { name: "Barcode" }));
+    const right = within(comparison.getByRole("group", { name: "Candidate" }));
+    expect(left.getByText("1 matching game")).toBeTruthy();
+    expect(right.getByText("3 matching games")).toBeTruthy();
+    expect(left.getByRole("list").textContent).toMatch(/Group 1.*178 ms.*Group 2.*134 ms.*Group 3/);
+    expect(right.getByRole("list").textContent).toMatch(/Group 6.*178 ms.*Group 9.*134 ms.*Group 5/);
+    expect(left.getByText("7 → 0 → 1 → 2 → 5 → 6")).toBeTruthy();
+    expect(right.getByText("4 → 0 → 1 → 2 → 5 → 6")).toBeTruthy();
+    expect(screen.getByText(/73% recent pattern match/)).toBeTruthy();
+    expect(screen.getByText("Full-history score 62.0 / 100")).toBeTruthy();
+    expect(screen.queryByText(/Stale lead|Closest behavioral lead/)).toBeNull();
+    fireEvent.click(screen.getByText("How identity matching works"));
+    expect(screen.getByText(/Before narrowing the search/).textContent).toContain("milliseconds");
+    expect(screen.getByText(/total bonus to 6 points/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Compare barcode with" }), { target: { value: "candidate-2" } });
+    expect(screen.queryByRole("region", { name: "Opening assignment timing" })).toBeNull();
+  });
+
+  it("keeps timing evidence visible without claiming a promotion or identical gaps", () => {
+    const assignmentTiming = {
+      ...timing, unitType: "Drone",
+      candidate: { ...timing.candidate, cameraOrder: timing.target.cameraOrder, gapsMs: [179, 134] },
+    };
+    answer({ ...ranking, methodologyVersion: "behavior_match_v8", candidates: [
+      candidate(1, { race: "Zerg", evidence: { coverage: 1, assignmentTiming } }),
+    ] });
+    render(panel());
+    const comparison = within(screen.getByRole("region", { name: "Opening assignment timing" }));
+    expect(comparison.getByText("Opening assignment timing")).toBeTruthy();
+    expect(comparison.queryByText(/Ranked first/)).toBeNull();
+    expect(comparison.getByText(/Assignment gaps differ/).textContent).toContain("Camera order matches.");
+    expect(comparison.getByText(/identity remains uncertain/)).toBeTruthy();
+  });
+
   it("explains routine ranking across the same-race population without changing recent similarity", () => {
     answer({ ...ranking, methodologyVersion: "behavior_match_v7" });
     render(panel());

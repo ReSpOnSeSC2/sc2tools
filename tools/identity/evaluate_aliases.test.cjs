@@ -198,6 +198,87 @@ test("a full-history run uses assignment timelines beyond the 24 most recent gam
   assert.throws(() => evaluateAliases(corpus(rows), { links: [a] }), /Invalid timeline/);
 });
 
+function timedRow(label, index, slots, gap) {
+  const sample = row(label, index, slots[0]);
+  const groups = sample.signature.controlGroups;
+  groups.slots[0].set -= 2;
+  groups.phases[0].slots[0].set -= 2;
+  for (const slot of slots.slice(1)) {
+    const single = { slot, set: 1, add: 0, recall: 0, stealSet: 0, stealAdd: 0, clear: 0 };
+    groups.slots.push({ ...single, doubleTap: 0 });
+    groups.phases[0].slots.push(single);
+  }
+  groups.membershipCoverage = { assignments: 10, decodedAssignments: 10, selectionErrors: 0 };
+  groups.openingSequence = slots.map((slot, i) => ({
+    slot, atSec: 2 + i * gap, action: "set", units: [{ name: "Probe", count: 1 }],
+  }));
+  const saveOrder = [0, 1, 2, 3, 4];
+  sample.signature.camera = {
+    activeSeconds: 120, events: 105, positionUpdates: 100, saves: 5, returns: 0, saveOrder,
+    slots: saveOrder.map(slot => ({ slot, saves: 1, firstSaveSec: 4 + slot, returns: 0 })),
+    phases: [{ startSec: 0, endSec: 120, saves: 5, returns: 0 }],
+  };
+  sample.timeline = {
+    activeSeconds: 120, truncated: false,
+    changes: groups.openingSequence.map(({ slot, atSec, action }) => ({ slot, atSec, action, types: ["Probe"] })),
+    opening: [[20, 58], [30, 63],
+      ...groups.openingSequence.map(({ slot, atSec }) => [Math.round(atSec * 22.4), 10 + slot])],
+    sharedGroups: [2, 3].map(n => ({
+      type: "Probe", slots: slots.slice(0, n), atSec: groups.openingSequence[n - 1].atSec,
+    })),
+  };
+  return sample;
+}
+
+test("assignment timing uses the entire eligible race pool before the 64-profile cutoff", () => {
+  const a = link("timing");
+  const barcode = timedRow(a.barcode, 1, [1, 2, 3], 0.25);
+  const known = timedRow(a.known, 2, [6, 7, 8], 0.25);
+  const rivals = Array.from({ length: 99 }, (_, i) => timedRow(hash("timing-rival-" + i), i + 3, [1, 2, 3], 0.5));
+  const run = () => evaluateAliases(corpus([barcode, known, ...rivals]), { links: [a] }, { fullPool: true }).results.holdout;
+  const hit = run();
+  assert.equal(hit.known.top1.count, 1);
+  assert.equal(hit.known.leadCoverage.count, 0);
+  assert.equal(hit.unknown.leadRate.total, 1);
+  assert.equal(hit.unknown.leadRate.count, 0);
+  assert.ok(!JSON.stringify(hit).includes("Probe"));
+  // Still 100 reference profiles overall, but the other race no longer
+  // counts toward the minimum. All 98 same-race rivals outrank the main.
+  rivals[0].race = "Zerg";
+  assert.equal(run().known.top5.count, 0);
+  // A short opening follows its own scoring path even with all 100 profiles.
+  rivals[0].race = "Protoss";
+  barcode.durationSec = 30;
+  barcode.timeline.activeSeconds = 30;
+  for (const channel of ["controlGroups", "camera", "actions"]) {
+    barcode.signature[channel].activeSeconds = 30;
+    barcode.signature[channel].phases[0].endSec = 30;
+  }
+  assert.equal(run().known.top5.count, 0);
+});
+
+test("absent-player timing excludes the removed player's games from every surviving profile", () => {
+  const a = link("timing-absent");
+  const sample = (label, offset, slots, gap) =>
+    Array.from({ length: 5 }, (_, i) => timedRow(label, offset + i, slots, gap));
+  const rows = [
+    ...sample(a.barcode, 1, [1, 2, 3], 0.25),
+    ...sample(a.known, 10, [6, 7, 8], 0.5),
+    ...sample(hash("first-rival"), 20, [1, 2, 3], 0.5),
+  ];
+  const rivals = Array.from({ length: 99 }, (_, i) => timedRow(hash("timing-other-" + i), 100 + i, [3, 4, 5], 0.5));
+  for (const rival of rivals) rival.signature.actions.actionIntervals = [0, 0, 0, 0, 0, 399];
+  const absentLeads = index => {
+    const match = timedRow(rivals[0].label, index, [3, 4, 5], 0.25);
+    const result = evaluateAliases(corpus([...rows, ...rivals, match]), { links: [a] },
+      { fullPool: true, targetGames: "available" });
+    return result.results.holdout.unknown.leadRate.count;
+  };
+  // The timing match blocks a lead only if its replay survives removal.
+  assert.equal(absentLeads(10), 1);
+  assert.equal(absentLeads(300), 0);
+});
+
 test("the CLI writes aggregates only, refuses to overwrite inputs and hides invalid manifest text", () => {
   const fs = require("node:fs");
   const path = require("node:path");

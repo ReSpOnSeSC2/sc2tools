@@ -5,6 +5,7 @@ const { screenVector } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
 const { identifyRoutines, routineBonus } = require("./opponentRoutines");
+const { findAssignmentTiming } = require("./opponentAssignmentTiming");
 const { shortQuery, openingSignal, openingContext, adjustOpening } = require("./opponentShortOpening");
 
 /** @typedef {Record<string, any>} Row */
@@ -408,6 +409,15 @@ class CommunityFingerprints {
     const frequencies = population(fingerprints);
     const routines = identifyRoutines(query, fingerprints);
     const { games, ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
+    // The same assignment sequence can move to other group numbers. A
+    // unique match can reserve a report even far below the usual cutoff.
+    const timing = context ? null : findAssignmentTiming(query, fingerprints);
+    if (timing) {
+      const match = cohort.find(row => row.fingerprint === timing.profile);
+      if (match && ranks.has(match.pulseId) && !shortlist.includes(match.pulseId)) {
+        shortlist[REPORTS - 1] = match.pulseId;
+      }
+    }
     const removed = await removedProfiles(this.db, [pulseId, ...shortlist]);
     if (removed.has(pulseId)) return null;
     const eligible = shortlist.filter(id => !removed.has(id));
@@ -434,7 +444,9 @@ class CommunityFingerprints {
         ranks.set(row.pulseId, base + bonus);
       } else ranks.delete(row.pulseId);
     }
-    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines, bonuses,
+    // Reference equality also invalidates a cached match if a different
+    // contribution set was rebuilt during the visibility/revision check.
+    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines, bonuses, timing,
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }
