@@ -49,6 +49,19 @@ test("multi-replay holdout uses newest targets, caps references and separates ra
   assert.equal(report.unknownLeadRate, null);
 });
 
+test("low activity is removed before choosing the newest game and counting references", () => {
+  const idle = replay => ({ ...row(1, replay), signature: { version: 3, windowSec: 600, actions: {
+    activeSeconds: 600, events: 25, commands: 5, selectionChanges: 1, cameraMoves: 19,
+    repeatCommands: 0, queuedCommands: 0,
+  } } });
+  const rows = [row(1, 1), idle(2), row(1, 3), idle(4)];
+  const { groups } = prepareGroups(rows);
+  const { queries, references } = partition(groups, 1);
+  assert.equal(queries[0].targets[0].replayHash, digest(3));
+  assert.deepEqual(references.get(queries[0].label).map(g => g.gameId), [digest(1)]);
+  assert.equal(evaluateCorpus(corpus(rows), 2).evaluatedQueries, 0);
+});
+
 test("temporal comparison excludes future opponents before capping each profile", () => {
   const rows = [
     row(1, 2), row(1, 3), row(2, 1), row(3, 4),

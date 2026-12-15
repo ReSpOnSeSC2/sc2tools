@@ -191,6 +191,21 @@ export type ActionMatchEvidence = BehavioralEvidence & {
 
 type HotkeyPresetCounts = { custom: number; default: number; gridLeft: number; usDefault: number };
 
+type AssignmentExample = {
+  slots: number[];
+  gapsMs: number[];
+  cameraOrder: number[];
+  games: number;
+};
+
+export type AssignmentTiming = {
+  unitType: string;
+  target: AssignmentExample;
+  candidate: AssignmentExample;
+  profiles: number;
+  compared: number;
+};
+
 export type IdentityCandidate = {
   source?: "history" | "community";
   /** A database match may lack a public community page. */
@@ -198,6 +213,7 @@ export type IdentityCandidate = {
   rank: number;
   rankScore?: number;
   routinePriority?: boolean;
+  assignmentTimingPriority?: boolean;
   /** Already included in rankScore, independent of patternMatch. */
   routineBonus?: number;
   pulseId: string;
@@ -223,6 +239,7 @@ export type IdentityCandidate = {
   };
   evidence: {
     coverage: number;
+    assignmentTiming?: AssignmentTiming;
     hotkeyProfiles?: { target: HotkeyPresetCounts; candidate: HotkeyPresetCounts };
     routines?: BarcodeRoutine[];
     buildOrders?: BuildOrderMatchEvidence | null;
@@ -251,6 +268,8 @@ export type OpponentIdentityCandidatesResponse = {
     community?: {
       status: "searched" | "unavailable";
       profiles: number;
+      /** Included in profiles, excluded before gameplay comparison. */
+      paceExcluded?: number;
       compared: number;
       detailed?: number;
       targetGames?: number;

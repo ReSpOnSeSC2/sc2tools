@@ -41,6 +41,16 @@ const rivals = () => [2, 3, 4, 5].flatMap(slot => games(10 + slot, 10 * slot, sl
 const early = () => event(...games(1, 10), ...rivals());
 const late = () => event(...games(2, 100));
 
+test("an idle replay cannot complete an event query's requested depth", () => {
+  const target = late();
+  target.rows[0].signature = { version: 3, windowSec: 600, actions: {
+    activeSeconds: 120, events: 25, commands: 5, selectionChanges: 1, cameraMoves: 19,
+    repeatCommands: 0, queuedCommands: 0,
+  } };
+  assert.equal(audit([early(), target]).eligiblePlayers, 0);
+  assert.equal(audit([early(), target], 4).eligiblePlayers, 1);
+});
+
 test("ranks once per person against earlier events, reporting people and profile counts separately", () => {
   const events = [late(), event(...games(3, 70)), early()];
   const result = audit(events);

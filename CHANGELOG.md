@@ -13,6 +13,16 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Profiles with a median speed difference of at least 200 APM are
+  excluded before ranking when both sides have comparable measurements
+  from at least two minutes of play. The search reports the exclusion count.
+- Nearly idle games no longer affect fingerprint comparisons. Short games
+  with active group use or camera saves still count. When only inactive
+  games are available, the dossier asks for more gameplay.
+- A player who changes group numbers can still stand out. The comparison
+  shows how quickly they assigned the same unit to three groups and which
+  camera locations they saved first. A unique match can bring a player
+  into the shortlist. Live withholds a name when this evidence appears.
 - Opponent scouting checks for a previous name on the exact character,
   then builds a gameplay fingerprint for unresolved barcodes. It compares
   that fingerprint with every eligible named profile of the same race.

@@ -70,9 +70,37 @@ function cameraBlocks(camera) {
   return [saves, returns];
 }
 
+// Missing measurements are not zeroes. A short opening with actual group
+// use or bookmark saves is valuable, but two almost idle players should
+// never match on the absence of those actions.
+const MIN_INPUTS = 10;
+
+/** @param {Row|null|undefined} signature */
+function isLowActivity(signature) {
+  const actions = signature?.actions;
+  return signature?.version === 3 && Number.isInteger(actions?.commands)
+    && actions.commands + count(actions.selectionChanges) < MIN_INPUTS
+    && !count(signature.controlGroups?.events) && !count(signature.camera?.saves);
+}
+
+/** Mongo equivalent for removing low activity before the sample limit.
+ * Only the validated numeric counters in v3 signatures participate.
+ * @param {string} field */
+function lowActivityFilter(field) {
+  return {
+    [field + ".version"]: 3,
+    [field + ".actions.commands"]: { $gte: 0, $lt: MIN_INPUTS },
+    [field + ".controlGroups.events"]: { $not: { $gt: 0 } },
+    [field + ".camera.saves"]: { $not: { $gt: 0 } },
+    $expr: { $lt: [{ $add: ["commands", "selectionChanges"].map(key => ({
+      $convert: { input: "$" + field + ".actions." + key, to: "int", onError: MIN_INPUTS, onNull: 0 },
+    })) }, MIN_INPUTS] },
+  };
+}
+
 /** @param {Row|null|undefined} signature @returns {number[]|null} */
 function screenVector(signature) {
-  if (!signature || (signature.version !== 2 && signature.version !== 3)) return null;
+  if (!signature || (signature.version !== 2 && signature.version !== 3) || isLowActivity(signature)) return null;
   const rich = signature.version === 3;
   const controls = signature.controlGroups;
   const actions = signature.actions;
@@ -176,4 +204,4 @@ function screenDistance(targetVector, candidateVector) {
   return distance + (1 - distance) * (1 - overlap) * 0.5;
 }
 
-module.exports = { screenVector, centerVectors, screenDistance, BLOCKS };
+module.exports = { screenVector, centerVectors, screenDistance, BLOCKS, isLowActivity, lowActivityFilter };
