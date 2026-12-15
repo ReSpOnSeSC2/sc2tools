@@ -61,6 +61,7 @@ describe("GamesService.listAnalysisCorpus", () => {
       oppPulseId: "legacy-pulse",
       macro_score: 78,
       macroScore: 79,
+      myFullGroupLayout: { changes: [{ slot: 3, types: ["Nexus"] }] },
       opponent: {
         displayName: "Opponent",
         mmr: 4401,
@@ -70,6 +71,7 @@ describe("GamesService.listAnalysisCorpus", () => {
         strategy: "Cyclone push",
         // Not consumed by Daily Pulse or any Arcade mode.
         privateEnrichment: { huge: "x".repeat(100_000) },
+        fullGroupLayout: { changes: [{ slot: 4, types: ["CommandCenter"] }] },
       },
       // These are intentionally outside the analysis contract. The corpus is
       // unfiltered, exactly as the old /games?limit=20000 call was; no current
@@ -116,6 +118,8 @@ describe("GamesService.listAnalysisCorpus", () => {
     });
     expect(JSON.stringify(row)).not.toContain("do-not-serialize");
     expect(JSON.stringify(row)).not.toContain("privateEnrichment");
+    expect(row).not.toHaveProperty("myFullGroupLayout");
+    expect(row.opponent).not.toHaveProperty("fullGroupLayout");
     expect(Buffer.byteLength(JSON.stringify(row), "utf8")).toBeLessThan(2_000);
     expect(row).not.toHaveProperty("isLadderGame");
     expect(row).not.toHaveProperty("playerCount");

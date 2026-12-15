@@ -78,6 +78,7 @@ const REVIEWED = [
   ["services/games.js quarantineResumedReplay updateOne", 1, "inserts a row that starts quarantined, outside the corpus"],
   ["services/games.js refreshFingerprints bulkWrite", 1, "private signatures, game character name and dedupe digest only, outside the analysis projection"],
   ["services/gdpr.js _drainOpponentBuildOrderWriters updateMany", 1, "build-order lease residue"],
+  ["services/groupLayoutBackfill.js process updateOne", 1, "only myFullGroupLayout and opponent.fullGroupLayout, outside the analysis projection"],
   ["services/notes.js _repairNoteCount updateOne", 1, "private game-note count, not projected"],
   ["services/notes.js _createGameNote updateOne", 2, "private game-note count slot and its release, not projected"],
   ["services/notes.js deleteGameNote updateOne", 1, "private game-note count, not projected"],
