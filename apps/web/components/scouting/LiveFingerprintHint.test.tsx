@@ -45,6 +45,18 @@ function unlikelyResult() {
   };
 }
 
+function regionalResult() {
+  const response = result(), row = response.candidates[0];
+  return {
+    ...response, candidates: [
+      { ...row, pulseId: "98-S2-1-100", region: "PTR" },
+      { ...row, pulseId: "2-S2-1-101", region: "EU", rank: 2 },
+    ],
+    assessment: { status: "ambiguous", matchQuality: "close",
+      regionalPair: { unitType: "Hatchery", slots: [2, 5, 7] } },
+  };
+}
+
 const firstSeen = "2024-05-17T00:00:01.000Z";
 const lastSeen = "2026-01-10T20:45:00.000Z";
 const date = (value: string) => formatDate(value, { dateStyle: "medium", timeZone: "UTC" });
@@ -404,6 +416,29 @@ describe("private live barcode comparison", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])("mentions a corroborated regional pair without naming a non-lead in a large brief (%s)", async large => {
+    fetchMock.mockResolvedValueOnce(Response.json(regionalResult()));
+    render(card({ ...live(), phase: "match_in_progress" }, large));
+    const hint = await screen.findByText("The top two regional profiles may belong to one player.");
+    expect(hint.closest("[hidden]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/ExampleOpponent|Several players|Possible match|Provisional match/);
+  });
+
+  it.each([undefined, { unitType: "Hatchery", slots: [1, 2] }])("keeps name-only ambiguity at the profile level %#", async regionalPair => {
+    const data = regionalResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...data, assessment: { ...data.assessment, regionalPair } }));
+    render(card(live(), true));
+    expect(await screen.findByText("Several profiles have similar replay patterns.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/ExampleOpponent|one player|Several players/);
+  });
+
+  it("does not infer a regional pair from a partial site-wide comparison", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...regionalResult(), scope: { community: { status: "unavailable" } } }));
+    render(card(live(), true));
+    expect(await screen.findByText(/Possible identities stay hidden/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/ExampleOpponent|one player|Several players/);
   });
 
   it("keeps a weak match anonymous and reviewable in compact mode after a site-wide search", async () => {

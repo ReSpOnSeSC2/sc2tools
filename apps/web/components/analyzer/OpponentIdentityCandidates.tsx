@@ -21,6 +21,7 @@ import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { AliasRevision, useFingerprintSubject } from "./FingerprintSubject";
 import { OpponentAliasResults } from "./OpponentAliasResults";
 import { CandidateNames, IdentityNameHistory } from "./OpponentIdentityNames";
+import { linkedRegions, regionalComparison } from "./opponentIdentityRegions";
 import { CandidatesSkeleton, currentAssessment, databaseIncomplete, EmptyComparison, LoadError } from "./OpponentIdentitySearchStates";
 import { apmGapLimit } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
@@ -227,6 +228,35 @@ function UnavailableState({ response }: { response: OpponentIdentityCandidatesRe
   );
 }
 
+function gapPoints(value: number) {
+  return value > 0 && value < 0.001 ? "<0.1" : (value * 100).toFixed(1);
+}
+
+function RegionalAssessment({ name, pair }: NonNullable<ReturnType<typeof regionalComparison>>) {
+  if (!pair) return null;
+  const { firstRegion, secondRegion, groups, unit, gap, next } = pair;
+  const nextPoints = next && gapPoints(next.gap);
+  return (
+    <section aria-label="Identity evidence assessment" className="rounded-lg border-l-4 border-warning bg-bg-elevated p-3 text-caption leading-relaxed text-text-muted [overflow-wrap:anywhere]">
+      <h4 className="font-display text-body font-bold text-text">
+        <bdi>{name}</bdi> · Possible same player
+      </h4>
+      <p className="mt-1">
+        The {firstRegion} and {secondRegion} profiles both use groups <strong className="text-text">{groups}</strong> for {unit} assignments.
+        {gap == null ? null : gap === 0 ? " Those profiles tie for first." : ` The ${gapPoints(gap)}-point gap is between those profiles.`}
+      </p>
+      {next ? (
+        <p className="mt-2 tabular-nums">
+          If both profiles belong to <bdi>{name}</bdi>, the next alternative is{" "}
+          <strong className="text-text">#3 <bdi>{next.name}</bdi></strong>,{" "}
+          {next.gap === 0 ? "tied with #1" : `${nextPoints} ${nextPoints === "1.0" ? "point" : "points"} behind #1`}.
+        </p>
+      ) : null}
+      <p className="mt-2 text-micro">The profiles are ranked separately. The barcode match remains unverified.</p>
+    </section>
+  );
+}
+
 function ReadyCandidates({
   response,
   stale,
@@ -236,6 +266,8 @@ function ReadyCandidates({
 }) {
   const candidates = response.candidates.slice(0, 5);
   const assessment = currentAssessment(response, stale);
+  const regional = regionalComparison(response, stale);
+  const sameName = regional && assessment?.status === "ambiguous";
   const unlikely = assessment?.matchQuality === "unlikely";
   const inconclusive = assessment?.matchQuality === "inconclusive";
   const lead = assessment?.status === "lead" && !inconclusive;
@@ -257,7 +289,7 @@ function ReadyCandidates({
   );
   const comparison = (
     <div className="space-y-4">
-      {assessment && !aliases ? (
+      {regional?.pair ? <RegionalAssessment {...regional} /> : assessment && !aliases ? (
         <section
           className={`rounded-lg border-l-4 bg-bg-elevated p-3 text-caption leading-relaxed text-text-muted ${lead ? "border-accent-cyan" : "border-warning"}`}
           aria-label="Identity evidence assessment"
@@ -268,10 +300,12 @@ function ReadyCandidates({
               : assessment.status === "insufficient"
               ? "Evidence is too limited to identify a player"
               : assessment.status === "ambiguous"
-                ? "Several players remain plausible"
+                ? sameName ? "Several profiles remain plausible" : "Several players remain plausible"
                 : `${candidates[0].confidence === "low" ? "Provisional lead" : "Closest behavioral lead"} · ${candidates[0].name || "Unnamed opponent"}`}
           </h4>
-          <p className="mt-1">{assessment.reason}</p>
+          <p className="mt-1">{sameName
+            ? "The two highest-ranked profiles share a name. Gameplay alone cannot distinguish them."
+            : assessment.regionalPair ? "Review the individual gameplay comparisons below." : assessment.reason}</p>
           {!unlikely && typeof assessment.gap === "number" && Number.isFinite(assessment.gap) && candidates.length > 1 ? (
             <p className="mt-1 text-micro tabular-nums">
               The top two ranking scores are {(assessment.gap * 100).toFixed(1)} points apart on a 100-point scale.
@@ -491,6 +525,7 @@ function CandidateCard({
     ? Math.max(1, Math.round(candidate.rank))
     : 1;
   const databaseOnly = candidate.source === "community";
+  const regions = linkedRegions(candidate);
   const canOpen = !databaseOnly || candidate.communityProfileAvailable === true;
   const href = `${databaseOnly ? "/community" : "/app"}/opponents/${encodeURIComponent(candidate.pulseId)}`;
 
@@ -561,6 +596,11 @@ function CandidateCard({
               ) : null}
               <span className="tabular-nums">{gameCount(candidate.sample.candidateGames, "candidate")}</span>
             </p>
+            {regions ? (
+              <p className="mt-1 text-micro leading-relaxed text-text-muted">
+                Linked profiles · {regions.join(", ")}. Scores from {regions[0]}.
+              </p>
+            ) : null}
             {showNames ? <CandidateNames candidate={candidate} /> : null}
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatNumber } from "@/lib/i18n/format";
 import { Select } from "@/components/ui/Select";
 import { formatMeasuredShare } from "./opponentFingerprintMetrics";
+import { linkedRegions } from "./opponentIdentityRegions";
 import type { BehaviorMatchDimension, IdentityCandidate } from "./OpponentIdentityCandidates.types";
 import { ControlGroupLayout } from "./ControlGroupLayout";
 import { useFingerprintSubject } from "./FingerprintSubject";
@@ -107,6 +108,7 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
   const { label, subject } = useFingerprintSubject();
   const profiles = candidates.map(player => ({
     player,
+    regions: linkedRegions(player),
     metrics: measurementsFor(player),
     presets: hotkeyRows(player),
     bonus: typeof player.routineBonus === "number" && player.routineBonus >= 0 && player.routineBonus <= 0.06
@@ -136,9 +138,10 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
               value={player.pulseId}
               onChange={event => setSelected(event.target.value)}
             >
-              {profiles.map(({ player: option }) => (
+              {profiles.map(({ player: option, regions }) => (
                 <option key={option.pulseId} value={option.pulseId}>
-                  #{option.rank} · {option.name || "Unnamed opponent"}{option.region ? " · " + option.region : ""}
+                  #{option.rank} · {option.name || "Unnamed opponent"}{regions
+                    ? ` · ${regions.join(" + ")} (linked)` : option.region ? " · " + option.region : ""}
                 </option>
               ))}
             </Select>
@@ -151,7 +154,10 @@ export function OpponentFingerprintComparison({ candidates, archiveTarget, whole
         </span>
         <span className="inline-flex min-w-0 items-center gap-1.5 text-editorial">
           <span className="h-3 w-3 flex-none rounded-full bg-editorial" aria-hidden />
-          <span className="[overflow-wrap:anywhere]">Candidate #{player.rank} · {player.name || "Unnamed opponent"}</span>
+          <span className="[overflow-wrap:anywhere]">
+            Candidate #{player.rank} · {player.name || "Unnamed opponent"}
+            {current.regions ? ` · Linked profiles ${current.regions.join(" + ")}` : null}
+          </span>
         </span>
         <span className="text-text-muted">
           {Math.round(player.patternMatch * 100)}% {fullComparison ? "recent pattern match" : "pattern match"} · {player.source === "community" ? "Replay database" : player.sample.databaseGames ? "History + database" : "Your history"}

@@ -81,6 +81,87 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("regional replay profiles", () => {
+  const first = { ...detailedCandidate(1, 270), pulseId: "98-S2-1-100", name: "SamplePilot", region: "PTR", rankScore: 0.81 };
+  const second = { ...detailedCandidate(2, 269), pulseId: "2-S2-1-101", name: "Ｓamplepilot", region: "EU", rankScore: 0.751 };
+  const third = { ...detailedCandidate(3, 230), pulseId: "1-S2-1-102", name: "Alternate", region: "NA",
+    rankScore: 0.712, linkedRegions: ["EU", "NA"] };
+  const regionalPair = { unitType: "CommandCenter", slots: [3, 4, 5, 6, 7, 8], nextRank: 3, nextGap: 0.098 };
+  const assessment = { status: "ambiguous" as const, matchQuality: "close" as const, gap: 0.059,
+    reason: "Several different players remain plausible.", regionalPair };
+  const data = response({
+    methodologyVersion: "behavior_match_v9", assessment, candidates: [first, second, third],
+    scope: { ...communityScope, community: { ...communityScope.community, targetGames: 3 } },
+  });
+  const panel = <OpponentIdentityCandidates pulseId="target" enabled />;
+  const verdict = () => screen.getByRole("region", { name: "Identity evidence assessment" }).textContent;
+
+  it("explains a possible shared player and separates the top-two gap from the next alternative", () => {
+    harness.useApi.mockReturnValue(apiResult(data));
+    render(panel);
+    expect(verdict()).toContain("SamplePilot · Possible same player");
+    expect(verdict()).toContain("PTR and EU profiles both use groups 3–8 for Command Center assignments");
+    expect(verdict()).toContain("5.9-point gap is between those profiles");
+    expect(verdict()).toContain("If both profiles belong to SamplePilot, the next alternative is #3 Alternate, 9.8 points behind #1");
+    expect(verdict()).toContain("barcode match remains unverified");
+    expect(verdict()).not.toMatch(/different players|Several players|lead|points apart/);
+    const rows = screen.getAllByTestId("identity-candidate-row");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain("Full-history score 81.0 / 100");
+    expect(rows[1].textContent).toContain("Full-history score 75.1 / 100");
+    expect(rows[0].textContent).not.toContain("Linked profiles");
+    expect(rows[2].textContent).toContain("Linked profiles · EU, NA. Scores from EU.");
+    const select = screen.getByRole("combobox", { name: "Compare barcode with" });
+    expect(within(select).getAllByRole("option").map(node => node.textContent)).toEqual([
+      "#1 · SamplePilot · PTR", "#2 · Ｓamplepilot · EU", "#3 · Alternate · EU + NA (linked)",
+    ]);
+    fireEvent.change(select, { target: { value: second.pulseId } });
+    expect(screen.getByText("Candidate #2 · Ｓamplepilot")).toBeTruthy();
+    fireEvent.change(select, { target: { value: third.pulseId } });
+    expect(screen.getByText("Candidate #3 · Alternate · Linked profiles EU + NA")).toBeTruthy();
+  });
+
+  it("keeps an insufficient comparison cautious, preserves skipped slots, and omits an unavailable third profile", () => {
+    harness.useApi.mockReturnValue(apiResult({ ...data, candidates: [first, second],
+      assessment: { ...assessment, status: "insufficient", matchQuality: "inconclusive", gap: null,
+        regionalPair: { ...regionalPair, slots: [0, 2, 5] } } }));
+    render(panel);
+    expect(verdict()).toContain("Possible same player");
+    expect(verdict()).toContain("groups 0, 2, 5");
+    expect(verdict()).not.toMatch(/alternative|#3|gap|limited or mixed/);
+    expect(screen.getAllByText("Inconclusive")).toHaveLength(2);
+  });
+
+  it.each([undefined, { ...regionalPair, slots: [1, 3] }, { ...regionalPair, slots: [2, 2, 3] },
+    { ...regionalPair, slots: [0, 1, 10] }, { ...regionalPair, unitType: "" }])(
+    "uses neutral profile wording for a shared name without valid corroboration %#", pair => {
+      harness.useApi.mockReturnValue(apiResult({ ...data, assessment: { ...assessment, regionalPair: pair } }));
+      render(panel);
+      expect(verdict()).toContain("Several profiles remain plausible");
+      expect(verdict()).not.toMatch(/different players|same player|next alternative/);
+    });
+
+  it("withdraws the hint during refresh and if the result no longer supports it", () => {
+    harness.useApi.mockReturnValue(apiResult(data));
+    const view = render(panel);
+    expect(verdict()).toContain("Possible same player");
+    for (const changed of [
+      apiResult(data, { isValidating: true }), apiResult(data, { error: new Error("Offline") }),
+      apiResult({ ...data, scope: { ...communityScope, community: { ...communityScope.community, status: "unavailable" } } }),
+      apiResult({ ...data, candidates: [first, { ...second, name: "Another" }] }),
+      apiResult({ ...data, candidates: [first, { ...second, region: "PTR" }] }),
+      apiResult({ ...data, candidates: [first, { ...second, race: "Zerg" }] }),
+      apiResult({ ...data, candidates: [first, { ...second, linkedRegions: ["EU", "PTR"] }] }),
+      apiResult({ ...data, assessment: { ...assessment, status: "lead" } }),
+      apiResult({ ...data, assessment: { ...assessment, status: "insufficient", matchQuality: "unlikely" } }),
+    ]) {
+      harness.useApi.mockReturnValue(changed);
+      view.rerender(<OpponentIdentityCandidates pulseId="target" enabled />);
+      expect(screen.queryByText(/Possible same player|next alternative/)).toBeNull();
+    }
+  });
+});
+
 describe("OpponentIdentityCandidates", () => {
   it("does not fetch or render when identity matching is disabled", () => {
     const { container } = render(
