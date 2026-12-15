@@ -6,6 +6,7 @@ const { layoutReport, paceForGames, incompatiblePace, APM_GAP_LIMIT } = require(
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
 const { openingStyleReport, refineShortlist } = require("./opponentOpeningStyle");
+const { breakReplayTies } = require("./opponentReplayContext");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { previousName, otherNames, readable } = require("./opponentPreviousName");
@@ -89,7 +90,7 @@ const MILESTONE_GAME_SAMPLE_LIMIT = 8;
 const DEFAULT_RESULT_LIMIT = 5;
 const MAX_RESULT_LIMIT = 5;
 const MIN_CREDIBLE_PATTERN_MATCH = 0.35;
-const METHODOLOGY_VERSION = "behavior_match_v8";
+const METHODOLOGY_VERSION = "behavior_match_v9";
 const DEFAULT_PULSE_LINK_DEADLINE_MS = 350;
 
 // Keep legacy evidence coverage comparable across upgrades. Ranking gives
@@ -316,6 +317,8 @@ class OpponentIdentityMatcherService {
     const comparableGroups = groups.filter((group) => group.games.length > 0);
     /** @type {Array<Record<string, any>>} */
     const scored = [];
+    /** @type {Map<LooseRecord, number>} */
+    const contextBonuses = new Map();
     /** @type {LooseRecord[]|undefined} */
     let layoutGames;
     const targetKeys = new Set();
@@ -340,6 +343,7 @@ class OpponentIdentityMatcherService {
       if (!database.length && incompatiblePace(queryPace, paceForGames(pooled.games))) continue;
       const score = scoreCandidate(combined, pooled.games, targetFacingRace);
       if (!score) continue;
+      let contextBonus = 0;
       if (community && database.length) community.detailed++;
       if (raceSearch) {
         // Aliases are eligibility/deduplication information only. Never add
@@ -353,6 +357,9 @@ class OpponentIdentityMatcherService {
         score.recentRank = score.rankScore;
         if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
+        // Only the exact character supplying this score can supply its
+        // historical rating. Never borrow a sibling's dates or MMR.
+        if (!aliases) contextBonus = raceSearch.contextBonuses?.get(ranked[0]) || 0;
         const style = openingStyleReport(raceSearch.query, profile);
         if (style && !score.shortOpening) score.evidence.openingStyle = style;
         const bonus = raceSearch.bonuses.get(ranked[0]);
@@ -386,7 +393,9 @@ class OpponentIdentityMatcherService {
         identity.pulseCharacterId = null;
         identity.gamesInProfile = score.sample.candidateGames;
       }
-      scored.push({ source: owned ? "history" : "community", ...identity, ...score });
+      const result = { source: owned ? "history" : "community", ...identity, ...score };
+      scored.push(result);
+      if (contextBonus) contextBonuses.set(result, contextBonus);
     }
     const scope = {
       source, searchedOpponents: comparableGroups.length, searchedGames: scan.games,
@@ -418,6 +427,7 @@ class OpponentIdentityMatcherService {
     scored.sort(candidateSort);
     preferRoutine(scored);
     preferAssignmentTiming(scored);
+    if (breakReplayTies(scored, contextBonuses)) scored.sort(candidateSort);
     const separation = assessCandidates(scored, scope.truncated);
     const assessment = !aliases && raceSearch && community?.detailed
       ? assessMatchQuality(scored, separation, raceSearch.ranks, raceSearch.query.games)
@@ -438,7 +448,7 @@ class OpponentIdentityMatcherService {
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
     const top = visible.map(({ baseRankScore: _base, recentRank: _recent, mechanicsRank: _mechanics,
-      routineMatch: _routine, shortOpening: _short, ...candidate }, index) => ({
+      gameplayRank: _gameplay, routineMatch: _routine, shortOpening: _short, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
       rank: index + 1,
@@ -1398,7 +1408,7 @@ function attachOpenSetLikelihoods(candidates, targetEvidence) {
   const unknownLogit = 1.1 + 1.4 * (1 - clamp01(targetReliability))
     + Math.log(Math.max(1, candidates.length));
   const logits = candidates.map(
-    (candidate) => 12 * (finiteOr(candidate.rankScore, 0.5) - 0.5)
+    (candidate) => 12 * (finiteOr(candidate.gameplayRank ?? candidate.rankScore, 0.5) - 0.5)
       * Math.sqrt(clamp01(candidate.evidenceQuality)),
   );
   logits.push(unknownLogit);
@@ -1559,9 +1569,9 @@ function assessCandidates(candidates, truncated) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;
     // Require separation on mechanics before routine and style adjustments.
-    const baseline = (best.mechanicsRank ?? best.rankScore) - (best.routineBonus || 0);
+    const baseline = (best.mechanicsRank ?? best.gameplayRank ?? best.rankScore) - (best.routineBonus || 0);
     const contested = candidates.slice(1).some(row =>
-      round6(baseline - ((row.mechanicsRank ?? row.rankScore) - (row.routineBonus || 0)))
+      round6(baseline - ((row.mechanicsRank ?? row.gameplayRank ?? row.rankScore) - (row.routineBonus || 0)))
         < (best.confidence === "low" ? 0.07 : 0.05));
     // Full-history similarity determines rank. A lead additionally needs
     // independent agreement from the recent-game evidence checks.

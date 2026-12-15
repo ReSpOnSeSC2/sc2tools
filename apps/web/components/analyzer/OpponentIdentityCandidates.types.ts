@@ -218,6 +218,8 @@ export type IdentityCandidate = {
   assignmentTimingPriority?: boolean;
   /** Already included in rankScore, independent of patternMatch. */
   routineBonus?: number;
+  /** Positive date and MMR adjustment already included in rankScore, at most 0.01. */
+  contextBonus?: number;
   pulseId: string;
   pulseCharacterId: string | null;
   name: string;

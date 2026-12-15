@@ -9,11 +9,12 @@ const { identifyRoutines, routineBonus } = require("./opponentRoutines");
 const { findAssignmentTiming } = require("./opponentAssignmentTiming");
 const { shortQuery, openingSignal, openingContext, adjustOpening } = require("./opponentShortOpening");
 const { FingerprintIndex, PackedProfile } = require("./fingerprintIndex");
+const { replayRating, ratingPeriods, replayContextBonus } = require("./opponentReplayContext");
 
 /** @typedef {Record<string, any>} Row */
 /** @typedef {{pulseId:string, name:string|null, pulseCharacterId:string|null, games:Row[], revision:string}} Profile */
 /** @typedef {ReturnType<typeof fingerprint>} Fingerprint */
-/** @typedef {{pulseId:string, vector:Float32Array, games:number, named:boolean, fingerprint:Fingerprint, recent:Fingerprint[], revision:string}} Entry */
+/** @typedef {import("./fingerprintIndex").Entry} Entry */
 /** @typedef {{games:import("mongodb").Collection, communityReports:import("mongodb").Collection}} Database */
 
 const TOON = /^\d+-S2-\d+-\d+$/;
@@ -273,6 +274,8 @@ class CommunityFingerprints {
     const projection = {
       _id: 1, updatedAt: 1, gameId: 1, "replayFile.sha256": 1, playSignatureSha256: 1,
       date: 1, myToonHandle: 1, "opponent.pulseId": 1, [side.name]: 1, [side.race]: 1, [side.facing]: 1,
+      isLadderGame: 1, matchFormat: 1, playerCount: 1,
+      ...(self ? { myMmr: 1, myMmrSource: 1, myLadderRace: 1 } : { "opponent.mmr": 1, "opponent.mmrSource": 1 }),
       [self ? "myFullGroupLayout" : "opponent.fullGroupLayout"]: 1,
       ...Object.fromEntries(CHANNELS.map((path) => [side.signature + "." + path, 1])),
     };
@@ -295,7 +298,8 @@ class CommunityFingerprints {
         opponent: { pulseId, race: game.myRace, fullGroupLayout: game.myFullGroupLayout } } : game);
       const marker = self ? game.myFullGroupLayout : game.opponent?.fullGroupLayout;
       const archived = marker?.routineVersion ? 2 : Number(!!marker?.version);
-      yield { pulseId, game, signature, vector, timeline, facingRace, archived, named: !!name && !this.isBarcode(name) };
+      yield { pulseId, game, signature, vector, timeline, facingRace, archived,
+        rating: replayRating(game, self), named: !!name && !this.isBarcode(name) };
     }
   }
 
@@ -327,6 +331,7 @@ class CommunityFingerprints {
         if (!row) break;
         const pulseId = row.pulseId;
         const builder = newFingerprint();
+        const ratings = [];
         /** @type {{signature:Row,timeline:Row|null,facingRace?:string,time:number}[]} */
         const recent = [];
         // Keep only keys and quality while streaming. If a richer copy
@@ -365,6 +370,7 @@ class CommunityFingerprints {
             if (!prior && !omit?.has(id)) {
               games++;
               recordFingerprint(builder, signature, observation.vector, timeline, facingRace);
+              if (observation.rating) ratings.push(observation.rating);
               const time = Number(game.date) || 0;
               if (recent.length < RECENT_GAMES || time > recent[recent.length - 1].time) {
                 recent.push({ time, signature, timeline, facingRace });
@@ -382,6 +388,7 @@ class CommunityFingerprints {
         }
         const fp = finishFingerprint(builder);
         append({ pulseId, vector: fp.vector, games, named, fingerprint: fp, revision: revision.join("/"),
+          periods: ratingPeriods(ratings),
           recent: named && games > 1 ? recent.map(game => fingerprint([game])) : [] });
       }
       return entries;
@@ -429,8 +436,7 @@ class CommunityFingerprints {
     const fresh = (await this.streamFingerprints(races, [pulseId]))[0];
     const query = fresh?.fingerprint || fromGames(target);
     if (!query.games) return null;
-    const entries = await this.readyEntries(races);
-    const { cohort, profiles, games, paceExcluded } = await screenPace(entries, query, pulseId, faced);
+    const { cohort, profiles, games, paceExcluded } = await screenPace(await this.readyEntries(races), query, pulseId, faced);
     const surveys = cohort.map(row => row.survey);
     const frequencies = population(surveys);
     const routines = identifyRoutines(query, surveys);
@@ -452,12 +458,15 @@ class CommunityFingerprints {
     const selected = new Set(eligible);
     const cache = new Map(cohort.filter(row => selected.has(row.entry.pulseId)).map(row => [row.entry.pulseId, row.entry]));
     const histories = new Map();
+    const contextBonuses = new Map();
     const changed = [];
     for (const [i, candidate] of candidates.entries()) {
       if (i && i % 8 === 0) await new Promise(resolve => setImmediate(resolve));
       const row = cache.get(candidate.pulseId);
       if (row && row.revision === candidate.revision) {
-        histories.set(row.pulseId, row === timed && timing ? timing.profile : row.fingerprint);
+        const detail = row instanceof PackedProfile ? row.read(row.survey()) : row;
+        histories.set(row.pulseId, row === timed && timing ? timing.profile : detail.fingerprint);
+        contextBonuses.set(row.pulseId, replayContextBonus(fresh, { pulseId: row.pulseId, periods: detail.periods }));
       }
       else changed.push(candidate.pulseId);
     }
@@ -470,6 +479,7 @@ class CommunityFingerprints {
         continue;
       }
       histories.set(row.pulseId, row.fingerprint);
+      contextBonuses.set(row.pulseId, replayContextBonus(fresh, row));
       const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
       if (value !== null) {
         const base = adjustOpening(value, openingSignal(query, row.fingerprint, row.recent), context);
@@ -481,7 +491,7 @@ class CommunityFingerprints {
     // Reference equality also invalidates a cached match if a different
     // contribution set was rebuilt during the visibility/revision check.
     return { profiles, games, pooled, faced, query, frequencies, ranks, histories,
-      routines, bonuses, timing, paceExcluded,
+      routines, bonuses, timing, paceExcluded, contextBonuses,
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }

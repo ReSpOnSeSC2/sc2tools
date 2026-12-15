@@ -138,7 +138,7 @@ function Benchmark() {
         </summary>
         <div className="max-w-prose space-y-2 pb-2 text-caption leading-relaxed text-text-muted">
           <p>
-            We started with 13,873 ladder replays and skipped one inactive case. We scored gameplay alone,
+            We started with 13,873 replays and skipped one inactive case. We scored gameplay alone,
             then checked the ranking against a player roster. The expected account appeared in the top five
             in {TEST.initialTopFive} of {TEST.queries} searches ({percent(TEST.initialTopFive)}).
           </p>

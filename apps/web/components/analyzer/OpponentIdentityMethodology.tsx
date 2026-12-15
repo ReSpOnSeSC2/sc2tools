@@ -8,7 +8,8 @@ export function MethodologyDetails({
 }: {
   response: OpponentIdentityCandidatesResponse;
 }) {
-  const timing = response.methodologyVersion === "behavior_match_v8";
+  const replayContext = response.methodologyVersion === "behavior_match_v9";
+  const timing = replayContext || response.methodologyVersion === "behavior_match_v8";
   const aliases = response.mode === "aliases";
   const quality = response.assessment?.matchQuality;
   const estimates = response.scope.community?.status === "searched" && (!quality || quality === "close");
@@ -114,9 +115,21 @@ export function MethodologyDetails({
             all eligible same-race profiles. The second pass refines only close matches on that
             shortlist, within two points on the ranking scale. It compares the timing of opening build milestones against
             the same opposing race, command choices and the hotkey preset category.
-            Play style compares the share of commands, selections, camera moves and control group
-            actions in the same phases after two minutes.
+            Play style compares the share of commands, selection changes, camera moves and control-group
+            actions separately in minutes 2–5 and 5–10. Each side needs at least 30 seconds
+            and 30 actions in a phase for it to count. This measures how players divide
+            their actions and cannot determine aggression or strategy.
             These percentages measure similarity and cannot confirm identity.
+          </p> : null}
+          {replayContext && !aliases && response.rankingSignals ? <p>
+            Only when gameplay scores are close does the matcher compare replay dates
+            and ladder MMR from the same region. Similar dates and ratings can add
+            up to one point to the full-history score out of 100. Missing dates or
+            MMR leave the score unchanged.
+            The comparison uses monthly medians from when the barcode played.
+            The bonus is strongest within 30 days and 100 MMR and falls to zero
+            at 365 days or 500 MMR apart. A single rated barcode game gets half weight.
+            The bonus does not count toward the 60-point threshold for a close match.
           </p> : null}
           <p>
             The matcher skips nearly idle games on either side. With current replay measurements,

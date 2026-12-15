@@ -28,6 +28,11 @@ test("the same 2.8 point separation can be a close tie or a list of weak matches
   expect(weak.every(row => row.confidence === "low")).toBe(true);
 });
 
+test("an MMR and replay-date tie-break cannot make a borderline score close", () => {
+  const row = { ...report(0.605, 0.80), gameplayRank: 0.595, contextBonus: 0.01 };
+  expect(assess([row]).matchQuality).toBe("inconclusive");
+});
+
 test("even a hidden or unadjusted comparison vetoes a likely missing account", () => {
   const rows = Array.from({ length: 6 }, () => report());
   expect(assess(rows, tie, [0.50]).matchQuality).toBe("inconclusive");

@@ -118,14 +118,18 @@ describe("character records and full-history matching", () => {
       build: 0.8, style: 0.42, commandMix: 0.7, preset: 0, targetGames: 1, candidateGames: 2, facingRaces: ["Z", "P", "Z"],
     };
     answer({
-      ...ranking, methodologyVersion: "behavior_match_v8", rankingSignals: true,
+      ...ranking, methodologyVersion: "behavior_match_v9", rankingSignals: true,
       candidates: [candidate(1, { evidence: { coverage: 1, openingStyle } })],
     });
     render(panel());
     const row = within(screen.getByTestId("identity-candidate-row"));
+    expect(row.queryByText("Shortlist similarities")).toBeNull();
+    expect(row.queryByText(/Timed builds/)).toBeNull();
+    fireEvent.click(row.getByRole("button", { name: "Compare evidence" }));
     const summary = row.getByRole("region", { name: "Shortlist similarities" });
     expect(summary.textContent).toContain("Opening build 80%");
     expect(summary.textContent).toContain("Play style 42%");
+    expect(summary.textContent).toContain("actions in minutes 2–5 and 5–10 where measured. It doesn’t rate aggression or strategy.");
     expect(summary.textContent).toContain("Command mix 70%");
     expect(summary.textContent).toContain("Hotkey preset 0%");
     expect(summary.textContent).toContain("Timed builds vs Zerg, Protoss · 1 barcode game · 2 candidate games");
@@ -134,7 +138,83 @@ describe("character records and full-history matching", () => {
     expect(rule.textContent).toContain("including APM");
     expect(rule.textContent).toContain("second pass refines only close matches");
     expect(rule.textContent).toContain("same opposing race");
+    expect(rule.textContent).toContain("30 seconds and 30 actions in a phase");
     expect(rule.textContent).toContain("measure similarity");
+    expect(screen.getByText(/Only when gameplay scores are close/).textContent)
+      .toContain("up to one point to the full-history score out of 100. Missing dates or MMR leave the score unchanged.");
+  });
+
+  it("toggles all details together, with independent controls and no residual rows on collapse", () => {
+    const candidates = [1, 2].map(rank => {
+      const player = detailedCandidate(rank, 280);
+      return {
+        ...player, contextBonus: 0.0071,
+        evidence: { ...player.evidence, openingStyle: { build: 0.8, targetGames: 3, candidateGames: 6 } },
+      };
+    });
+    answer({ ...ranking, methodologyVersion: "behavior_match_v9", rankingSignals: true, candidates });
+    render(panel());
+    const [first, second] = screen.getAllByTestId("identity-candidate-row").map(row => within(row));
+    const compare = first.getByRole("button", { name: "Compare evidence", description: "Clem" });
+    const other = second.getByRole("button", { name: "Compare evidence", description: "Player 2" });
+    const panelId = compare.getAttribute("aria-controls")!;
+    const details = document.getElementById(panelId)!;
+    expect(panelId).not.toEqual(other.getAttribute("aria-controls"));
+    const expectCollapsed = () => {
+      expect(compare.getAttribute("aria-expanded")).toBe("false");
+      expect(details.hidden).toBe(true);
+      expect(details.childElementCount).toBe(0);
+      expect(first.queryByText(/Shortlist similarities|Timed builds|Similar replay dates|Most similar habit|Least similar habit|Shared builds/)).toBeNull();
+      expect(first.queryByRole("radiogroup", { name: "Evidence to show" })).toBeNull();
+      expect(first.getByRole("progressbar", { name: "Control-group habits 96%" })).toBeTruthy();
+      expect(first.getByRole("link", { name: "Open Clem opponent dossier" })).toBeTruthy();
+    };
+    expectCollapsed();
+    fireEvent.click(compare);
+    expect(first.getByRole("button", { name: "Hide evidence" })).toBe(compare);
+    expect(compare.getAttribute("aria-expanded")).toBe("true");
+    expect(details.hidden).toBe(false);
+    const open = within(details);
+    expect(open.getByText("Shortlist similarities")).toBeTruthy();
+    expect(open.getByText(/Timed builds/)).toBeTruthy();
+    expect(open.queryByText(/aggression or strategy/)).toBeNull();
+    expect(open.getByText("Similar replay dates and MMR · +0.7 ranking points")).toBeTruthy();
+    expect(open.getByText("Most similar habit")).toBeTruthy();
+    expect(open.getByText("Least similar habit")).toBeTruthy();
+    expect(open.getByText("Shared builds")).toBeTruthy();
+    expect(open.getByRole("radiogroup", { name: "Evidence to show" })).toBeTruthy();
+    expect(other.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(other);
+    fireEvent.click(compare);
+    expectCollapsed();
+    expect(other.getAttribute("aria-expanded")).toBe("true");
+    expect(second.getByText(/Timed builds/)).toBeTruthy();
+    fireEvent.click(compare);
+    expect(open.getByText("Shortlist similarities")).toBeTruthy();
+  });
+
+  it("only shows a valid context adjustment in the expanded card without exposing database MMR", () => {
+    const show = (contextBonus?: number) => answer({
+      ...ranking, methodologyVersion: "behavior_match_v9", rankingSignals: true,
+      candidates: [candidate(1, { source: "community", mmr: 6291, rankScore: 0.72, contextBonus })],
+    });
+    show(0.01);
+    const view = render(panel());
+    const row = within(screen.getByTestId("identity-candidate-row"));
+    expect(row.queryByText(/Similar replay dates and MMR/)).toBeNull();
+    fireEvent.click(row.getByRole("button", { name: "Compare evidence" }));
+    expect(row.getByText("Similar replay dates and MMR · +1.0 ranking point")).toBeTruthy();
+    expect(row.getByText("Gameplay before bonus · 71.0 / 100")).toBeTruthy();
+    expect(row.queryByText(/6,?291/)).toBeNull();
+    expect(row.getByText("Full-history score 72.0 / 100")).toBeTruthy();
+    show(0.0009);
+    view.rerender(panel());
+    expect(row.getByText("Similar replay dates and MMR · <0.1 ranking points")).toBeTruthy();
+    for (const invalid of [undefined, -0.005, 0, 0.011, NaN, Infinity]) {
+      show(invalid);
+      view.rerender(panel());
+      expect(row.queryByText(/Similar replay dates and MMR/)).toBeNull();
+    }
   });
 
   it("omits unmeasured shortlist signals in short games and older responses", () => {
@@ -145,6 +225,7 @@ describe("character records and full-history matching", () => {
       candidates: [candidate(1, { evidence: { coverage: 1, openingStyle } })],
     });
     const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: "Compare evidence" }));
     const summary = screen.getByRole("region", { name: "Shortlist similarities" });
     expect(summary.textContent).toContain("Play style 60%");
     expect(summary.textContent).not.toMatch(/Opening build|Timed builds|Hotkey preset/);

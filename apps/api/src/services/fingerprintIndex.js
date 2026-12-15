@@ -4,9 +4,10 @@ const { serialize, deserialize } = require("node:v8");
 const { deflateRawSync, inflateRawSync } = require("node:zlib");
 
 /** @typedef {ReturnType<import("./opponentRaceFingerprint").fingerprint>} Fingerprint */
-/** @typedef {{pulseId:string,vector:Float32Array,games:number,named:boolean,fingerprint:Fingerprint,recent:Fingerprint[],revision:string}} Entry */
+/** @typedef {ReturnType<import("./opponentReplayContext").ratingPeriods>} Periods */
+/** @typedef {{pulseId:string,vector:Float32Array,games:number,named:boolean,fingerprint:Fingerprint,recent:Fingerprint[],revision:string,periods?:Periods}} Entry */
 /** @typedef {Pick<Fingerprint,"layout"|"routines"|"assignmentTiming">} Survey */
-/** @typedef {{remaining:Omit<Fingerprint,keyof Survey>,recent:Fingerprint[]}} Detail */
+/** @typedef {{remaining:Omit<Fingerprint,keyof Survey>,recent:Fingerprint[],periods?:Periods}} Detail */
 /** @typedef {{entries:Promise<Entry[]>,expires:number,bytes:number}} CachedRace */
 
 const REFRESH_MS = 15 * 60_000;
@@ -41,7 +42,7 @@ class PackedProfile {
     this.paceSamples = row.fingerprint.paceSamples;
     const { layout, routines, assignmentTiming, ...remaining } = row.fingerprint;
     this.#survey = pack({ layout, routines, assignmentTiming });
-    this.#detail = pack({ remaining, recent: row.recent });
+    this.#detail = pack({ remaining, recent: row.recent, periods: row.periods });
     this.bytes = this.#survey.length + this.#detail.length;
   }
 
@@ -62,8 +63,8 @@ class PackedProfile {
 
   /** @param {Survey} summary */
   read(summary) {
-    const { remaining, recent } = /** @type {Detail} */ (deserialize(inflateRawSync(this.#detail)));
-    return { fingerprint: { ...remaining, ...summary }, recent };
+    const { remaining, recent, periods } = /** @type {Detail} */ (deserialize(inflateRawSync(this.#detail)));
+    return { fingerprint: { ...remaining, ...summary }, recent, periods };
   }
 
   get fingerprint() { return this.read(this.survey()).fingerprint; }
