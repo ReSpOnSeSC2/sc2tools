@@ -42,23 +42,30 @@ afterEach(cleanup);
 describe("character records and full-history matching", () => {
   it("reports APM exclusions inside the screened total and explains the same-source rule for v8", () => {
     const show = (paceExcluded?: number, methodologyVersion = "behavior_match_v8") => answer({
-      ...ranking, methodologyVersion,
+      ...ranking, methodologyVersion, apmGapLimit: 85,
       scope: { ...ranking.scope, community: { ...pool, paceExcluded } },
     });
     show(29);
     const view = render(panel());
     const scope = screen.getByRole("region", { name: "Identity comparison scope" });
     expect(scope.textContent).toMatch(/1,234 same-race profiles.*29 profiles excluded before comparison.*1,205 profiles compared/);
-    expect(scope.textContent).toContain("median APM gap of at least 200");
+    expect(scope.textContent).toContain("median APM gap of at least 85");
     fireEvent.click(screen.getByText("How identity matching works"));
     const rule = screen.getByText(/The APM filter compares/);
     expect(rule.textContent).toContain("SC2-reported values separately from estimates");
     expect(rule.textContent).toContain("positive APM and at least 120 seconds");
-    expect(rule.textContent).toContain("200 or more in either direction for every qualifying source");
+    expect(rule.textContent).toContain("85 or more in either direction for every qualifying source");
     expect(rule.textContent).toContain("Missing or shorter observations never trigger");
     show(1);
     view.rerender(panel());
     expect(scope.textContent).toContain("1 profile excluded before comparison");
+    answer({
+      ...ranking, methodologyVersion: "behavior_match_v8",
+      scope: { ...ranking.scope, community: { ...pool, paceExcluded: 1 } },
+    });
+    view.rerender(panel());
+    expect(scope.textContent).toContain("median APM gap of at least 200");
+    expect(rule.textContent).toContain("200 or more in either direction");
     for (const count of [0, undefined]) {
       show(count);
       view.rerender(panel());

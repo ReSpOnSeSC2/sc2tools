@@ -87,7 +87,7 @@ An ambiguous name alone cannot identify an account.
   measurement source. Use only positive APM in v3 observations with at
   least 120 seconds of action tracking. SC2 APM and estimates from events
   are different clocks. If both have data for the same source and every
-  shared source differs by at least 200 APM, exclude that profile before
+  shared source differs by at least 85 APM, exclude that profile before
   calculating rarity and selecting routines. Short or missing samples
   cannot cause this exclusion. The threshold is a scouting choice and
   does not prove that two accounts belong to different people.
@@ -290,7 +290,38 @@ are required.
 
 ## What the real-game tests found
 
-### Version 8, assignment timing
+### Version 8, median APM cutoff
+
+The current cutoff is **85 APM**, inclusive in both directions. A gap
+of 84.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
+Earlier v8 responses without this field used 200. Only the cutoff needs
+two minutes of tracked play. An active short game can still contribute
+to the fingerprint. The previous-name check is independent of pace.
+
+The same 13,873 local replays and 42 roster-linked cases were tested at
+three cutoffs. Each cell counts the first linked character in the ranking.
+Excluding a linked character does not remove a test case from the sample.
+
+| APM gap | Full history, first | Full history, top five | Separate accounts, first | Separate accounts, top five |
+| --- | ---: | ---: | ---: | ---: |
+| 200 | 27/35 | 32/35 | 33/41 | 37/41 |
+| 100 | 27/35 | 32/35 | 32/41 | 36/41 |
+| 85 | 26/35 | 31/35 | 29/41 | 33/41 |
+
+With full history, seven characters returned a previous name directly.
+At 85 APM, the service ruled out 17,775 of 43,439 comparisons and ranked
+25,664. Among the 25 characters with no readable name in the library,
+18 ranked first and 22 reached the top five. One linked reference dropped
+from first place when the threshold moved from 100 to 85. Its two games
+had 344 and 365 APM against 261 on the barcode. All three games lasted
+over 11 minutes. The stricter cutoff reduced retrieval on this sample.
+
+The separate-account test withheld readable games on the same character
+and restricted the reference accounts. It skipped one nearly idle case.
+Public roster links are grading labels and can be disputed. These are
+retrospective tests on the same players, not independent estimates.
+
+### Version 8, assignment timing at the original 200 APM cutoff
 
 The same 42-player local evaluation returned 41 rankings and one
 insufficient-activity result. Among the 41, 33 ranked first (80.5%)

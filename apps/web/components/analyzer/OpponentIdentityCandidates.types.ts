@@ -255,6 +255,7 @@ export type OpponentIdentityCandidatesResponse = {
   identity?: { name: string; source: "reviewed" | "previous_name"; games?: number };
   calibrated: false;
   methodologyVersion: string;
+  apmGapLimit?: number;
   generatedAt?: string;
   eligibility: IdentityMatchEligibility;
   target: IdentityMatchTarget;

@@ -17,7 +17,7 @@ import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
-import { hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
+import { apmGapLimit, hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
@@ -384,7 +384,7 @@ function TargetEvidenceSummary({
               {paceExcluded > 0 ? (
                 <p className="tabular-nums">
                   {formatNumber(paceExcluded)} {paceExcluded === 1 ? "profile" : "profiles"} excluded before comparison
-                  for a median APM gap of at least 200.
+                  for a median APM gap of at least {apmGapLimit(response.apmGapLimit)}.
                 </p>
               ) : null}
               <p>

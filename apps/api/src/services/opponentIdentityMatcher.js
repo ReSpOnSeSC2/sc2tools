@@ -2,7 +2,7 @@
 
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
-const { layoutReport, paceForGames, incompatiblePace } = require("./opponentRaceFingerprint");
+const { layoutReport, paceForGames, incompatiblePace, APM_GAP_LIMIT } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
@@ -166,6 +166,7 @@ class OpponentIdentityMatcherService {
       status: "not_eligible",
       calibrated: false,
       methodologyVersion: METHODOLOGY_VERSION,
+      apmGapLimit: APM_GAP_LIMIT,
       generatedAt: this.now().toISOString(),
       eligibility,
       target: targetSummary(targetDoc, []),
@@ -351,7 +352,7 @@ class OpponentIdentityMatcherService {
         target: { ...target, ...targetEvidence },
         insufficiency: community?.paceExcluded && !community.compared ? {
           code: "incompatible_apm",
-          message: "No comparable profile remained after checking the 200 APM difference limit.",
+          message: `No comparable profile remained after checking the ${APM_GAP_LIMIT} APM difference limit.`,
         } : !groups.length && !community?.compared ? {
           code: "known_same_race_profiles_missing",
           message: `No readable ${RACE_NAMES[targetRace]} profiles are available in the searched history yet.`,

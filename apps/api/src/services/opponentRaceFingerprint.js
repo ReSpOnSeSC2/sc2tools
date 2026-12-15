@@ -18,6 +18,7 @@ const SIZE = BLOCKS.reduce((n, [size]) => n + size, 0);
 const ASSIGN = new Set(["set", "add", "stealSet", "stealAdd"]);
 const typed = () => /** @type {Histogram} */ (new Map());
 const PACE_SOURCES = /** @type {const} */ (["sc2", "events"]);
+const APM_GAP_LIMIT = 85;
 
 function newPace() {
   return { sc2: /** @type {number[]} */ ([]), events: /** @type {number[]} */ ([]) };
@@ -56,7 +57,7 @@ function incompatiblePace(a, b) {
   for (const source of PACE_SOURCES) {
     const left = a.paceSamples[source][0], right = b.paceSamples[source][0];
     if (left == null || right == null) continue;
-    if (Math.abs(left - right) < 200) return false;
+    if (Math.abs(left - right) < APM_GAP_LIMIT) return false;
     compared = true;
   }
   return compared;
@@ -273,4 +274,4 @@ function layoutReport(a, b, freq, routines) {
 }
 
 module.exports = { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population, layoutReport,
-  paceForGames, incompatiblePace };
+  paceForGames, incompatiblePace, APM_GAP_LIMIT };

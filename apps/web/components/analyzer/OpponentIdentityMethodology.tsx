@@ -1,6 +1,7 @@
 import { ChevronDown, CircleHelp } from "lucide-react";
 import { formatDateTime } from "@/lib/i18n/format";
 import type { OpponentIdentityCandidatesResponse } from "./OpponentIdentityCandidates.types";
+import { apmGapLimit } from "./opponentFingerprintMetrics";
 
 export function MethodologyDetails({
   response,
@@ -96,7 +97,7 @@ export function MethodologyDetails({
             The APM filter compares SC2-reported values separately from estimates based on replay events.
             Each source needs a positive APM and at least 120 seconds of observed actions for both players.
             The filter excludes a profile only when at least one source qualifies and the median APM
-            differs by 200 or more in either direction for every qualifying source.
+            differs by {apmGapLimit(response.apmGapLimit)} or more in either direction for every qualifying source.
             Missing or shorter observations never trigger this filter.
           </p>
           <p>
