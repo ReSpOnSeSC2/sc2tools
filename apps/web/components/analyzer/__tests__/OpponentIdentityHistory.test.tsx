@@ -40,21 +40,63 @@ beforeEach(() => { vi.clearAllMocks(); answer(direct); });
 afterEach(cleanup);
 
 describe("character records and full-history matching", () => {
+  it("explains how close matches are refined and shows matchup samples for timed builds", () => {
+    const openingStyle = {
+      build: 0.8, style: 0.42, commandMix: 0.7, preset: 0, targetGames: 1, candidateGames: 2, facingRaces: ["Z", "P", "Z"],
+    };
+    answer({
+      ...ranking, methodologyVersion: "behavior_match_v8", rankingSignals: true,
+      candidates: [candidate(1, { evidence: { coverage: 1, openingStyle } })],
+    });
+    render(panel());
+    const row = within(screen.getByTestId("identity-candidate-row"));
+    const summary = row.getByRole("region", { name: "Shortlist similarities" });
+    expect(summary.textContent).toContain("Opening build 80%");
+    expect(summary.textContent).toContain("Play style 42%");
+    expect(summary.textContent).toContain("Command mix 70%");
+    expect(summary.textContent).toContain("Hotkey preset 0%");
+    expect(summary.textContent).toContain("Timed builds vs Zerg, Protoss · 1 barcode game · 2 candidate games");
+    fireEvent.click(screen.getByText("How identity matching works"));
+    const rule = screen.getByText(/The first pass uses gameplay mechanics/);
+    expect(rule.textContent).toContain("including APM");
+    expect(rule.textContent).toContain("second pass refines only close matches");
+    expect(rule.textContent).toContain("same opposing race");
+    expect(rule.textContent).toContain("measure similarity");
+  });
+
+  it("omits unmeasured shortlist signals in short games and older responses", () => {
+    const base = { ...ranking, methodologyVersion: "behavior_match_v8" };
+    const openingStyle = { style: 0.6, build: 0, targetGames: 0, candidateGames: 4, preset: 2 };
+    answer({
+      ...base, rankingSignals: true,
+      candidates: [candidate(1, { evidence: { coverage: 1, openingStyle } })],
+    });
+    const view = render(panel());
+    const summary = screen.getByRole("region", { name: "Shortlist similarities" });
+    expect(summary.textContent).toContain("Play style 60%");
+    expect(summary.textContent).not.toMatch(/Opening build|Timed builds|Hotkey preset/);
+    answer(base);
+    view.rerender(panel());
+    expect(screen.queryByRole("region", { name: "Shortlist similarities" })).toBeNull();
+    fireEvent.click(screen.getByText("How identity matching works"));
+    expect(screen.queryByText(/The first pass uses gameplay mechanics/)).toBeNull();
+  });
+
   it("reports APM exclusions inside the screened total and explains the same-source rule for v8", () => {
     const show = (paceExcluded?: number, methodologyVersion = "behavior_match_v8") => answer({
-      ...ranking, methodologyVersion, apmGapLimit: 85,
+      ...ranking, methodologyVersion, apmGapLimit: 100,
       scope: { ...ranking.scope, community: { ...pool, paceExcluded } },
     });
     show(29);
     const view = render(panel());
     const scope = screen.getByRole("region", { name: "Identity comparison scope" });
     expect(scope.textContent).toMatch(/1,234 same-race profiles.*29 profiles excluded before comparison.*1,205 profiles compared/);
-    expect(scope.textContent).toContain("median APM gap of at least 85");
+    expect(scope.textContent).toContain("median APM gap of at least 100");
     fireEvent.click(screen.getByText("How identity matching works"));
     const rule = screen.getByText(/The APM filter compares/);
     expect(rule.textContent).toContain("SC2-reported values separately from estimates");
     expect(rule.textContent).toContain("positive APM and at least 120 seconds");
-    expect(rule.textContent).toContain("85 or more in either direction for every qualifying source");
+    expect(rule.textContent).toContain("100 or more in either direction for every qualifying source");
     expect(rule.textContent).toContain("Missing or shorter observations never trigger");
     show(1);
     view.rerender(panel());

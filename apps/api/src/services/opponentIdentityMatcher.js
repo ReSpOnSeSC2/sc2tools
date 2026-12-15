@@ -5,6 +5,7 @@ const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGam
 const { layoutReport, paceForGames, incompatiblePace, APM_GAP_LIMIT } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
+const { openingStyleReport, refineShortlist } = require("./opponentOpeningStyle");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { previousName } = require("./opponentPreviousName");
@@ -306,6 +307,8 @@ class OpponentIdentityMatcherService {
         score.recentRank = score.rankScore;
         if (raceSearch.openingSeconds) score.shortOpening = true;
         score.rankScore = round6(rank);
+        const style = openingStyleReport(raceSearch.query, profile);
+        if (style && !score.shortOpening) score.evidence.openingStyle = style;
         const bonus = raceSearch.bonuses.get(ranked[0]);
         if (bonus && bonus > 0) score.routineBonus = round6(bonus);
         if (raceSearch.timing && raceSearch.timing.profile === profile) {
@@ -365,6 +368,7 @@ class OpponentIdentityMatcherService {
       };
     }
 
+    refineShortlist(scored);
     scored.sort(candidateSort);
     preferRoutine(scored);
     preferAssignmentTiming(scored);
@@ -375,7 +379,7 @@ class OpponentIdentityMatcherService {
     }
     const probabilityMass = attachOpenSetLikelihoods(scored, targetEvidence);
     /** @type {LooseRecord[]} */
-    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent,
+    const top = scored.slice(0, limit).map(({ baseRankScore: _base, recentRank: _recent, mechanicsRank: _mechanics,
       routineMatch: _routine, shortOpening: _short, ...candidate }, index) => ({
       ...candidate,
       likelihood: round4(candidate.likelihood),
@@ -401,6 +405,7 @@ class OpponentIdentityMatcherService {
     return {
       ...base,
       status: "ready",
+      rankingSignals: Boolean(raceSearch),
       archiveLayoutsAvailable: Boolean(this.archivedLayout && !live),
       assessment,
       target: {
@@ -1457,11 +1462,11 @@ function assessCandidates(candidates, truncated) {
   if (candidates[0]?.recentRank != null) {
     const best = candidates[0], second = candidates[1];
     const gap = second ? round6(best.rankScore - second.rankScore) : null;
-    // A shared routine can reorder the search, never manufacture a lead
-    // by itself. Check separation again with all routine bonuses removed.
-    const baseline = best.rankScore - (best.routineBonus || 0);
-    const contested = best.routineBonus > 0 && candidates.slice(1).some(row =>
-      round6(baseline - (row.rankScore - (row.routineBonus || 0))) < (best.confidence === "low" ? 0.07 : 0.05));
+    // Require separation on mechanics before routine and style adjustments.
+    const baseline = (best.mechanicsRank ?? best.rankScore) - (best.routineBonus || 0);
+    const contested = candidates.slice(1).some(row =>
+      round6(baseline - ((row.mechanicsRank ?? row.rankScore) - (row.routineBonus || 0)))
+        < (best.confidence === "low" ? 0.07 : 0.05));
     // Full-history similarity determines rank. A lead additionally needs
     // independent agreement from the recent-game evidence checks.
     /** @type {LooseRecord[]} */

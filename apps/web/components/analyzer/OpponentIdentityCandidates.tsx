@@ -15,7 +15,7 @@ import { Badge, Button, Card, EmptyStatePanel, Icon } from "@/components/ui";
 import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
-import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
+import { CandidateEvidenceDetails, OpeningStyleSummary } from "./OpponentIdentityCandidateEvidence";
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { apmGapLimit, hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
@@ -632,6 +632,7 @@ function CandidateCard({
         </div>
       </div>
 
+      {candidate.evidence.openingStyle ? <OpeningStyleSummary data={candidate.evidence.openingStyle} /> : null}
       <MeasurementHighlights candidate={candidate} />
       {expanded ? (
         <CandidateEvidenceDetails id={detailId} candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />

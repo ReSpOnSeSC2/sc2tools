@@ -185,7 +185,7 @@ test("idle games cannot occupy a query or reference slot, but still reserve thei
   assert.equal(run().skipped.noSameRaceReference, 1);
 });
 
-test("an 85 APM gap in either direction excludes a reference without removing the query from the audit", () => {
+test("a 100 APM gap in either direction excludes a reference without removing the query from the audit", () => {
   const a = link("pace");
   const target = row(a.barcode, 1);
   const main = row(a.known, 2);
@@ -193,13 +193,13 @@ test("an 85 APM gap in either direction excludes a reference without removing th
   target.signature.actions.pace = { source: "sc2", apm: 150 };
   assert.equal(run().known.top1.count, 1);
   const actions = main.signature.actions;
-  actions.pace = { source: "events", apm: 235 };
+  actions.pace = { source: "events", apm: 250 };
   assert.equal(run().known.top1.count, 1);
-  for (const apm of [65.1, 66, 234, 234.9]) {
+  for (const apm of [50.1, 51, 249, 249.9]) {
     actions.pace = { source: "sc2", apm };
     assert.equal(run().known.top1.count, 1);
   }
-  for (const apm of [65, 235]) {
+  for (const apm of [50, 250]) {
     actions.pace = { source: "sc2", apm };
     const blocked = run();
     assert.equal(blocked.queries, 1);
@@ -216,7 +216,7 @@ test("pace is reconsidered after removing shared games in the absent-player tria
   const rival = inFold("pace-rival", "holdout", true);
   const rows = [row(a.barcode, 1), row(a.known, 2), row(rival, 2), row(rival, 3)];
   for (const [i, game] of rows.entries()) {
-    game.signature.actions.pace = { source: "sc2", apm: i === 3 ? 235 : 150 };
+    game.signature.actions.pace = { source: "sc2", apm: i === 3 ? 250 : 150 };
   }
   // The rival's median is compatible until the shared file is removed.
   const result = evaluateAliases(corpus(rows), { links: [a] }).results.holdout;
@@ -228,11 +228,11 @@ test("one compatible source keeps a mixed-history reference eligible", () => {
   const a = link("mixed-pace");
   const rows = [row(a.barcode, 1), row(a.barcode, 2), row(a.known, 3), row(a.known, 4)];
   for (const [i, game] of rows.entries()) {
-    game.signature.actions.pace = { source: i % 2 ? "events" : "sc2", apm: [285, 150, 200, 234][i] };
+    game.signature.actions.pace = { source: i % 2 ? "events" : "sc2", apm: [300, 150, 200, 249][i] };
   }
   const run = () => evaluateAliases(corpus(rows), { links: [a] }, { targetGames: "available" }).results.holdout;
   assert.equal(run().known.top1.count, 1);
-  rows[3].signature.actions.pace.apm = 235;
+  rows[3].signature.actions.pace.apm = 250;
   assert.equal(run().known.top1.count, 0);
 });
 
@@ -319,7 +319,7 @@ test("assignment timing uses the entire eligible race pool before the 64-profile
   assert.ok(!JSON.stringify(hit).includes("Probe"));
   // A pace-incompatible profile cannot help meet the minimum cohort size.
   barcode.signature.actions.pace = { source: "sc2", apm: 150 };
-  rivals[0].signature.actions.pace = { source: "sc2", apm: 235 };
+  rivals[0].signature.actions.pace = { source: "sc2", apm: 250 };
   assert.equal(run().known.top5.count, 0);
   delete barcode.signature.actions.pace;
   delete rivals[0].signature.actions.pace;

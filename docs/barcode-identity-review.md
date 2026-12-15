@@ -87,7 +87,7 @@ An ambiguous name alone cannot identify an account.
   measurement source. Use only positive APM in v3 observations with at
   least 120 seconds of action tracking. SC2 APM and estimates from events
   are different clocks. If both have data for the same source and every
-  shared source differs by at least 85 APM, exclude that profile before
+  shared source differs by at least 100 APM, exclude that profile before
   calculating rarity and selecting routines. Short or missing samples
   cannot cause this exclusion. The threshold is a scouting choice and
   does not prove that two accounts belong to different people.
@@ -107,6 +107,39 @@ An ambiguous name alone cannot identify an account.
   notes, contributor identities and private dossier corrections.
 
 ## How the scorer decides
+
+### Mechanics first, then builds and play style
+
+The first pass uses opening assignments and changes in group membership,
+camera bookmarks and movement, targeting, action rhythm, APM, selections
+per minute and screen jumps per minute. The database selects up to 64
+characters for detailed comparison. After combining them with available
+personal history, the second pass compares only players whose original
+ranking scores are within two points of each other on a 100-point scale.
+It cannot bring back an excluded player.
+
+- **Opening build** compares games against the same opposing race. In
+  the first six minutes it uses up to 18 milestones, with at least four
+  timed steps. The first and second Gateway are different steps. Timing
+  contributes 65% and consecutive step pairs contribute 35%. A shared
+  matchup's weight is the geometric mean of its two game counts.
+- **Play style** compares how players divide their actions among commands,
+  selections, camera moves and control groups. Compare minutes 2–5 and
+  5–10 separately. Each shared phase needs 30 seconds and 30 actions per
+  observation. Histograms of the four shares preserve game-to-game variation.
+- **Command mix** compares the relative use of recorded abilities across
+  games, with square-root weighting to limit repeated commands. Builds,
+  phase shares and command mix require at least two minutes of action
+  tracking. **Hotkey preset** compares recorded categories where available.
+  Two custom presets may have entirely different physical bindings.
+
+For each signal, subtract the mean among nearby players with that measurement.
+The weights on a 100-point scale are 10 for play style, 2 for builds and
+1 each for commands and presets. Cap the combined adjustment at one point
+up or down. Missing, solitary or uniform measurements have no effect.
+Short-opening searches skip this pass. A Live lead still requires separation
+on the original mechanics and agreement with recent evidence. The displayed
+similarities describe individual signals, not identity probabilities.
 
 ### Timing across different control groups
 
@@ -290,11 +323,47 @@ are required.
 
 ## What the real-game tests found
 
-### Version 8, median APM cutoff
+### Version 8, two-pass search at 100 APM
 
-The current cutoff is **85 APM**, inclusive in both directions. A gap
-of 84.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
-Earlier v8 responses without this field used 200. Only the cutoff needs
+The local MongoDB test used 13,873 replays and the same 42 linked cases
+for both versions. The separate-account run withheld readable games on
+the barcode character, used different accounts for the reference and
+graded with roster links after scoring. One nearly idle case supplied too
+little activity for a ranking. The 25 never-named characters are a subset
+of the 41 ranked cases. Public roster links may be disputed.
+
+| Test | Mechanics first | Two passes first | Mechanics top five | Two passes top five |
+| --- | ---: | ---: | ---: | ---: |
+| Separate accounts | 32/41 | 34/41 (82.9%) | 36/41 | 36/41 (87.8%) |
+| Never named in this library | 19/25 | 21/25 (84%) | 23/25 | 23/25 (92%) |
+| Full library after 7 direct name results | 27/35 | 29/35 (82.9%) | 32/35 | 32/35 (91.4%) |
+| Masked non-barcode accounts | 60/75 | 60/75 | 67/75 | 67/75 |
+| Exact character after a name change | 61/133 | 61/133 | 110/133 | 111/133 |
+
+The separate-account search screened 48,677 candidate comparisons, excluded
+16,895 on pace and ranked 31,782. Across all 42 attempts it found 34 first
+and 36 in the top five. Only three qualified for a Live lead. Two agreed
+with the roster. The full-library search screened 43,439 comparisons and
+ranked 28,830. It counted any linked character for the same player as a hit.
+The seven direct results are actual names on a character, scored separately
+from the gameplay ranking. Games can postdate the barcode replay.
+
+Comparing later action shares accounted for the two first-place gains.
+Build order alone did not improve first-place retrieval in these cases.
+An earlier, wider adjustment lost one first-place match in the 75 masked
+controls. Restricting refinement to near ties preserved both gains and
+removed that loss. The last two tests used anonymized gameplay with no
+query replay shared with the references. The exact-character test requires
+the very same character even when the player has other accounts. It
+includes 15 characters from the 42-case sample. These retrospective
+checks informed development. They cannot establish 95% reliability on
+new players or on a different database.
+
+### Version 8, median APM cutoff before the second pass
+
+The current cutoff is **100 APM**, inclusive in both directions. A gap
+of 99.9 still passes. The API returns the applied cutoff in `apmGapLimit`.
+Earlier v8 responses without this field used 200. The cutoff requires
 two minutes of tracked play. An active short game can still contribute
 to the fingerprint. The previous-name check is independent of pace.
 

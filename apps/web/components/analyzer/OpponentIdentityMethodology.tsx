@@ -88,6 +88,15 @@ export function MethodologyDetails({
           </p>
         ) : null}
         {timing ? <>
+          {response.rankingSignals ? <p>
+            The first pass uses gameplay mechanics, including APM, to select a shortlist from
+            all eligible same-race profiles. The second pass refines only close matches on that
+            shortlist, within two points on the ranking scale. It compares the timing of opening build milestones against
+            the same opposing race, command choices and the hotkey preset category.
+            Play style compares the share of commands, selections, camera moves and control group
+            actions in the same phases after two minutes.
+            These percentages measure similarity and cannot confirm identity.
+          </p> : null}
           <p>
             The matcher skips nearly idle games on either side. With current replay measurements,
             that means fewer than ten commands and selection changes combined, no control group

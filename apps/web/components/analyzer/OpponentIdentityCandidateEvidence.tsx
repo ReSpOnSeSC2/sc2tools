@@ -3,6 +3,7 @@ import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 
 import { Badge, SegmentedControl } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
+import { coerceRace } from "@/lib/race";
 import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
 import type {
   BuildOrderMatchEvidence,
@@ -12,6 +13,44 @@ import type {
   ControlGroupOpeningStep,
   IdentityCandidate,
 } from "./OpponentIdentityCandidates";
+
+export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["evidence"]["openingStyle"]> }) {
+  const { build, style, commandMix, preset, targetGames, candidateGames, facingRaces } = data;
+  const gameCount = (value: number | undefined, side: string) => {
+    const count = finiteCount(value);
+    return count ? `${formatNumber(count)} ${side} game${count === 1 ? "" : "s"}` : null;
+  };
+  const validScore = (score?: number) => typeof score === "number" && score >= 0 && score <= 1;
+  const hasBuild = validScore(build) && [targetGames, candidateGames].every(count => count == null || finiteCount(count) > 0);
+  const scores = [
+    ["Opening build", hasBuild ? build : undefined],
+    ["Play style", style],
+    ["Command mix", commandMix],
+    ["Hotkey preset", preset],
+  ] as const;
+  const measured = scores.filter(([, score]) => validScore(score));
+  if (!measured.length) return null;
+
+  const races = [...new Set(facingRaces)].filter(code => ["P", "T", "Z"].includes(code));
+  const details = [
+    races.length ? `vs ${races.map(code => coerceRace(code)).join(", ")}` : null,
+    gameCount(targetGames, "barcode"),
+    gameCount(candidateGames, "candidate"),
+  ].filter(Boolean);
+  return (
+    <section aria-label="Shortlist similarities" className="mt-3 border-t border-line pt-2 text-micro text-text-muted">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <strong className="text-text">Shortlist similarities</strong>
+        {measured.map(([label, score]) => (
+          <span key={label}>{label} <strong className="tabular-nums text-text">{formatPercent(score)}</strong></span>
+        ))}
+      </div>
+      {hasBuild && details.length ? (
+        <p className="mt-1">Timed builds {details.join(" · ")}</p>
+      ) : null}
+    </section>
+  );
+}
 
 /** Expandable, evidence-by-evidence explanation for one identity lead. */
 export function CandidateEvidenceDetails({

@@ -239,6 +239,15 @@ export type IdentityCandidate = {
   };
   evidence: {
     coverage: number;
+    openingStyle?: {
+      build?: number;
+      style?: number;
+      commandMix?: number;
+      preset?: number;
+      targetGames?: number;
+      candidateGames?: number;
+      facingRaces?: string[];
+    };
     assignmentTiming?: AssignmentTiming;
     hotkeyProfiles?: { target: HotkeyPresetCounts; candidate: HotkeyPresetCounts };
     routines?: BarcodeRoutine[];
@@ -256,6 +265,7 @@ export type OpponentIdentityCandidatesResponse = {
   calibrated: false;
   methodologyVersion: string;
   apmGapLimit?: number;
+  rankingSignals?: boolean;
   generatedAt?: string;
   eligibility: IdentityMatchEligibility;
   target: IdentityMatchTarget;

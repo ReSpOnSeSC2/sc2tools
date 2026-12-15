@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const { connect } = require("../src/db/connect");
 const { OpponentIdentityMatcherService } = require("../src/services/opponentIdentityMatcher");
+const { fromGames } = require("../src/services/communityFingerprints");
 const { screenDistance, screenVector } = require("../src/services/opponentFingerprintScreen");
 const { sanitizePlaySignature } = require("../src/validation/playSignature");
 
@@ -319,7 +320,7 @@ function withPace(row, apm, source = "sc2", activeSeconds = 600) {
   return row;
 }
 
-test.each(["local", "community", "combined"])("the %s search excludes an 85 APM gap in either direction but keeps 84", async mode => {
+test.each(["local", "community", "combined"])("the %s search excludes a 100 APM gap in either direction but keeps 99", async mode => {
   const faster = "1-S2-1-921004";
   const justFaster = "1-S2-1-921005";
   await owned(TARGET, 0);
@@ -330,13 +331,13 @@ test.each(["local", "community", "combined"])("the %s search excludes an 85 APM 
   const reference = (id, i) => mode === "community" ? uploader(id, i) : game(id, i, OWNER);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401, "sc2", 120),
-    withPace(reference(CANDIDATE, 2), 316, "sc2", 120),
-    withPace(reference(faster, 3), 486),
-    withPace(reference(OTHER, 4), 317), withPace(reference(justFaster, 5), 485),
+    withPace(reference(CANDIDATE, 2), 301, "sc2", 120),
+    withPace(reference(faster, 3), 501),
+    withPace(reference(OTHER, 4), 302), withPace(reference(justFaster, 5), 500),
   ]);
   const result = await search();
   const expected = [OTHER, justFaster].sort();
-  expect(result.apmGapLimit).toBe(85);
+  expect(result.apmGapLimit).toBe(100);
   expect(result.candidates.map(c => c.pulseId).sort()).toEqual(expected);
   if (matcher.community) {
     expect(result.scope.community).toMatchObject({ profiles: 4, games: 4, paceExcluded: 2, compared: 2 });
@@ -345,23 +346,23 @@ test.each(["local", "community", "combined"])("the %s search excludes an 85 APM 
   }
 });
 
-test("an entirely pace-excluded community pool explains the 85 APM limit", async () => {
+test("an entirely pace-excluded community pool explains the 100 APM limit", async () => {
   await owned(TARGET, 0);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401),
-    withPace(game(CANDIDATE, 2), 201), withPace(uploader(OTHER, 3), 486),
+    withPace(game(CANDIDATE, 2), 201), withPace(uploader(OTHER, 3), 501),
   ]);
   expect(await search()).toMatchObject({
-    status: "no_candidates", candidates: [], apmGapLimit: 85,
-    insufficiency: { code: "incompatible_apm", message: expect.stringContaining("85 APM") },
+    status: "no_candidates", candidates: [], apmGapLimit: 100,
+    insufficiency: { code: "incompatible_apm", message: expect.stringContaining("100 APM") },
     scope: { community: { paceExcluded: 2, compared: 0 } },
   });
 });
 
 test("missing APM, unlike sources and 119 seconds of measured play cannot exclude a candidate", async () => {
   await owned(TARGET, 0);
-  const rows = [withPace(game(CANDIDATE, 2), null), withPace(game(OTHER, 3), 316, "events"),
-    withPace(game("1-S2-1-921004", 4), 316, "sc2", 119)];
+  const rows = [withPace(game(CANDIDATE, 2), null), withPace(game(OTHER, 3), 301, "events"),
+    withPace(game("1-S2-1-921004", 4), 301, "sc2", 119)];
   await db.games.insertMany([withPace(game(TARGET, 1, OWNER), 401), ...rows]);
   expect((await search()).candidates.map(c => c.pulseId).sort()).toEqual(rows.map(g => g.opponent.pulseId).sort());
 });
@@ -370,9 +371,9 @@ test("APM exclusion requires disagreement across every shared source, including 
   await owned(TARGET, 0);
   // Pooling both sources would give the target and excluded candidate the same median.
   await db.games.insertMany([
-    withPace(game(TARGET, 1, OWNER), 401), withPace(uploader(TARGET, 2), 316, "events"),
-    withPace(game(CANDIDATE, 3), 316), withPace(uploader(CANDIDATE, 4), 401, "events"),
-    withPace(game(OTHER, 5), 316), withPace(uploader(OTHER, 6), 400, "events"),
+    withPace(game(TARGET, 1, OWNER), 401), withPace(uploader(TARGET, 2), 301, "events"),
+    withPace(game(CANDIDATE, 3), 301), withPace(uploader(CANDIDATE, 4), 401, "events"),
+    withPace(game(OTHER, 5), 301), withPace(uploader(OTHER, 6), 400, "events"),
   ]);
   expect((await search()).candidates.map(c => c.pulseId)).toEqual([OTHER]);
 });
@@ -381,8 +382,8 @@ test("source medians override a single recent APM outlier in either direction", 
   await owned(TARGET, 0);
   await db.games.insertMany([
     withPace(game(TARGET, 1, OWNER), 401),
-    ...[316, 316, 401].map((apm, i) => withPace(game(CANDIDATE, 2 + i), apm)),
-    ...[401, 401, 316].map((apm, i) => withPace(game(OTHER, 5 + i), apm)),
+    ...[301, 301, 401].map((apm, i) => withPace(game(CANDIDATE, 2 + i), apm)),
+    ...[401, 401, 301].map((apm, i) => withPace(game(OTHER, 5 + i), apm)),
   ]);
   expect((await search()).candidates.map(c => c.pulseId)).toEqual([OTHER]);
 });
@@ -476,6 +477,35 @@ test("an exact character's previous name is reported separately before gameplay 
   expect(await search()).toMatchObject({ status: "linked_identity", candidates: [],
     identity: { name: "OldName", source: "previous_name", games: 1 } });
   expect(build).not.toHaveBeenCalled();
+});
+
+test("full, recent and fallback fingerprints group timed builds by the race faced from either side", async () => {
+  const vsZerg = game(CANDIDATE, 1);
+  const vsTerran = uploader(CANDIDATE, 2);
+  const mirror = game(CANDIDATE, 3);
+  mirror.myRace = "Protoss";
+  const rows = [vsZerg, vsTerran, mirror];
+  for (const row of rows) {
+    const sig = row.myPlaySignature || row.opponent.playSignature;
+    sig.build.milestones = [
+      { name: "Pylon", atSec: 20 }, { name: "Gateway", atSec: 45 },
+      { name: "Assimilator", atSec: 55 }, { name: "CyberneticsCore", atSec: 85 },
+      { name: "Nexus", atSec: 105 }, { name: "Adept", atSec: 145 },
+    ];
+    expect(sanitizePlaySignature(sig)).toEqual(sig);
+  }
+  await db.games.insertMany(rows);
+  const races = ["P", "Protoss"];
+  const [entry] = await matcher.community.build(races);
+  const [profile] = await matcher.community.profiles(races, [CANDIDATE]);
+  for (const p of [entry.fingerprint, fromGames(profile.games)]) {
+    expect(p.style.buildGames).toBe(3);
+    for (const race of ["P", "T", "Z"]) expect(p.style.matchups.get(race)?.buildGames).toBe(1);
+  }
+  expect(entry.recent).toHaveLength(3);
+  for (const [i, race] of ["P", "T", "Z"].entries()) {
+    expect(entry.recent[i].style.matchups.get(race)?.buildGames).toBe(1);
+  }
 });
 
 test("a warm lookup reuses unchanged histories and refreshes a new verified copy just once", async () => {
@@ -594,6 +624,36 @@ test("verified same-unit timing can recover a match below the 64 reports without
   const revised = await search();
   expect(revised.candidates[0].pulseId).not.toBe(CANDIDATE);
   expect(revised.candidates.some(c => c.assignmentTimingPriority || c.evidence.assignmentTiming)).toBe(false);
+});
+
+test("timed builds break a mechanics tie across perspectives without rescuing a pace exclusion", async () => {
+  await owned(TARGET, 0);
+  const query = game(TARGET, 1);
+  const match = uploader(OTHER, 2);
+  const rival = game(CANDIDATE, 3);
+  const fast = game("1-S2-1-921012", 4);
+  const steps = names => names.map((name, i) => ({ name, atSec: 20 + i * 30 }));
+  const opening = steps(["Pylon", "Gateway", "Assimilator", "Nexus", "CyberneticsCore"]);
+  match.opponent.race = "Zerg";
+  query.opponent.playSignature.build.milestones = opening;
+  match.myPlaySignature.build.milestones = opening;
+  fast.opponent.playSignature.build.milestones = opening;
+  fast.opponent.playSignature.actions.pace.apm += 100;
+  rival.opponent.playSignature.build.milestones = steps(["Forge", "PhotonCannon", "Stargate", "Oracle"]);
+  await db.games.insertMany([query, match, rival, fast]);
+  const firstPass = await matcher.community.search(["P", "Protoss"], TARGET, []);
+  expect(firstPass.ranks.get(OTHER)).toBe(firstPass.ranks.get(CANDIDATE));
+  expect(firstPass.ranks.has(fast.opponent.pulseId)).toBe(false);
+  const result = await search();
+  expect(result.rankingSignals).toBe(true);
+  expect(result.candidates.map(row => row.pulseId)).toEqual([OTHER, CANDIDATE]);
+  const [winner, second] = result.candidates;
+  expect(winner.rankScore).toBeGreaterThan(second.rankScore);
+  expect(winner.evidence.openingStyle).toMatchObject({ build: 1, facingRaces: ["Z"], targetGames: 1, candidateGames: 1 });
+  expect(second.evidence.openingStyle.build).toBe(0);
+  expect(result.assessment.status).not.toBe("lead");
+  expect(JSON.stringify(result)).not.toMatch(/mechanicsRank|recentRank/);
+  expectNoPrivateRecords(result, [query, match, rival, fast]);
 });
 
 test("a verified late reassignment affects the full search across perspectives, including games outside recent reports", async () => {

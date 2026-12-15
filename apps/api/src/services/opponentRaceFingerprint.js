@@ -7,6 +7,7 @@ const { BLOCKS, screenVector } = require("./opponentFingerprintScreen");
 const { newRhythm, recordRhythm, finishRhythm } = require("./opponentRhythm");
 const { newOpening, recordOpening } = require("./opponentShortOpening");
 const { newAssignmentTiming, recordAssignmentTiming } = require("./opponentAssignmentTiming");
+const { newStyle, recordStyle } = require("./opponentOpeningStyle");
 const { newRoutines, recordRoutines, finishRoutines, routineReport } = require("./opponentRoutines");
 
 /** @typedef {Record<string,any>} Row */
@@ -18,7 +19,7 @@ const SIZE = BLOCKS.reduce((n, [size]) => n + size, 0);
 const ASSIGN = new Set(["set", "add", "stealSet", "stealAdd"]);
 const typed = () => /** @type {Histogram} */ (new Map());
 const PACE_SOURCES = /** @type {const} */ (["sc2", "events"]);
-const APM_GAP_LIMIT = 85;
+const APM_GAP_LIMIT = 100;
 
 function newPace() {
   return { sc2: /** @type {number[]} */ ([]), events: /** @type {number[]} */ ([]) };
@@ -67,7 +68,7 @@ function newFingerprint() {
   return {
     ...newOpening(), routines: newRoutines(), assignmentTiming: newAssignmentTiming(),
     presets: { custom: 0, default: 0, gridLeft: 0, usDefault: 0 },
-    paceSamples: newPace(),
+    paceSamples: newPace(), style: newStyle(),
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
     setup: typed(), order: typed(), swaps: typed(), saves: typed(), first: typed(),
@@ -149,13 +150,15 @@ function appendChanges(slots, timeline, profile) {
   record(profile.swaps, [...transitions]);
 }
 
-/** @param {Fingerprint} p @param {Row} signature @param {number[]} vector @param {Row|null} [timeline] */
-function recordFingerprint(p, signature, vector, timeline = null) {
+/** @param {Fingerprint} p @param {Row} signature @param {number[]} vector
+ * @param {Row|null} [timeline] @param {string} [facingRace] */
+function recordFingerprint(p, signature, vector, timeline = null, facingRace) {
   p.games++;
   recordOpening(p, p.games, timeline);
   recordRoutines(p.routines, signature, timeline);
   recordAssignmentTiming(p.assignmentTiming, signature, timeline);
   recordPace(p.paceSamples, signature);
+  recordStyle(p.style, signature, facingRace);
   /** @type {unknown} */
   const preset = timeline?.hotkeyPreset;
   if (preset === "custom" || preset === "default" || preset === "gridLeft" || preset === "usDefault") {
@@ -230,10 +233,10 @@ function finishFingerprint(p) {
 /** @param {Row[]} observations */
 function fingerprint(observations) {
   const p = newFingerprint();
-  for (const { signature, timeline } of observations) {
+  for (const { signature, timeline, facingRace } of observations) {
     const vector = screenVector(signature?.version === 1
       ? { version: 2, controlGroups: { slots: signature.controlGroups?.slots } } : signature);
-    if (vector) recordFingerprint(p, signature, vector, timeline);
+    if (vector) recordFingerprint(p, signature, vector, timeline, facingRace);
   }
   return finishFingerprint(p);
 }
