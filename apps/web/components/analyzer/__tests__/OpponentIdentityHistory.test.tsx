@@ -193,6 +193,26 @@ describe("character records and full-history matching", () => {
     expect(open.getByText("Shortlist similarities")).toBeTruthy();
   });
 
+  it("identifies the ladder that supplied a bonus when the linked dossier shows another region", () => {
+    answer({
+      ...ranking, methodologyVersion: "behavior_match_v9", rankingSignals: true,
+      candidates: [
+        candidate(1, { pulseId: "1-S2-1-98", region: "NA", contextBonus: 0.009 }),
+        candidate(2, { pulseId: "2-S2-1-99", region: "EU", contextBonus: 0.004 }),
+        candidate(3, { pulseId: "2-S2-1-101", region: "EU" }),
+      ],
+    });
+    render(panel());
+    expect(screen.queryByText(/This candidate groups linked characters/)).toBeNull();
+    for (const toggle of screen.getAllByRole("button", { name: "Compare evidence" })) fireEvent.click(toggle);
+    const note = screen.getByText(/This candidate groups linked characters/);
+    expect(note.textContent).toContain("The bonus uses NA replays. The profile shown is on EU.");
+    const linked = within(screen.getAllByTestId("identity-candidate-row")[1]);
+    expect(linked.getByText(/Similar replay dates and MMR · \+0.4/)).toBeTruthy();
+    fireEvent.click(linked.getByRole("button", { name: "Hide evidence" }));
+    expect(screen.queryByText(/This candidate groups linked characters/)).toBeNull();
+  });
+
   it("only shows a valid context adjustment in the expanded card without exposing database MMR", () => {
     const show = (contextBonus?: number) => answer({
       ...ranking, methodologyVersion: "behavior_match_v9", rankingSignals: true,
