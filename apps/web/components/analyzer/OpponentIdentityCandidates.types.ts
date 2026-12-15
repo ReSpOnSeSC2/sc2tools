@@ -268,6 +268,8 @@ export type OpponentIdentityCandidatesResponse = {
     community?: {
       status: "searched" | "unavailable";
       profiles: number;
+      /** Included in profiles, excluded before gameplay comparison. */
+      paceExcluded?: number;
       compared: number;
       detailed?: number;
       targetGames?: number;

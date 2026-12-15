@@ -8,7 +8,7 @@ const { parseArgs } = require("node:util");
 const { prepareGroups } = require("./evaluate_corpus.cjs");
 const { vectorFor } = require("../../apps/api/src/services/communityFingerprints");
 const { centerVectors, isLowActivity } = require("../../apps/api/src/services/opponentFingerprintScreen");
-const { fingerprint, population } = require("../../apps/api/src/services/opponentRaceFingerprint");
+const { fingerprint, population, incompatiblePace } = require("../../apps/api/src/services/opponentRaceFingerprint");
 const { identifyRoutines, routineMatch, preferRoutine, routineBonus } = require("../../apps/api/src/services/opponentRoutines");
 const { findAssignmentTiming, preferAssignmentTiming } = require("../../apps/api/src/services/opponentAssignmentTiming");
 const { crossMatch, RECENT_GAMES } = require("../../apps/api/src/services/opponentRaceComparison");
@@ -142,7 +142,9 @@ function rank(query, profiles, removed) {
       games = games.filter((g) => !removed.hashes.has(g.gameId));
       fp = gameplay(games);
     }
-    if (!fp.games) continue;
+    // Compare the surviving games before computing any pool-wide evidence.
+    // A disqualified true reference stays a miss in the retrieval denominator.
+    if (!fp.games || incompatiblePace(query.fp, fp)) continue;
     const singles = () => games.length === 1 ? [] : games.slice(0, RECENT_GAMES).map(game => gameplay([game]));
     const recent = games === profile.games ? (profile.recent ??= singles()) : singles();
     cohort.push({ profile, games, fp, recent });

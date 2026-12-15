@@ -13,6 +13,9 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Profiles with a median speed difference of at least 200 APM are
+  excluded before ranking when both sides have comparable measurements
+  from at least two minutes of play. The search reports the exclusion count.
 - Nearly idle games no longer affect fingerprint comparisons. Short games
   with active group use or camera saves still count. When only inactive
   games are available, the dossier asks for more gameplay.

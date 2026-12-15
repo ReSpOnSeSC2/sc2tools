@@ -185,6 +185,53 @@ test("idle games cannot occupy a query or reference slot, but still reserve thei
   assert.equal(run().skipped.noSameRaceReference, 1);
 });
 
+test("a 200 APM disagreement excludes a reference without removing the query from the audit", () => {
+  const a = link("pace");
+  const target = row(a.barcode, 1);
+  const main = row(a.known, 2);
+  const run = () => evaluateAliases(corpus([target, main]), { links: [a] }).results.holdout;
+  target.signature.actions.pace = { source: "sc2", apm: 150 };
+  assert.equal(run().known.top1.count, 1);
+  const actions = main.signature.actions;
+  actions.pace = { source: "events", apm: 350 };
+  assert.equal(run().known.top1.count, 1);
+  actions.pace = { source: "sc2", apm: 349.9 };
+  assert.equal(run().known.top1.count, 1);
+  actions.pace.apm = 350;
+  const blocked = run();
+  assert.equal(blocked.queries, 1);
+  assert.equal(blocked.known.top5.total, 1);
+  assert.equal(blocked.known.top5.count, 0);
+  actions.activeSeconds = 119;
+  actions.phases[0].endSec = 119;
+  assert.equal(run().known.top1.count, 1);
+});
+
+test("pace is reconsidered after removing shared games in the absent-player trial", () => {
+  const a = link("absent-pace");
+  const rival = inFold("pace-rival", "holdout", true);
+  const rows = [row(a.barcode, 1), row(a.known, 2), row(rival, 2), row(rival, 3)];
+  for (const [i, game] of rows.entries()) {
+    game.signature.actions.pace = { source: "sc2", apm: i === 3 ? 350 : 150 };
+  }
+  // The rival's median is compatible until the shared file is removed.
+  const result = evaluateAliases(corpus(rows), { links: [a] }).results.holdout;
+  assert.equal(result.informativeQueries, 1);
+  assert.equal(result.unknown.noComparableProfiles, 1);
+});
+
+test("one compatible source keeps a mixed-history reference eligible", () => {
+  const a = link("mixed-pace");
+  const rows = [row(a.barcode, 1), row(a.barcode, 2), row(a.known, 3), row(a.known, 4)];
+  for (const [i, game] of rows.entries()) {
+    game.signature.actions.pace = { source: i % 2 ? "events" : "sc2", apm: [400, 150, 200, 180][i] };
+  }
+  const run = () => evaluateAliases(corpus(rows), { links: [a] }, { targetGames: "available" }).results.holdout;
+  assert.equal(run().known.top1.count, 1);
+  rows[3].signature.actions.pace.apm = 350;
+  assert.equal(run().known.top1.count, 0);
+});
+
 test("rejects invalid alias roles, labels, provenance, samples and conflicting player groups", () => {
   const a = link("a");
   const input = corpus([row(a.barcode, 1), row(a.known, 2)]);
@@ -266,6 +313,12 @@ test("assignment timing uses the entire eligible race pool before the 64-profile
   assert.equal(hit.unknown.leadRate.total, 1);
   assert.equal(hit.unknown.leadRate.count, 0);
   assert.ok(!JSON.stringify(hit).includes("Probe"));
+  // A pace-incompatible profile cannot help meet the minimum cohort size.
+  barcode.signature.actions.pace = { source: "sc2", apm: 150 };
+  rivals[0].signature.actions.pace = { source: "sc2", apm: 350 };
+  assert.equal(run().known.top5.count, 0);
+  delete barcode.signature.actions.pace;
+  delete rivals[0].signature.actions.pace;
   // Still 100 reference profiles overall, but the other race no longer
   // counts toward the minimum. All 98 same-race rivals outrank the main.
   rivals[0].race = "Zerg";

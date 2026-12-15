@@ -360,6 +360,7 @@ function TargetEvidenceSummary({
 }) {
   const { target, scope } = response;
   const pool = scope.community?.status === "searched" ? scope.community : undefined;
+  const paceExcluded = response.methodologyVersion === "behavior_match_v8" ? finiteCount(pool?.paceExcluded) : 0;
   const fullSearch = ["behavior_match_v6", "behavior_match_v7", "behavior_match_v8"].includes(response.methodologyVersion)
     || pool?.detailed !== undefined;
   const barcodeGames = fullSearch && pool?.targetGames != null
@@ -380,6 +381,12 @@ function TargetEvidenceSummary({
               {formatNumber(finiteCount(pool.profiles))} same-race {pool.profiles === 1 ? "profile" : "profiles"}.
             </p>
             {fullSearch ? <>
+              {paceExcluded > 0 ? (
+                <p className="tabular-nums">
+                  {formatNumber(paceExcluded)} {paceExcluded === 1 ? "profile" : "profiles"} excluded before comparison
+                  for a median APM gap of at least 200.
+                </p>
+              ) : null}
               <p>
                 <strong className="text-text">{formatNumber(finiteCount(pool.compared))}</strong>{" "}
                 {pool.compared === 1 ? "profile compared" : "profiles compared"} by gameplay

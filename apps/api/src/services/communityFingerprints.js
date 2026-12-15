@@ -2,7 +2,8 @@
 
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { screenVector, lowActivityFilter } = require("./opponentFingerprintScreen");
-const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population } = require("./opponentRaceFingerprint");
+const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population,
+  incompatiblePace } = require("./opponentRaceFingerprint");
 const { crossMatch, RECENT_GAMES } = require("./opponentRaceComparison");
 const { identifyRoutines, routineBonus } = require("./opponentRoutines");
 const { findAssignmentTiming } = require("./opponentAssignmentTiming");
@@ -419,11 +420,11 @@ class CommunityFingerprints {
     const query = fresh?.fingerprint || fromGames(target);
     if (!query.games) return null;
     const entries = await this.readyEntries(races);
-    const cohort = entries.filter(row => row.named && row.pulseId !== pulseId && !faced.has(row.pulseId));
+    const { cohort, profiles, games, paceExcluded } = screenPace(entries, query, pulseId, faced);
     const fingerprints = cohort.map(row => row.fingerprint);
     const frequencies = population(fingerprints);
     const routines = identifyRoutines(query, fingerprints);
-    const { games, ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
+    const { ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
     // The same assignment sequence can move to other group numbers. A
     // unique match can reserve a report even far below the usual cutoff.
     const timing = context ? null : findAssignmentTiming(query, fingerprints);
@@ -450,6 +451,12 @@ class CommunityFingerprints {
     }
     const confirmed = changed.length ? await this.streamFingerprints(races, changed) : [];
     for (const row of confirmed) {
+      if (incompatiblePace(query, row.fingerprint)) {
+        paceExcluded.add(row.pulseId);
+        ranks.delete(row.pulseId);
+        bonuses.delete(row.pulseId);
+        continue;
+      }
       histories.set(row.pulseId, row.fingerprint);
       const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
       if (value !== null) {
@@ -461,10 +468,27 @@ class CommunityFingerprints {
     }
     // Reference equality also invalidates a cached match if a different
     // contribution set was rebuilt during the visibility/revision check.
-    return { profiles: cohort.length, games, pooled, faced, query, frequencies, ranks, histories, routines, bonuses, timing,
+    return { profiles, games, pooled, faced, query, frequencies, ranks, histories,
+      routines, bonuses, timing, paceExcluded,
       openingSeconds: context ? query.opening?.seconds : undefined,
       candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
   }
+}
+
+/** Include all screened games in scope totals, but only use compatible
+ * profiles to estimate rarity, select routines and rank candidates.
+ * @param {Entry[]} entries @param {Fingerprint} query @param {string} pulseId @param {Set<string>} faced */
+function screenPace(entries, query, pulseId, faced) {
+  const paceExcluded = new Set();
+  const cohort = [];
+  let games = 0;
+  for (const row of entries) {
+    if (!row.named || row.pulseId === pulseId || faced.has(row.pulseId)) continue;
+    games += row.games;
+    if (incompatiblePace(query, row.fingerprint)) paceExcluded.add(row.pulseId);
+    else cohort.push(row);
+  }
+  return { games, cohort, paceExcluded, profiles: cohort.length + paceExcluded.size };
 }
 
 /** All game-derived comparisons run before ordering or requesting names.
@@ -477,11 +501,9 @@ async function compareAll(cohort, query, frequencies, routines) {
   const bonuses = new Map();
   const short = shortQuery(query);
   const openings = new Map();
-  let games = 0;
   for (let i = 0; i < cohort.length; i++) {
     if (i && i % (short ? 32 : 256) === 0) await new Promise(resolve => setImmediate(resolve));
     const row = cohort[i];
-    games += row.games;
     const value = crossMatch(query, row.fingerprint, row.recent, frequencies);
     if (value !== null) ranks.set(row.pulseId, value);
     if (short && value !== null) openings.set(row.pulseId, openingSignal(query, row.fingerprint, row.recent));
@@ -499,7 +521,7 @@ async function compareAll(cohort, query, frequencies, routines) {
   }
   const shortlist = [...ranks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, REPORTS).map(([id]) => id);
-  return { games, ranks, shortlist, context, bonuses };
+  return { ranks, shortlist, context, bonuses };
 }
 
 module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor, removedProfiles, fromGames };

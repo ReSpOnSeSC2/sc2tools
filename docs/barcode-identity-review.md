@@ -83,7 +83,15 @@ An ambiguous name alone cannot identify an account.
   counts. The process caches vectors for 15 minutes and shares concurrent
   builds. A cold index can temporarily return only personal history. The
   UI retries automatically and withholds a lead on database failure.
-- Every eligible same-race profile gets a gameplay rank before any cutoff.
+- Before ranking, compare the median APM for each player on the same
+  measurement source. Use only positive APM in v3 observations with at
+  least 120 seconds of action tracking. SC2 APM and estimates from events
+  are different clocks. If both have data for the same source and every
+  shared source differs by at least 200 APM, exclude that profile before
+  calculating rarity and selecting routines. Short or missing samples
+  cannot cause this exclusion. The threshold is a scouting choice and
+  does not prove that two accounts belong to different people.
+- Every remaining same-race profile gets a gameplay rank before any cutoff.
   The closest 64 database profiles get additional reports using up to 24
   recent games per character. The caller's own history is an additional
   source with bounds of 20 target games, 500 opponent records, 12,000 game
@@ -289,8 +297,11 @@ insufficient-activity result. Among the 41, 33 ranked first (80.5%)
 and 37 reached the top five (90.2%). Across all 42 attempts that is
 78.6% first and 88.1% top five. The subset of 25 barcode characters with
 no readable name in the collection ranked 19 first and 23 in the top five.
-The local MongoDB service reproduced these results across 48,677
-comparisons. Two of three live suggestions were correct. Removing the
+The local MongoDB service screened 48,677 profile comparisons across
+those searches. The APM rule excluded 3,558 before detailed scoring and
+left 45,119 for ranking. It ruled out an incorrect 201 APM suggestion
+for a 401 APM barcode without changing the number of correct first or
+top-five results. Two of three live suggestions were correct. Removing the
 known player still yielded a lead in one of 41 trials.
 
 The omitted player had one 61-second replay with five commands, one

@@ -40,6 +40,36 @@ beforeEach(() => { vi.clearAllMocks(); answer(direct); });
 afterEach(cleanup);
 
 describe("character records and full-history matching", () => {
+  it("reports APM exclusions inside the screened total and explains the same-source rule for v8", () => {
+    const show = (paceExcluded?: number, methodologyVersion = "behavior_match_v8") => answer({
+      ...ranking, methodologyVersion,
+      scope: { ...ranking.scope, community: { ...pool, paceExcluded } },
+    });
+    show(29);
+    const view = render(panel());
+    const scope = screen.getByRole("region", { name: "Identity comparison scope" });
+    expect(scope.textContent).toMatch(/1,234 same-race profiles.*29 profiles excluded before comparison.*1,205 profiles compared/);
+    expect(scope.textContent).toContain("median APM gap of at least 200");
+    fireEvent.click(screen.getByText("How identity matching works"));
+    const rule = screen.getByText(/The APM filter compares/);
+    expect(rule.textContent).toContain("SC2-reported values separately from estimates");
+    expect(rule.textContent).toContain("positive APM and at least 120 seconds");
+    expect(rule.textContent).toContain("200 or more in either direction for every qualifying source");
+    expect(rule.textContent).toContain("Missing or shorter observations never trigger");
+    show(1);
+    view.rerender(panel());
+    expect(scope.textContent).toContain("1 profile excluded before comparison");
+    for (const count of [0, undefined]) {
+      show(count);
+      view.rerender(panel());
+      expect(scope.textContent).not.toContain("excluded before comparison");
+    }
+    show(29, "behavior_match_v7");
+    view.rerender(panel());
+    expect(scope.textContent).not.toContain("excluded before comparison");
+    expect(screen.queryByText(/The APM filter compares/)).toBeNull();
+  });
+
   it("compares observed assignment timing and camera order without treating the promotion as an identity", () => {
     const match = candidate(1, {
       race: "Protoss", rankScore: 0.62, patternMatch: 0.73, assignmentTimingPriority: true,

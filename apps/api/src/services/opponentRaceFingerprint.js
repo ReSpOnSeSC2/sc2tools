@@ -17,11 +17,56 @@ const { newRoutines, recordRoutines, finishRoutines, routineReport } = require("
 const SIZE = BLOCKS.reduce((n, [size]) => n + size, 0);
 const ASSIGN = new Set(["set", "add", "stealSet", "stealAdd"]);
 const typed = () => /** @type {Histogram} */ (new Map());
+const PACE_SOURCES = /** @type {const} */ (["sc2", "events"]);
+
+function newPace() {
+  return { sc2: /** @type {number[]} */ ([]), events: /** @type {number[]} */ ([]) };
+}
+
+/** Keep comparable measurements separate from ordinary similarity. Do
+ * not use a short opener, an uploader's rating or a missing APM as zero.
+ * @param {ReturnType<typeof newPace>} samples @param {Row|undefined} signature */
+function recordPace(samples, signature) {
+  const actions = signature?.actions;
+  if (signature?.version !== 3 || !(actions?.activeSeconds >= 120)) return;
+  const { source, apm } = actions.pace || {};
+  if (!Number.isFinite(apm) || apm <= 0 || apm > 5000) return;
+  if (source === "sc2") samples.sc2.push(apm);
+  if (source === "events") samples.events.push(apm);
+}
+
+/** @param {ReturnType<typeof newPace>} samples */
+function finishPace(samples) {
+  for (const key of PACE_SOURCES) if (samples[key].length > 1) samples[key] = [median(samples[key])];
+}
+
+/** Local histories have already been filtered and deduplicated.
+ * @param {Row[]} games */
+function paceForGames(games) {
+  const paceSamples = newPace();
+  for (const game of games) recordPace(paceSamples, game.opponent?.playSignature);
+  finishPace(paceSamples);
+  return { paceSamples };
+}
+
+/** Exclude only when every source shared by both profiles disagrees.
+ * @param {ReturnType<typeof paceForGames>} a @param {ReturnType<typeof paceForGames>} b */
+function incompatiblePace(a, b) {
+  let compared = false;
+  for (const source of PACE_SOURCES) {
+    const left = a.paceSamples[source][0], right = b.paceSamples[source][0];
+    if (left == null || right == null) continue;
+    if (Math.abs(left - right) < 200) return false;
+    compared = true;
+  }
+  return compared;
+}
 
 function newFingerprint() {
   return {
     ...newOpening(), routines: newRoutines(), assignmentTiming: newAssignmentTiming(),
     presets: { custom: 0, default: 0, gridLeft: 0, usDefault: 0 },
+    paceSamples: newPace(),
     games: 0, measured: 0, timelines: 0, truncated: 0, rhythm: newRhythm(),
     layout: /** @type {Layout} */ (new Map()),
     setup: typed(), order: typed(), swaps: typed(), saves: typed(), first: typed(),
@@ -109,6 +154,7 @@ function recordFingerprint(p, signature, vector, timeline = null) {
   recordOpening(p, p.games, timeline);
   recordRoutines(p.routines, signature, timeline);
   recordAssignmentTiming(p.assignmentTiming, signature, timeline);
+  recordPace(p.paceSamples, signature);
   /** @type {unknown} */
   const preset = timeline?.hotkeyPreset;
   if (preset === "custom" || preset === "default" || preset === "gridLeft" || preset === "usDefault") {
@@ -157,6 +203,7 @@ function median(values) {
  * median and the count for assignment times, even for a long history.
  * @param {Fingerprint} p */
 function finishFingerprint(p) {
+  finishPace(p.paceSamples);
   finishRoutines(p.routines);
   finishRhythm(p.rhythm);
   let offset = 0;
@@ -225,4 +272,5 @@ function layoutReport(a, b, freq, routines) {
     truncatedTimelines: a.truncated + b.truncated };
 }
 
-module.exports = { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population, layoutReport };
+module.exports = { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population, layoutReport,
+  paceForGames, incompatiblePace };

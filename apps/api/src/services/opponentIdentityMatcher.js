@@ -2,7 +2,7 @@
 
 const { regionFromToonHandle } = require("../util/regionFromToonHandle");
 const { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, fromGames } = require("./communityFingerprints");
-const { layoutReport } = require("./opponentRaceFingerprint");
+const { layoutReport, paceForGames, incompatiblePace } = require("./opponentRaceFingerprint");
 const { routineReport, routineMatch, preferRoutine } = require("./opponentRoutines");
 const { preferAssignmentTiming } = require("./opponentAssignmentTiming");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
@@ -224,6 +224,7 @@ class OpponentIdentityMatcherService {
     const raceSearch = shared && "query" in shared ? shared : null;
     const community = shared ? { status: shared.status, profiles: shared.profiles,
       compared: raceSearch?.ranks.size || 0, detailed: 0, games: shared.games,
+      paceExcluded: raceSearch?.paceExcluded.size || 0,
       openingSeconds: raceSearch?.openingSeconds,
       targetGames: raceSearch?.query.games, fullTimelineGames: raceSearch?.query.timelines } : null;
     const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
@@ -277,13 +278,18 @@ class OpponentIdentityMatcherService {
     let layoutGames;
     const targetKeys = new Set();
     distinctGames(combined, targetKeys);
+    const queryPace = raceSearch?.query ?? paceForGames(combined);
     for (const [index, { group, database, owned }] of merged.entries()) {
       // Yield between CPU-heavy comparisons on large personal histories.
       if (index && index % 16 === 0) await new Promise((resolve) => setImmediate(resolve));
+      // Personal history and linked aliases must not reintroduce a
+      // profile that failed the full-history pace check.
+      if (raceSearch && [...group.pulseIds].some(id => raceSearch.paceExcluded.has(id))) continue;
       const history = distinctGames(group.games, new Set(targetKeys));
       const extra = distinctGames(database, new Set(targetKeys));
       const pooled = poolGames(history, extra);
       if (!pooled.games.length) continue;
+      if (!database.length && incompatiblePace(queryPace, paceForGames(pooled.games))) continue;
       const score = scoreCandidate(combined, pooled.games, targetFacingRace);
       if (!score) continue;
       if (community && database.length) community.detailed++;
@@ -343,7 +349,10 @@ class OpponentIdentityMatcherService {
         ...base,
         status: "no_candidates",
         target: { ...target, ...targetEvidence },
-        insufficiency: !groups.length && !community?.compared ? {
+        insufficiency: community?.paceExcluded && !community.compared ? {
+          code: "incompatible_apm",
+          message: "No comparable profile remained after checking the 200 APM difference limit.",
+        } : !groups.length && !community?.compared ? {
           code: "known_same_race_profiles_missing",
           message: `No readable ${RACE_NAMES[targetRace]} profiles are available in the searched history yet.`,
         } : {
