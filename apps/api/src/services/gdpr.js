@@ -25,6 +25,9 @@ const { NotesService } = require("./notes");
 const GDPR_CLASSIFICATION = Object.freeze({
   USERS: "user_scoped", PROFILES: "user_scoped", OPPONENTS: "user_scoped", OPPONENT_NOTES: "user_scoped", NOTES: "user_scoped",
   GAMES: "user_scoped", GAME_DETAILS: "user_scoped", CUSTOM_BUILDS: "user_scoped", CUSTOM_BUILD_JOBS: "purge_only",
+  // These records are shared by race and character, with no uploader ID.
+  // Deleting games queues a rebuild from the surviving contributions.
+  FINGERPRINT_PROFILES: "global", FINGERPRINT_CHANGES: "global",
   CUSTOM_BUILD_REVISIONS: "purge_only", COMMUNITY_SAVES: "purge_only",
   DEVICE_PAIRINGS: "ttl_ephemeral", DEVICE_TOKENS: "user_scoped", OVERLAY_TOKENS: "user_scoped",
   MULTICHAT_STUDIO: "overlay_token_scoped", MULTICHAT_SOUNDS: "purge_only", MULTICHAT_ENGAGEMENT_EVENTS: "overlay_token_scoped",

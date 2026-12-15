@@ -13,6 +13,8 @@ const { claimUserDataLease } = require("../src/middleware/userDataWriteFence");
 const { TOKEN_COLLECTIONS } = require("../src/services/gdprOwnedData");
 const { publicDataRetention } = require("../src/services/dataInventory");
 const { createBackupStore } = require("./helpers/userBackupsStore");
+const { CommunityFingerprints } = require("../src/services/communityFingerprints");
+const { FingerprintCatalog } = require("../src/services/fingerprintCatalog");
 
 jest.mock("@clerk/backend", () => ({ verifyToken: jest.fn(async (token) => {
   if (["owner", "other"].includes(token)) return { sub: `clerk_${token}` };
@@ -63,6 +65,32 @@ describe("complete account erasure (HTTP + Mongo)", () => {
     expect(Object.keys(GDPR_CLASSIFICATION).sort()).toEqual(Object.keys(COLLECTIONS).sort());
     expect(new Set(Object.values(GDPR_CLASSIFICATION))).toEqual(new Set(["user_scoped", "purge_only", "overlay_token_scoped", "global", "ttl_ephemeral"]));
     expect(GDPR_CLASSIFICATION.PENDING_IDENTITY_DELETIONS).toBe("ttl_ephemeral");
+  });
+
+  test("erasure refreshes shared fingerprints using only surviving owners' contributions", async () => {
+    const shared = "1-S2-1-32101", removed = "1-S2-1-32102";
+    const game = (userId, pulseId, gameId) => ({
+      userId, gameId, date: new Date(), myRace: "Protoss", matchFormat: "1v1", playerCount: 2,
+      opponent: { pulseId, race: "Terran", displayName: "Example", playSignature: {
+        version: 2, windowSec: 600, controlGroups: { activeSeconds: 600, events: 21,
+          slots: [{ slot: 3, set: 1, add: 0, recall: 20, doubleTap: 1 }] },
+      } },
+    });
+    await db.games.insertMany([game("u_owner", shared, "a"), game("u_owner", removed, "b"), game("u_other", shared, "c")]);
+    const community = new CommunityFingerprints(db, () => false);
+    const catalog = new FingerprintCatalog(db, community);
+    await catalog.sync("T");
+    const original = await catalog.store.head("T");
+    expect((await community.entries(["T", "Terran"])).map(row => [row.pulseId, row.games]))
+      .toEqual([[shared, 2], [removed, 1]]);
+    expect((await auth("delete", "/v1/me")).status).toBe(200);
+    expect(await db.fingerprintChanges.countDocuments({ race: "T" })).toBeGreaterThan(0);
+    await catalog.sync("T");
+    expect((await community.entries(["T", "Terran"])).map(row => [row.pulseId, row.games]))
+      .toEqual([[shared, 1]]);
+    const oldIds = Object.values(original.profiles).map(([, hash]) => original._id + ":" + hash);
+    expect(await db.fingerprintProfiles.countDocuments({ _id: { $in: oldIds } })).toBe(0);
+    expect(await db.games.countDocuments({ userId: "u_other" })).toBe(1);
   });
 
   test("purges active/revoked token data and sound bytes before ending the identity, preserves other owners", async () => {
