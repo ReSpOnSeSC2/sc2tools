@@ -13,6 +13,7 @@ import {
 
 import { Badge, Button, Card, Icon } from "@/components/ui";
 import { useApi } from "@/lib/clientApi";
+import { opponentRegion } from "@/lib/opponentPresentation";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
 import { CandidateEvidenceDetails } from "./OpponentIdentityCandidateEvidence";
@@ -234,6 +235,10 @@ function ReadyCandidates({
   const aliases = response.mode === "aliases";
   const siteWide = response.scope.community?.status === "searched";
   const wholeHistory = siteWide && response.scope.community?.targetGames != null;
+  // v9 can only award points on the target's own ladder. A candidate
+  // card can link to a different character in the same grouped profile.
+  const bonusRegion = response.methodologyVersion === "behavior_match_v9" && response.target.pulseId
+    ? opponentRegion({ pulseId: response.target.pulseId }) : null;
   const fingerprint = (
     <OpponentFingerprintComparison
       key="fingerprint"
@@ -275,6 +280,7 @@ function ReadyCandidates({
           <li key={`${candidate.source}-${candidate.pulseId}`}>
             <CandidateCard
               candidate={candidate}
+              bonusRegion={bonusRegion}
               featured={index === 0 && lead}
               matchQuality={assessment?.matchQuality}
               wholeHistory={wholeHistory}
@@ -450,6 +456,7 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 
 function CandidateCard({
   candidate,
+  bonusRegion,
   featured,
   matchQuality,
   wholeHistory,
@@ -457,6 +464,7 @@ function CandidateCard({
   showReplayActions,
 }: {
   candidate: IdentityCandidate;
+  bonusRegion: string | null;
   featured: boolean;
   matchQuality?: NonNullable<OpponentIdentityCandidatesResponse["assessment"]>["matchQuality"];
   wholeHistory: boolean;
@@ -611,7 +619,7 @@ function CandidateCard({
 
       <div id={detailId} hidden={!expanded}>
         {expanded ? (
-          <CandidateEvidenceDetails candidate={candidate} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />
+          <CandidateEvidenceDetails candidate={candidate} bonusRegion={bonusRegion} databaseTargetGames={databaseTargetGames} showReplayActions={showReplayActions} />
         ) : null}
       </div>
     </article>

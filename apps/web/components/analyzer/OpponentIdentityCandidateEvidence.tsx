@@ -3,6 +3,7 @@ import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 
 import { Badge, SegmentedControl } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
+import { opponentRegion } from "@/lib/opponentPresentation";
 import { coerceRace } from "@/lib/race";
 import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
@@ -61,16 +62,23 @@ function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["ev
   );
 }
 
-function ContextBonus({ candidate }: { candidate: IdentityCandidate }) {
+function ContextBonus({ candidate, region }: { candidate: IdentityCandidate; region: string | null }) {
   const { contextBonus: value, rankScore } = candidate;
   if (typeof value !== "number" || !(value > 0 && value <= 0.01)) return null;
   const points = Math.round(value * 1000) / 10;
+  const profileRegion = opponentRegion({ pulseId: candidate.pulseId });
   return (
     <div className="mt-2 text-micro tabular-nums text-text-muted">
       {typeof rankScore === "number" && rankScore >= value && rankScore <= 1 ? (
         <p>Gameplay before bonus · {((rankScore - value) * 100).toFixed(1)} / 100</p>
       ) : null}
       <p>Similar replay dates and MMR · {value < 0.001 ? "<0.1" : `+${points.toFixed(1)}`} ranking {points === 1 ? "point" : "points"}</p>
+      {region && profileRegion && region !== profileRegion ? (
+        <p className="mt-1 leading-relaxed">
+          This candidate groups linked characters. The bonus uses {region} replays.
+          The profile shown is on {profileRegion}.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -104,10 +112,12 @@ function MeasurementHighlights({ candidate }: { candidate: IdentityCandidate }) 
 /** Everything below the candidate summary belongs to this disclosure. */
 export function CandidateEvidenceDetails({
   candidate,
+  bonusRegion,
   databaseTargetGames = candidate.sample.databaseTargetGames ?? 0,
   showReplayActions = false,
 }: {
   candidate: IdentityCandidate;
+  bonusRegion: string | null;
   databaseTargetGames?: number;
   showReplayActions?: boolean;
 }) {
@@ -123,7 +133,7 @@ export function CandidateEvidenceDetails({
   return (
     <div className="mt-4 min-w-0 border-t border-border pt-3 [overflow-wrap:anywhere]">
       {candidate.evidence.openingStyle ? <OpeningStyleSummary data={candidate.evidence.openingStyle} /> : null}
-      <ContextBonus candidate={candidate} />
+      <ContextBonus candidate={candidate} region={bonusRegion} />
       <MeasurementHighlights candidate={candidate} />
       <SegmentedControl
         label="Evidence to show"
