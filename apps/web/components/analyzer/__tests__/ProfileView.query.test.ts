@@ -16,7 +16,7 @@ describe("opponent profile query", () => {
     expect(canSearchAliases({ displayNameSample: "별명" })).toBe(true);
     expect(canSearchAliases({ name: "SideAccount", revealedName: "KnownPlayer" })).toBe(false);
     for (const name of ["", " ", "IIlI", "[Clan] ⅠＩｌ", "123", "1-S2-1-42", "Unknown", "Hidden#7",
-      "Anonymous", "Computer", "[Clan]Player-19", "Private", "???", "Name\u200b", "Name�"]) {
+      "Anonymous", "Computer", "[Clan]Player-19", "Private", "???", "Name\u200b", "Name\uFFFD"]) {
       expect(canSearchAliases({ name }), name).toBe(false);
     }
   });
