@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Opening an Identity link keeps the search running while other dossier
+  panels load. If the browser reconnects during a search, it can rejoin
+  that comparison. Large searches also reuse shared gameplay calculations.
+
 - Opening a barcode from the opponent list or following an Identity link
   now starts the comparison while the dossier loads. The server prepares
   the scoring data in advance and checks name history alongside gameplay.

@@ -45,9 +45,15 @@ import {
 } from "@/lib/sc2pulse";
 import { OpponentReplayHistory } from "./OpponentReplayHistory";
 const DossierAnalysisSection = dynamic(() => import("./DossierAnalysisSection").then(module => module.DossierAnalysisSection), { ssr: false });
-const ScoutingBriefCard = dynamic(() => import("./ScoutingBriefCard").then(module => module.ScoutingBriefCard));
-const OpponentSeriesStrip = dynamic(() => import("./OpponentSeriesStrip").then(module => module.OpponentSeriesStrip));
-const LadderContextCard = dynamic(() => import("./LadderContextCard").then(module => module.LadderContextCard));
+const ScoutingBriefCard = dynamic(() => import("./ScoutingBriefCard").then(module => module.ScoutingBriefCard), {
+  loading: () => <div role="status" className="min-h-32 text-caption text-text-muted">Loading scouting brief…</div>,
+});
+const OpponentSeriesStrip = dynamic(() => import("./OpponentSeriesStrip").then(module => module.OpponentSeriesStrip), {
+  loading: () => <div className="min-h-11" />,
+});
+const LadderContextCard = dynamic(() => import("./LadderContextCard").then(module => module.LadderContextCard), {
+  loading: () => <div role="status" className="min-h-32 text-caption text-text-muted">Loading ladder context…</div>,
+});
 import { DossierMapIntel } from "./opponents/DossierMapIntel";
 import {
   HeadlineMmrChip,

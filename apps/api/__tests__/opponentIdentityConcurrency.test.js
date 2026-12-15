@@ -111,7 +111,8 @@ test("gameplay overlaps target history and both final checks overlap without cha
   const ms = expect.any(Number);
   expect(info).toHaveBeenCalledWith({ eligibilityMs: ms, ownerGamesMs: ms, nameHistoryMs: ms,
     directoryMs: ms, scoringMs: ms, annotationsMs: ms, totalMs: ms,
-    community: { targetMs: ms, indexMs: ms, screenMs: ms, sampleMs: ms, verifyMs: ms } }, "opponent_fingerprint_timing");
+    community: { targetMs: ms, indexMs: ms, screenMs: ms, sampleMs: ms, verifyMs: ms,
+      compiled: 0, decoded: 0, reused: 1 } }, "opponent_fingerprint_timing");
   expect(JSON.stringify(result)).not.toMatch(/timings|ownerGamesMs|screenMs|lookup|private-/);
 });
 

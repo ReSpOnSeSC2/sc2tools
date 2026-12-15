@@ -3,6 +3,7 @@
 /** @typedef {Record<string, any>} Row */
 /** @typedef {Map<string, Map<string, {mass:number, times:number[]}>>} Profile */
 /** @typedef {Map<string, number>} Scores */
+/** @typedef {{target?:Profile}} LayoutCache */
 
 // Each family gets the same budget regardless of how many slots it exposes.
 const FAMILIES = [
@@ -159,8 +160,9 @@ function correction(scores, match) {
  * @param {number} baseRank @param {number} patternMatch
  * @param {Row|null} controls @param {Row|null} actions
  * @param {Row[]} targetGames @param {Row[]} candidateGames
+ * @param {LayoutCache} [cache] Only reused for the same request's target games.
  */
-function layoutRank(baseRank, patternMatch, controls, actions, targetGames, candidateGames) {
+function layoutRank(baseRank, patternMatch, controls, actions, targetGames, candidateGames, cache = {}) {
   const n = Math.min(24, candidateGames.length);
   if (!n || !targetGames.length) return baseRank;
   /** @type {Scores} */
@@ -172,7 +174,7 @@ function layoutRank(baseRank, patternMatch, controls, actions, targetGames, cand
   // A single reference cannot establish repetition. Extra setup evidence
   // matters most at two games and tapers as the original profiles stabilize.
   const weight = 4 * (n - 1) / (n * n);
-  if (weight) addLayoutScores(scores, profile(targetGames), profile(candidateGames));
+  if (weight) addLayoutScores(scores, cache.target ??= profile(targetGames), profile(candidateGames));
   const rank = baseRank + standard + weight * (correction(scores, patternMatch) - standard);
   return Math.max(0, Math.min(1, rank));
 }

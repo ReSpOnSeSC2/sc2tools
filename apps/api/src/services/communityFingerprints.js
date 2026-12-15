@@ -567,12 +567,14 @@ class CommunityFingerprints {
   }
 
   /** @param {Entry[]} entries @param {Fingerprint} query @param {string} pulseId
-   * @param {Set<string>} faced @param {string|undefined} stamp */
-  async compare(entries, query, pulseId, faced, stamp) {
+   * @param {Set<string>} faced @param {string|undefined} stamp
+   * @param {{compiled:number,decoded:number,reused:number}} [metrics] */
+  async compare(entries, query, pulseId, faced, stamp, metrics) {
     const key = stamp && [pulseId, stamp, ...[...faced].sort()].join("/");
     let saved = this.screens.get(entries);
     if (!saved) saved = new Map();
     let screen = key ? saved.get(key) : undefined;
+    if (metrics) metrics.reused = Number(!!screen);
     if (!screen) screen = await this.screenCache.foreground(() =>
       screenRace(entries, query, pulseId, faced, this.screenCache));
     if (key && entries.length <= 20_000) {
@@ -585,7 +587,9 @@ class CommunityFingerprints {
     }
     // Live checks below can remove a player or replace a rank. Those
     // changes are specific to this request.
-    return { ...screen, ranks: new Map(screen.ranks), bonuses: new Map(screen.bonuses),
+    const { coverage, ...result } = screen;
+    if (metrics && !metrics.reused) Object.assign(metrics, coverage);
+    return { ...result, ranks: new Map(screen.ranks), bonuses: new Map(screen.bonuses),
       paceExcluded: new Set(screen.paceExcluded) };
   }
 
@@ -612,8 +616,9 @@ class CommunityFingerprints {
     const prepared = performance.now();
     const entries = pending || await this.readyEntries(races);
     const ready = performance.now();
+    const metrics = { compiled: 0, decoded: 0, reused: 0 };
     const { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched } =
-      await this.compare(entries, query, pulseId, faced, fresh?.stamp);
+      await this.compare(entries, query, pulseId, faced, fresh?.stamp, metrics);
     const screened = performance.now();
     const timed = matched && entries.find(entry => entry.pulseId === matched.id);
     const timing = matched && timed ? { profile: timed.fingerprint, evidence: matched.evidence } : null;
@@ -662,7 +667,7 @@ class CommunityFingerprints {
     // contribution set was rebuilt during the visibility/revision check.
     return { profiles, games, pooled, faced, query, frequencies, ranks, histories,
       routines, bonuses, timing, paceExcluded, contextBonuses,
-      timings: { targetMs: Math.round(prepared - started), indexMs: Math.round(ready - prepared),
+      timings: { ...metrics, targetMs: Math.round(prepared - started), indexMs: Math.round(ready - prepared),
         screenMs: Math.round(screened - ready), sampleMs: Math.round(fetched - screened),
         verifyMs: Math.round(performance.now() - fetched) },
       openingSeconds: context ? query.opening?.seconds : undefined,
@@ -686,7 +691,9 @@ async function screenRace(entries, query, pulseId, faced, cache) {
   if (timed && ranks.has(timed.pulseId) && !shortlist.includes(timed.pulseId)) {
     shortlist[REPORTS - 1] = timed.pulseId;
   }
-  return { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched };
+  const compiled = cohort.reduce((n, row) => n + Number(!!row.reader), 0);
+  const coverage = { compiled, decoded: cohort.length - compiled };
+  return { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched, coverage };
 }
 
 /** Include all screened games in scope totals, but only use compatible

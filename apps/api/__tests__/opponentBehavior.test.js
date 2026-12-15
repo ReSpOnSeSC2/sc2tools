@@ -2,7 +2,7 @@
 "use strict";
 
 const { controlGroupComponent, actionComponent } = require("../src/services/opponentBehavior");
-const { scoreCandidate, assessCandidates, attachOpenSetLikelihoods, candidateSort } = require("../src/services/opponentIdentityMatcher");
+const { scoreCandidate, candidateScorer, assessCandidates, attachOpenSetLikelihoods, candidateSort } = require("../src/services/opponentIdentityMatcher");
 const { sanitizePlaySignature } = require("../src/validation/playSignature");
 
 // Constructed protocol summaries exercise isolated edge cases. Application
@@ -70,6 +70,50 @@ function layoutGame(id, slot, time, decoded = 20, types = ["Nexus", "Probe"]) {
   }];
   return game;
 }
+
+describe("reusing a target across detailed comparisons", () => {
+  test("isolates legacy exclusion, pace clocks, deduplication and candidate-only abilities", () => {
+    const legacy = replay("legacy");
+    const old = replay("old", { version: 1 });
+    const sc2 = layoutGame("reported", 1, 8);
+    const events = layoutGame("estimated", 2, 23);
+    events.opponent.playSignature.actions.pace = { source: "events", apm: 171, spm: 23 };
+    const other = layoutGame("other", 6, 34, 20, ["Gateway", "Stalker"]);
+    other.opponent.playSignature.actions.abilityUsage = [{ name: "Blink", count: 19 }];
+    const estimate = structuredClone(events);
+    estimate.gameId = "separate";
+    const pool = [[legacy, old], [sc2, events, old], [legacy, sc2]];
+    const candidates = [[replay("r1")], [other, estimate], [old, other], [estimate], [replay("r1")]];
+    for (const target of pool) {
+      const before = JSON.stringify(target);
+      const compare = candidateScorer(target, "T");
+      for (const games of candidates) {
+        expect(compare(games)).toStrictEqual(scoreCandidate(target, games, "T"));
+      }
+      expect(JSON.stringify(target)).toBe(before);
+    }
+  });
+
+  test("keeps repeated opening steps ordered and normalizes sparse ability counts per game", () => {
+    const make = (id, sequence, abilities) => {
+      const game = layoutGame(id, 3, 5);
+      const sig = game.opponent.playSignature;
+      sig.controlGroups.openingSequence = sequence.map((slot, i) =>
+        ({ slot, action: "set", atSec: 5 + 5 * i, units: [{ name: "Nexus", count: 1 }] }));
+      sig.actions.abilityUsage = abilities.map(([name, count]) => ({ name, count }));
+      return game;
+    };
+    const target = [make("a", [3, 3], [["Probe", 500]]), make("b", [3], [["Boost", 1]])];
+    const compare = candidateScorer(target, "T");
+    const candidate = [make("c", [3], [["Boost", 1], ["Warp", 3]])];
+    const { controlGroups, actions } = compare(candidate).evidence;
+    const first = 1 / (1 + 5 / 40), second = 1 / (1 + 10 / 40);
+    const expected = (1 + 2 * first / (2 * first + second)) / 2;
+    expect(dimension(controlGroups, "opening_group_sequence").score).toBe(Math.round(expected * 10000) / 10000);
+    expect(dimension(actions, "abilities").score).toBe(0.25);
+    expect(dimension(compare([make("d", [3], [["Probe", 1]])]).evidence.actions, "abilities").score).toBe(0.5);
+  });
+});
 
 describe("observed unit and building layouts", () => {
   test("counts a type once per replay and slot, ignoring missing and poorly decoded games", () => {

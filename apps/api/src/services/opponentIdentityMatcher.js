@@ -17,8 +17,10 @@ const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
 const { assessMatchQuality } = require("./opponentMatchQuality");
+const { OpponentSampleCache } = require("./opponentSampleCache");
 
-const { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera, hasIncompatibleLegacySteals } = require("./opponentBehavior");
+const { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera,
+  hasIncompatibleLegacySteals, prepareBehavior } = require("./opponentBehavior");
 const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIntentShape");
 
 /** @typedef {'P'|'T'|'Z'} RaceCode */
@@ -134,6 +136,7 @@ class OpponentIdentityMatcherService {
   constructor(db, opts = {}) {
     this.db = db;
     this.archivedLayout = opts.archivedLayout || null;
+    this.sampleCache = new OpponentSampleCache();
     this.community = db.communityReports
       ? new CommunityFingerprints({ games: db.games, communityReports: db.communityReports }, name => !readable(name))
       : null;
@@ -257,8 +260,8 @@ class OpponentIdentityMatcherService {
     target.communityGames = pooledTarget.additional;
     const raceSearch = shared && "query" in shared ? shared : null;
     if (raceSearch?.timings) {
-      const { targetMs, indexMs, screenMs, sampleMs, verifyMs } = raceSearch.timings;
-      durations.community = Object.fromEntries(Object.entries({ targetMs, indexMs, screenMs, sampleMs, verifyMs })
+      const { targetMs, indexMs, screenMs, sampleMs, verifyMs, compiled, decoded, reused } = raceSearch.timings;
+      durations.community = Object.fromEntries(Object.entries({ targetMs, indexMs, screenMs, sampleMs, verifyMs, compiled, decoded, reused })
         .filter(([, ms]) => Number.isFinite(ms) && ms >= 0));
     }
     const community = shared ? { status: shared.status, profiles: shared.profiles,
@@ -348,6 +351,8 @@ class OpponentIdentityMatcherService {
     const queryPace = raceSearch?.query ?? paceForGames(combined);
     const existingNames = aliases ? new Set([target.name, ...(history?.otherNames || []).map(r => r.name)]
       .map(name => normalizedName(readable(name) || ""))) : null;
+    const scoreAgainstTarget = this.sampleCache.scorer(combined, targetFacingRace,
+      candidateScorer(combined, targetFacingRace));
     for (const [index, { group, database, owned }] of merged.entries()) {
       // Yield between CPU-heavy comparisons on large personal histories.
       if (index && index % 16 === 0) await new Promise((resolve) => setImmediate(resolve));
@@ -370,7 +375,7 @@ class OpponentIdentityMatcherService {
       const pooled = poolGames(local.filter(selected), extra.filter(selected));
       if (!pooled.games.length) continue;
       if (!database.length && incompatiblePace(queryPace, paceForGames(pooled.games))) continue;
-      const score = scoreCandidate(combined, pooled.games, targetFacingRace);
+      const score = scoreAgainstTarget(pooled.games, !!raceSearch && (pooled.usedDatabase || pooledTarget.usedDatabase));
       if (!score) continue;
       let contextBonus = 0;
       if (community && database.length) community.detailed++;
@@ -1050,18 +1055,32 @@ function mergeProfiles(groups, profiles, target, targetDoc, links, race, faced =
  * @returns {LooseRecord|null}
  */
 function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
-  const race = targetGames.map((g) => canonicalRace(g.opponent?.race)).find(Boolean);
+  return candidateScorer(targetGames, targetFacingRace)(candidateGames);
+}
+
+/** Prepare one target for the entire shortlist. Never share a candidate's
+ * replay deduplication keys or evidence with another candidate.
+ * @param {LooseRecord[]} games @param {RaceCode|null} targetFacingRace */
+function candidateScorer(games, targetFacingRace) {
+  const race = games.map(g => canonicalRace(g.opponent?.race)).find(Boolean);
   const sameRace = (/** @type {LooseRecord} */ game) => !race || canonicalRace(game.opponent?.race) === race;
   const seen = new Set();
-  targetGames = distinctGames(targetGames.filter(sameRace), seen);
-  candidateGames = distinctGames(candidateGames.filter(sameRace), seen);
-  const buildOrders = buildOrderComponent(
-    targetGames,
-    candidateGames,
-    targetFacingRace,
-  );
-  const controlGroups = controlGroupComponent(targetGames, candidateGames);
-  const actions = actionComponent(targetGames, candidateGames);
+  const targetGames = distinctGames(games.filter(sameRace), seen);
+  const target = { targetGames, targetFacingRace, behavior: prepareBehavior(targetGames), layout: {},
+    builds: buildSample(targetGames, targetFacingRace) };
+  return (/** @type {LooseRecord[]} */ candidates) => scorePreparedCandidate(target,
+    distinctGames(candidates.filter(sameRace), new Set(seen)));
+}
+
+/** @param {{targetGames:LooseRecord[],targetFacingRace:RaceCode|null,
+ * behavior:ReturnType<typeof prepareBehavior>,layout:import("./opponentLayoutRanking").LayoutCache,
+ * builds:ReturnType<typeof buildSample>}} target
+ * @param {LooseRecord[]} candidateGames @returns {LooseRecord|null} */
+function scorePreparedCandidate(target, candidateGames) {
+  const { targetGames, targetFacingRace, behavior, layout, builds } = target;
+  const buildOrders = builds.games.length ? buildOrderComponent(builds, buildSample(candidateGames, targetFacingRace)) : null;
+  const controlGroups = controlGroupComponent(targetGames, candidateGames, behavior);
+  const actions = actionComponent(targetGames, candidateGames, behavior);
   /** @type {Record<string, LooseRecord|null>} */
   const components = { buildOrders, controlGroups, actions };
   const fit = combineComponents(components);
@@ -1087,7 +1106,7 @@ function scoreCandidate(targetGames, candidateGames, targetFacingRace) {
   return {
     patternMatch: round4(patternMatch),
     baseRankScore: round6(rankScore),
-    rankScore: round6(layoutRank(round6(rankScore), round4(patternMatch), controlGroups, actions, targetGames, candidateGames)),
+    rankScore: round6(layoutRank(round6(rankScore), round4(patternMatch), controlGroups, actions, targetGames, candidateGames, layout)),
     confidence: confidenceBand({
       targetSamples,
       candidateSamples,
@@ -1143,25 +1162,27 @@ function combineComponents(components) {
   return { patternMatch, rankScore, coverage: clamp01(coverage) };
 }
 
-/**
- * @param {LooseRecord[]} targetGames
- * @param {LooseRecord[]} candidateGames
- * @param {RaceCode|null} targetFacingRace
- * @returns {LooseRecord|null}
- */
-function buildOrderComponent(targetGames, candidateGames, targetFacingRace) {
-  if (!targetFacingRace) return null;
-  let target = targetGames.filter(gameHasBuildEvidence);
-  let candidate = candidateGames.filter(gameHasBuildEvidence);
-  if (targetFacingRace) {
-    target = target.filter(
-      (game) => canonicalRace(game.myRace) === targetFacingRace,
-    );
-    candidate = candidate.filter(
-      (game) => canonicalRace(game.myRace) === targetFacingRace,
-    );
+/** Parse each replay's build once. The cap applies to timing prototypes,
+ * while every eligible game still counts toward label and sample coverage.
+ * @param {LooseRecord[]} rows @param {RaceCode|null} facingRace */
+function buildSample(rows, facingRace) {
+  const games = [], milestones = [];
+  if (facingRace) for (const game of rows) {
+    if (canonicalRace(game.myRace) !== facingRace) continue;
+    const steps = validMilestones(game.opponent?.playSignature?.build?.milestones);
+    if (!steps.length && !validBehaviorLabel(behaviorStrategy(game)) && !validBehaviorLabel(game.opponent?.opening)) continue;
+    games.push(game);
+    if (steps.length && milestones.length < MILESTONE_GAME_SAMPLE_LIMIT) milestones.push(steps);
   }
-  if (target.length === 0 || candidate.length === 0) return null;
+  return { games, milestones };
+}
+
+/** @param {ReturnType<typeof buildSample>} left @param {ReturnType<typeof buildSample>} right
+ * @returns {LooseRecord|null} */
+function buildOrderComponent(left, right) {
+  const { games: target, milestones: targetMilestones } = left;
+  const { games: candidate, milestones: candidateMilestones } = right;
+  if (!target.length || !candidate.length) return null;
 
   const strategy = distributionOverlap(
     target.map(behaviorStrategy),
@@ -1171,14 +1192,6 @@ function buildOrderComponent(targetGames, candidateGames, targetFacingRace) {
     target.map((game) => game?.opponent?.opening),
     candidate.map((game) => game?.opponent?.opening),
   );
-  const targetMilestones = target
-    .map((game) => validMilestones(game?.opponent?.playSignature?.build?.milestones))
-    .filter((rows) => rows.length > 0)
-    .slice(0, MILESTONE_GAME_SAMPLE_LIMIT);
-  const candidateMilestones = candidate
-    .map((game) => validMilestones(game?.opponent?.playSignature?.build?.milestones))
-    .filter((rows) => rows.length > 0)
-    .slice(0, MILESTONE_GAME_SAMPLE_LIMIT);
   const milestones = targetMilestones.length > 0 && candidateMilestones.length > 0
     ? prototypeSetSimilarity(targetMilestones, candidateMilestones)
     : null;
@@ -1963,6 +1976,7 @@ module.exports = {
   identityEligibility,
   isBarcodeLikeName,
   scoreCandidate,
+  candidateScorer,
   candidateSort,
   MIN_CREDIBLE_PATTERN_MATCH,
   assessCandidates,
