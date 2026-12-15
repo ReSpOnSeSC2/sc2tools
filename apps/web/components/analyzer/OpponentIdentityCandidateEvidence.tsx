@@ -4,6 +4,7 @@ import { Activity, Keyboard, ListChecks, ShieldQuestion } from "lucide-react";
 import { Badge, SegmentedControl } from "@/components/ui";
 import { formatNumber } from "@/lib/i18n/format";
 import { coerceRace } from "@/lib/race";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatMeasuredShare, measurementLabel } from "./opponentFingerprintMetrics";
 import type {
   BuildOrderMatchEvidence,
@@ -15,6 +16,7 @@ import type {
 } from "./OpponentIdentityCandidates";
 
 export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandidate["evidence"]["openingStyle"]> }) {
+  const { subject } = useFingerprintSubject();
   const { build, style, commandMix, preset, targetGames, candidateGames, facingRaces } = data;
   const gameCount = (value: number | undefined, side: string) => {
     const count = finiteCount(value);
@@ -34,7 +36,7 @@ export function OpeningStyleSummary({ data }: { data: NonNullable<IdentityCandid
   const races = [...new Set(facingRaces)].filter(code => ["P", "T", "Z"].includes(code));
   const details = [
     races.length ? `vs ${races.map(code => coerceRace(code)).join(", ")}` : null,
-    gameCount(targetGames, "barcode"),
+    gameCount(targetGames, subject),
     gameCount(candidateGames, "candidate"),
   ].filter(Boolean);
   return (
@@ -65,6 +67,7 @@ export function CandidateEvidenceDetails({
   showReplayActions?: boolean;
 }) {
   const build = candidate.evidence.buildOrders;
+  const { subject } = useFingerprintSubject();
   const control = candidate.evidence.controlGroups;
   const actions = candidate.evidence.actions;
   const databaseOnly = candidate.source === "community";
@@ -87,14 +90,14 @@ export function CandidateEvidenceDetails({
         ]}
       />
       <p className="my-3 text-micro leading-relaxed text-text-muted">
-        Target is the barcode. Candidate is {candidate.name || "the selected opponent"}.
+        Target is the {subject}. Candidate is {candidate.name || "the selected opponent"}.
         Logical groups and game actions come from the replay. Physical keystrokes,
         keyboard layout, and custom key bindings are not recorded.
       </p>
       {pooled ? (
         <p className="my-3 rounded-lg bg-bg-elevated p-3 text-micro leading-relaxed text-text-muted">
           <strong className="text-text">Replay database contribution</strong>
-          {" · "}{finiteCount(databaseTargetGames)} of {finiteCount(candidate.sample.targetGames)} barcode games
+          {" · "}{finiteCount(databaseTargetGames)} of {finiteCount(candidate.sample.targetGames)} {subject} games
           {" · "}{finiteCount(candidate.sample.databaseGames ?? (databaseOnly ? candidate.sample.candidateGames : 0))} of {finiteCount(candidate.sample.candidateGames)} candidate games.
           {" "}Pooled comparisons omit individual replay examples and uploader information.
         </p>

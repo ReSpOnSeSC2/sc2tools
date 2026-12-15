@@ -10,8 +10,10 @@ vi.mock("@/components/ui/Toast", () => ({ useToastOptional: () => ({ toast: { su
 vi.mock("../usePlayerChannels", () => ({ usePlayerChannels: () => () => undefined }));
 vi.mock("../OpponentNotesCard", () => ({ OpponentNotesCard: () => <section aria-label="Notes" /> }));
 vi.mock("../OpponentReplayHistory", () => ({ OpponentReplayHistory: ({ path }: { path: string }) => <section aria-label="Replay history" data-path={path} /> }));
-vi.mock("../OpponentIdentityCandidates", () => ({ OpponentIdentityCandidates: () => null }));
-vi.mock("../OpponentIdentitySubmission", () => ({ OpponentIdentitySubmission: () => null }));
+vi.mock("../OpponentIdentityCandidates", () => ({
+  OpponentIdentityCandidates: ({ aliases }: { aliases?: boolean }) => aliases ? <p>Named comparison mounted</p> : null,
+}));
+vi.mock("../OpponentIdentitySubmission", () => ({ OpponentIdentitySubmission: () => <p>Submit identity</p> }));
 vi.mock("../LadderContextCard", () => ({ LadderContextCard: () => null }));
 vi.mock("../OpponentDiagnosticsPanel", () => ({ OpponentDiagnosticsPanel: ({ onRetried }: { onRetried: (response: unknown) => void }) => <button onClick={() => onRetried({ resolvedPulseCharacterId: true })}>Finish Pulse retry</button> }));
 vi.mock("../StrategyTendencyChart", () => ({ StrategyTendencyChart: () => null }));
@@ -115,11 +117,28 @@ it("provides one page heading and a sticky section navigation without a duplicat
   expect(screen.queryByRole("link", { name: "Compare barcode fingerprint" })).toBeNull();
 });
 
+it("requires a deliberate alias search even for an automatically opened dossier and never submits it", async () => {
+  window.history.replaceState(null, "", "/app/opponents/target#dossier-identity");
+  const view = render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  const action = screen.getByRole("link", { name: "Possible aliases" });
+  expect(action.getAttribute("href")).toBe("#dossier-identity");
+  expect(screen.getByRole("button", { name: "Check possible aliases" })).toBeTruthy();
+  expect(screen.queryByText("Named comparison mounted")).toBeNull();
+  fireEvent.click(action);
+  expect(await screen.findByText("Named comparison mounted")).toBeTruthy();
+  expect(screen.queryByText("Submit identity")).toBeNull();
+  harness.rev++;
+  view.rerender(<ProfileView pulseId="target" onBack={() => undefined} />);
+  expect(screen.queryByText("Named comparison mounted")).toBeNull();
+  expect(screen.getByRole("button", { name: "Check possible aliases" })).toBeTruthy();
+});
+
 it("exposes a fingerprint jump for unresolved barcodes even with a Pulse ID", () => {
   harness.api.mockImplementation((path: string | null) => path?.startsWith("/v1/opponents/target?")
     ? { data: { ...profile, name: "IIIIIlllll", mmr: 4100 }, isLoading: false, mutate: harness.retry } : { data: undefined });
   render(<ProfileView pulseId="target" onBack={() => undefined} />);
   const jump = screen.getByRole("link", { name: "Compare barcode fingerprint" });
+  expect(screen.queryByRole("link", { name: "Possible aliases" })).toBeNull();
   expect(jump.getAttribute("href")).toBe("#dossier-identity");
   expect(screen.getByText("Identity & data quality").closest("details")?.open).toBe(true);
 });

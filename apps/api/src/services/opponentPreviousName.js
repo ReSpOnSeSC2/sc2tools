@@ -1,6 +1,6 @@
 "use strict";
 
-const { MATCHABLE_GAME, distinctGames, removedProfiles } = require("./communityFingerprints");
+const { MATCHABLE_GAME, distinctGames, replayKeys, removedProfiles } = require("./communityFingerprints");
 
 /** @typedef {Pick<import("../db/connect").DbContext, "games"|"communityReports">} Database */
 /** @typedef {Record<string, any>} Row */
@@ -63,22 +63,62 @@ function validObservation(row, toon, self) {
     && Number.isFinite(row.date.getTime());
 }
 
-/** A direct observation on this character, never a claim about the person
- * behind it. Reject conflicting names even on two copies of the same game.
+/** Use only complete, visible observations from this exact character.
  * @param {Database} db @param {string} toonHandle
- * @returns {Promise<{name:string,source:"previous_name",games:number}|null>} */
-async function previousName(db, toonHandle) {
+ * @returns {Promise<Array<Row & {name:string}>|null>} */
+async function characterNames(db, toonHandle) {
   if (typeof toonHandle !== "string" || !TOON.test(toonHandle) || !db?.games || !db.communityReports) return null;
   try {
     const [opponent, self] = await Promise.all([names(db, toonHandle, false), names(db, toonHandle, true)]);
     if (!opponent || !self) return null;
     const rows = [...opponent, ...self].sort((a, b) => Number(b.date) - Number(a.date));
-    if (!rows.length || new Set(rows.map(row => row.name.normalize("NFKC").toLowerCase())).size !== 1) return null;
+    if (!rows.length) return null;
     if ((await removedProfiles(db, [toonHandle])).has(toonHandle)) return null;
-    return { name: rows[0].name, source: "previous_name", games: distinctGames(rows).length };
+    return rows;
   } catch {
     return null;
   }
 }
 
-module.exports = { previousName };
+/** @param {string} name */
+const normalizedName = name => name.normalize("NFKC").toLowerCase();
+
+/** A direct observation on this character, never a claim about the person
+ * behind it. Reject conflicting names even on two copies of the same game.
+ * @param {Database} db @param {string} toonHandle
+ * @returns {Promise<{name:string,source:"previous_name",games:number}|null>} */
+async function previousName(db, toonHandle) {
+  const rows = await characterNames(db, toonHandle);
+  if (!rows || new Set(rows.map(row => normalizedName(row.name))).size !== 1) return null;
+  return { name: rows[0].name, source: "previous_name", games: distinctGames(rows).length };
+}
+
+/** Named dossiers may have more than one recorded name. Keep them apart
+ * from predictions about other characters and count each replay once.
+ * @param {Database} db @param {string} toonHandle @param {string} current */
+async function otherNames(db, toonHandle, current) {
+  const rows = await characterNames(db, toonHandle) || [];
+  // Either replay perspective can supply a name. Discard disputed copies
+  // instead of resolving a disagreement by upload order.
+  /** @type {Map<string, string|null>} */
+  const observations = new Map();
+  for (const row of rows) {
+    const name = normalizedName(row.name);
+    for (const id of replayKeys(row)) {
+      observations.set(id, observations.has(id) && observations.get(id) !== name ? null : name);
+    }
+  }
+  const key = normalizedName(readable(current) || "");
+  /** @type {Map<string,{name:string,games:number}>} */
+  const history = new Map();
+  for (const row of distinctGames(rows.filter(r => replayKeys(r).every(id => observations.get(id))))) {
+    const label = normalizedName(row.name);
+    if (label === key) continue;
+    const group = history.get(label) || { name: row.name, games: 0 };
+    group.games++;
+    history.set(label, group);
+  }
+  return [...history.values()].sort((a, b) => b.games - a.games);
+}
+
+module.exports = { previousName, otherNames, readable };

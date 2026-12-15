@@ -13,6 +13,10 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Open an unresolved named opponent and select **Possible aliases** to
+  compare their gameplay with same-race profiles. The dossier separates
+  names recorded on that character from close matches on other characters.
+  The check runs on demand and never links accounts or changes Live.
 - The database search now ranks mechanics first, then compares close
   candidates by opening build order and timing against the same race,
   play style after two minutes, command choices and hotkey preset.

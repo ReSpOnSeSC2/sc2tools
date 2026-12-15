@@ -7,6 +7,34 @@ characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
 A suggestion never creates an account link.
 
+## Possible aliases on named opponents
+
+On a named opponent without a revealed or approved identity, choose
+**Possible aliases**. **Also seen on this character** shows up to five
+other readable names with distinct replay counts from that exact character.
+Conflicting copies are discarded. Current and recorded names are excluded
+from suggestions. **Compare replay evidence** opens the gameplay comparison.
+It does not change the opponent's name or mark anyone as a smurf.
+
+The named search uses the same two passes and 200 APM rule as barcode
+matching. It applies an additional display filter after scoring the field.
+Both control groups and actions need at least two opponent games and four
+candidate games. At least one unit or building type must share the same
+slot in two or more games per side. Minimum scores are 0.60 for the full
+ranking, 0.80 for pattern match, 0.75 for groups and 0.85 for actions.
+These are experimental similarity thresholds. Sparse or conflicting
+evidence, incomplete mechanics, a short opening alone or an override from
+assignment timing or a routine cannot qualify. The list starts with the
+top result and stops at the first failure or a gap over 0.05 from the top.
+If the winner fails, the comparison returns no suggestions. Other candidates
+still count when assessing ambiguity.
+
+The dossier requests `identity-candidates?aliases=1` only on demand. It
+requires the caller's own opponent record and checks the full database.
+The same mode is required to inspect archived group changes for a visible
+candidate. Neither endpoint accepts live alias searches. No desktop update,
+new replay upload or full library re-sync is required.
+
 ## Using the product
 
 Open **Opponents**, select an unrevealed barcode and choose **Compare barcode

@@ -26,6 +26,7 @@ export type IdentityMatchEligibility = {
 export type IdentityMatchTarget = {
   pulseId?: string | null;
   name?: string | null;
+  otherNames?: Array<{ name: string; games: number }>;
   race: string | null;
   raceCode: string | null;
   games: number;
@@ -150,6 +151,7 @@ export type GroupLayout = {
 
 export type ArchivedGroupChanges = {
   status: "layout";
+  mode?: "aliases" | "barcode";
   targetId: string;
   candidateId: string;
   targetSamples: number;
@@ -259,6 +261,7 @@ export type IdentityCandidate = {
 };
 
 export type OpponentIdentityCandidatesResponse = {
+  mode?: "aliases" | "barcode";
   archiveLayoutsAvailable?: boolean;
   status: IdentityMatchStatus;
   identity?: { name: string; source: "reviewed" | "previous_name"; games?: number };
@@ -304,6 +307,7 @@ export type OpponentIdentityCandidatesResponse = {
 export interface OpponentIdentityCandidatesProps {
   pulseId: string;
   enabled: boolean;
+  aliases?: boolean;
   race?: string | null;
 }
 

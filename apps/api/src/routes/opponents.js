@@ -8,6 +8,11 @@ const { SCOPES, VISIBILITIES, normalizeTags } = require("../services/notesPolicy
 const { parseFilters } = require("../util/parseQuery");
 const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
 
+/** @param {{aliases?: unknown, live?: unknown}} query */
+function invalidAliasRequest(query) {
+  return query.aliases !== undefined && (query.aliases !== "1" || query.live !== undefined);
+}
+
 /**
  * /v1/opponents — list and detail.
  *
@@ -49,7 +54,13 @@ function buildOpponentsRouter(deps) {
         res.status(400).json({ error: { code: "invalid_candidate" } });
         return;
       }
-      const result = await deps.identityMatcher.findCandidates(req.auth.userId, String(req.params.pulseId), { layoutFor });
+      const aliases = req.query.aliases === "1";
+      if (invalidAliasRequest(req.query)) {
+        res.status(400).json({ error: { code: "invalid_alias_request" } });
+        return;
+      }
+      const result = await deps.identityMatcher.findCandidates(req.auth.userId, String(req.params.pulseId),
+        { layoutFor, ...(aliases ? { aliases: true } : {}) });
       if (result?.status !== "layout") {
         res.status(404).json({ error: { code: "layout_unavailable" } });
         return;
@@ -83,7 +94,8 @@ function buildOpponentsRouter(deps) {
     }
   });
 
-  // The barcode must be in the caller's history or active match. Search the
+  // Named searches require an owned dossier. Only barcodes allow a verified
+  // active match in place of history. Search the
   // same-race replay database in a separate request, returning at most five
   // comparisons with an explicit unknown-player hypothesis.
   router.get(
@@ -97,6 +109,11 @@ function buildOpponentsRouter(deps) {
           return;
         }
         const live = req.query.live === "1";
+        const aliases = req.query.aliases === "1";
+        if (invalidAliasRequest(req.query)) {
+          res.status(400).set("Cache-Control", "private, no-store").json({ error: { code: "invalid_alias_request" } });
+          return;
+        }
         const current = live ? deps.liveGameBroker?.latest(auth.userId) : null;
         const key = typeof current?.gameKey === "string" ? current.gameKey : null;
         if (live && (!key || !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
@@ -106,7 +123,8 @@ function buildOpponentsRouter(deps) {
         const result = await deps.identityMatcher.findCandidates(
           auth.userId,
           String(req.params.pulseId),
-          { limit: parseLimit(req.query.limit), ...(live ? { live: current ?? null } : {}) },
+          { limit: parseLimit(req.query.limit), ...(live ? { live: current ?? null } : {}),
+            ...(aliases ? { aliases: true } : {}) },
         );
         if (!result || (key && !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
           res.status(404).json({ error: { code: "not_found" } });

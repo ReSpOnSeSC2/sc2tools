@@ -71,6 +71,11 @@ import {
 import { formatDate } from "@/lib/i18n/format";
 
 
+// Grouped dossiers can use another character’s most common name for the heading.
+function selectedCharacterName(profile: Pick<OpponentProfileResp, "name" | "displayNameSample">) {
+  return profile.displayNameSample?.trim() || profile.name?.trim() || "";
+}
+
 /**
  * Behavioral identity leads are useful until a barcode has a readable reveal.
  * A Pulse character id and MMR describe the ladder character, but they do not
@@ -86,13 +91,24 @@ export function hasUnrevealedBarcodeIdentity(
     | "mmr"
   >,
 ): boolean {
-  const displayedName = profile.name || profile.displayNameSample;
+  const displayedName = selectedCharacterName(profile);
   const reveal =
     typeof profile.revealedName === "string"
       ? profile.revealedName.trim()
       : "";
   const hasReadableReveal = Boolean(reveal && !isBarcodeName(reveal));
   return isBarcodeName(displayedName) && !hasReadableReveal;
+}
+
+/** Mirror the replay matcher’s readable-name check, including clan tags and placeholders. */
+export function canSearchAliases(profile: Pick<OpponentProfileResp, "name" | "displayNameSample" | "revealedName" | "globalIdentity">) {
+  if (profile.globalIdentity || profile.revealedName?.trim()) return false;
+  const name = selectedCharacterName(profile);
+  if (name.length > 80 || /[\p{C}\uFFFD]/u.test(name)) return false;
+  const key = name.replace(/^\[[^\]]{1,24}\]\s*/, "").normalize("NFKC").replace(/\s+/gu, "");
+  return /\p{L}/u.test(key) && !isBarcodeName(key) && !/[<>\[\]]/.test(key)
+    && !/^\d+-S2-\d+-\d+$/i.test(key)
+    && !/^(?:anonymous|anonymi[sz]ed|anon|player|opponent|unknown|computer|barcode|redacted|hidden|private)[#_-]?\d*$/i.test(key);
 }
 
 export function ProfileView({
@@ -120,6 +136,7 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
   const [allTime, setAllTime] = useState(false);
   const filters = useMemo(() => allTime ? { ...analyzerFilters, preset: "all" as const, since: undefined, until: undefined } : analyzerFilters, [allTime, analyzerFilters]);
   const [identityOpen, setIdentityOpen] = useState(false), [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [aliasRevision, setAliasRevision] = useState<number | null>(null);
   const debouncedDbRev = useDebouncedValue(dbRev, 2000);
   const toast = useToastOptional()?.toast;
   const myName = useMyDisplayName();
@@ -137,6 +154,10 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
   const { data, mutate } = profile;
   const busyRetrying = useDossierBusyRetry(`${pulseId}:${profileQuery}`, profile.error, mutate);
   const anonymous = !!data && !data.globalIdentity && hasUnrevealedBarcodeIdentity(data);
+  const canCheckAliases = !!data && !profile.isPreviousData && !profile.error && canSearchAliases(data);
+  useEffect(() => {
+    if (!identityOpen || !canCheckAliases) setAliasRevision(null);
+  }, [identityOpen, canCheckAliases]);
   const unresolved = !!data && !data.pulseCharacterId;
   useEffect(() => { if (anonymous || unresolved) setIdentityOpen(true); if (unresolved) setDiagnosticsOpen(true); }, [anonymous, unresolved]);
   // Per-race SC2Pulse breakdown — fetched in parallel (live, cached
@@ -258,10 +279,13 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
   } : data;
   const opponentName = data.name || data.pulseId || pulseId;
   const playerChannels = channelsFor(channelProfileIdentity);
-  // Avoid the bounded matcher request for readable profiles. Pulse/MMR data
-  // enriches an anonymous barcode; only a readable reveal resolves it.
-  const identityCandidatesEnabled = !data.globalIdentity && hasUnrevealedBarcodeIdentity(data);
-  const identitySubmissionEnabled = Boolean(data.globalIdentity) || isBarcodeName(data.displayNameSample || data.name);
+  // Opening the dossier, diagnostics or a deep link must never start a named search.
+  const aliases = canCheckAliases ? {
+    requested: aliasRevision === dbRev,
+    request: () => { setIdentityOpen(true); setAliasRevision(dbRev); },
+  } : undefined;
+  const identityCandidatesEnabled = anonymous;
+  const identitySubmissionEnabled = Boolean(data.globalIdentity) || isBarcodeName(selectedCharacterName(data));
   const handleSelectGame = (id: string) => {
     setPendingGameId(id);
     setPendingGameSeq((n) => n + 1);
@@ -276,14 +300,14 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-h2 font-semibold">{data.name || "unnamed"}</h1>
             <DossierRivalStar pulseId={data.pulseId || pulseId} name={data.name || "unnamed opponent"} />
-            {identityCandidatesEnabled ? (
+            {identityCandidatesEnabled || aliases ? (
               <a
                 href="#dossier-identity"
-                onClick={() => setIdentityOpen(true)}
+                onClick={aliases?.request ?? (() => setIdentityOpen(true))}
                 className={buttonClasses({ variant: "secondary", size: "sm", className: "min-h-11" })}
               >
                 <Fingerprint className="h-4 w-4 text-accent-cyan" aria-hidden />
-                Compare barcode fingerprint
+                {aliases ? "Possible aliases" : "Compare barcode fingerprint"}
               </a>
             ) : null}
             <RevealedChip
@@ -454,7 +478,7 @@ function ProfileBody({ pulseId, backHref }: { pulseId: string; backHref: string 
         }}
       />
       </section>
-      <DossierIdentitySection pulseId={pulseId} open={identityOpen} onOpenChange={setIdentityOpen} diagnosticsOpen={diagnosticsOpen} submission={identitySubmissionEnabled} candidates={identityCandidatesEnabled} race={data.oppRaceModal} onChanged={() => { void refreshCache(isOpponentKey(pulseId)); }} onRetried={async response => { await refreshCache(isOpponentKey(pulseId)); if (response.resolvedPulseCharacterId) toast?.success("Pulse data refreshed"); else toast?.info("Still couldn't find their SC2Pulse profile"); }} />
+      <DossierIdentitySection pulseId={pulseId} aliases={aliases} open={identityOpen} onOpenChange={setIdentityOpen} diagnosticsOpen={diagnosticsOpen} submission={identitySubmissionEnabled} candidates={identityCandidatesEnabled} race={data.oppRaceModal} onChanged={() => { void refreshCache(isOpponentKey(pulseId)); }} onRetried={async response => { await refreshCache(isOpponentKey(pulseId)); if (response.resolvedPulseCharacterId) toast?.success("Pulse data refreshed"); else toast?.info("Still couldn't find their SC2Pulse profile"); }} />
       </div>
       </div>
 

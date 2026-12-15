@@ -3,6 +3,7 @@ import { useApi } from "@/lib/clientApi";
 import { formatNumber, formatPercent } from "@/lib/i18n/format";
 import { Button, Select } from "@/components/ui";
 import type { ArchivedGroupChanges, GroupLayout } from "./OpponentIdentityCandidates.types";
+import { useFingerprintSubject } from "./FingerprintSubject";
 import { formatGroupTime as clock, formatUnitType as readable } from "./opponentFingerprintMetrics";
 
 type Props = { layout?: GroupLayout; targetId?: string | null; candidateId: string };
@@ -56,6 +57,7 @@ function observedFrequency(value?: number) {
 /** Absence on one side may just mean this type wasn't produced. A contrast
  * requires repeated assignments by both players with no shared group. */
 function AssignmentHighlights({ rows }: { rows: Assignment[] }) {
+  const { subject } = useFingerprintSubject();
   const shared = rows.flatMap(({ unitType, slots }) => slots
     .filter(s => s.targetGames && s.candidateGames && observedFrequency(s.frequency) !== null)
     .map(s => ({ unitType, ...s })))
@@ -76,7 +78,7 @@ function AssignmentHighlights({ rows }: { rows: Assignment[] }) {
         Both used group {shared.slot} for {readable(shared.unitType)} ({observedFrequency(shared.frequency)} of profiles).
       </p> : null}
       {split ? <p><strong className="text-text">Different groups</strong>{" · "}
-        {readable(split.unitType)} appeared in group {split.target.slot} for the barcode and group {split.candidate.slot} for the candidate.
+        {readable(split.unitType)} appeared in group {split.target.slot} for the {subject} and group {split.candidate.slot} for the candidate.
       </p> : null}
     </div>
   );
@@ -101,12 +103,13 @@ function AlignedAssignments({ row, layout }: { row: Assignment; layout: GroupLay
 }
 
 function TimelineCoverage({ layout }: { layout: GroupLayout }) {
+  const { subject } = useFingerprintSubject();
   const { targetTimelineGames, candidateTimelineGames, truncatedTimelines } = layout;
   if (targetTimelineGames == null || candidateTimelineGames == null) return null;
   return (
     <p className="mt-1 text-micro leading-relaxed text-text-muted tabular-nums">
       <strong className="text-text">Full-game timelines</strong>{" · "}
-      {formatNumber(targetTimelineGames)} barcode {targetTimelineGames === 1 ? "game" : "games"} ·{" "}
+      {formatNumber(targetTimelineGames)} {subject} {targetTimelineGames === 1 ? "game" : "games"} ·{" "}
       {formatNumber(candidateTimelineGames)} candidate {candidateTimelineGames === 1 ? "game" : "games"}
       {truncatedTimelines && truncatedTimelines > 0 ? <span className="block text-warning">
         {formatNumber(truncatedTimelines)} {truncatedTimelines === 1 ? "timeline reached" : "timelines reached"} the change limit. Later assignments may be missing.
@@ -116,11 +119,12 @@ function TimelineCoverage({ layout }: { layout: GroupLayout }) {
 }
 
 function Columns({ title }: { title: string }) {
+  const { label } = useFingerprintSubject();
   return (
     <thead className="border-b border-border text-micro">
       <tr>
         <th scope="col" className="w-[31%] py-2 text-text-muted">{title}</th>
-        <th scope="col" className="py-2 pl-1 text-accent-cyan">Barcode</th>
+        <th scope="col" className="py-2 pl-1 text-accent-cyan">{label}</th>
         <th scope="col" className="w-[36%] py-2 pl-1 text-editorial">Candidate</th>
       </tr>
     </thead>
@@ -128,6 +132,7 @@ function Columns({ title }: { title: string }) {
 }
 
 function Changes({ data, matches }: { data: ArchivedGroupChanges; matches: (unit: string, slot: number) => boolean }) {
+  const { subject } = useFingerprintSubject();
   const rows = data.changes.filter(row =>
     [...(row.before || []), ...row.after, ""].some(unit => matches(unit, row.slot)));
   if (!data.targetSamples && !data.candidateSamples) {
@@ -140,7 +145,7 @@ function Changes({ data, matches }: { data: ArchivedGroupChanges; matches: (unit
         {data.gaps ? " Unknown marks a gap in the recorded group contents." : ""}</p>
       <p className="font-semibold text-text" role="status">
         {rows.length} of {data.changes.length} {data.changes.length === 1 ? "change" : "changes"} ·{" "}
-        {data.targetSamples} barcode {data.targetSamples === 1 ? "game" : "games"} ·{" "}
+        {data.targetSamples} {subject} {data.targetSamples === 1 ? "game" : "games"} ·{" "}
         {data.candidateSamples} candidate {data.candidateSamples === 1 ? "game" : "games"}
       </p>
       {rows.length ? (
@@ -182,12 +187,15 @@ function BackupChanges({ targetId, candidateId, matches }: {
   targetId: string; candidateId: string; matches: (unit: string, slot: number) => boolean;
 }) {
   const [requested, setRequested] = useState(false);
+  const { aliases, revision } = useFingerprintSubject();
+  const candidate = `candidate=${encodeURIComponent(candidateId)}`;
   const path = requested
-    ? `/v1/opponents/${encodeURIComponent(targetId)}/identity-layout?candidate=${encodeURIComponent(candidateId)}` : null;
+    ? `/v1/opponents/${encodeURIComponent(targetId)}/identity-layout?${aliases ? `aliases=1&${candidate}#${revision}` : candidate}` : null;
   const { data, error, isValidating, isPreviousData, mutate } = useApi<ArchivedGroupChanges>(path, {
     revalidateOnFocus: false, revalidateOnReconnect: false, keepPreviousData: false, shouldRetryOnError: false,
   }, { timeoutMs: 30000 });
   const current = requested && !error && !isPreviousData && !isValidating && data?.status === "layout"
+    && (data.mode === "aliases") === aliases
     && data.targetId === targetId && data.candidateId === candidateId ? data : undefined;
   const checking = requested && isValidating;
   return (

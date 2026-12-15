@@ -265,6 +265,8 @@ describe("private live barcode comparison", () => {
     { target: { pulseId, race: "Protoss", raceCode: "P" } },
     { target: { pulseId, race: "Zerg", raceCode: "T" } },
     { status: "not_eligible" },
+    { mode: "aliases" },
+    { eligibility: { eligible: true, isBarcode: false } },
     { eligibility: { eligible: false, isBarcode: true } },
     { candidates: [{ rank: 1, name: "ExampleOpponent", race: "Protoss" }] },
   ])("suppresses incompatible server results %#", async patch => {

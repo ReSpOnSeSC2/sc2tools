@@ -527,4 +527,4 @@ async function compareAll(cohort, query, frequencies, routines) {
   return { ranks, shortlist, context, bonuses };
 }
 
-module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, poolGames, vectorFor, removedProfiles, fromGames };
+module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, replayKeys, poolGames, vectorFor, removedProfiles, fromGames };

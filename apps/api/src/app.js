@@ -626,6 +626,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     archivedLayout,
     logger: deps.logger,
     pulseLinks,
+    playerIdentities,
   });
   // GamesService persists heavy fields through GameDetailsService,
   // not directly to a collection — the indirection is what makes

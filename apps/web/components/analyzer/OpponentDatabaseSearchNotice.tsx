@@ -8,15 +8,16 @@ const RETRY_AFTER_MS = [5_000, 15_000, 30_000];
  * exists only while history is available but database search is unavailable.
  * Its resource key resets the budget when the opponent or database changes.
  */
-export function OpponentDatabaseSearchNotice({ retry, refreshing, live = false }: {
+export function OpponentDatabaseSearchNotice({ retry, refreshing, live = false, autoRetry = true }: {
   retry: () => Promise<unknown>;
   refreshing: boolean;
   live?: boolean;
+  autoRetry?: boolean;
 }) {
   const [attempts, setAttempts] = useState(0);
   const [pending, setPending] = useState(false);
   const busy = pending || refreshing;
-  const delay = RETRY_AFTER_MS[attempts];
+  const delay = autoRetry ? RETRY_AFTER_MS[attempts] : undefined;
   const refresh = useCallback(async () => {
     setPending(true);
     try {

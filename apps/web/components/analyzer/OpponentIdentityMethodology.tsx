@@ -9,13 +9,14 @@ export function MethodologyDetails({
   response: OpponentIdentityCandidatesResponse;
 }) {
   const timing = response.methodologyVersion === "behavior_match_v8";
+  const aliases = response.mode === "aliases";
   const routines = timing || response.methodologyVersion === "behavior_match_v7";
   const wholeHistory = routines || response.methodologyVersion === "behavior_match_v6";
   return (
     <details className="group rounded-xl border border-border bg-bg-elevated/25">
       <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-caption font-semibold text-text transition-colors hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
         <CircleHelp className="h-4 w-4 flex-none text-accent-cyan" aria-hidden />
-        <span>How identity matching works</span>
+        <span>{aliases ? "How alias comparison works" : "How identity matching works"}</span>
         <ChevronDown className="ml-auto h-4 w-4 flex-none text-text-dim transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-2 border-t border-border px-3 py-4 text-caption leading-relaxed text-text-muted sm:px-4">
@@ -54,7 +55,16 @@ export function MethodologyDetails({
           Point and unit commands approximate clicks. Replays omit physical clicks,
           keystrokes and custom bindings.
         </p>
-        <p>
+        {aliases ? <p>
+          A suggestion needs at least two opponent games and four candidate games, with strong
+          control-group and action similarities. Both accounts must assign the same unit or building type to
+          the same group in at least two games each.
+        </p> : null}
+        {aliases ? <p>
+          Pattern match measures gameplay similarity. The ranking also weighs evidence quality and
+          coverage. Different people can share habits, especially in a single game. Names observed
+          on this exact character appear separately and never affect the ranking.
+        </p> : <p>
           <strong className="text-text">Pattern match</strong> is direct
           behavioral similarity. <strong className="text-text">Estimated
           likelihood</strong> divides the model’s weight among ranked candidates
@@ -63,7 +73,7 @@ export function MethodologyDetails({
           replay cannot establish a consistent personal pattern.
           Ranking combines behavioral fit, measurement quality and coverage.
           The gap compares ranking scores. Replay counts affect evidence strength and likelihood.
-        </p>
+        </p>}
         {["behavior_match_v4", "behavior_match_v5"].includes(response.methodologyVersion) || wholeHistory ? (
           <>
             <p>
@@ -115,7 +125,7 @@ export function MethodologyDetails({
             milliseconds must agree within one replay frame each. In those same games, the first
             camera saves must match in at least five positions and differ in at most one.
             A rare timing match can move a candidate into first place while the pattern score stays
-            the same. Live withholds a lead whenever this evidence appears.
+            the same.{aliases ? " A timing match alone leaves the comparison uncertain." : " Live withholds a lead whenever this evidence appears."}
           </p>
         </> : null}
         {routines ? <>
@@ -133,7 +143,7 @@ export function MethodologyDetails({
           <p>
             A unique match for an opening and two changes
             repeated in at least two reference games can move a top-five candidate into first place.
-            When that happens the scores remain visible and Live withholds a lead.
+            {aliases ? "The scores remain visible even when the order changes." : "When that happens the scores remain visible and Live withholds a lead."}
           </p>
         </> : null}
         {wholeHistory && response.scope.community?.targetGames != null ? (
