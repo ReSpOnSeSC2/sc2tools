@@ -129,6 +129,34 @@ function candidateRoute(findCandidates, liveGameBroker) {
 }
 
 describe("GET /opponents/:pulseId/identity-candidates", () => {
+  test("bounds concurrent replay comparisons across both routes and releases after settlement", async () => {
+    let release, started;
+    const entered = new Promise(resolve => { started = resolve; });
+    const blocked = new Promise(resolve => { release = resolve; });
+    const findCandidates = jest.fn(async () => {
+      started();
+      await blocked;
+      return { status: "ready" };
+    });
+    const app = candidateRoute(findCandidates);
+    const url = "/opponents/target/identity-candidates";
+    const first = request(app).get(url).then(res => res.status);
+    await entered;
+    try {
+      for (const other of [url, "/opponents/target/identity-layout?candidate=1"]) {
+        const res = await request(app).get(other).expect(503);
+        expect(res.headers["retry-after"]).toBe("5");
+        expect(res.headers["cache-control"]).toBe("private, no-store");
+        expect(res.body.error.code).toBe("identity_busy");
+      }
+      expect(findCandidates).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+    expect(await first).toBe(200);
+    await request(app).get(url).expect(200);
+  });
+
   test("passes only the authenticated owner and marks results private", async () => {
     const payload = { status: "ready", candidates: [], unknownLikelihood: 1, otherLikelihood: 0 };
     const findCandidates = jest.fn(async () => payload);

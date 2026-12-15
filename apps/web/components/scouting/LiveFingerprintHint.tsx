@@ -95,27 +95,36 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
       <LinkedCharacterName record={record} tentative={Boolean(cid)} />
     </div>;
   }
-  if (!error && data?.scope?.community?.status === "unavailable") {
+  const community = data?.scope?.community;
+  const missing = error?.status === 404;
+  const incomplete = community?.status === "unavailable" || data?.insufficiency?.code === "database_unavailable"
+    || ((data?.status === "ready" || data?.status === "no_candidates") && community?.status !== "searched");
+  if (error ? !missing : incomplete) {
     return <div className="mt-2 rounded-lg border border-warning/30 px-3 py-2">
-      <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} />
+      <OpponentDatabaseSearchNotice live retry={mutate} refreshing={busy} error={error}
+        reason={community?.reason} retryAfterMs={error ? error.retryAfterMs : community?.retryAfterMs} />
     </div>;
   }
   const first = data?.candidates?.[0];
   const timing = hasAssignmentTiming(data?.candidates);
-  const lead = !busy && !error && matchingRace && data?.status === "ready"
-    && !timing && data.assessment?.status === "lead" && first?.rank === 1
+  // Personal history alone cannot establish either a lead or an absent account.
+  const complete = !busy && !error && matchingRace && data?.status === "ready"
+    && community?.status === "searched" && community.compared > 0 && community.openingSeconds == null && !timing;
+  const assessment = data?.assessment;
+  const unlikely = complete && (community.targetGames ?? 0) >= 2 && assessment?.status === "insufficient"
+    && assessment.matchQuality === "unlikely";
+  const lead = complete && assessment?.status === "lead" && first?.rank === 1
+    && (assessment.matchQuality === undefined || assessment.matchQuality === "close")
     && knownRace(first.race) === race && typeof first.name === "string"
     && !isBarcodeName(first.name) ? first.name.trim() : "";
-  const missing = error?.status === 404;
-  const retryable = error && !missing;
-  if (compact && !lead && !retryable) return null;
+  if (compact && !lead && !unlikely) return null;
 
   let message = "Prior replays don’t show a clear match.";
   if (busy) message = "Comparing prior replays…";
-  else if (retryable) message = "Replay comparison unavailable.";
   else if (missing || !matchingRace || data?.status === "insufficient_data") message = `Too little prior ${race} replay data.`;
   else if (timing) message = "Opening assignment timing needs review.";
-  else if (data?.assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
+  else if (unlikely) message = "No close match. This player likely has no other recognizable account in the replay database.";
+  else if (assessment?.status === "ambiguous") message = "Several players have similar replay patterns.";
 
   return (
     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 rounded-lg border border-accent-cyan/30 bg-accent-cyan/5 px-3 text-caption">
@@ -131,11 +140,7 @@ function PriorReplayMatch({ path, cid, expectedToon, dossierId, race, compact }:
           </> : message}
         </span>
       </div>
-      {retryable && !busy ? (
-        <button type="button" className="min-h-11 font-semibold text-accent underline" onClick={() => void mutate()}>
-          Retry comparison
-        </button>
-      ) : !busy && !missing && dossierId ? (
+      {!busy && !missing && dossierId ? (
         <Link href={`/app/opponents/${encodeURIComponent(dossierId)}#dossier-identity`} prefetch={false}
           className="inline-flex min-h-11 items-center font-semibold text-accent underline">
           Review fingerprint

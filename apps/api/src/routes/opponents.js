@@ -33,6 +33,25 @@ function buildOpponentsRouter(deps) {
   const router = express.Router();
   router.use(deps.auth);
 
+  // Both routes materialize the same detailed replay samples. Keep only
+  // one comparison in memory at a time, even if a mobile client disconnects.
+  // Release on settlement of the work, not on the response's close event.
+  let comparing = false;
+  /** @param {import("express").Response} res */
+  function comparisonBusy(res) {
+    res.status(503).set({ "Cache-Control": "private, no-store", "Retry-After": "5" })
+      .json({ error: { code: "identity_busy", message: "The site-wide replay search is busy." } });
+  }
+  /** @param {()=>Promise<Record<string,any>|null>} search */
+  async function compare(search) {
+    comparing = true;
+    try {
+      return await search();
+    } finally {
+      comparing = false;
+    }
+  }
+
   const layoutLimit = rateLimit({
     windowMs: 60_000, limit: 5, standardHeaders: "draft-7", legacyHeaders: false,
     store: new BoundedRateLimitStore({ maxEntries: 4096 }),
@@ -59,8 +78,10 @@ function buildOpponentsRouter(deps) {
         res.status(400).json({ error: { code: "invalid_alias_request" } });
         return;
       }
-      const result = await deps.identityMatcher.findCandidates(req.auth.userId, String(req.params.pulseId),
-        { layoutFor, ...(aliases ? { aliases: true } : {}) });
+      if (comparing) return comparisonBusy(res);
+      const result = await compare(deps.identityMatcher.findCandidates.bind(deps.identityMatcher,
+        req.auth.userId, String(req.params.pulseId), { layoutFor, ...(aliases ? { aliases: true } : {}) }));
+      if (result?.scope?.community?.status === "unavailable") return comparisonBusy(res);
       if (result?.status !== "layout") {
         res.status(404).json({ error: { code: "layout_unavailable" } });
         return;
@@ -120,12 +141,13 @@ function buildOpponentsRouter(deps) {
           res.status(404).json({ error: { code: "not_found" } });
           return;
         }
-        const result = await deps.identityMatcher.findCandidates(
+        if (comparing) return comparisonBusy(res);
+        const result = await compare(deps.identityMatcher.findCandidates.bind(deps.identityMatcher,
           auth.userId,
           String(req.params.pulseId),
           { limit: parseLimit(req.query.limit), ...(live ? { live: current ?? null } : {}),
             ...(aliases ? { aliases: true } : {}) },
-        );
+        ));
         if (!result || (key && !deps.liveGameBroker?.isTrustedDeviceGame(auth.userId, key))) {
           res.status(404).json({ error: { code: "not_found" } });
           return;

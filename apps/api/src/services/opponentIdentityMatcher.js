@@ -12,6 +12,7 @@ const { previousName, otherNames, readable } = require("./opponentPreviousName")
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
 const { compareChanges } = require("./opponentGroupChanges");
 const { layoutRank } = require("./opponentLayoutRanking");
+const { assessMatchQuality } = require("./opponentMatchQuality");
 
 const { controlGroupComponent, actionComponent, validControlGroups, validActions, validCamera, hasIncompatibleLegacySteals } = require("./opponentBehavior");
 const { OPP_INTENT_LABEL_PROJECTION, opponentDetectorView } = require("./buildIntentShape");
@@ -125,7 +126,7 @@ class OpponentIdentityMatcherService {
     this.db = db;
     this.archivedLayout = opts.archivedLayout || null;
     this.community = db.communityReports
-      ? new CommunityFingerprints({ games: db.games, communityReports: db.communityReports }, isBarcodeLikeName)
+      ? new CommunityFingerprints({ games: db.games, communityReports: db.communityReports }, name => !readable(name))
       : null;
     this.now = typeof opts.now === "function" ? opts.now : () => new Date();
     this.logger = opts.logger || null;
@@ -234,18 +235,28 @@ class OpponentIdentityMatcherService {
       };
     }
 
-    const shared = await this._communitySearch(targetRace, cleanPulseId, targetGames);
+    const shared = await this._communitySearch(targetRace, cleanPulseId, targetGames, userId);
     const pooledTarget = poolGames(targetGames, shared?.pooled || []);
     const combined = pooledTarget.games;
     const targetEvidence = summarizeEvidence(combined);
     target.communityGames = pooledTarget.additional;
     const raceSearch = shared && "query" in shared ? shared : null;
     const community = shared ? { status: shared.status, profiles: shared.profiles,
+      ...("reason" in shared ? { reason: shared.reason, retryAfterMs: shared.retryAfterMs } : {}),
       compared: raceSearch?.ranks.size || 0, detailed: 0, games: shared.games,
       paceExcluded: raceSearch?.paceExcluded.size || 0,
       openingSeconds: raceSearch?.openingSeconds,
       targetGames: raceSearch?.query.games, fullTimelineGames: raceSearch?.query.timelines } : null;
     const source = shared?.status === "searched" ? "replay_history_and_community" : "your_replay_history";
+    // A cold or failed index cannot establish either a lead or an absent
+    // account. Never substitute a much smaller (and expensive) local scan.
+    if (shared && "reason" in shared) {
+      return {
+        ...base, status: "insufficient_data", target: { ...target, ...targetEvidence },
+        scope: { ...base.scope, community },
+        insufficiency: { code: "database_unavailable", message: "The site-wide replay search has not finished." },
+      };
+    }
     if (!targetEvidence.buildGames && !targetEvidence.controlGroupGames && !targetEvidence.actionGames) {
       if (raceGames.length > targetGames.length || (!shared && this.community
         && await this.community.hasLowActivity(raceVariants(targetRace), cleanPulseId).catch(() => false))) {
@@ -266,10 +277,16 @@ class OpponentIdentityMatcherService {
       };
     }
 
-    const candidateDocsResult = await this._candidateDocuments(
-      userId,
-      targetDoc,
-    );
+    if (this.community && !raceSearch) {
+      return { ...base, status: "insufficient_data", target: { ...target, ...targetEvidence },
+        insufficiency: { code: "comparison_unavailable",
+          message: "This character has too little eligible same-race gameplay for a site-wide comparison." } };
+    }
+
+    // The database already includes the caller's games on both sides.
+    // Resolve links to their own dossiers only after ranking the entire
+    // cohort. A personal recency cap must never select site-wide candidates.
+    const candidateDocsResult = await this._candidateDocuments(userId, targetDoc, raceSearch?.candidates);
     const links = new Map(await this._candidateLinks(
       [...candidateDocsResult.documents, ...(raceSearch ? [] : [targetDoc]), ...(shared?.candidates || [])],
     ));
@@ -286,10 +303,17 @@ class OpponentIdentityMatcherService {
       links,
       targetRace,
     );
-    const scan = await this._candidateGames(userId, targetRace, groups);
-    const comparableGroups = groups.filter((group) => group.games.length > 0);
+    const scan = raceSearch ? { games: 0, truncated: false } : await this._candidateGames(userId, targetRace, groups);
     const targetFacingRace = live ? canonicalRace(live.user?.race) : canonicalRace(targetGames[0]?.myRace);
     const merged = mergeProfiles(groups, shared?.candidates || [], combined, targetDoc, links, targetRace, shared?.faced);
+    if (raceSearch) {
+      for (const { group, database, owned } of merged) {
+        if (!owned) continue;
+        group.games = distinctGames(database.filter(game => game.owned === true));
+        scan.games += group.games.length;
+      }
+    }
+    const comparableGroups = groups.filter((group) => group.games.length > 0);
     /** @type {Array<Record<string, any>>} */
     const scored = [];
     /** @type {LooseRecord[]|undefined} */
@@ -394,11 +418,10 @@ class OpponentIdentityMatcherService {
     scored.sort(candidateSort);
     preferRoutine(scored);
     preferAssignmentTiming(scored);
-    const assessment = assessCandidates(scored, scope.truncated || shared?.status === "unavailable");
-    if (shared?.status === "unavailable" && assessment.status === "lead") {
-      assessment.status = "insufficient";
-      assessment.reason = "Only your history was compared. Retry the database search before relying on a lead.";
-    }
+    const separation = assessCandidates(scored, scope.truncated);
+    const assessment = !aliases && raceSearch && community?.detailed
+      ? assessMatchQuality(scored, separation, raceSearch.ranks, raceSearch.query.games)
+      : separation;
     // Assess the full field first. Hiding weak aliases cannot promote the
     // runner-up or make a contested match look more certain.
     const visible = aliases ? possibleAliases(scored, limit) : scored.slice(0, limit);
@@ -461,16 +484,18 @@ class OpponentIdentityMatcherService {
     };
   }
 
-  /** @param {RaceCode} race @param {string} pulseId @param {LooseRecord[]} games */
-  async _communitySearch(race, pulseId, games) {
+  /** @param {RaceCode} race @param {string} pulseId @param {LooseRecord[]} games @param {string} userId */
+  async _communitySearch(race, pulseId, games, userId) {
     if (!this.community) return null;
     try {
-      const result = await this.community.search(raceVariants(race), pulseId, games);
+      const result = await this.community.search(raceVariants(race), pulseId, games, userId);
       return result ? { status: "searched", ...result } : null;
-    } catch {
+    } catch (error) {
+      const building = error instanceof Error && error.message === "fingerprint_index_building";
       // No private query inputs, contributor IDs or names in operational logs.
-      this.logger?.warn?.({ race }, "opponent_fingerprint_community_unavailable");
-      return { status: "unavailable", profiles: 0, games: 0, candidates: [], pooled: [], faced: new Set() };
+      if (!building) this.logger?.warn?.({ race }, "opponent_fingerprint_community_unavailable");
+      return { status: "unavailable", reason: building ? "index_building" : "failed",
+        retryAfterMs: building ? 5000 : 30000, profiles: 0, games: 0, candidates: [], pooled: [], faced: new Set() };
     }
   }
 
@@ -505,9 +530,17 @@ class OpponentIdentityMatcherService {
   /**
    * @param {string} userId
    * @param {LooseRecord} targetDoc
+   * @param {LooseRecord[]} [finalists]
    * @returns {Promise<{documents: LooseRecord[], truncated: boolean}>}
    */
-  async _candidateDocuments(userId, targetDoc) {
+  async _candidateDocuments(userId, targetDoc, finalists) {
+    if (finalists) {
+      const ids = finalists.map(row => row.pulseId);
+      const documents = ids.length ? await this.db.opponents.find(
+        { userId, pulseId: { $in: ids } }, { projection: IDENTITY_DOCUMENT_PROJECTION },
+      ).toArray() : [];
+      return { documents, truncated: false };
+    }
     const rows = await this.db.opponents
       .find(
         {
@@ -1596,7 +1629,7 @@ function assessOrder(candidates, truncated) {
       || candidate.caveats.includes("partial_mechanics")) && candidate.confidence === "high") candidate.confidence = "medium";
   }
   if (!best || best.patternMatch < 0.75 || best.rankScore < 0.72) {
-    return { status: "insufficient", gap, reason: "No player shows a close enough match across replay habits. The opponent may be missing from the search." };
+    return { status: "insufficient", gap, reason: "The recent replay comparison is too weak to identify a single player." };
   }
   if (ambiguous) return { status: "ambiguous", gap, reason: contested
     ? "Another player matches at least one major habit nearly as well or better. Group use and replay actions need to point to the same player."
@@ -1608,8 +1641,8 @@ function assessOrder(candidates, truncated) {
   const supported = controls?.candidateSamples >= 3 && actions?.candidateSamples >= 3
     && controls.score >= 0.72 && actions.score >= 0.82 && !best.caveats.some((/** @type {string} */ key) =>
       ["partial_mechanics", "sparse_control_group_events", "sparse_action_events", "legacy_control_group_signature"].includes(key));
-  // A single rich target can justify a tentative scouting lead only against
-  // a repeated profile and clear alternatives. Confidence stays low.
+  // Low-confidence comparisons need a repeated profile and clear
+  // alternatives. Site-wide barcodes also require repeated target evidence.
   const threshold = (sparse ? 0.82 : 0.79) + (truncated ? 0.025 : 0) + (gap === null ? 0.05 : 0);
   if (!supported || best.rankScore < threshold || best.evidenceQuality < (sparse ? 0.22 : 0.28)
     || (sparse && (gap === null || candidates.length < 3))) {

@@ -13,6 +13,15 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- Barcode searches show the number of eligible same-race profiles across
+  SC2 Tools. If every match is weak, you can still review the five nearest
+  profiles. The Identity tab explains when another account is unlikely to
+  be recognizable in the replay database.
+- Reduced server memory use during replay comparisons. While the database
+  index is being prepared, barcode searches wait and retry automatically.
+  An interrupted search no longer produces a ranking from personal history
+  alone. These changes use existing replay data and need no agent update.
+
 - Open an unresolved named opponent and select **Possible aliases** to
   compare their gameplay with same-race profiles. The dossier separates
   names recorded on that character from close matches on other characters.

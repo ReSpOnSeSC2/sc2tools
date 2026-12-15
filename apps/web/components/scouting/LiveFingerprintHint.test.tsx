@@ -30,10 +30,17 @@ function live(id = pulseId) {
 function result() {
   return {
     status: "ready", eligibility: { eligible: true, isBarcode: true },
-    target: { pulseId, race: "Zerg", raceCode: "Z" }, assessment: { status: "lead" },
-    scope: { community: { status: "searched" } },
+    target: { pulseId, race: "Zerg", raceCode: "Z" }, assessment: { status: "lead", matchQuality: "close" },
+    scope: { community: { status: "searched", compared: 240 } },
     candidates: [{ rank: 1, race: "Zerg", name: "ExampleOpponent", patternMatch: 0.87,
       sample: { targetEvidenceGames: 1, candidateEvidenceGames: 6 } }],
+  };
+}
+
+function unlikelyResult() {
+  return {
+    ...result(), assessment: { status: "insufficient", matchQuality: "unlikely" },
+    scope: { community: { ...result().scope.community, targetGames: 2 } },
   };
 }
 
@@ -81,7 +88,7 @@ describe("private live barcode comparison", () => {
 
   it("labels the recent fit separately from the full history for a new encounter", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ ...result(),
-      scope: { community: { status: "searched", targetGames: 19, fullTimelineGames: 8 } } }));
+      scope: { community: { ...result().scope.community, targetGames: 19, fullTimelineGames: 8 } } }));
     render(card({ ...live(), streamerHistory: undefined }));
     expect(await screen.findByText(/87% recent pattern similarity · 1 barcode game · 6 candidate games/)).toBeTruthy();
     expect(screen.queryByText(/19 barcode games/)).toBeNull();
@@ -113,7 +120,7 @@ describe("private live barcode comparison", () => {
     expect(status?.textContent).not.toContain("%");
     view.rerender(card({ ...pulseLive(), gameKey: "second" }));
     expect(screen.queryByText("FormerName")).toBeNull();
-    expect(await screen.findByText("Replay comparison unavailable.")).toBeTruthy();
+    expect(await screen.findByText(/Possible identities stay hidden/)).toBeTruthy();
     expect(screen.queryByText("FormerName")).toBeNull();
   });
 
@@ -293,10 +300,98 @@ describe("private live barcode comparison", () => {
   it("allows manual retry without replacing the scouting brief", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({}, { status: 503 })).mockResolvedValueOnce(Response.json(result()));
     render(card(live(), true));
-    expect(await screen.findByText("Replay comparison unavailable.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+    expect(await screen.findByText(/Possible identities stay hidden/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("ExampleOpponent")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a weak match anonymous and reviewable in compact mode after a site-wide search", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(unlikelyResult()));
+    render(card({ ...live(), phase: "match_in_progress" }));
+    const message = await screen.findByText(/No close match. This player likely has no other recognizable account/);
+    expect(message.closest("[hidden]")).toBeNull();
+    expect(screen.queryByText("ExampleOpponent")).toBeNull();
+    expect(screen.getByRole("link", { name: "Review fingerprint" }).getAttribute("href"))
+      .toBe(`/app/opponents/${pulseId}#dossier-identity`);
+  });
+
+  it.each([
+    { assessment: { status: "lead", matchQuality: "inconclusive" } },
+    { assessment: { status: "lead", matchQuality: "unlikely" } },
+    { scope: { community: { ...result().scope.community, compared: 0 } } },
+    { scope: { community: { ...result().scope.community, openingSeconds: 30 } } },
+  ])("suppresses an unsupported lead even if the server marks it first %#", async patch => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result(), ...patch }));
+    render(card(live()));
+    expect(await screen.findByText(/don’t show a clear match/)).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
+  });
+
+  it.each([
+    { targetGames: 1 }, { targetGames: undefined }, { compared: 0 }, { openingSeconds: 30 },
+  ])("does not infer an absent account from sparse evidence %#", async patch => {
+    const data = unlikelyResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...data,
+      scope: { community: { ...data.scope.community, ...patch } } }));
+    render(card(live()));
+    expect(await screen.findByText(/don’t show a clear match/)).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
+  });
+
+  it("requires assignment timing review even with an unlikely assessment", async () => {
+    const data = unlikelyResult();
+    fetchMock.mockResolvedValueOnce(Response.json({ ...data,
+      candidates: [{ ...data.candidates[0], assignmentTimingPriority: true }] }));
+    render(card(live()));
+    expect(await screen.findByText("Opening assignment timing needs review.")).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
+  });
+
+  it("requires a complete database search before showing a personal lead", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result(), scope: { source: "your_replay_history" } }));
+    render(card(live()));
+    expect(await screen.findByText(/Possible identities stay hidden/)).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
+  });
+
+  it("respects the live index delay and a subsequent HTTP retry limit without leaking a partial result", async () => {
+    const cold = { ...unlikelyResult(), scope: { community: {
+      status: "unavailable", reason: "index_building", retryAfterMs: 8_000,
+    } } };
+    fetchMock.mockResolvedValueOnce(Response.json(cold))
+      .mockResolvedValueOnce(new Response("Too many searches", { status: 429, headers: { "Retry-After": "20" } }))
+      .mockResolvedValueOnce(Response.json(result()));
+    vi.useFakeTimers();
+    await act(async () => { render(card(live())); });
+    expect(screen.getByText(/preparing the site-wide replay search/)).toBeTruthy();
+    expect(screen.queryByText(/ExampleOpponent|No close match/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(7_999); });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByText(/Too many searches/)).toBeTruthy();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry.hasAttribute("disabled")).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(19_999); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(retry.hasAttribute("disabled")).toBe(false);
+    await act(async () => { fireEvent.click(retry); });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("ExampleOpponent")).toBeTruthy();
+  });
+
+  it("bounds automatic retries for a lost connection during a live game", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.useFakeTimers();
+    await act(async () => { render(card(live())); });
+    expect(screen.getByText(/connection to SC2 Tools was interrupted/)).toBeTruthy();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    for (const delay of [5_000, 15_000, 30_000, 90_000]) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay); });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("withholds a partial database lead even in compact mode and retries without a second clock tick", async () => {

@@ -93,9 +93,11 @@ describe("OpponentIdentityCandidates", () => {
 
     expect(harness.useApi).toHaveBeenCalledWith(null, {
       revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      refreshInterval: 0,
       keepPreviousData: false,
       shouldRetryOnError: false,
-    });
+    }, { timeoutMs: 30_000 });
     expect(container.firstChild).toBeNull();
   });
 
@@ -104,11 +106,23 @@ describe("OpponentIdentityCandidates", () => {
 
     expect(harness.useApi).toHaveBeenCalledWith(
       "/v1/opponents/barcode%2Ftarget/identity-candidates#7",
-      { revalidateOnFocus: false, keepPreviousData: false, shouldRetryOnError: false },
+      { revalidateOnFocus: false, revalidateOnReconnect: false, refreshInterval: 0, keepPreviousData: false, shouldRetryOnError: false },
+      { timeoutMs: 30_000 },
     );
   });
 
+  it("labels a legacy history-only comparison without making a site-wide likelihood claim", () => {
+    harness.useApi.mockReturnValue(apiResult(response({
+      assessment: { status: "lead", reason: "This local player stands out." },
+    })));
+    render(<OpponentIdentityCandidates pulseId="target" enabled />);
+    expect(screen.getByText("Compared against your own replay history only.")).toBeTruthy();
+    expect(screen.getByLabelText("Personal replay totals").textContent).toContain("History profiles24");
+    expect(screen.queryByText(/Model estimates|Estimated likelihood|Closest behavioral lead|Site-wide search/)).toBeNull();
+  });
+
   it("renders ranked leads with separate scores, unknown, and outside-top-five mass", () => {
+    harness.useApi.mockReturnValue(apiResult(response({ scope: communityScope })));
     render(<OpponentIdentityCandidates pulseId="target" enabled race="Terran" />);
 
     expect(screen.getByText("Possible identity matches")).toBeTruthy();
@@ -721,6 +735,7 @@ describe("OpponentIdentityCandidates", () => {
         targetValue: 180, candidateValue: 210, unit: "per_minute" },
     ];
     harness.useApi.mockReturnValue(apiResult(response({
+      scope: communityScope,
       target: { ...response().target, games: 1, signatureVersion: 3, paceGames: 0 },
       assessment: { status: "lead", gap: 0.12, reason: "Small sample." },
       candidates: [player],
@@ -781,7 +796,9 @@ describe("OpponentIdentityCandidates", () => {
     })));
     render(<OpponentIdentityCandidates pulseId="target" enabled />);
     expect(screen.queryByText(/Only one target replay is available/)).toBeNull();
-    expect(screen.getByText(/limit in your own replay history/)).toBeTruthy();
+    expect(screen.queryByText(/limit in your own replay history/)).toBeNull();
+    expect(screen.getByLabelText("Site-wide replay totals").textContent).toContain("Profiles screened3,500");
+    expect(screen.getByText(/Only the personal history sample was limited/)).toBeTruthy();
     fireEvent.click(screen.getByText("How identity matching works"));
     expect(screen.getByText(/screens all available same-race profiles/).textContent).toContain("A player can appear after a single game");
   });
@@ -809,15 +826,15 @@ describe("OpponentIdentityCandidates", () => {
     expect(screen.getByRole("link", { name: "Open Player 2 opponent dossier" }).getAttribute("href")).toBe("/app/opponents/candidate-2");
   });
 
-  it("offers retry when database search is unavailable while retaining history", () => {
+  it("offers retry when database search is unavailable and hides history-only candidates", () => {
     const mutate = vi.fn();
     const data = response({ scope: {
       ...response().scope, community: { ...communityScope.community, status: "unavailable" },
     } });
     harness.useApi.mockReturnValue(apiResult(data, { mutate }));
     render(<OpponentIdentityCandidates pulseId="target" enabled />);
-    expect(screen.getByRole("status").textContent).toContain("Only your replay history was searched");
-    expect(screen.getByTestId("identity-candidate-row")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("site-wide replay search is temporarily unavailable");
+    expect(screen.queryByTestId("identity-candidate-row")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry database search" }));
     expect(mutate).toHaveBeenCalledOnce();
   });

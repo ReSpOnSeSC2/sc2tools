@@ -11,7 +11,7 @@ import {
   ShieldQuestion,
 } from "lucide-react";
 
-import { Badge, Button, Card, EmptyStatePanel, Icon } from "@/components/ui";
+import { Badge, Button, Card, Icon } from "@/components/ui";
 import { useApi } from "@/lib/clientApi";
 import { useFilters } from "@/lib/filterContext";
 import { coerceRace, raceIconName, raceTint } from "@/lib/race";
@@ -19,8 +19,8 @@ import { CandidateEvidenceDetails, OpeningStyleSummary } from "./OpponentIdentit
 import { OpponentFingerprintComparison } from "./OpponentFingerprintComparison";
 import { AliasRevision, useFingerprintSubject } from "./FingerprintSubject";
 import { CharacterNames, OpponentAliasResults } from "./OpponentAliasResults";
-import { CandidatesSkeleton, LoadError } from "./OpponentIdentitySearchStates";
-import { apmGapLimit, hasAssignmentTiming, measurementLabel } from "./opponentFingerprintMetrics";
+import { CandidatesSkeleton, currentAssessment, databaseIncomplete, EmptyComparison, LoadError } from "./OpponentIdentitySearchStates";
+import { apmGapLimit, measurementLabel } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
@@ -49,24 +49,27 @@ export function OpponentIdentityCandidates({
   const { data: result, error, isLoading, isValidating, isPreviousData, mutate } =
     useApi<OpponentIdentityCandidatesResponse>(path, {
       revalidateOnFocus: false,
-      ...(aliases ? { revalidateOnReconnect: false, refreshInterval: 0 } : {}),
+      revalidateOnReconnect: false,
+      refreshInterval: 0,
       keepPreviousData: false,
       shouldRetryOnError: false,
-    });
+    }, { timeoutMs: 30_000 });
   const inaccessible = error && [401, 403, 404, 410].includes(error.status);
   const currentMode = aliases
     ? result?.mode === "aliases" && result.eligibility?.isBarcode === false && result.status !== "linked_identity"
       && (result.eligibility.eligible || result.status === "not_eligible") && !error && !isValidating && !isLoading
     : result?.mode !== "aliases" && (result?.eligibility?.isBarcode !== false || result.status === "not_eligible");
-  const data = !inaccessible && !isPreviousData && currentMode && result?.target?.pulseId === pulseId ? result : undefined;
+  const busy = Boolean(isLoading || isValidating);
+  const data = !inaccessible && !isPreviousData && currentMode && result?.target?.pulseId === pulseId
+    ? result : undefined;
 
   if (!enabled || (data?.status === "not_eligible" && !aliases)) return null;
-  if (data?.status === "linked_identity") {
+  if (data?.status === "linked_identity" && !error) {
     const record = linkedCharacterName(data);
     return (
       <Card aria-label="Character name" data-testid="opponent-identity-candidates">
         {isLoading || isValidating ? <p role="status" className="text-caption text-text-muted">Checking character history…</p>
-          : error || !record ? (
+          : !record ? (
             <LoadError message="Couldn’t confirm the character record." onRetry={() => void mutate()} />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -79,7 +82,8 @@ export function OpponentIdentityCandidates({
   }
 
   const displayRace = data ? data.target.race : race || null;
-  const refreshing = Boolean(data && isValidating);
+  const incomplete = data && databaseIncomplete(data);
+  const previous = Boolean(data?.status === "ready" && data.candidates.length && !incomplete);
 
   return (
     <AliasRevision.Provider value={aliases ? dbRev : null}>
@@ -92,38 +96,33 @@ export function OpponentIdentityCandidates({
         <IdentityPanelHeader
           race={displayRace}
           opponentName={aliases ? data?.target.name : null}
-          refreshing={refreshing}
-          onRefresh={data && !error && data.scope.community?.status !== "unavailable" ? () => void mutate() : undefined}
+          refreshing={Boolean(data && busy && !error && !incomplete)}
+          onRefresh={data && !error && !incomplete ? () => void mutate() : undefined}
         />
         <Card.Body className="space-y-4">
-          {aliases && data?.eligibility.eligible ? <CharacterNames names={data.target.otherNames} /> : null}
-          {error && data ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-caption text-warning">
-              Showing the previous comparison. The latest update failed.
-              <Button variant="secondary" size="sm" className="min-h-11" disabled={refreshing} onClick={() => void mutate()}>
-                Retry comparison
-              </Button>
-            </div>
+          {aliases && !incomplete && data?.eligibility.eligible ? <CharacterNames names={data.target.otherNames} /> : null}
+          {error || incomplete ? (
+            <OpponentDatabaseSearchNotice
+              key={`notice-${path}`}
+              autoRetry={!aliases}
+              retry={mutate}
+              refreshing={busy}
+              error={error}
+              previous={previous}
+              reason={data?.scope.community?.reason}
+              retryAfterMs={error ? error.retryAfterMs : data?.scope.community?.retryAfterMs}
+            />
           ) : null}
-          {!error && data?.scope.community?.status === "unavailable" ? (
-            <OpponentDatabaseSearchNotice autoRetry={!aliases} key={`notice-${path}`} refreshing={refreshing} retry={mutate} />
-          ) : null}
-          {aliases && data?.scope.community?.status === "unavailable" ? (
-            <p className="text-caption text-text-muted">Possible aliases require the full replay database. Retry when it’s available.</p>
-          ) : aliases && data?.status === "not_eligible" ? (
+          {incomplete || (error && !previous) ? null : aliases && data?.status === "not_eligible" ? (
             <p role="status" className="text-caption text-text-muted">Possible aliases are unavailable for this opponent.</p>
-          ) : (isLoading || (aliases && isValidating)) && !data ? (
+          ) : busy && data?.status !== "ready" ? (
             <CandidatesSkeleton />
-          ) : !data && (result || error) ? (
-            <LoadError message={error?.message || "The comparison did not match the current opponent."} onRetry={() => void mutate()} />
-          ) : data?.status === "insufficient_data" ? (
-            <UnavailableState response={data} kind="insufficient" />
-          ) : data?.status === "no_candidates" ? (
-            <UnavailableState response={data} kind="empty" />
+          ) : !data && result ? (
+            <LoadError message="The comparison did not match the current opponent." onRetry={() => void mutate()} />
           ) : data?.status === "ready" && data.candidates.length > 0 ? (
-            <ReadyCandidates key={aliases ? path : pulseId} response={data} />
-          ) : data?.status === "ready" ? (
-            <UnavailableState response={data} kind="empty" />
+            <ReadyCandidates key={aliases ? path : pulseId} response={data} stale={Boolean(error || busy)} />
+          ) : data ? (
+            <UnavailableState response={data} />
           ) : (
             <CandidatesSkeleton />
           )}
@@ -169,7 +168,7 @@ function IdentityPanelHeader({
           <p className="mt-1 text-caption leading-relaxed text-text-muted">
             {opponentName ? <>Comparing <strong className="text-text [overflow-wrap:anywhere]"><bdi>{opponentName}</bdi></strong>.{" "}</> : null}
             {aliases ? "Scores measure gameplay similarity. They cannot prove who played. This search never links accounts."
-              : "Results are private. The player may be absent from the search."}
+              : "We compare same-race replay habits. A score cannot confirm who played."}
           </p>
         </div>
       </div>
@@ -208,42 +207,12 @@ function IdentityPanelHeader({
   );
 }
 
-function UnavailableState({
-  response,
-  kind,
-}: {
-  response: OpponentIdentityCandidatesResponse;
-  kind: "insufficient" | "empty";
-}) {
-  const aliases = response.mode === "aliases";
-  const title = aliases
-    ? kind === "insufficient" ? "Too little evidence to compare aliases" : "No close alias matches"
-    : kind === "insufficient"
-      ? "More replay evidence is needed"
-      : "No credible same-race candidates yet";
-  const fallback =
-    kind === "insufficient"
-      ? "No build-order, control-group, or replay-action pattern can be compared yet."
-      : "No searched player has enough comparable evidence yet.";
-
+function UnavailableState({ response }: { response: OpponentIdentityCandidatesResponse }) {
   return (
     <div className="space-y-4">
+      <EmptyComparison response={response} />
       <TargetEvidenceSummary response={response} />
-      <EmptyStatePanel
-        size="sm"
-        icon={
-          kind === "insufficient" ? (
-            <ShieldQuestion className="h-5 w-5" aria-hidden />
-          ) : (
-            <Users className="h-5 w-5" aria-hidden />
-          )
-        }
-        title={title}
-        description={response.insufficiency?.message || fallback}
-      />
-      {response.insufficiency?.code === "no_close_alias" ? null : response.insufficiency?.code === "known_same_race_profiles_missing" ? (
-        <p className="text-caption text-text-muted">Sync more games against named players of the same race to build a comparison pool.</p>
-      ) : <ReprocessHint />}
+      {response.insufficiency?.code === "target_signature_missing" ? <ReprocessHint /> : null}
       <MethodologyDetails response={response} />
     </div>
   );
@@ -251,16 +220,28 @@ function UnavailableState({
 
 function ReadyCandidates({
   response,
+  stale,
 }: {
   response: OpponentIdentityCandidatesResponse;
+  stale: boolean;
 }) {
   const candidates = response.candidates.slice(0, 5);
-  const assessment = response.assessment?.status === "lead" && hasAssignmentTiming(response.candidates)
-    ? { status: "insufficient" as const, reason: "Opening assignment timing needs review.", gap: null }
-    : response.assessment;
-  const lead = assessment?.status === "lead";
+  const assessment = currentAssessment(response, stale);
+  const unlikely = assessment?.matchQuality === "unlikely";
+  const inconclusive = assessment?.matchQuality === "inconclusive";
+  const lead = assessment?.status === "lead" && !inconclusive;
+  const listTitle = unlikely ? "Low similarity · unlikely matches" : inconclusive ? "Inconclusive · closest profiles" : "";
   const aliases = response.mode === "aliases";
-  const wholeHistory = response.scope.community?.status === "searched" && response.scope.community.targetGames != null;
+  const siteWide = response.scope.community?.status === "searched";
+  const wholeHistory = siteWide && response.scope.community?.targetGames != null;
+  const fingerprint = (
+    <OpponentFingerprintComparison
+      key="fingerprint"
+      candidates={candidates}
+      wholeHistory={wholeHistory}
+      archiveTarget={response.archiveLayoutsAvailable ? response.target.pulseId : undefined}
+    />
+  );
   const comparison = (
     <div className="space-y-4">
       {assessment && !aliases ? (
@@ -268,15 +249,17 @@ function ReadyCandidates({
           className={`rounded-lg border-l-4 bg-bg-elevated p-3 text-caption leading-relaxed text-text-muted ${lead ? "border-accent-cyan" : "border-warning"}`}
           aria-label="Identity evidence assessment"
         >
-          <p className="font-display text-body font-bold text-text [overflow-wrap:anywhere]">
-            {assessment.status === "insufficient"
+          <h4 className="font-display text-body font-bold text-text [overflow-wrap:anywhere]">
+            {unlikely ? "No close match in the replay database"
+              : inconclusive ? "The evidence is limited or mixed"
+              : assessment.status === "insufficient"
               ? "Evidence is too limited to identify a player"
               : assessment.status === "ambiguous"
                 ? "Several players remain plausible"
                 : `${candidates[0].confidence === "low" ? "Provisional lead" : "Closest behavioral lead"} · ${candidates[0].name || "Unnamed opponent"}`}
-          </p>
+          </h4>
           <p className="mt-1">{assessment.reason}</p>
-          {typeof assessment.gap === "number" && Number.isFinite(assessment.gap) && candidates.length > 1 ? (
+          {!unlikely && typeof assessment.gap === "number" && Number.isFinite(assessment.gap) && candidates.length > 1 ? (
             <p className="mt-1 text-micro tabular-nums">
               The top two ranking scores are {(assessment.gap * 100).toFixed(1)} points apart on a 100-point scale.
             </p>
@@ -284,19 +267,16 @@ function ReadyCandidates({
         </section>
       ) : null}
 
-      <TargetEvidenceSummary response={response} />
-      <OpponentFingerprintComparison
-        candidates={candidates}
-        wholeHistory={wholeHistory}
-        archiveTarget={response.archiveLayoutsAvailable ? response.target.pulseId : undefined}
-      />
-      {!aliases ? <UnverifiedNotice /> : null}
-      <ol className="space-y-3" aria-label={aliases ? "Alias evidence by candidate" : "Ranked possible identity matches"}>
+      {!aliases ? <TargetEvidenceSummary response={response} /> : null}
+      {!listTitle ? fingerprint : null}
+      {listTitle ? <h4 className="text-caption font-semibold text-warning">{listTitle}</h4> : !aliases && siteWide ? <UnverifiedNotice /> : null}
+      <ol className="space-y-3" aria-label={listTitle || (aliases ? "Alias evidence by candidate" : "Ranked possible identity matches")}>
         {candidates.map((candidate, index) => (
           <li key={`${candidate.source}-${candidate.pulseId}`}>
             <CandidateCard
               candidate={candidate}
               featured={index === 0 && lead}
+              matchQuality={assessment?.matchQuality}
               wholeHistory={wholeHistory}
               databaseTargetGames={candidate.sample.databaseTargetGames ?? response.target.communityGames ?? 0}
               showReplayActions={(response.target.signatureVersion ?? 1) >= 2}
@@ -305,11 +285,16 @@ function ReadyCandidates({
         ))}
       </ol>
 
-      {!aliases ? <ModelEstimates response={response} /> : null}
+      {listTitle ? fingerprint : !aliases && siteWide ? <ModelEstimates response={response} /> : null}
       <MethodologyDetails response={response} />
     </div>
   );
-  return aliases ? <OpponentAliasResults response={response} assessment={assessment}>{comparison}</OpponentAliasResults> : comparison;
+  return aliases ? (
+    <div className="space-y-4">
+      <TargetEvidenceSummary response={response} />
+      <OpponentAliasResults response={response} assessment={assessment}>{comparison}</OpponentAliasResults>
+    </div>
+  ) : comparison;
 }
 
 function ReprocessHint() {
@@ -340,14 +325,35 @@ function TargetEvidenceSummary({
     ? finiteCount(pool.targetGames) : finiteCount(target.games) + finiteCount(target.communityGames);
   const needsUpdate = response.status === "ready" && ((target.signatureVersion ?? 1) < 3 || target.paceGames === 0);
   return (
-    <section
-      className="space-y-2"
-      aria-label="Identity comparison scope"
-    >
+    <section className="space-y-2" aria-label="Identity comparison scope">
       {pool ? (
-        <div className="flex items-start gap-2 text-caption leading-relaxed text-text-muted">
-          <Users className="mt-1 h-4 w-4 flex-none text-accent-cyan" aria-hidden />
-          <div className="min-w-0 space-y-1">
+        <h4 className="flex items-center gap-2 text-caption font-semibold text-text">
+          <Users className="h-4 w-4 flex-none text-accent-cyan" aria-hidden />
+          Site-wide search · All eligible same-race profiles
+        </h4>
+      ) : response.status !== "insufficient_data" ? (
+        <p className="text-caption text-text-muted">Compared against your own replay history only.</p>
+      ) : null}
+      <div className={`${styles.coverage} grid gap-2`}>
+        {pool ? (
+          <dl aria-label="Site-wide replay totals" className="grid min-w-0 grid-cols-3 gap-2 text-center">
+            <MiniStat label={aliases ? "Opponent games" : "Barcode games"} value={barcodeGames} />
+            <MiniStat label="Profiles screened" value={pool.profiles} />
+            <MiniStat label={fullSearch ? "Profiles compared" : "Detailed profiles"} value={pool.compared} />
+          </dl>
+        ) : (
+          <dl aria-label="Personal replay totals" className="grid min-w-0 grid-cols-3 gap-2 text-center">
+            <MiniStat label={aliases ? "Games vs opponent" : "Your barcode games"} value={target.games} />
+            <MiniStat label="History profiles" value={scope.searchedOpponents} />
+            <MiniStat label="History games" value={scope.searchedGames} />
+          </dl>
+        )}
+        <details className="min-w-0 text-caption text-text-muted">
+          <summary className="min-h-11 cursor-pointer rounded-lg py-2.5 font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            Evidence coverage{target.matchup ? ` · ${target.matchup} openings` : ""}
+            {needsUpdate ? " · Re-sync help" : ""}
+          </summary>
+          {pool ? <div className="mb-2 space-y-1 text-micro leading-relaxed">
             <p>
               <strong className="text-text">SC2 Tools replay database</strong>
               {" · "}{formatNumber(finiteCount(pool.games))} game {pool.games === 1 ? "sample" : "samples"} screened across{" "}
@@ -369,30 +375,17 @@ function TargetEvidenceSummary({
                 {gameCount(barcodeGames, `distinct ${subject}`)}
                 {pool.fullTimelineGames != null ? ` · ${formatNumber(finiteCount(pool.fullTimelineGames))} with full-game group timelines` : ""}.
               </p> : null}
-              {pool.openingSeconds != null ? <p>
-                Only {finiteCount(pool.openingSeconds)} seconds of play. The ranking also compares the order and timing of
-                opening actions and camera movements. {aliases ? "This sample is too short for a firm conclusion." : "This sample is too short for a live lead."}
-              </p> : null}
             </> : <p>
               {formatNumber(finiteCount(pool.compared))} compared in detail.
               {target.communityGames ? ` This comparison includes ${gameCount(target.communityGames, `additional ${subject}`)} from the database.` : ""}
             </p>}
-          </div>
-        </div>
-      ) : !scope.community && response.status !== "insufficient_data" ? (
-        <p className="text-caption text-text-muted">Compared against your own replay history.</p>
-      ) : null}
-      <div className={`${styles.coverage} grid gap-2`}>
-        <dl className="grid min-w-0 grid-cols-3 gap-2 text-center">
-          <MiniStat label={aliases ? "Games vs opponent" : "Your barcode games"} value={target.games} />
-          <MiniStat label="History profiles" value={scope.searchedOpponents} />
-          <MiniStat label="History games" value={scope.searchedGames} />
-        </dl>
-        <details className="text-caption text-text-muted">
-          <summary className="min-h-11 cursor-pointer rounded-lg py-2.5 font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-            Evidence coverage{target.matchup ? ` · ${target.matchup} openings` : ""}
-            {needsUpdate ? " · Re-sync help" : ""}
-          </summary>
+            <p>
+              <strong className="text-text">Your contributions to detailed comparisons</strong>
+              {" · "}{gameCount(target.games, subject)} · {formatNumber(finiteCount(scope.searchedOpponents))}{" "}
+              {scope.searchedOpponents === 1 ? "profile" : "profiles"} · {gameCount(scope.searchedGames)}.
+              {scope.truncated ? " Only the personal history sample was limited. The site-wide search still covered all eligible profiles." : ""}
+            </p>
+          </div> : null}
           <div className="space-y-1 border-l-2 border-border pl-3 text-micro leading-relaxed">
             <p>{evidenceModeLabel(target.evidenceMode)}. Dashboard date and map filters do not affect this search.</p>
             {fullSearch && pool ? (
@@ -422,13 +415,17 @@ function TargetEvidenceSummary({
           </div>
         </details>
       </div>
+      {pool?.openingSeconds != null ? <p className="text-micro leading-relaxed text-warning">
+        Only {finiteCount(pool.openingSeconds)} seconds of play. The ranking also compares the order and timing of
+        opening actions and camera movements. {aliases ? "This sample is too short for a firm conclusion." : "This sample is too short for a live lead."}
+      </p> : null}
       {barcodeGames === 1 ? (
         <p className="mt-3 text-micro leading-relaxed text-warning">
           Only one target replay is available. More games are needed to distinguish
           consistent habits from a single game&apos;s strategy.
         </p>
       ) : null}
-      {scope.truncated ? (
+      {!pool && scope.truncated ? (
         <p className="mt-3 border-t border-border pt-3 text-micro text-warning">
           The search reached its limit in your own replay history. Some older games or profiles may be missing there.
         </p>
@@ -440,7 +437,7 @@ function TargetEvidenceSummary({
 function MiniStat({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex min-w-0 flex-col justify-between rounded-lg border border-border bg-bg-surface px-2 py-2">
-      <dt className="text-micro leading-tight text-text-muted">
+      <dt className="text-micro leading-tight text-text-muted [overflow-wrap:anywhere]">
         {label}
       </dt>
       <dd className="mt-0.5 font-display text-caption font-bold tabular-nums text-text">
@@ -453,12 +450,14 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 function CandidateCard({
   candidate,
   featured,
+  matchQuality,
   wholeHistory,
   databaseTargetGames,
   showReplayActions,
 }: {
   candidate: IdentityCandidate;
   featured: boolean;
+  matchQuality?: NonNullable<OpponentIdentityCandidatesResponse["assessment"]>["matchQuality"];
   wholeHistory: boolean;
   databaseTargetGames: number;
   showReplayActions: boolean;
@@ -513,7 +512,9 @@ function CandidateCard({
               >
                 {candidate.name || "Unnamed opponent"}
               </h4>
-              <EvidenceBadge confidence={candidate.confidence} />
+              {matchQuality === "unlikely" || matchQuality === "inconclusive" ? (
+                <Badge variant="neutral" size="sm">{matchQuality === "unlikely" ? "Unlikely match" : "Inconclusive"}</Badge>
+              ) : <EvidenceBadge confidence={candidate.confidence} />}
               <Badge variant={databaseOnly ? "accent" : "neutral"} size="sm">
                 {databaseOnly ? "Replay database" : candidate.sample.databaseGames ? "History + database" : "Your history"}
               </Badge>

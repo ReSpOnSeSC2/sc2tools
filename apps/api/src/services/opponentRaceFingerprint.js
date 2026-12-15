@@ -243,7 +243,7 @@ function fingerprint(observations) {
 
 /** One vote per character that assigned this type. A missing Banshee
  * observation is not evidence for or against assigning one to group 7.
- * @param {Fingerprint[]} profiles @returns {Population} */
+ * @param {{layout:Layout}[]} profiles @returns {Population} */
 function population(profiles) {
   /** @type {Population} */
   const frequencies = new Map();

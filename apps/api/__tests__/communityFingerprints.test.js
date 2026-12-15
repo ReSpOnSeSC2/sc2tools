@@ -1069,6 +1069,10 @@ test("concurrent lookups share one cohort scan without sharing caller-specific a
 test("combines known opponents with the rest of the database without duplicating local games", async () => {
   await owned();
   await owned(CANDIDATE, 3);
+  const personalScan = jest.spyOn(matcher, "_candidateGames");
+  await db.opponents.insertMany(Array.from({ length: 510 }, (_, i) => ({
+    userId: OWNER, pulseId: "1-S2-1-" + (800000 + i), displayNameSample: "Newer" + i, lastSeen: new Date(),
+  })));
   await db.games.insertMany([...contributions(), game(TARGET, 11), uploader(TARGET, 12)]);
   const result = await search();
   expect(result.candidates).toHaveLength(1);
@@ -1078,7 +1082,9 @@ test("combines known opponents with the rest of the database without duplicating
   });
   expect(result.candidates[0]).not.toHaveProperty("communitySupport");
   expect(result.candidates[0].evidence.actions.dimensions.length).toBeGreaterThan(0);
-  expect(result.scope).toMatchObject({ searchedOpponents: 1, community: { status: "searched" } });
+  expect(result.scope).toMatchObject({ searchedOpponents: 1, searchedGames: 3, truncated: false, community: { status: "searched" } });
+  expect(personalScan).not.toHaveBeenCalled();
+  expect(JSON.stringify(result)).not.toContain('"owned"');
 });
 
 test.each([false, true])("a link to the barcode neither filters nor promotes a different toon, owned=%s", async known => {
@@ -1101,16 +1107,20 @@ test.each([false, true])("a link to the barcode neither filters nor promotes a d
   if (known) expect(result.candidates[0]).toMatchObject({ source: "history", pulseId: CANDIDATE });
 });
 
-test("a failed community scan falls back to local scoring without leaking lookup data and recovers after backoff", async () => {
+test("a failed community scan never ranks personal history alone and recovers after backoff", async () => {
   const logger = { warn: jest.fn() };
   matcher = new OpponentIdentityMatcherService(db, { logger });
   await owned();
   await owned(OTHER);
   await db.games.insertMany(contributions());
   const build = jest.spyOn(matcher.community, "build").mockRejectedValueOnce(new Error("private-query"));
+  const personalScan = jest.spyOn(matcher, "_candidateDocuments");
   const result = await search();
-  expect(result).toMatchObject({ status: "ready", scope: { source: "your_replay_history", community: { status: "unavailable" } } });
-  expect(result.candidates.map(c => c.pulseId)).toEqual([OTHER]);
+  expect(result).toMatchObject({ status: "insufficient_data", candidates: [],
+    insufficiency: { code: "database_unavailable" },
+    scope: { community: { status: "unavailable", reason: "failed", retryAfterMs: 30000 } } });
+  expect(result.assessment).toBeUndefined();
+  expect(personalScan).not.toHaveBeenCalled();
   expect(logger.warn).toHaveBeenCalledWith({ race: "P" }, "opponent_fingerprint_community_unavailable");
   expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("private-");
   expect((await search()).scope.community.status).toBe("unavailable");
@@ -1119,4 +1129,32 @@ test("a failed community scan falls back to local scoring without leaking lookup
   jest.spyOn(Date, "now").mockReturnValue(afterBackoff);
   expect((await search()).candidates.map(c => c.pulseId)).toContain(CANDIDATE);
   expect(build).toHaveBeenCalledTimes(2);
+});
+
+test("a cold index returns retry guidance without a partial ranking or a warning", async () => {
+  const logger = { warn: jest.fn() };
+  matcher = new OpponentIdentityMatcherService(db, { logger });
+  await owned();
+  await owned(OTHER);
+  const build = jest.spyOn(matcher.community, "readyEntries").mockRejectedValueOnce(new Error("fingerprint_index_building"));
+  const result = await search();
+  expect(result).toMatchObject({ status: "insufficient_data", candidates: [],
+    scope: { community: { status: "unavailable", reason: "index_building", retryAfterMs: 5000 } } });
+  expect(result.assessment).toBeUndefined();
+  expect(logger.warn).not.toHaveBeenCalled();
+  expect((await search()).scope.community.status).toBe("searched");
+  expect(build).toHaveBeenCalledTimes(2);
+});
+
+test("placeholder names and tagged barcodes cannot supply a named reference", async () => {
+  await owned();
+  const rows = ["Player123", "[Clan]IlIlIlIllI", "Unknown", "Anon"].map((name, i) => {
+    const row = game("2-S2-1-" + (4000 + i), i);
+    row.opponent.displayName = name;
+    return row;
+  });
+  await db.games.insertMany([...rows, game(CANDIDATE, 1)]);
+  const result = await search();
+  expect(result.scope.community).toMatchObject({ profiles: 1, compared: 1 });
+  expect(result.candidates.map(c => c.pulseId)).toEqual([CANDIDATE]);
 });

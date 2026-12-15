@@ -15,18 +15,21 @@ import {
 const BANNER_TEXT = "Reconnecting to SC2 Tools… your data is safe.";
 
 /** One SWR read whose outcome the test controls through `outcomes`. */
-function Probe({ id, outcomes }: { id: string; outcomes: Map<string, () => Promise<unknown>> }) {
-  const { data, error } = useSWR(id, () => outcomes.get(id)!());
+function Probe({ id, outcomes, authenticated }: {
+  id: string; outcomes: Map<string, () => Promise<unknown>>; authenticated: boolean;
+}) {
+  const key = authenticated ? ["authenticated-api", "user-a", id] : id;
+  const { data, error } = useSWR(key, () => outcomes.get(id)!());
   return <p>{`${id}:${data ? "ok" : error ? "failed" : "loading"}`}</p>;
 }
 
-function renderApp(ids: string[], outcomes: Map<string, () => Promise<unknown>>) {
+function renderApp(ids: string[], outcomes: Map<string, () => Promise<unknown>>, authenticated = false) {
   return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
       <ConnectionStatusProvider>
         <ConnectionBanner />
         {ids.map((id) => (
-          <Probe key={id} id={id} outcomes={outcomes} />
+          <Probe key={id} id={id} outcomes={outcomes} authenticated={authenticated} />
         ))}
       </ConnectionStatusProvider>
     </SWRConfig>,
@@ -98,6 +101,31 @@ describe("ConnectionBanner", () => {
       expect(screen.queryByTestId("connection-banner")).toBeNull();
       view.unmount();
     }
+  });
+
+  it("leaves identity retries to their own controls when the API recovers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    const comparisons = [
+      "/v1/opponents/named/identity-candidates?aliases=1#3",
+      "/v1/opponents/barcode/identity-candidates#2",
+      "/v1/opponents/live/identity-candidates?live=1#game",
+      "/v1/opponents/barcode/identity-layout?candidate=player",
+    ];
+    const other = "/v1/opponents/barcode?next=/identity-candidates";
+    const ids = [...comparisons, other];
+    const outcomes = new Map<string, () => Promise<unknown>>(ids.map((id) => [id, offline]));
+    outcomes.set(comparisons[0], () => Promise.reject({ status: 429, retryAfterMs: 60_000 }));
+    renderApp(ids, outcomes, true);
+    await screen.findByText(BANNER_TEXT);
+
+    const retryComparison = vi.fn(ok);
+    for (const id of comparisons) outcomes.set(id, retryComparison);
+    outcomes.set(other, ok);
+    await act(async () => { await vi.advanceTimersByTimeAsync(PING_INTERVAL_MS); });
+    expect(await screen.findByText(`${other}:ok`)).toBeTruthy();
+    expect(retryComparison).not.toHaveBeenCalled();
+    expect(screen.queryByText(BANNER_TEXT)).toBeNull();
   });
 
   it("pings the API while unreachable and recovers the failed sections when it answers", async () => {
