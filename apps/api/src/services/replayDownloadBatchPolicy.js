@@ -1,6 +1,7 @@
 "use strict";
 
 const { LIMITS } = require("../config/constants");
+const { FINGERPRINT_SEATS } = require("./fingerprintChanges");
 
 const MAX_GAMES = 100;
 const MAX_GAME_ID = 200;
@@ -94,7 +95,7 @@ function validMarkerField(field, value, type) {
 
 /** @returns {Record<string, any>} */
 function packProjection() {
-  /** @type {Record<string, any>} */ const projection = { _id: 0, gameId: 1, date: 1, map: 1, "opponent.displayName": 1 };
+  /** @type {Record<string, any>} */ const projection = { _id: 0, gameId: 1, date: 1, map: 1, "opponent.displayName": 1, ...FINGERPRINT_SEATS };
   for (const field of MARKER_FIELDS) {
     projection[`replayFile.${field}`] = 1;
     projection[`__packType_${field}`] = { $type: `$replayFile.${field}` };

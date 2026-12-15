@@ -1,6 +1,7 @@
 "use strict";
 const { gameWrite } = require("../util/userRevision");
 const { gameStatsWritesFor, sessionArgs } = require("./gameStatsWrites");
+const { FINGERPRINT_SEATS, markFingerprintChanges } = require("./fingerprintChanges");
 const { withUpdatedAt, rowWithUpdatedAt } = require("../util/corpusUpdatedAt");
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
@@ -9,7 +10,7 @@ const accountRules = require("../config/accountFilter.json");
 const controlRules = require("../config/gameControls.json");
 
 const HIDE_REASONS = Object.freeze(controlRules.reasons.map(reason => reason.value));
-const CONTROL_PROJECTION = Object.freeze({ _id: 0, gameId: 1, "opponent.pulseId": 1,
+const CONTROL_PROJECTION = Object.freeze({ _id: 0, gameId: 1, ...FINGERPRINT_SEATS,
   _deleted: 1, _deletionPending: 1, deletedAt: 1, _cleanupRequired: 1,
   "replayFile.storedAt": 1, "replayUpload.uploadId": 1, "playbackArtifact.artifactId": 1, "playbackUpload.artifactId": 1 });
 
@@ -144,6 +145,7 @@ class GameControlsService {
    * @param {string} userId @param {Record<string,any>|null} game */
   async notify(userId, game) {
     if (!game) return;
+    await markFingerprintChanges(this.db, game);
     try { await this.onChanged?.(userId, game); }
     catch (err) { this.gdpr.logger?.warn?.({ err }, "game_control_cache_refresh_failed"); }
   }

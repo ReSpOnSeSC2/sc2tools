@@ -48,6 +48,8 @@ const VERSION_KEY = "_schemaVersion";
  * @type {Readonly<Record<string, SchemaSpec>>}
  */
 const REGISTRY = Object.freeze({
+  [COLLECTIONS.FINGERPRINT_PROFILES]: { collection: COLLECTIONS.FINGERPRINT_PROFILES, currentVersion: 1, versionKey: VERSION_KEY },
+  [COLLECTIONS.FINGERPRINT_CHANGES]: { collection: COLLECTIONS.FINGERPRINT_CHANGES, currentVersion: 1, versionKey: VERSION_KEY },
   [COLLECTIONS.GHOST_EXAMPLES]: { collection: COLLECTIONS.GHOST_EXAMPLES, currentVersion: 1, versionKey: VERSION_KEY },
   [COLLECTIONS.JOB_RUNS]: { collection: COLLECTIONS.JOB_RUNS, currentVersion: 1, versionKey: VERSION_KEY },
   [COLLECTIONS.PULSE_BALANCE_CURRENT]: { collection: COLLECTIONS.PULSE_BALANCE_CURRENT, currentVersion: 1, versionKey: VERSION_KEY },

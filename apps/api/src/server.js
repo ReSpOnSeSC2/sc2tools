@@ -33,6 +33,7 @@ const {
 } = require("./jobs/leaguePercentilesRecomputeJob");
 const { buildMmrExpectationRecomputeJob } = require("./jobs/mmrExpectationRecomputeJob");
 const { buildClassifierQualityJob } = require("./jobs/classifierQualityJob");
+const { FingerprintCatalog } = require("./services/fingerprintCatalog");
 const {
   buildFingerprintPopulationCalibrationRecomputeJob,
 } = require("./jobs/fingerprintPopulationCalibrationRecomputeJob");
@@ -149,6 +150,7 @@ async function main() {
       guideStatsJob: ReturnType<typeof import('./jobs/guideStatsRecomputeJob').buildGuideStatsRecomputeJob>,
       guideVideosJob: ReturnType<typeof import('./jobs/guideVideosSyncJob').buildGuideVideosSyncJob>,
       groupLayoutBackfill: import('./services/groupLayoutBackfill').GroupLayoutBackfill|null,
+      opponentIdentityMatcher: import('./services/opponentIdentityMatcher').OpponentIdentityMatcherService,
       [k: string]: unknown,
     },
     adminClerkIds: Set<string>,
@@ -419,6 +421,10 @@ async function main() {
     });
   fingerprintPopulationCalibrationJob.start();
   services.groupLayoutBackfill?.start();
+  const community = services.opponentIdentityMatcher?.community;
+  const catalog = community && process.env.SC2TOOLS_FINGERPRINT_CATALOG_DISABLED !== "1"
+    ? new FingerprintCatalog(db, community, logger) : null;
+  catalog?.start();
 
   // Nightly effectiveness-weighted ladder meta rebuild (the signed-in
   // Ladder Pulse; the old public /meta page now redirects to /guides).
@@ -490,7 +496,7 @@ async function main() {
     const restAuthDrain = /** @type {any} */ (services).pairings.restAuthReuse?.stopAndDrain();
     runtimeCapacity.stop();
     stopJobMonitor();
-    await Promise.all([trendsExplorerBackfill.stop(), services.groupLayoutBackfill?.stop()]);
+    await Promise.all([trendsExplorerBackfill.stop(), services.groupLayoutBackfill?.stop(), catalog?.stop()]);
     await /** @type {any} */ (services).platformIntegrations.stop();
     await /** @type {import('./services/twitchAutomation').TwitchAutomationService|null} */ (services.twitchAutomation)?.stop();
     await /** @type {import('./services/twitchRewards').TwitchRewardsService|null} */ (services.twitchRewards)?.stop();

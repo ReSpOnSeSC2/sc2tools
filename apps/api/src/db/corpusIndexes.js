@@ -30,7 +30,7 @@ function startCorpusStampIndex(ctx, logger) {
 
 /** Both perspectives use a race prefix for indexing and a character lookup
  * for the final comparison. These partial indexes do not delay server boot.
- * @param {Pick<import('./connect').DbContext,'games'>} ctx
+ * @param {Pick<import('./connect').DbContext,'games'> & Partial<Pick<import('./connect').DbContext,'fingerprintChanges'>>} ctx
  * @param {import('pino').Logger|null} logger
  */
 async function startFingerprintIndexes(ctx, logger) {
@@ -45,6 +45,7 @@ async function startFingerprintIndexes(ctx, logger) {
       { name: "games_name_history_player", key: { myToonHandle: 1 },
         partialFilterExpression: { myDisplayName: { $exists: true } } },
     ], { timeoutMS: 0 });
+    await ctx.fingerprintChanges?.createIndex({ race: 1, changedAt: 1, _id: 1 });
     logger?.info({ index: name }, "background_index_ready");
   } catch {
     logger?.warn({ index: name, code: "fingerprint_indexes_failed" }, "background_index_failed");

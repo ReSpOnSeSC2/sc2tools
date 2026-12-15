@@ -531,6 +531,7 @@ class OpponentIdentityMatcherService {
       return result ? { status: "searched", ...result } : null;
     } catch (error) {
       const building = error instanceof Error && error.message === "fingerprint_index_building";
+      if (error instanceof Error && error.message === "fingerprint_profile_invalid") this.community.catalog?.invalidate(race);
       // No private query inputs, contributor IDs or names in operational logs.
       if (!building) this.logger?.warn?.({ race }, "opponent_fingerprint_community_unavailable");
       return { status: "unavailable", reason: building ? "index_building" : "failed",
@@ -1908,6 +1909,7 @@ function round6(value) {
 
 module.exports = {
   OpponentIdentityMatcherService,
+  raceVariants,
   identityEligibility,
   isBarcodeLikeName,
   scoreCandidate,

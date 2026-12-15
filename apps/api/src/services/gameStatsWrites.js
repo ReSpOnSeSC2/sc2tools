@@ -2,6 +2,7 @@
 
 const { maintainGameStats, immutableSelection, PROTOCOL_VERSION } = require("./gameStatsMaintenance");
 const { statsReadFloorFor } = require("./gameStatsReadFloor");
+const { FINGERPRINT_SEATS, markFingerprintChanges, markAllFingerprintRaces } = require("./fingerprintChanges");
 const { immutableNeutralMutation, immutableNeutralOwner, applyNeutralMutation, carryUnchangedGameStats, carryDefinitionGameStats, neutralAuthority,
   carryOpponentRepairGameStats } = require("./gameStatsCountNeutral");
 
@@ -167,12 +168,14 @@ class GameStatsWrites {
   async deleteMany(owner, filter, options = {}) {
     if (owner.compatibility) {
       await options.assert?.();
-      return this.write(owner, () => this.db.games.deleteMany(filter), options);
+      const result = await this.write(owner, () => this.db.games.deleteMany(filter), options);
+      if (result.deletedCount) await markAllFingerprintRaces(this.db);
+      return result;
     }
     let deletedCount = 0;
     for (;;) {
       await options.assert?.();
-      const rows = await this.db.games.find(filter, { projection: { _id: 1 } }).limit(DELETE_BATCH).toArray();
+      const rows = await this.db.games.find(filter, { projection: { _id: 1, ...FINGERPRINT_SEATS } }).limit(DELETE_BATCH).toArray();
       if (!rows.length) {
         // Even an empty wipe eagerly initializes/recovers its retained total.
         if (!deletedCount) return this.write(owner, async () => ({ acknowledged: true, deletedCount }), { ...options, selection: { ids: [] } });
@@ -183,6 +186,7 @@ class GameStatsWrites {
         { $and: [filter, { _id: { $in: ids } }] }, session ? { session } : {},
       ), { ...options, selection: { ids } });
       deletedCount += result.deletedCount;
+      if (result.deletedCount) await markFingerprintChanges(this.db, ...rows);
     }
   }
 

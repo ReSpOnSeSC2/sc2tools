@@ -1,6 +1,7 @@
 "use strict";
 const { gameWrite } = require("../util/userRevision");
 const { gameStatsWritesFor } = require("./gameStatsWrites");
+const { markAllFingerprintRaces } = require("./fingerprintChanges");
 const { deviceCredentialWritesFor } = require("./deviceCredentialWrites");
 const { takeRepairLivenessIssuer } = require("./gdprRepairLiveness");
 
@@ -394,7 +395,9 @@ class GdprService {
           // Already-missing-owner idempotent erasure is destructive only; it
           // creates no revision/owner and cannot ever qualify retained stats.
           await gdprFence.assert();
-          return coll.deleteMany({ userId });
+          const result = await coll.deleteMany({ userId });
+          if (result.deletedCount) await markAllFingerprintRaces(this.db);
+          return result;
         }
         return this.gameStatsWrites.deleteMany(gdprFence.owner, { userId }, { fenceId: gdprFence.id, assert: gdprFence.assert });
       }, () => true, true)) : await gameWrite(chartInputFence(this.userRevision, key), userId, () => coll.deleteMany({ userId }));

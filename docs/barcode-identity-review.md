@@ -127,15 +127,19 @@ An ambiguous name alone cannot identify an account.
   sides. Only readable profiles can supply a name. It compares
   group slots, early use, per-slot rhythm, bookmarks, camera updates,
   targeting and action sequences. Missing channels have their own sample
-  counts. Each process holds compressed profiles for 15 minutes. On the
-  next request it rechecks all eligible contributions from both replay
-  seats using compact change markers. It drops missing profiles and
-  rebuilds changed or new ones. A large import, eviction, process restart
-  or six-hour reuse limit triggers a fresh scan. The target is always read
-  in full before scoring. Finalists still undergo live eligibility checks.
-- One race builds at a time. A cold search returns progress after 750 ms
-  and a refresh gets up to three seconds before reporting progress. Each
-  poll joins the same work. When a request times out, the next race waits
+  counts. A background job stores compressed fingerprints for all three
+  races. It updates the affected characters when replays change.
+  The matcher checks the barcode’s entire history on both sides against
+  the saved fingerprint before reusing it, including older games outside
+  the recent sample. A new barcode game can affect the next search even
+  while the job is still processing its other participant.
+- Repeat searches can reuse gameplay scores only for the same race
+  snapshot, barcode, source measurements and set of direct opponents.
+  Recent reports, visibility, moderation, names, account links and the
+  viewer's own evidence are checked again for every comparison.
+- One race builds at a time. A search gives the catalog up to three
+  seconds before showing preparation progress. Each poll joins the same
+  work. When a request times out, the next race waits
   for the completed index to be picked up or for 65 seconds, whichever
   comes first. This prevents an immediate eviction under memory pressure.
   One HTTP comparison at a time can load detailed evidence. Concurrent
@@ -684,6 +688,44 @@ The latter can use approved identity links and cached SC2Pulse records on
 an independent database snapshot. Track lead precision, coverage, rank
 accuracy and leads with the player removed by sample depth. Keep a fresh
 player-disjoint holdout for any subsequent calibration.
+
+## Fingerprint storage and refresh
+
+The API starts one background job after it begins serving requests.
+The first pass builds each race from existing game analyses. A visitor
+can join a build in progress. Later starts load the saved race snapshots
+that fit the in-memory budget. Other races load on demand. Losing the
+cache leaves the replay library intact.
+
+- `fingerprint_profiles` holds one compressed record per character and
+  race plus a versioned list of the records for each race. It contains
+  gameplay summaries, monthly replay rating aggregates and change markers.
+  It excludes display names, owner IDs, raw files and identity verdicts.
+  Each race publishes in one step after its new records are written.
+  The loader verifies the list and the checksum of every record before
+  making the race available. An interrupted write leaves the preceding
+  list usable. The next sweep cleans up abandoned records.
+- `fingerprint_changes` combines repeat updates to each character and
+  race. Uploads, reanalysis, visibility changes, restores, removals and
+  archived assignment updates enqueue work. The worker waits for 20
+  quiet seconds, then processes up to 64 characters of one race per
+  turn, rotating among races. It waits ten seconds between successful
+  turns. A new change during an update keeps its place in the queue.
+  Large imports and long individual histories can take longer.
+- A writer lease prevents competing jobs during deployments. About every
+  12 minutes the worker checks the change markers for both replay seats
+  to catch missed writes. A race older than 15 minutes without verification
+  requires a fresh eligibility check. The in-memory limit is 64 MiB across
+  races, allowing one large race up to 96 MiB. A race must fit in full.
+- Monitor `fingerprint_catalog_ready` for counts and duration and
+  `fingerprint_catalog_deferred` or `fingerprint_restore_deferred` for
+  failures. Check Atlas storage before the initial population. Allow
+  room for new records alongside the previous generation. Set
+  `SC2TOOLS_FINGERPRINT_CATALOG_DISABLED=1` and restart the API to use
+  the on-demand search without background writes. After a change to
+  eligibility, stored fields or scoring inputs, bump the storage namespace
+  and codec version together. Retire obsolete namespaces only once all
+  processes using them have stopped.
 
 ## Release checks
 

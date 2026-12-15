@@ -1,5 +1,6 @@
 "use strict";
 const { sendSyncError } = require("./replaySync");
+const { FingerprintChanges } = require("../services/fingerprintChanges");
 const { lateCheckInGame } = require("../services/buildIntentGuards");
 const { captureSessionPublication } = require("../services/sessionPublication");
 
@@ -503,6 +504,7 @@ function buildGamesRouter(deps) {
   router.post("/games", async (req, res, next) => {
     /** @type {Awaited<ReturnType<import('../services/replaySyncPlanner').ReplaySyncPlanner["acquire"]>>|undefined} */
     let sync;
+    const fingerprintBatch = deps.games.db?.fingerprintChanges ? new FingerprintChanges(deps.games.db) : undefined;
     // A client can disconnect while asynchronous auth is resolving. The
     // pre-route close handler then releases its slot; never start heavy ingest
     // work after that release or concurrency would become unbounded again.
@@ -771,6 +773,7 @@ function buildGamesRouter(deps) {
           if (typeof deps.games.upsertWithRevision === "function") {
             const stored = await deps.games.upsertWithRevision(userId, game, statsOwner, {
               replaceAnalysis: true, ...(admission?.runKey ? { replaySyncRun: admission.runKey } : {}),
+              ...(fingerprintBatch ? { fingerprintBatch } : {}),
               ...(admission && deps.customBuilds?.tagSingleGame ? { needsTag: true } : {}),
             });
             invalidateIngestCaches(deps, userId);
@@ -975,6 +978,7 @@ function buildGamesRouter(deps) {
         admission?.committed(game.gameId);
         accepted.push(outcome); competitiveAccepted.push(outcome);
       }
+      await fingerprintBatch?.flush(req.log);
       // Always finish durable quarantine repairs after a stored marker,
       // including on a retry where the rows were already sticky-flagged.
       // Counter reversals are targeted and exactly-once; sticky MMR repair is
@@ -1243,6 +1247,8 @@ function buildGamesRouter(deps) {
       // The global admission gate is acquired before JSON parsing. Release it
       // only after every Mongo/R2 operation above has stopped; disconnecting a
       // client does not cancel this handler's async work.
+      // A later game may have interrupted this batch after earlier commits.
+      await fingerprintBatch?.flush(req.log);
       if (sync) await sync.release().catch(() => req.log?.warn("replay_sync_release_failed"));
       releaseReplayIngestAdmission(res);
     }

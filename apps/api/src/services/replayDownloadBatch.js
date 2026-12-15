@@ -3,6 +3,7 @@
 const { GetObjectCommand, HeadObjectCommand } = require("@aws-sdk/client-s3");
 const { LIVE_GAME_MATCH } = require("../util/gameVisibility");
 const { REPLAY_DOWNLOAD_COMMENT } = require("../middleware/replayDownloadBatchBoundary");
+const { markFingerprintChanges } = require("./fingerprintChanges");
 const { DOWNLOAD_SECONDS, MAX_BODY_BYTES, parseDownloadBatch, captureMarker, packProjection,
   failedRow, safeDownloadFields, boundedRow } = require("./replayDownloadBatchPolicy");
 
@@ -65,7 +66,8 @@ async function prepareOne(store, owner, gameId, signal, now, naming) {
   if (!matches) {
     // This pinned Mongo driver supports AbortSignal on cursor reads, not UpdateOptions.
     // The bounded CAS is non-cancellable and remains actually awaited before lease release.
-    await store.games.updateOne(identity, { $unset: { replayFile: "" } }, { maxTimeMS: DB_MAX_TIME_MS, comment: REPLAY_DOWNLOAD_COMMENT });
+    const result = await store.games.updateOne(identity, { $unset: { replayFile: "" } }, { maxTimeMS: DB_MAX_TIME_MS, comment: REPLAY_DOWNLOAD_COMMENT });
+    if (result.modifiedCount) await markFingerprintChanges(store, game);
     signal.throwIfAborted();
     return failedRow(gameId);
   }

@@ -50,6 +50,8 @@ const COLLECTIONS = Object.freeze({
   // bounded per-user batches (services/notes.js ``ensureMigrated``).
   NOTES: "notes",
   GAMES: "games",
+  FINGERPRINT_PROFILES: "fingerprint_profiles",
+  FINGERPRINT_CHANGES: "fingerprint_changes",
   // Per-game heavy fields (build logs, macroBreakdown, apmCurve,
   // spatial). Split out of ``games`` in v0.4.3 so list-page queries
   // can scan slim metadata without dragging ~40 kB of detail data
