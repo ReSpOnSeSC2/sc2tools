@@ -63,6 +63,8 @@ export function useEngagementReporter(
       });
     }
     for (const e of events) {
+      // A channel-wide net change has no viewer to credit.
+      if (e.platform === "youtube" && e.id.startsWith("subscriber-count:")) continue;
       const eventIdentity = chatEventIdentity(e);
       const key = `e:${eventIdentity}`;
       if (seen.has(key)) continue;

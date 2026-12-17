@@ -1341,6 +1341,167 @@ describe("official OAuth and delivery contracts", () => {
     });
   });
 
+  test("all live OBS readers share one linked channel sample and one +3 alert, with no offline catch-up", async () => {
+    const fake = fakeVaultDb();
+    let now = NOW;
+    let total = 350;
+    const emit = jest.fn();
+    const list = jest.fn(async () => []);
+    const count = jest.fn(async () => total);
+    const service = new PlatformIntegrationsService(fake.db, {
+      config: { enabled: true, encryptionKey: KEY, youtube: {} },
+      now: () => now,
+      io: { to: () => ({ emit }) },
+      overlayTokens: { list: async () => [{ token: "live-and-between" }] },
+      oauth: { ...oauth, listYoutubeRecentSubscribers: list, getYoutubeSubscriberCount: count },
+    });
+    for (const userId of ["caster", "idle"]) {
+      await service.vault.saveConnection(userId, "youtube", {
+        accessToken: "test", platformUserId: userId + "-channel",
+        metadata: { youtubeInitialized: true },
+      });
+    }
+    const tick = async () => {
+      for (let i = 0; i < 6; i++) service.noteYoutubeChatActive("caster");
+      await Promise.all([service.pollYoutubeOnce(true), service.pollYoutubeOnce(true)]);
+      await service.pollYoutubeOnce(true);
+      now += 30_000;
+    };
+    await tick();
+    expect(count).toHaveBeenCalledWith("test", "caster-channel", expect.any(Function));
+    total = 353;
+    await tick();
+    expect(emit).not.toHaveBeenCalled();
+    await tick();
+    await tick();
+    expect(count).toHaveBeenCalledTimes(4);
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(emit).toHaveBeenCalledTimes(1);
+    const alert = {
+      platform: "youtube", kind: "follow", official: true,
+      id: expect.stringMatching(/^subscriber-count:/), user: "+3 subscribers",
+      receivedAtMs: NOW + 60_000,
+    };
+    expect(emit).toHaveBeenCalledWith("overlay:platformEvent", expect.objectContaining(alert));
+    expect(await service.recentEvents("caster")).toMatchObject([{ ...alert, replayed: true }]);
+    now += 5 * 60_000;
+    total = 361;
+    await expect(service.pollYoutubeOnce(true)).resolves.toEqual({ checked: 0 });
+    await service.pollYoutubeOnce();
+    expect(count).toHaveBeenCalledTimes(4);
+    expect(list).toHaveBeenCalledTimes(6);
+    await tick();
+    await tick();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  test("an unavailable count does not disrupt public subscriptions, and reauthorization fences live polls", async () => {
+    const fake = fakeVaultDb();
+    let now = NOW;
+    let items = [];
+    const count = jest.fn().mockResolvedValueOnce(350).mockResolvedValueOnce(351)
+      .mockRejectedValueOnce(new Error("statistics unavailable"));
+    const service = new PlatformIntegrationsService(fake.db, {
+      config: { enabled: true, encryptionKey: KEY, youtube: {} },
+      now: () => now, overlayTokens: { list: async () => [] },
+      oauth: { ...oauth, listYoutubeRecentSubscribers: async () => items, getYoutubeSubscriberCount: count },
+    });
+    const install = (id) => service.vault.saveConnection("caster", "youtube", {
+      accessToken: "test", platformUserId: id, metadata: { youtubeInitialized: true },
+    });
+    await install("old-channel");
+    const tick = async () => {
+      service.noteYoutubeChatActive("caster");
+      await service.pollYoutubeOnce(true);
+      now += 30_000;
+    };
+    await tick();
+    await tick();
+    const snippet = { publishedAt: new Date(NOW).toISOString() };
+    items = [
+      { id: "A", subscriberSnippet: { title: "Named" }, snippet },
+      { id: "A", subscriberSnippet: { title: "Named" }, snippet },
+      { id: "B", subscriberSnippet: { title: "Wrong channel" },
+        snippet: { ...snippet, resourceId: { channelId: "other" } } },
+      { id: "C", snippet: { ...snippet, title: "Streamer" } },
+    ];
+    await tick();
+    expect(fake.eventRows.map(r => r.event.user)).toEqual(["Named"]);
+    expect(await service.vault.getConnection("caster", "youtube")).toMatchObject({ ready: true });
+    count.mockResolvedValueOnce(351).mockResolvedValueOnce(354)
+      .mockImplementationOnce(async () => { await install("new-channel"); return 354; });
+    await tick();
+    await tick();
+    await tick();
+    expect(fake.eventRows).toHaveLength(1);
+    const replaced = await service.vault.getConnection("caster", "youtube");
+    expect(replaced.platformUserId).toBe("new-channel");
+    expect(replaced.metadata.youtubeCountSample).toBeUndefined();
+  });
+
+  test("renews an early 401 once and backs off rounded totals without slowing named subscribers", async () => {
+    const fake = fakeVaultDb();
+    let now = NOW;
+    const list = jest.fn().mockRejectedValueOnce(Object.assign(new Error("expired"), { status: 401 }))
+      .mockResolvedValueOnce([]).mockResolvedValue([{
+        id: "name", subscriberSnippet: { title: "Viewer" }, snippet: { publishedAt: new Date(NOW).toISOString() },
+      }]);
+    const refresh = jest.fn(async () => ({ accessToken: "renewed", scopes: oauth.YOUTUBE_SCOPES }));
+    const count = jest.fn(async () => null);
+    const service = new PlatformIntegrationsService(fake.db, {
+      config: { enabled: true, encryptionKey: KEY, youtube: {} },
+      now: () => now, overlayTokens: { list: async () => [] },
+      oauth: { ...oauth, listYoutubeRecentSubscribers: list, getYoutubeSubscriberCount: count,
+        refreshYoutubeToken: refresh },
+    });
+    await service.vault.saveConnection("caster", "youtube", {
+      accessToken: "old", refreshToken: "refresh", platformUserId: "linked",
+      metadata: { youtubeInitialized: true },
+    });
+    service.noteYoutubeChatActive("caster");
+    await service.pollYoutubeOnce(true);
+    now += 30_000;
+    await service.pollYoutubeOnce(true);
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(count).toHaveBeenCalledWith("renewed", "linked", expect.any(Function));
+    expect(fake.eventRows.map(row => row.event.user)).toEqual(["Viewer"]);
+  });
+
+  test("live chat starts faster polling from the scheduler and stops when discovery stops", async () => {
+    jest.useFakeTimers({ now: NOW });
+    const fake = fakeVaultDb();
+    const list = jest.fn(async () => []);
+    const count = jest.fn(async () => 350);
+    const service = new PlatformIntegrationsService(fake.db, {
+      config: { enabled: true, encryptionKey: KEY, youtube: {} },
+      overlayTokens: { list: async () => [] },
+      oauth: { ...oauth, listYoutubeRecentSubscribers: list, getYoutubeSubscriberCount: count },
+    });
+    try {
+      await service.vault.saveConnection("caster", "youtube", {
+        platformUserId: "linked", accessToken: "test",
+      });
+      service.start();
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(count).not.toHaveBeenCalled();
+      service.noteYoutubeChatActive("caster");
+      await jest.advanceTimersByTimeAsync(35_000);
+      expect(count).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(180_000);
+      expect(count).toHaveBeenCalledTimes(3);
+      expect(list).toHaveBeenCalledTimes(4);
+      await service.stop();
+      await jest.advanceTimersByTimeAsync(300_000);
+      expect(list).toHaveBeenCalledTimes(4);
+    } finally {
+      await service.stop();
+      jest.useRealTimers();
+    }
+  });
+
   test("game VOD resolution keeps valid YouTube tokens inside a sanitized boundary", async () => {
     const fake = fakeVaultDb();
     const listYoutubeGameVods = jest.fn(async () => ({

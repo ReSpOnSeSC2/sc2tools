@@ -15,7 +15,7 @@ import {
   type ChatSoundConfig,
   type EventSounder,
 } from "./sound";
-import { chatEventIdentity, type ChatEvent } from "./events";
+import { chatEventIdentity, eventDisplayTime, type ChatEvent } from "./events";
 
 const SEEN_IDS_CAP = 500;
 
@@ -54,7 +54,7 @@ export function useEventSounds(
       if (
         !config.eventSoundsEnabled ||
         e.replayed === true ||
-        e.atMs < mountedAtRef.current - 2000
+        eventDisplayTime(e) < mountedAtRef.current - 2000
       ) {
         continue;
       }

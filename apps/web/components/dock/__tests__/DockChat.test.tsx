@@ -138,6 +138,29 @@ describe("DockChat", () => {
     expect(within(eventRow).queryByRole("button")).toBeNull();
   });
 
+  it("shows a delayed YouTube count update after recent chat and keeps other follows distinct", () => {
+    const messages: ChatMessage[] = [{
+      platform: "twitch", id: "recent", user: "Viewer", text: "hello", badges: [], atMs: 50_000,
+    }];
+    const events: ChatEvent[] = [
+      { platform: "tiktok", id: "tt", kind: "follow", user: "Fan", detail: "followed", atMs: 40_000 },
+      {
+        platform: "youtube", id: "subscriber-count:353", kind: "follow", user: "+3 subscribers",
+        detail: "Thanks for subscribing on YouTube!", atMs: 1_000, receivedAtMs: 60_000, official: true,
+      },
+    ];
+    render(
+      <DockChat
+        loaded platforms={PLATFORMS} messages={messages} events={events}
+        statuses={{}} blockedUsers={[]} busy={false} onHighlight={vi.fn()} onBlock={vi.fn()}
+      />,
+    );
+    const list = screen.getByTestId("dock-chat-list");
+    expect(screen.getByText("Follow")).toBeTruthy();
+    expect(list.lastElementChild).toBe(screen.getByLabelText(/YouTube Subscriber update, \+3 subscribers/));
+    expect(screen.getByText("Subscriber update")).toBeTruthy();
+  });
+
   it("removes blocked-user events with normalized Dock identities", () => {
     const events: ChatEvent[] = [
       {

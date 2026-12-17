@@ -10,12 +10,15 @@ const { PlatformEventsService } = require("./platformEvents");
 const oauthDefault = require("./platformOauthClients");
 const { TWITCH_PURPOSE_SCOPE, TWITCH_PURPOSE_CONSENT } = require("./twitchPurposes");
 const webhooksDefault = require("./platformWebhooks");
+const { reconcileSubscriberGain } = require("./youtubeSubscriberGains");
 
 /** @typedef {'twitch'|'kick'|'youtube'} Platform */
 /** @type {readonly Platform[]} */
 const PLATFORMS = Object.freeze(["twitch", "kick", "youtube"]);
 const TWITCH_TOKEN_VALIDATION_INTERVAL_MS = 60 * 60 * 1000;
 const YOUTUBE_GAME_VODS_RESOLVE_TIMEOUT_MS = 20_000;
+const YOUTUBE_LIVE_POLL_MS = 30_000;
+const YOUTUBE_CHAT_IDLE_MS = 90_000;
 const STREAMING_OPERATION_MS = 120_000;
 
 class PlatformIntegrationError extends Error {
@@ -88,6 +91,8 @@ class PlatformIntegrationsService {
     });
     /** @type {ReturnType<typeof setInterval>|null} */
     this.youtubeTimer = null;
+    /** @type {Map<string, {lastChatMs:number, nextPollMs:number}>} */
+    this.youtubeLiveChats = new Map();
     /** @type {Promise<{checked:number}>|null} */
     this.youtubePoll = null;
     /** @type {AbortController|null} */
@@ -912,13 +917,33 @@ class PlatformIntegrationsService {
       events: this.events, publicKey: this.kickPublicKey, nowMs: this.now(), broadcasterId: kickBroadcasterId });
   }
 
+  /** Activity only schedules a read of the saved account. Never accept
+   * channel identity or subscriber data from a Browser Source.
+   * @param {string} userId */
+  noteYoutubeChatActive(userId) {
+    if (!userId || !this.isConfigured("youtube")) return;
+    const active = this.youtubeLiveChats.get(userId);
+    if (active) active.lastChatMs = this.now();
+    else if (this.youtubeLiveChats.size < 500) {
+      this.youtubeLiveChats.set(userId, { lastChatMs: this.now(), nextPollMs: 0 });
+    }
+  }
+
   start() {
     if (this.isConfigured("youtube") && !this.youtubeTimer) {
       const interval = Math.max(60_000, Number(this.config.youtubePollIntervalMs) || 300_000);
-      const tick = () => void this.pollYoutubeOnce().catch((err) => {
-        this._log("warn", { err: safeMessage(err) }, "YouTube subscriber poll failed");
-      });
-      this.youtubeTimer = setInterval(tick, interval);
+      let nextBackgroundMs = 0;
+      const tick = () => {
+        if (this.youtubePoll) return;
+        const liveOnly = this.now() < nextBackgroundMs;
+        if (liveOnly && !this.youtubeLiveChats.size) return;
+        if (!liveOnly) nextBackgroundMs = this.now() + interval;
+        void this.pollYoutubeOnce(liveOnly).catch((err) => {
+          this._log("warn", { err: safeMessage(err) }, "YouTube subscriber poll failed");
+        });
+      };
+      // Notice chat startup promptly without polling idle accounts faster.
+      this.youtubeTimer = setInterval(tick, 5_000);
       this.youtubeTimer.unref?.();
       tick();
     }
@@ -944,6 +969,7 @@ class PlatformIntegrationsService {
   async stop() {
     if (this.youtubeTimer) clearInterval(this.youtubeTimer);
     this.youtubeTimer = null;
+    this.youtubeLiveChats.clear();
     if (this.healthTimer) clearInterval(this.healthTimer);
     this.healthTimer = null;
     this.youtubePollAbort?.abort();
@@ -952,7 +978,7 @@ class PlatformIntegrationsService {
     if (this.healthPoll) await this.healthPoll.catch(() => {});
   }
 
-  async pollYoutubeOnce() {
+  async pollYoutubeOnce(liveOnly = false) {
     if (!this.isConfigured("youtube")) return { checked: 0 };
     if (this.youtubePoll) return this.youtubePoll;
     const controller = new AbortController();
@@ -965,7 +991,7 @@ class PlatformIntegrationsService {
         controller.signal,
       ]),
     });
-    this.youtubePoll = this._pollYoutubeAll(pollFetch, controller.signal);
+    this.youtubePoll = this._pollYoutubeAll(pollFetch, controller.signal, liveOnly);
     try {
       return await this.youtubePoll;
     } finally {
@@ -974,66 +1000,92 @@ class PlatformIntegrationsService {
     }
   }
 
-  /** @param {typeof fetch} [fetchImpl] @param {AbortSignal|null} [signal] */
-  async _pollYoutubeAll(fetchImpl = this.fetchImpl, signal = null) {
+  /** @param {typeof fetch} [fetchImpl] @param {AbortSignal|null} [signal] @param {boolean} [liveOnly] */
+  async _pollYoutubeAll(fetchImpl = this.fetchImpl, signal = null, liveOnly = false) {
     const vault = this._vault();
-    const rows = await vault.listConnections("youtube");
+    const now = this.now();
+    for (const [userId, chat] of this.youtubeLiveChats) {
+      if (now - chat.lastChatMs > YOUTUBE_CHAT_IDLE_MS) this.youtubeLiveChats.delete(userId);
+    }
+    const rows = liveOnly
+      ? Array.from(this.youtubeLiveChats.keys(), userId => ({ userId, connectionRevision: "" }))
+      : await vault.listConnections("youtube");
     let checked = 0;
     for (const row of rows) {
       if (signal?.aborted) break;
+      const active = this.youtubeLiveChats.get(row.userId);
+      if (active && now < active.nextPollMs) continue;
+      if (active) active.nextPollMs = now + YOUTUBE_LIVE_POLL_MS;
       checked += 1;
+      let revision = row.connectionRevision;
       try {
         await this._withConnectionLock(row.userId, "youtube", async () => {
           const current = await vault.getConnection(row.userId, "youtube");
-          if (!current || current.connectionRevision !== row.connectionRevision) return;
-          await this._pollYoutubeConnection({ ...current, userId: row.userId }, fetchImpl);
-        });
+          if (!current || (revision && current.connectionRevision !== revision)) return;
+          revision = current.connectionRevision;
+          await this._pollYoutubeConnection({ ...current, userId: row.userId }, fetchImpl, !!active);
+        }, vault.supportsStreamingLeases());
       } catch (err) {
         if (signal?.aborted) break;
-        await vault.updateMetadata(row.userId, "youtube", {
+        // A simultaneous stream-control operation or another polling replica
+        // owns this account temporarily. Its notification grant is still good.
+        if (err instanceof PlatformIntegrationError && err.code === "streaming_account_busy") continue;
+        if (active && providerStatusIs(err, 403, 429)) {
+          active.nextPollMs = this.now() + Math.max(60_000, Number(this.config.youtubePollIntervalMs) || 300_000);
+        }
+        if (revision) await vault.updateMetadata(row.userId, "youtube", {
           lastError: safeMessage(err),
-        }, row.connectionRevision);
+        }, revision);
         this._log("warn", { platform: "youtube", err: safeMessage(err) }, "YouTube connection poll failed");
       }
     }
     return { checked };
   }
 
-  /** @param {Record<string, any>} row @param {typeof fetch} [fetchImpl] */
-  async _pollYoutubeConnection(row, fetchImpl = this.fetchImpl) {
+  /** Retry an unexpectedly expired grant once, before any event is published.
+   * @param {Record<string, any>} row @param {typeof fetch} fetchImpl */
+  async _readYoutubeSubscribers(row, fetchImpl) {
+    let accessToken = row.accessToken;
+    const expiring = row.expiresAt instanceof Date && row.expiresAt.getTime() <= this.now() + 60_000;
+    if (expiring) {
+      const refreshed = await this._refreshYoutubeConnection(row.userId, row, fetchImpl);
+      if (!refreshed) return;
+      accessToken = refreshed.accessToken;
+    }
+    let subscribers;
+    try {
+      subscribers = await this.oauth.listYoutubeRecentSubscribers(accessToken, fetchImpl);
+    } catch (err) {
+      if (expiring || !providerStatusIs(err, 401) || !row.refreshToken) throw err;
+      const refreshed = await this._refreshYoutubeConnection(row.userId, row, fetchImpl);
+      if (!refreshed) return;
+      accessToken = refreshed.accessToken;
+      subscribers = await this.oauth.listYoutubeRecentSubscribers(accessToken, fetchImpl);
+    }
+    return { accessToken, subscribers };
+  }
+
+  /** @param {Record<string, any>} row @param {typeof fetch} [fetchImpl] @param {boolean} [live] */
+  async _pollYoutubeConnection(row, fetchImpl = this.fetchImpl, live = false) {
     if (!row?.userId || !row?.accessToken || !row?.connectionRevision) return;
     const vault = this._vault();
     const revision = row.connectionRevision;
-    let accessToken = row.accessToken;
-    if (row.expiresAt instanceof Date && row.expiresAt.getTime() <= this.now() + 60_000) {
-      if (!row.refreshToken) throw new Error("YouTube authorization expired; reconnect YouTube");
-      const refreshed = await this.oauth.refreshYoutubeToken(
-        this.config.youtube,
-        row.refreshToken,
-        fetchImpl,
-      );
-      const updated = await vault.updateTokens(
-        row.userId,
-        "youtube",
-        refreshed,
-        revision,
-      );
-      if (!updated) return;
-      accessToken = refreshed.accessToken;
-    }
-    const items = await this.oauth.listYoutubeRecentSubscribers(accessToken, fetchImpl);
-    if (!await vault.isConnectionCurrent(row.userId, "youtube", revision)) return;
     const metadata = row.metadata && typeof row.metadata === "object" ? row.metadata : {};
-    const ids = items.map((/** @type {any} */ item) => String(item?.id || "")).filter(Boolean);
-    if (metadata.youtubeInitialized !== true) {
-      await vault.updateMetadata(row.userId, "youtube", {
-        youtubeInitialized: true,
-        youtubeSeenIds: ids.slice(0, 200),
-        youtubeCursorAtMs: this.now(),
-        lastSyncedAt: new Date(this.now()),
-        lastError: null,
-      }, revision);
-      return;
+    // Concurrent API instances can see the same user's portrait/landscape
+    // traffic. Recheck the persisted clock inside the connection lock.
+    const startedMs = this.now();
+    const elapsed = startedMs - metadata.youtubeLivePollAtMs;
+    if (elapsed >= 0 && elapsed < YOUTUBE_LIVE_POLL_MS - 2_000) return;
+    const result = await this._readYoutubeSubscribers(row, fetchImpl);
+    if (!result || !await vault.isConnectionCurrent(row.userId, "youtube", revision)) return;
+    const { accessToken, subscribers } = result;
+    const initialized = metadata.youtubeInitialized === true;
+    const items = new Map();
+    for (const item of subscribers) {
+      const channelId = item?.snippet?.resourceId?.channelId;
+      if (channelId && channelId !== row.platformUserId) continue;
+      const event = this.webhooks.normalizeYoutubeSubscriber(item);
+      if (event) items.set(String(item.id), event);
     }
     const seen = new Set(
       Array.isArray(metadata.youtubeSeenIds)
@@ -1041,21 +1093,47 @@ class PlatformIntegrationsService {
         : [],
     );
     const cursor = Number(metadata.youtubeCursorAtMs) || 0;
-    const normalized = items
-      .map((/** @type {any} */ item) => this.webhooks.normalizeYoutubeSubscriber(item))
-      .filter(Boolean)
-      .filter((/** @type {any} */ event) => !seen.has(String(event.id).replace(/^subscriber:/, "")))
-      .sort((/** @type {any} */ a, /** @type {any} */ b) => a.atMs - b.atMs);
+    const normalized = !initialized ? [] : [...items]
+      .filter(([id]) => !seen.has(id))
+      .map(([, event]) => event)
+      .sort((a, b) => a.atMs - b.atMs);
     for (const event of normalized) {
       if (!await vault.isConnectionCurrent(row.userId, "youtube", revision)) return;
       await this.events.publish(row.userId, event);
     }
+    const now = this.now();
+    let liveMetadata = {};
+    if (live && now >= (metadata.youtubeCountRetryAtMs ?? 0)) {
+      const { count, retryAt } = await this._youtubeCount(accessToken, row.platformUserId, fetchImpl);
+      if (!await vault.isConnectionCurrent(row.userId, "youtube", revision)) return;
+      const gain = reconcileSubscriberGain(initialized ? metadata.youtubeCountSample : null,
+        count, normalized.length, now);
+      if (gain.event) await this.events.publish(row.userId, gain.event);
+      liveMetadata = { youtubeCountSample: gain.sample, youtubeCountRetryAtMs: retryAt };
+    }
     await vault.updateMetadata(row.userId, "youtube", {
-      youtubeSeenIds: Array.from(new Set([...ids, ...seen])).slice(0, 200),
-      youtubeCursorAtMs: Math.max(cursor, this.now()),
-      lastSyncedAt: new Date(this.now()),
+      ...liveMetadata,
+      ...(live ? { youtubeLivePollAtMs: startedMs } : {}),
+      youtubeInitialized: true,
+      youtubeSeenIds: Array.from(new Set([...items.keys(), ...seen])).slice(0, 200),
+      youtubeCursorAtMs: Math.max(cursor, now),
+      lastSyncedAt: new Date(now),
       lastError: null,
     }, revision);
+  }
+
+  /** An unavailable total must not disable named alerts or lose their cursor.
+   * @param {string} accessToken @param {string} channelId @param {typeof fetch} fetchImpl */
+  async _youtubeCount(accessToken, channelId, fetchImpl) {
+    const cooldown = this.now() + 15 * 60_000;
+    try {
+      const count = await this.oauth.getYoutubeSubscriberCount(accessToken, channelId, fetchImpl);
+      // Rounded or hidden totals are unlikely to become exact next poll.
+      return { count, retryAt: count === null ? cooldown : 0 };
+    } catch (err) {
+      this._log("warn", { err: safeMessage(err) }, "YouTube subscriber count unavailable");
+      return { count: undefined, retryAt: providerStatusIs(err, 403, 429) ? cooldown : 0 };
+    }
   }
 
   /** Reconcile provider-managed webhook subscriptions and expiring Kick grants. */

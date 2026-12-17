@@ -318,9 +318,8 @@ function normalizeKickEvent(eventType, payload, messageId) {
 /** @param {any} item */
 function normalizeYoutubeSubscriber(item) {
   const id = String(item?.id || "");
-  const user = String(
-    item?.subscriberSnippet?.title || item?.snippet?.title || "YouTube subscriber",
-  ).trim();
+  // snippet.title may be the channel being subscribed to, not the viewer.
+  const user = String(item?.subscriberSnippet?.title || "").trim();
   const atMs = Date.parse(String(item?.snippet?.publishedAt || ""));
   if (!id || !user || !Number.isFinite(atMs)) return null;
   return chatEvent(

@@ -16,7 +16,7 @@ import type {
   AlertVisualDecoration,
 } from "@/lib/multichat/alerts";
 import {
-  EVENT_KIND_LABEL,
+  chatEventLabel,
   type ChatEvent,
 } from "@/lib/multichat/events";
 import {
@@ -83,6 +83,7 @@ export function ChatAlertCard({
   kindLabel,
 }: ChatAlertCardProps) {
   const meta = PLATFORM_META[event.platform];
+  const label = kindLabel || chatEventLabel(event);
   const panel = panelGradient(preset);
   const variables: AlertCssVars = {
     "--ca-accent": preset.accent,
@@ -112,7 +113,7 @@ export function ChatAlertCard({
       data-alert-layout={preset.layout}
       data-alert-motion={motion}
       data-alert-rendered-media={hasRenderedMedia ? "true" : undefined}
-      aria-label={sourceLabel ? `${sourceLabel}: ${event.user}` : `${EVENT_KIND_LABEL[event.kind]} from ${event.user}`}
+      aria-label={sourceLabel ? `${sourceLabel}: ${event.user}` : `${label} from ${event.user}`}
     >
       <style>{CHAT_ALERT_CARD_CSS}</style>
       <DecorationField decorations={preset.decorations} />
@@ -129,7 +130,7 @@ export function ChatAlertCard({
             >
               {sourceLabel || meta.short}
             </span>
-            <span className="ca-kind">{kindLabel || EVENT_KIND_LABEL[event.kind]}</span>
+            <span className="ca-kind">{label}</span>
             <span className="ca-callout">{preset.callout}</span>
             {event.amount ? <span className="ca-amount">{event.amount}</span> : null}
           </div>

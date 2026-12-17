@@ -24,7 +24,7 @@ const article: HelpArticle = {
     "tts",
     "translation",
   ],
-  updated: "2026-12-01",
+  updated: "2026-12-16",
   body: [
     {
       type: "paragraph",
@@ -44,6 +44,10 @@ const article: HelpArticle = {
       text: "From the same page you control the full appearance studio (live preview), alert sounds (50+ bundled real recordings and synth effects, plus your own via link / upload / typed voice line — note that famous copyrighted clips can trigger VOD muting), text-to-speech chat readout, and free on-device translation.",
     },
     { type: "settingsLink", label: "Open Settings → Chat & alerts", href: "/settings?tab=chat" },
+    { type: "heading", text: "Show subscriber alerts in OBS", anchor: "subscriber-alerts" },
+    { type: "paragraph", text: "In **Connected accounts**, check that Twitch, Kick and YouTube show **Notifications ready** for the channels you stream on. Chat can be connected separately. TikTok events come through the live chat connection while you are live." },
+    { type: "paragraph", text: "Enable **Event alerts** under **Overlay → Widgets**. Add that Browser Source above your video in each live and between-games scene. Reuse the same source where possible and keep audio enabled on one copy. Set **Alert sounds** and choose the **Follow** sound and visual for free YouTube subscriptions. Paid YouTube memberships use **Member**." },
+    { type: "paragraph", text: "YouTube only shares public subscriber names. While YouTube live chat is active and the public count is below 1,000, SC2 Tools also checks for a net gain. It waits one more check for names before showing an anonymous update such as **+3 subscribers**. A delayed name can still appear later. Unsubscribes can offset gains, and YouTube can delay or round totals. The first count sets a baseline and anonymous updates earn no loyalty points." },
     { type: "heading", text: "Show each message in its own card", anchor: "platform-cards" },
     { type: "paragraph", text: "Under **Settings → Streaming → Chat & alerts → Appearance**, choose **Platform cards**. The live preview shows how each Twitch, Kick, YouTube and TikTok message looks in its own card. Choose **Save chat settings** to apply the style to your existing Multi-platform chat Browser Source in OBS." },
     { type: "settingsLink", label: "Open chat appearance", href: "/settings?tab=chat#appearance" },

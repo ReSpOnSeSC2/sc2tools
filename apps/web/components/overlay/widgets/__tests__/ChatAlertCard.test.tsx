@@ -164,7 +164,7 @@ describe("ChatAlertCard preset renderer", () => {
     expect(card).not.toBeNull();
     if (!card) throw new Error("missing classic alert root");
     expect(within(card).getByText("SemanticSupporter")).toBeTruthy();
-    expect(within(card).getByText("Follow")).toBeTruthy();
+    expect(within(card).getByText("Subscriber")).toBeTruthy();
     expect(card.querySelector(".ca-detail")).toBeNull();
     expect(card.querySelector(".ca-amount")).toBeNull();
   });

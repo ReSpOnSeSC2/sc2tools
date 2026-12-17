@@ -33,7 +33,7 @@ import {
 } from "@/lib/multichat/appearance";
 import {
   chatEventIdentity,
-  EVENT_KIND_LABEL,
+  chatEventLabel,
   type ChatEvent,
 } from "@/lib/multichat/events";
 import { PLATFORM_META } from "@/components/overlay/widgets/MultiChatMessageList";
@@ -255,12 +255,13 @@ export function DockChat({
             if (row.rowType === "event") {
               const event = row.item;
               const meta = PLATFORM_META[event.platform];
+              const kind = chatEventLabel(event);
               return (
                 <div
                   key={`event:${chatEventIdentity(event)}`}
                   data-testid="dock-event-row"
                   aria-label={[
-                    `${meta.label} ${EVENT_KIND_LABEL[event.kind]}`,
+                    `${meta.label} ${kind}`,
                     event.user,
                     event.detail,
                     event.amount,
@@ -286,7 +287,7 @@ export function DockChat({
                       className="text-micro font-extrabold uppercase tracking-wider"
                       style={{ color: meta.color }}
                     >
-                      {EVENT_KIND_LABEL[event.kind]}
+                      {kind}
                     </span>
                     {event.amount ? (
                       <span className="ml-auto font-bold tabular-nums text-[#f2c66d]">

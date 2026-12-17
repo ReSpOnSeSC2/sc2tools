@@ -11,6 +11,18 @@ afterEach(() => {
 });
 
 describe("engagement replay suppression", () => {
+  it("does not treat channel subscriber count changes as loyalty accounts", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    renderHook(() => useEngagementReporter("tok", [], [{
+      platform: "youtube", id: "subscriber-count:123:353", user: "+3 subscribers",
+      kind: "follow", detail: "Thanks for subscribing on YouTube!", atMs: Date.now(), official: true,
+    }]));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not award engagement for late-discovered history newer than the reporter mount", async () => {
     vi.useFakeTimers();
     const mountedAt = Date.now();

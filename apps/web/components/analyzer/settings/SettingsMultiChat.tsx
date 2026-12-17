@@ -561,7 +561,7 @@ function OwnerSettingsMultiChat({ token, getToken, isCurrent }: { token: string 
               label="YouTube"
               enabled={draft.youtubeEnabled}
               onToggle={(on) => set({ youtubeEnabled: on })}
-              hint="Use your channel to combine chats from separate landscape and vertical broadcasts, or a live-video URL to follow only that broadcast. Memberships, gifts and Super Chats are recognized automatically. Connect YouTube under Notification accounts to add public free channel subscriptions."
+              hint="Use your channel for both landscape and vertical chats or a video URL for one broadcast. Memberships, gifts and Super Chats appear automatically. Connect YouTube under Connected accounts for subscriber alerts. The Follow preset shows public subscribers by name and anonymous net gains while YouTube live chat is active and the exact total is below 1,000."
             >
               <TextInput
                 value={draft.youtubeChannel}

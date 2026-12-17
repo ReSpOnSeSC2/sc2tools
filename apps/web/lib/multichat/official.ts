@@ -79,17 +79,60 @@ export function createOfficialPlatformEvents(args: {
   const socket: Socket = makeSocket(args.apiBase, {
     auth: { overlayToken: args.token },
     transports: ["websocket", "polling"],
+    tryAllTransports: true,
     reconnection: true,
   });
+  // Socket.IO retries transport drops, but a namespace handshake rejection
+  // (such as a temporary DB outage) leaves this socket inactive indefinitely.
+  // Retry only those inactive sockets. The server replays on every connect.
+  let closed = false;
+  let attempts = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearRetry = () => {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  };
+  const onConnect = () => {
+    attempts = 0;
+    clearRetry();
+  };
+  const retryInactive = () => {
+    if (closed || socket.active || socket.connected || retryTimer !== undefined) return;
+    const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts++, 5));
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (!closed && !socket.active && !socket.connected) socket.connect();
+    }, delay);
+  };
+  const onConnectError = (error: Error) => {
+    if (error.message === "invalid_overlay_token" || error.message === "overlay_token_replaced") {
+      close();
+    } else {
+      retryInactive();
+    }
+  };
+  const onConfig = (config: { replacedBy?: boolean }) => {
+    if (config?.replacedBy === true) close();
+  };
   const onPlatformEvent = (value: unknown) => {
     const event = parseOfficialPlatformEvent(value);
-    if (event) args.onEvent(event);
+    if (!closed && event) args.onEvent(event);
   };
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearRetry();
+    socket.off("connect", onConnect);
+    socket.off("connect_error", onConnectError);
+    socket.off("disconnect", retryInactive);
+    socket.off("overlay:config", onConfig);
+    socket.off("overlay:platformEvent", onPlatformEvent);
+    socket.disconnect();
+  }
+  socket.on("connect", onConnect);
+  socket.on("connect_error", onConnectError);
+  socket.on("disconnect", retryInactive);
+  socket.on("overlay:config", onConfig);
   socket.on("overlay:platformEvent", onPlatformEvent);
-  return {
-    close() {
-      socket.off("overlay:platformEvent", onPlatformEvent);
-      socket.disconnect();
-    },
-  };
+  return { close };
 }
