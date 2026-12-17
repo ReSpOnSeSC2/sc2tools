@@ -448,7 +448,8 @@ async function getYoutubeCurrentChannel(accessToken, fetchImpl = fetch) {
 /** @param {string} accessToken @param {typeof fetch} [fetchImpl] */
 async function listYoutubeRecentSubscribers(accessToken, fetchImpl = fetch) {
   const url = new URL("https://www.googleapis.com/youtube/v3/subscriptions");
-  url.searchParams.set("part", "snippet,subscriberSnippet");
+  url.searchParams.set("part", "id,snippet,subscriberSnippet");
+  url.searchParams.set("fields", "items(id,snippet(publishedAt,resourceId/channelId),subscriberSnippet/title)");
   url.searchParams.set("myRecentSubscribers", "true");
   url.searchParams.set("maxResults", "50");
   const json = await fetchJson(
@@ -458,6 +459,28 @@ async function listYoutubeRecentSubscribers(accessToken, fetchImpl = fetch) {
     "youtube_recent_subscribers",
   );
   return Array.isArray(json.items) ? json.items : [];
+}
+
+/**
+ * An aggregate is usable only for the linked channel and when the public
+ * total is exact. YouTube truncates counts to three significant figures.
+ * https://developers.google.com/youtube/v3/docs/channels#statistics.subscriberCount
+ * @param {string} accessToken @param {string} channelId @param {typeof fetch} [fetchImpl]
+ */
+async function getYoutubeSubscriberCount(accessToken, channelId, fetchImpl = fetch) {
+  const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+  url.searchParams.set("mine", "true");
+  url.searchParams.set("part", "id,statistics");
+  url.searchParams.set("fields", "items(id,statistics(subscriberCount,hiddenSubscriberCount))");
+  const json = await fetchJson(fetchImpl, url.toString(), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }, "youtube_subscriber_count");
+  const channel = Array.isArray(json?.items)
+    ? json.items.find((/** @type {any} */ item) => item?.id === channelId) : null;
+  const stats = channel?.statistics;
+  const raw = stats?.subscriberCount;
+  return stats?.hiddenSubscriberCount === false && typeof raw === "string" && /^\d{1,3}$/.test(raw)
+    ? Number(raw) : null;
 }
 
 /**
@@ -874,6 +897,7 @@ module.exports = {
   refreshYoutubeToken,
   getYoutubeCurrentChannel,
   listYoutubeRecentSubscribers,
+  getYoutubeSubscriberCount,
   listPublicYoutubeBroadcasts,
   normalizePublicYoutubeVideoIds,
   listYoutubeGameVods,

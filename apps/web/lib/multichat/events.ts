@@ -89,6 +89,14 @@ export function chatEventIdentity(event: ChatEvent): string {
 }
 
 /**
+ * Delayed notifications (notably YouTube subscribers) become visible when
+ * first received. Preserve the provider's atMs for labels and deduplication.
+ */
+export function eventDisplayTime(event: ChatEvent): number {
+  return event.receivedAtMs ?? event.atMs;
+}
+
+/**
  * Append ordinary events once and replace cumulative events (for example a
  * YouTube Jewels combo) in place. This yields one row/toast/sound whose amount
  * updates, instead of counting cumulative totals as independent donations.
@@ -236,6 +244,14 @@ export const EVENT_KIND_LABEL: Record<ChatEventKind, string> = {
   share: "Share",
   reward: "Reward",
 };
+
+/** Free YouTube subscriptions use the Follow preset, separate from paid memberships. */
+export function chatEventLabel(event: ChatEvent): string {
+  if (event.platform === "youtube" && event.kind === "follow") {
+    return event.id.startsWith("subscriber-count:") ? "Subscriber update" : "Subscriber";
+  }
+  return EVENT_KIND_LABEL[event.kind];
+}
 
 /** Hard cap on retained events — a log widget wants recency, not history. */
 export const EVENT_CAP = 50;

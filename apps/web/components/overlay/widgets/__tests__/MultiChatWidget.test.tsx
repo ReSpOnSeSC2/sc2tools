@@ -808,6 +808,38 @@ describe("MultiChatWidget", () => {
     expect(screen.queryByText("Connected — waiting for chat…")).toBeNull();
   });
 
+  it("starts a delayed subscriber's lifetime at first receipt, including after a reconnect", async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    mockConfig.config = {
+      youtube: { enabled: true, channel: "me" },
+      appearance: { ...DEFAULT_APPEARANCE, messageTtlSec: 30 },
+    };
+    mockChat = {
+      active: true,
+      statuses: { youtube: { state: "connected" } },
+      messages: [],
+      events: [{
+        platform: "youtube",
+        id: "subscriber:late",
+        kind: "follow",
+        user: "DelayedSubscriber",
+        detail: "subscribed on YouTube",
+        atMs: now - 300_000,
+        receivedAtMs: now - 5_000,
+        replayed: true,
+        official: true,
+      }],
+    };
+    await renderWidget();
+    expect(screen.getByText("DelayedSubscriber")).toBeTruthy();
+    expect(screen.getByText("Subscriber")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(24_999));
+    expect(screen.getByText("DelayedSubscriber")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText("DelayedSubscriber")).toBeNull();
+  });
+
   it("removes an idle chat line at its configured 30-second lifetime", async () => {
     const base = Date.parse("2026-08-08T12:00:00Z");
     vi.useFakeTimers();

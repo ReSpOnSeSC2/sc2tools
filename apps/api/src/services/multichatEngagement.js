@@ -206,6 +206,8 @@ class MultichatEngagementService {
         const msgId = typeof r.id === "string" ? r.id.slice(0, 120) : "";
         const user = typeof r.user === "string" ? r.user.trim().slice(0, 60) : "";
         if (!platform || !msgId || !user) return null;
+        // Older OBS sources may still report aggregate alerts as viewers.
+        if (platform === "youtube" && msgId.startsWith("ev:subscriber-count:")) return null;
         return {
           token,
           platform,

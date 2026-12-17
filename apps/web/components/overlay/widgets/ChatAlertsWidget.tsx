@@ -30,7 +30,8 @@ import {
 import { API_BASE } from "@/lib/clientApi";
 import {
   chatEventIdentity,
-  EVENT_KIND_LABEL,
+  chatEventLabel,
+  eventDisplayTime,
   type ChatEvent,
 } from "@/lib/multichat/events";
 import {
@@ -168,9 +169,7 @@ function ActiveChatAlertsWidget({
   // both alert admission and the build-reload quiet window; otherwise a stale
   // build could remount this source and replay the hero while its receipt is
   // still inside the grace period.
-  const feedTailObservedAtMs = feedTail
-    ? (feedTail.receivedAtMs ?? feedTail.atMs)
-    : 0;
+  const feedTailObservedAtMs = feedTail ? eventDisplayTime(feedTail) : 0;
   const feedTailIdentity = feedTail
     ? `${chatEventIdentity(feedTail)}:${feedTailObservedAtMs}:${feedTail.amount ?? ""}`
     : "";
@@ -243,7 +242,7 @@ function ActiveChatAlertsWidget({
       // the whole retained timeline into fresh sounds/toasts.
       if (
         event.replayed &&
-        Date.now() - (event.receivedAtMs ?? event.atMs) > ALERT_REPLAY_GRACE_MS
+        Date.now() - eventDisplayTime(event) > ALERT_REPLAY_GRACE_MS
       ) continue;
       const key = chatEventIdentity(event);
       if (seenRef.current.has(key)) {
@@ -375,7 +374,7 @@ function ActiveChatAlertsWidget({
             {PLATFORM_META[e.platform].short}
           </span>
           <span style={{ fontWeight: 700 }}>{e.user}</span>
-          <span style={{ opacity: 0.7 }}>{EVENT_KIND_LABEL[e.kind]}</span>
+          <span style={{ opacity: 0.7 }}>{chatEventLabel(e)}</span>
           {e.amount ? <span style={{ opacity: 0.7 }}>{e.amount}</span> : null}
         </OverlayPanel>
       ))}

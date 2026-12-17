@@ -25,7 +25,7 @@ import { fallbackColor, mergeDisplayFeed } from "@/lib/multichat/feed";
 import { renderTextWithEmotes } from "@/lib/multichat/emotes";
 import {
   chatEventIdentity,
-  EVENT_KIND_LABEL,
+  chatEventLabel,
   type ChatEvent,
 } from "@/lib/multichat/events";
 import {
@@ -172,7 +172,7 @@ function EventRow({
   textShadow: string | undefined;
 }) {
   const meta = PLATFORM_META[event.platform];
-  const kind = EVENT_KIND_LABEL[event.kind];
+  const kind = chatEventLabel(event);
   const alignSelf =
     appearance.align === "right" ? ("flex-end" as const) : "stretch";
   const accessibleDetail = [

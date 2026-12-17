@@ -82,6 +82,7 @@ const {
  *   tickerFacts?: import('../services/tickerFacts').TickerFactsService,
  *   fetchImpl?: typeof fetch,
  *   youtubePollCoordinator?: import('../services/youtubeLiveChat').YoutubePollCoordinator,
+ *   onYoutubeChatActive?: (userId:string) => void,
  *   kickRealtime?: import('../services/kickRealtime').KickRealtimeService,
  *   runtimeCapacityRegistry?: import('../services/runtimeCapacity').RuntimeCapacityRegistry,
  * }} deps
@@ -508,6 +509,10 @@ function buildMultichatRouter(deps) {
           { signal: requestAbort.signal },
         );
         if (requestAbort.signal.aborted || res.headersSent) return;
+        // Discovery repeats every minute and succeeds only for a usable
+        // chat. All broadcasts and Browser Sources share one owner poll.
+        // @ts-ignore stamped by tokenAuth
+        deps.onYoutubeChatActive?.(req.overlayUserId);
         sendSharedJson(res, out);
       } catch (err) {
         if (requestAbort.signal.aborted) return;

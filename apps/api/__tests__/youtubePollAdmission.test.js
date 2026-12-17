@@ -275,6 +275,7 @@ describe("YouTube poll route backpressure", () => {
   });
 
   test("supports dual-chat OBS readers without starving settings and keeps both budgets bounded", async () => {
+    const onYoutubeChatActive = jest.fn();
     const poll = jest.fn(async () => JSON.stringify({
       messages: [], events: [], continuation: CONTINUATION, timeoutMs: 5000, done: false,
     }));
@@ -288,6 +289,7 @@ describe("YouTube poll route backpressure", () => {
       users: { getPreferences: async () => ({ youtube: { enabled: true, channel: "@streamer" } }) },
       tiktokRelay: {},
       youtubePollCoordinator: { poll, resolve },
+      onYoutubeChatActive,
     }));
 
     // Five surfaces, each reading two broadcasts every five seconds, fit
@@ -307,6 +309,8 @@ describe("YouTube poll route backpressure", () => {
     expect(limitedChat.status).toBe(429);
     expect(Number(limitedChat.headers["retry-after"])).toBeGreaterThan(0);
     expect(poll).toHaveBeenCalledTimes(239);
+    expect(onYoutubeChatActive).toHaveBeenCalledTimes(1);
+    expect(onYoutubeChatActive).toHaveBeenCalledWith("dual-chat-user");
 
     for (let index = 0; index < 60; index += 1) {
       const config = await request(app).get("/v1/multichat/dual-chat-token/config");

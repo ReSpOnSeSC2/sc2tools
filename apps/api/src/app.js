@@ -1840,6 +1840,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
       sounds: services.multichatSounds,
       engagement: services.multichatEngagement,
       viewers: services.multichatViewers,
+      onYoutubeChatActive: (userId) => services.platformIntegrations.noteYoutubeChatActive(userId),
       platformChat,
       twitchChatBot: services.twitchChatBot,
       customBuilds: services.customBuilds,

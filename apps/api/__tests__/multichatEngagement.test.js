@@ -80,6 +80,14 @@ describe("levels", () => {
 });
 
 describe("ingest", () => {
+  test("an older OBS source cannot credit an anonymous YouTube gain to a fake viewer", async () => {
+    const out = await svc.ingest(TOKEN, [
+      msg("ev:subscriber-count:123:353", "+3 subscribers", "", { platform: "youtube", kind: "follow" }),
+    ]);
+    expect(out.accepted).toBe(0);
+    expect(await db.multichatViewers.countDocuments({ token: TOKEN })).toBe(0);
+  });
+
   test("credits XP once even when two sources report the same batch", async () => {
     const batch = [msg("m1", "Viewer", "hello"), msg("m2", "Viewer", "gg")];
     const first = await svc.ingest(TOKEN, batch);

@@ -308,6 +308,23 @@ describe("feed", () => {
     expect(fallbackColor("viewer")).toMatch(/^hsl\(\d+ 65% 70%\)$/);
   });
 
+  test("keeps freshly delivered YouTube subscribers in the visible rows without changing their timestamps", () => {
+    const events = ["one", "two", "three"].map((user, index): ChatEvent => ({
+      platform: "youtube",
+      kind: "follow",
+      id: `subscriber:${user}`,
+      user,
+      detail: "subscribed on YouTube",
+      atMs: 1_000 + index,
+      receivedAtMs: 302_000,
+      official: true,
+    }));
+    const messages = [{ ...msg("recent"), atMs: 301_000 }];
+    const rows = mergeDisplayFeed(messages, events, 3);
+    expect(rows.map(({ item }) => item.user)).toEqual(["one", "two", "three"]);
+    expect(rows.map(({ item }) => item.atMs)).toEqual([1_000, 1_001, 1_002]);
+  });
+
   test("merges messages and events chronologically without changing their types", () => {
     const messages = [
       { ...msg("later"), atMs: 30 },

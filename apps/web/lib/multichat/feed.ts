@@ -1,6 +1,6 @@
 // Multichat feed — pure merge/store helpers. No I/O, no React.
 
-import type { ChatEvent } from "./events";
+import { eventDisplayTime, type ChatEvent } from "./events";
 import type { ChatMessage, ChatPlatform } from "./types";
 
 /** Hard cap on retained messages — OBS sources run for hours. */
@@ -24,20 +24,22 @@ export function mergeDisplayFeed(
   events: ReadonlyArray<ChatEvent>,
   cap: number = Number.POSITIVE_INFINITY,
 ): ChatDisplayItem[] {
-  const rows: Array<{ row: ChatDisplayItem; sourceOrder: number }> = [
+  const rows: Array<{ row: ChatDisplayItem; displayAtMs: number; sourceOrder: number }> = [
     ...messages.map((item, sourceOrder) => ({
       row: { rowType: "message" as const, item },
+      displayAtMs: item.atMs,
       sourceOrder,
     })),
     ...events.map((item, eventOrder) => ({
       row: { rowType: "event" as const, item },
+      displayAtMs: eventDisplayTime(item),
       sourceOrder: messages.length + eventOrder,
     })),
   ];
 
   rows.sort(
     (a, b) =>
-      a.row.item.atMs - b.row.item.atMs || a.sourceOrder - b.sourceOrder,
+      a.displayAtMs - b.displayAtMs || a.sourceOrder - b.sourceOrder,
   );
   const merged = rows.map(({ row }) => row);
   if (!Number.isFinite(cap)) return merged;

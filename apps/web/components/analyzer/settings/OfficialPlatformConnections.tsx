@@ -73,7 +73,7 @@ const COPY: Record<OfficialPlatform, { label: string; coverage: string }> = {
   },
   youtube: {
     label: "YouTube",
-    coverage: "Adds free channel-subscription alerts for subscribers who keep their subscriptions public. YouTube hides private subscriptions.",
+    coverage: "Names public subscribers. While YouTube live chat is active, SC2 Tools can also show anonymous net gains when YouTube reports an exact total below 1,000 subscribers. Both alerts use the Follow preset. YouTube may delay updates.",
   },
 };
 

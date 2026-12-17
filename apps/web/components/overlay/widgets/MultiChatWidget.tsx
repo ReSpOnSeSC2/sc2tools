@@ -85,7 +85,7 @@ import type {
   PlatformState,
 } from "@/lib/multichat/types";
 import type { LiveGamePayload } from "@/components/overlay/types";
-import { chatEventIdentity } from "@/lib/multichat/events";
+import { chatEventIdentity, eventDisplayTime } from "@/lib/multichat/events";
 import {
   useSpeechSynthesisIdle,
   useWidgetAudioOwner,
@@ -362,18 +362,16 @@ function ConnectedMultiChatWidget({
   // payload cannot replace the session snapshot or leave a test score
   // pinned after Stop or expiry.
   const score = testActive ? testScore : session?.isTest ? null : session;
-  const latestFeedAtMs = Math.max(
-    moderatedMessages.at(-1)?.atMs ?? 0,
-    moderatedEvents.at(-1)?.atMs ?? 0,
-  );
   const lastMessage = moderatedMessages.at(-1);
   const lastEvent = moderatedEvents.at(-1);
+  const lastEventAtMs = lastEvent ? eventDisplayTime(lastEvent) : 0;
+  const latestFeedAtMs = Math.max(lastMessage?.atMs ?? 0, lastEventAtMs);
   const latestFeedTailIdentity = [
     lastMessage
       ? `m:${lastMessage.platform}:${lastMessage.id}:${lastMessage.atMs}`
       : "m:none",
     lastEvent
-      ? `e:${chatEventIdentity(lastEvent)}:${lastEvent.atMs}:${lastEvent.amount ?? ""}`
+      ? `e:${chatEventIdentity(lastEvent)}:${lastEventAtMs}:${lastEvent.amount ?? ""}`
       : "e:none",
   ].join("|");
   const initiallyQuiet =
@@ -446,7 +444,7 @@ function ConnectedMultiChatWidget({
     if (testActive) return [];
     if (appearance.messageTtlSec <= 0) return moderatedEvents;
     const ttlMs = appearance.messageTtlSec * 1000;
-    return moderatedEvents.filter((event) => nowMs - event.atMs < ttlMs);
+    return moderatedEvents.filter((event) => nowMs - eventDisplayTime(event) < ttlMs);
   }, [testActive, moderatedEvents, appearance.messageTtlSec, nowMs]);
 
   // TTS + the message ding read the same filtered stream the panel

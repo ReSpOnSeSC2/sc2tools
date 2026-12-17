@@ -685,6 +685,56 @@ describe("ChatAlertsWidget", () => {
     vi.useRealTimers();
   });
 
+  it("queues one anonymous YouTube update with named subscribers on a silent scene copy", () => {
+    vi.useFakeTimers();
+    try {
+      window.history.replaceState({}, "", "/overlay/tok/widget/chat-alerts?audio=0");
+      mockAlerts = {
+        ...DEFAULT_ALERTS,
+        durationSec: 3,
+        showHistory: true,
+        eventVisuals: { ...DEFAULT_ALERTS.eventVisuals, follow: "frog-sip" },
+      };
+      const named = {
+        platform: "youtube" as const,
+        kind: "follow" as const,
+        id: "subscriber:public",
+        user: "PublicViewer",
+        detail: "subscribed on YouTube",
+        atMs: Date.now() - 120_000,
+        receivedAtMs: Date.now(),
+        official: true,
+      };
+      const summary = {
+        ...named,
+        id: "subscriber-count:353",
+        user: "+3 subscribers",
+        detail: "Thanks for subscribing on YouTube!",
+        atMs: Date.now(),
+      };
+      const view = render(<ChatAlertsWidget token="tok" />);
+      mockChat = { ...mockChat, events: [named, summary] };
+      view.rerender(<ChatAlertsWidget token="tok" />);
+      expect(screen.getByLabelText("Subscriber from PublicViewer")).toBeTruthy();
+      expect(screen.queryByText("+3 subscribers")).toBeNull();
+
+      act(() => vi.advanceTimersByTime(3_000));
+      const card = screen.getByLabelText("Subscriber update from +3 subscribers");
+      expect(card.getAttribute("data-alert-preset")).toBe("frog-sip");
+      expect(screen.getByText("Subscriber update")).toBeTruthy();
+      expect(screen.getByText("Subscriber")).toBeTruthy(); // named alert in history
+      expect(screen.getByText(summary.detail)).toBeTruthy();
+      const audioCalls = eventSoundSpy.mock.calls.filter(([events]) => events[0]?.id === summary.id);
+      expect(audioCalls.length).toBeGreaterThan(0);
+      expect(audioCalls.every(([, config]) => config.eventSoundsEnabled === false)).toBe(true);
+
+      act(() => vi.advanceTimersByTime(3_000));
+      expect(view.container.textContent).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("holds a delayed YouTube subscriber build reload through the receipt grace window", () => {
     vi.useFakeTimers();
     vi.setSystemTime(100_000);

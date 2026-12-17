@@ -44,6 +44,7 @@ export function useMultiChat(args: {
   const { apiBase, token, config, includeOfficialEvents = true } = args;
   const eventToken = includeOfficialEvents ? token : "";
   const preview = useOverlayPreview();
+  const enabled = !preview && Boolean(token || config);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [events, setEvents] = useState<ChatEvent[]>([]);
   const [statuses, setStatuses] = useState<MultiChatState["statuses"]>({});
@@ -51,20 +52,57 @@ export function useMultiChat(args: {
   const bufferRef = useRef<ChatMessage[]>([]);
   const eventBufferRef = useRef<ChatEvent[]>([]);
 
+  // The authenticated feed can deliver subscribers before the first public
+  // chat config resolves. Keep its connection and unflushed batch alive across
+  // that load and subsequent channel edits, scoped to this overlay owner.
   useEffect(() => {
-    if (preview || (!config && !token)) {
+    if (!enabled) return;
+    const official = eventToken
+      ? createOfficialPlatformEvents({
+          apiBase,
+          token: eventToken,
+          onEvent: (event) => eventBufferRef.current.push(event),
+        })
+      : null;
+    const flush = setInterval(() => {
+      if (bufferRef.current.length > 0) {
+        const batch = bufferRef.current;
+        bufferRef.current = [];
+        setMessages((prev) => appendMessages(prev, batch, FEED_CAP));
+      }
+      if (eventBufferRef.current.length > 0) {
+        const batch = eventBufferRef.current;
+        eventBufferRef.current = [];
+        setEvents((prev) => appendEvents(prev, batch, EVENT_CAP));
+      }
+    }, FLUSH_INTERVAL_MS);
+
+    return () => {
+      clearInterval(flush);
+      official?.close();
+      bufferRef.current = [];
+      eventBufferRef.current = [];
+      setMessages([]);
+      setEvents([]);
+    };
+  }, [apiBase, token, enabled, eventToken]);
+
+  useEffect(() => {
+    if (!enabled || !config) {
       setActive(false);
       return;
     }
     const engines: ChatEngine[] = [];
+    let retired = false;
     const onMessage = (m: ChatMessage) => {
-      bufferRef.current.push(m);
+      if (!retired) bufferRef.current.push(m);
     };
     const onEvent = (e: ChatEvent) => {
-      eventBufferRef.current.push(e);
+      if (!retired) eventBufferRef.current.push(e);
     };
     const statusFor =
       (platform: ChatPlatform) => (state: PlatformState, detail?: string) => {
+        if (retired) return;
         setStatuses((prev) => ({ ...prev, [platform]: { state, detail } }));
       };
 
@@ -106,37 +144,15 @@ export function useMultiChat(args: {
         }),
       );
     }
-    // Official connections fill gaps the public chat transports cannot expose
-    // (Twitch/Kick follows + rewards, public YouTube subscribers). Keep this
-    // separate from platform status dots so one shared socket cannot mask a
-    // direct chat outage.
-    const chatEngineCount = engines.length;
-    if (eventToken) {
-      engines.push(createOfficialPlatformEvents({ apiBase, token: eventToken, onEvent }));
-    }
-    setActive(chatEngineCount > 0);
-
-    const flush = setInterval(() => {
-      if (bufferRef.current.length > 0) {
-        const batch = bufferRef.current;
-        bufferRef.current = [];
-        setMessages((prev) => appendMessages(prev, batch, FEED_CAP));
-      }
-      if (eventBufferRef.current.length > 0) {
-        const batch = eventBufferRef.current;
-        eventBufferRef.current = [];
-        setEvents((prev) => appendEvents(prev, batch, EVENT_CAP));
-      }
-    }, FLUSH_INTERVAL_MS);
+    // The separate official feed must never mask a direct chat outage.
+    setActive(engines.length > 0);
 
     return () => {
-      clearInterval(flush);
+      retired = true;
       for (const engine of engines) engine.close();
-      bufferRef.current = [];
-      eventBufferRef.current = [];
       setStatuses({});
     };
-  }, [apiBase, token, config, preview, eventToken]);
+  }, [apiBase, token, config, enabled]);
 
   return { messages, events, statuses, active };
 }

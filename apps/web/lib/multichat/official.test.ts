@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOfficialPlatformEvents,
   parseOfficialPlatformEvent,
 } from "./official";
 
 describe("official platform event socket", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it("accepts the normalized event contract and preserves replay suppression", () => {
     expect(parseOfficialPlatformEvent({
       platform: "twitch",
@@ -44,14 +46,16 @@ describe("official platform event socket", () => {
     expect(parseOfficialPlatformEvent(value)).toBeNull();
   });
 
-  it("uses overlay-token auth, forwards valid events, and detaches cleanly", () => {
+  function openFeed() {
     const handlers = new Map<string, (value: unknown) => void>();
     const socket = {
+      active: false,
+      connect: vi.fn(),
       on: vi.fn((name: string, fn: (value: unknown) => void) => {
         handlers.set(name, fn);
         return socket;
       }),
-      off: vi.fn(),
+      off: vi.fn((name: string) => handlers.delete(name)),
       disconnect: vi.fn(),
     };
     const socketFactory = vi.fn(() => socket);
@@ -62,9 +66,14 @@ describe("official platform event socket", () => {
       onEvent,
       socketFactory: socketFactory as never,
     });
+    return { socket, socketFactory, handlers, engine, onEvent };
+  }
+
+  it("uses overlay-token auth, forwards valid events, and detaches cleanly", () => {
+    const { socket, socketFactory, handlers, engine, onEvent } = openFeed();
     expect(socketFactory).toHaveBeenCalledWith(
       "https://api.sc2tools.com",
-      expect.objectContaining({ auth: { overlayToken: "overlay-token" } }),
+      expect.objectContaining({ auth: { overlayToken: "overlay-token" }, tryAllTransports: true }),
     );
     handlers.get("overlay:platformEvent")?.({
       platform: "youtube",
@@ -83,10 +92,53 @@ describe("official platform event socket", () => {
     handlers.get("overlay:platformEvent")?.({ bad: true });
     expect(onEvent).toHaveBeenCalledTimes(1);
     engine.close();
-    expect(socket.off).toHaveBeenCalledWith(
-      "overlay:platformEvent",
-      handlers.get("overlay:platformEvent"),
-    );
+    expect(handlers.size).toBe(0);
+    expect(socket.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers inactive handshakes and server disconnects, leaving transport retries to Socket.IO", () => {
+    vi.useFakeTimers();
+    const { socket, handlers, engine } = openFeed();
+    const reject = () => handlers.get("connect_error")?.(new Error("temporary_error"));
+    socket.active = true;
+    reject();
+    vi.advanceTimersByTime(30_000);
+    expect(socket.connect).not.toHaveBeenCalled();
+
+    socket.active = false;
+    reject();
+    reject();
+    vi.advanceTimersByTime(1_000);
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+    reject();
+    vi.advanceTimersByTime(1_999);
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(socket.connect).toHaveBeenCalledTimes(2);
+
+    handlers.get("connect")?.(undefined);
+    handlers.get("disconnect")?.("io server disconnect");
+    vi.advanceTimersByTime(1_000);
+    expect(socket.connect).toHaveBeenCalledTimes(3);
+    reject();
+    engine.close();
+    vi.runAllTimers();
+    expect(socket.connect).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["connect_error", new Error("invalid_overlay_token")],
+    ["connect_error", new Error("overlay_token_replaced")],
+    ["overlay:config", { replacedBy: true }],
+  ] as const)("retires the event feed on %s (%j)", (name, payload) => {
+    vi.useFakeTimers();
+    const { socket, handlers, engine } = openFeed();
+    handlers.get("disconnect")?.("io server disconnect");
+    handlers.get(name)?.(payload);
+    vi.runAllTimers();
+    expect(socket.connect).not.toHaveBeenCalled();
+    expect(handlers.size).toBe(0);
+    engine.close();
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
   });
 });
