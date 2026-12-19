@@ -116,8 +116,10 @@ export interface ActiveArmyChartProps {
   showSupplyBlocks?: boolean;
   /** Render the "Match timeline" caption (off when the host titles it). */
   showTitle?: boolean;
-  /** Hosts may keep the shared controls outside a scaled visualization. */
+  /** Hosts may render the shared controls separately above the chart. */
   showControls?: boolean;
+  /** A short native-width plot and readout for the mobile modal. */
+  compact?: boolean;
   /** Classes for the outer figure (e.g. sticky positioning). */
   className?: string;
 }
@@ -182,6 +184,7 @@ export function ActiveArmyChart({
   showSupplyBlocks = true,
   showTitle = true,
   showControls = true,
+  compact = false,
   className = "",
 }: ActiveArmyChartProps) {
   const chartId = useId();
@@ -308,6 +311,8 @@ export function ActiveArmyChart({
 
   const hover = computeHoverPoints(layout, hoveredTime);
   const readout = hover ?? endOfGame(layout);
+  const myBlocked = showSupplyBlocks && hover != null && blockedAt(supplyBlockWindows, hover.cursorT);
+  const oppBlocked = showSupplyBlocks && hover != null && blockedAt(oppSupplyBlockWindows, hover.cursorT);
   const you = myName?.trim() || "You";
   const them = oppName?.trim() || "Opponent";
   const scaleX = size ? size.width / layout.width : 1;
@@ -350,7 +355,7 @@ export function ActiveArmyChart({
         // chart so they can scrub. Set on this HTML box because Chrome
         // ignores ``touch-action`` on SVG shapes like the overlay rect.
         style={{ touchAction: "pan-y pinch-zoom" }}
-        className="relative h-[clamp(180px,28vh,260px)] w-full sm:h-[clamp(260px,44vh,460px)]"
+        className={`relative w-full ${compact ? "h-[clamp(132px,20svh,164px)]" : "h-[clamp(180px,28vh,260px)] sm:h-[clamp(248px,34vh,372px)]"}`}
       >
         <svg
           role="img"
@@ -388,20 +393,23 @@ export function ActiveArmyChart({
             </p>
           </div>
         ) : null}
-        {hover && tooltipOpen && plotted.length > 0 ? (
+        {hover && tooltipOpen && !compact && plotted.length > 0 ? (
           <TimelineTooltip
             layout={layout}
             hover={hover}
             scaleX={scaleX}
             myName={you}
             oppName={them}
-            myBlocked={showSupplyBlocks && blockedAt(supplyBlockWindows, hover.cursorT)}
-            oppBlocked={showSupplyBlocks && blockedAt(oppSupplyBlockWindows, hover.cursorT)}
+            myBlocked={myBlocked}
+            oppBlocked={oppBlocked}
           />
         ) : null}
       </div>
 
       <TimelineSummary
+        compact={compact}
+        myBlocked={myBlocked}
+        oppBlocked={oppBlocked}
         metrics={plotted}
         time={readout.t}
         locked={locked && hover != null}

@@ -176,14 +176,14 @@ export function MacroBreakdownPanel({
               durationSec={data?.game_length_sec ?? null}
               matchup={matchupFromRaces(headerMeta?.myRace, headerMeta?.opponentRace)}
               className="inline-flex h-10 flex-shrink-0 items-center gap-1.5 rounded-md border border-border bg-bg-surface px-3 text-caption font-semibold text-text transition-colors hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              label={<span className="hidden sm:inline">Ask for a review</span>}
+              label={<span className="hidden lg:inline">Ask for a review</span>}
               ariaLabel="Ask for a review of this game"
             />
           ) : null}
           onClose={onClose}
           onNavigate={() => { navigatingRef.current = true; onClose(); }}
         />
-        <div className="min-w-0 flex-1 space-y-4 px-4 pb-6 pt-3 sm:px-6 sm:py-5 lg:px-8">
+        <div className="min-w-0 flex-1 space-y-4 px-4 pb-6 pt-3 sm:px-6 sm:pb-5 lg:px-8">
           {isLoading ? (
             <LoadingState />
           ) : error ? (
@@ -256,24 +256,25 @@ function PanelHeader({
       className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-bg-elevated/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-bg-elevated/85 sm:rounded-t-xl sm:px-6 sm:py-3 lg:px-8"
     >
       <div className="mx-auto grid w-full max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 sm:gap-x-3">
-        <div className="min-w-0 space-y-0.5 sm:space-y-1">
-          <div className="text-micro font-semibold uppercase tracking-wider text-accent-cyan sm:text-caption">
+        <div className="contents sm:block sm:min-w-0 sm:space-y-0.5">
+          <div className="self-center text-xs font-semibold uppercase tracking-wider text-accent-cyan sm:text-caption">
             Macro breakdown
           </div>
           <h2
             id={titleId}
-            className="flex min-w-0 items-center gap-1.5 text-body font-semibold text-text sm:flex-wrap sm:gap-2 sm:text-h2"
+            className="col-span-full flex min-w-0 items-center gap-1.5 text-body font-semibold text-text sm:gap-2 sm:text-h3 lg:text-h2"
           >
             {myRaceLetter ? (
               <Icon
                 name={myRaceLetter}
                 kind="race"
                 size="sm"
+                className="h-5 w-4 object-contain sm:h-6"
                 fallback={myRaceLetter}
                 decorative
               />
             ) : null}
-            <span className="truncate">{playerName}</span>
+            <span className="truncate" title={playerName}>{playerName}</span>
             {opponent ? (
               <>
                 <span className="shrink-0 text-text-dim">vs</span>
@@ -282,16 +283,17 @@ function PanelHeader({
                     name={oppRaceLetter}
                     kind="race"
                     size="sm"
+                    className="h-5 w-4 object-contain sm:h-6"
                     fallback={oppRaceLetter}
                     decorative
                   />
                 ) : null}
-                <span className="truncate">{opponent}</span>
+                <span className="truncate" title={opponent}>{opponent}</span>
               </>
             ) : null}
           </h2>
         </div>
-        <div className="flex flex-shrink-0 items-center gap-1 sm:gap-2">
+        <div className="col-start-2 row-start-1 flex items-center gap-1 sm:gap-2">
           <Link
             href={`/app/game/${encodeURIComponent(gameId)}#macro`}
             onClick={(event) => {
@@ -299,10 +301,11 @@ function PanelHeader({
             }}
             onNavigate={onNavigate}
             aria-label="Open full game page"
+            title="Open full game page"
             className="inline-flex h-11 min-w-11 items-center justify-center rounded-md text-caption font-semibold text-accent hover:bg-bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-2"
           >
-            <ExternalLink className="h-5 w-5 sm:hidden" aria-hidden />
-            <span className="hidden sm:inline">Open full game page →</span>
+            <ExternalLink className="h-5 w-5 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Open full game page →</span>
           </Link>
           {action}
           <button
@@ -314,24 +317,14 @@ function PanelHeader({
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
-          <p className="col-span-full flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-text-muted">
-            {dateLine ? <span>{dateLine}</span> : null}
-            {meta?.map ? (
-              <>
-                {dateLine ? <span aria-hidden>·</span> : null}
-                <span>{meta.map}</span>
-              </>
-            ) : null}
-            {meta?.result ? (
-              <>
-                <span aria-hidden>·</span>
-                <span>{meta.result}</span>
-              </>
-            ) : null}
-            <span className="hidden font-mono text-micro text-text-dim sm:ml-auto sm:inline">
-              {gameId}
-            </span>
-          </p>
+        <p className="col-span-full flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-muted sm:text-caption">
+          {meta?.result ? <span className="font-semibold text-text">{meta.result}</span> : null}
+          {meta?.map ? <span className="break-words">{meta.map}</span> : null}
+          {dateLine ? <span>{dateLine}</span> : null}
+          <span title={gameId} className="hidden truncate text-right font-mono text-micro text-text-dim sm:block sm:flex-1">
+            {gameId}
+          </span>
+        </p>
       </div>
     </header>
   );

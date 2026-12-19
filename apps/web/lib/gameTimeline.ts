@@ -103,7 +103,7 @@ function numOrNull(v: unknown): number | null {
  *  the game itself would have displayed. */
 const SC2_MAX_SUPPLY = 200;
 
-function supplyOrNull(v: unknown): number | null {
+export function supplyOrNull(v: unknown): number | null {
   const n = numOrNull(v);
   return n === null ? null : Math.min(n, SC2_MAX_SUPPLY);
 }

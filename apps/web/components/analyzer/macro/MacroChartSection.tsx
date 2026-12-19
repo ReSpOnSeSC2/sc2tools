@@ -44,7 +44,7 @@ import { gamePace, withApm, type GameApm } from "@/lib/apm";
 import type { PatchEra } from "@/lib/meta";
 
 export interface MacroChartSectionProps {
-  /** Fit only the modal's chart and both rosters, with unscaled controls. */
+  /** Use a native-width compact chart and two army columns in the mobile modal. */
   fitOverview?: boolean;
   inspectionTime?: number | null;
   onSeek?: (time: number) => void;
@@ -211,6 +211,7 @@ export function MacroChartSection({
 
   const overview = <>
       <ActiveArmyChart
+        compact={fitOverview}
         mySeries={mySeries}
         oppSeries={oppSeries}
         gameLengthSec={gameLengthSec}
@@ -243,6 +244,7 @@ export function MacroChartSection({
           oppSeries={oppSeries}
           unitTimeline={unitTimeline}
           hoveredTime={hover.time}
+          locked={hover.sticky}
           gameLengthSec={gameLengthSec}
           myName={myName}
           oppName={oppName}
@@ -262,14 +264,14 @@ export function MacroChartSection({
     // This wrapper is the sticky chart's containing block: on phones the
     // chart stays pinned under the panel header while the roster scrolls
     // beneath it, then leaves with the roster (sc2replaystats layout).
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className={`flex items-center justify-between gap-3 px-4 sm:px-0 ${fitOverview ? "flex-wrap" : ""}`}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <h3 className="text-caption font-semibold uppercase tracking-wider text-text">
             Match timeline
           </h3>
-          <p className="text-micro text-text-muted">
-            Hover, tap or drag across the chart to inspect a moment
+          <p className={fitOverview ? "sr-only" : "text-micro text-text-muted"}>
+            {fitOverview ? "Tap or drag to inspect" : "Hover or drag to inspect. Click or tap to lock."}
           </p>
         </div>
         {hasBlocks ? (

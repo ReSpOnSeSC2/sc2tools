@@ -1,7 +1,6 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { macroOverviewLayout } from "./macroOverviewLayout";
 
 interface Measurements { width: number; height: number; availableHeight: number }
 const EMPTY: Measurements = { width: 0, height: 0, availableHeight: 0 };
@@ -19,7 +18,7 @@ function sameSize(a: Measurements, b: Measurements) {
   return a.width === b.width && a.height === b.height && a.availableHeight === b.availableHeight;
 }
 
-/** Measures logical boxes, never a transformed height. Scrolling cannot change scale. */
+/** Keeps dense content inside the available panel height as the phone rotates. */
 function useOverviewMeasurements() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -48,6 +47,5 @@ export function useMacroOverviewFit(gameId?: string | null) {
     const viewport = viewportRef.current;
     if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0; }
   }, [gameId, viewportRef]);
-  const { logicalWidth, scale } = macroOverviewLayout(size.width);
-  return { size, logicalWidth, scale, viewportRef, contentRef, supported };
+  return { size, viewportRef, contentRef, supported };
 }

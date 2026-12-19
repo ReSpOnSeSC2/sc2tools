@@ -280,6 +280,58 @@ describe("Match timeline tabs and read-out", () => {
   const pressed = (name: string) =>
     screen.getByRole("button", { name }).getAttribute("aria-pressed");
 
+  function rosterHeader(player: string) {
+    const roster = screen.getByRole("region", { name: new RegExp(`^${player} composition at`) });
+    return within(roster.querySelector("header")!);
+  }
+
+  it("keeps supply used and cap beside each army in sync with the hovered or pinned sample", () => {
+    renderTabs();
+    expect(rosterHeader("ReSpOnSe").getByText("95/110")).toBeTruthy();
+    expect(rosterHeader("Koht").getByText("80/94")).toBeTruthy();
+
+    const overlay = overlayOf(/^Army value/);
+    fireEvent.pointerMove(overlay, point("mouse", 170));
+    expect(screen.getByText(/^Inspecting/).textContent).toContain("2:30");
+    expect(pressed("Supply")).toBe("false");
+    expect(rosterHeader("ReSpOnSe").getByText("1,500")).toBeTruthy();
+    expect(rosterHeader("Koht").getByText("1,800")).toBeTruthy();
+    for (const [player, supply] of [["ReSpOnSe", "50/62"], ["Koht", "48/54"]]) {
+      expect(rosterHeader(player).getByText(supply)).toBeTruthy();
+      expect(within(screen.getByRole("status")).getByText(supply)).toBeTruthy();
+    }
+
+    tap(overlay, 300);
+    expect(screen.getByText(/^Locked/).textContent).toContain("5:00");
+    fireEvent.click(screen.getByRole("button", { name: "Supply" }));
+    const card = within(screen.getByRole("status"));
+    const supplyRow = card.getByRole("row", { name: /^Supply/ });
+    expect(supplyRow.querySelector("line")).toBeTruthy();
+    expect(within(supplyRow).getByText("95/110")).toBeTruthy();
+    expect(within(supplyRow).getByText("80/94")).toBeTruthy();
+    expect(rosterHeader("ReSpOnSe").getByText("95/110")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Army" }));
+    expect(card.getByText("95/110")).toBeTruthy();
+    expect(card.getByText("80/94")).toBeTruthy();
+  });
+
+  it("uses the in-game supply ceiling and preserves over-cap and partial samples", () => {
+    render(<MacroChartSection
+      samples={[{ time: 0, food_used: 185, food_made: 212 }, { time: 300, food_made: 80 }]}
+      oppSamples={[{ time: 0, food_used: 92, food_made: 84 }, { time: 300, food_used: 0 }]}
+      leaks={[]}
+      gameLengthSec={300}
+    />);
+    const overlay = overlayOf(/^Army value/);
+    fireEvent.pointerMove(overlay, point("mouse", 1));
+    expect(screen.getAllByText("185/200")).toHaveLength(2);
+    expect(screen.getAllByText("92/84")).toHaveLength(2);
+    tap(overlay, 300);
+    expect(screen.getAllByText("—/80")).toHaveLength(2);
+    const supply = rosterHeader("Opponent").getByTitle("Supply used / supply cap");
+    expect(within(supply).getByText("0")).toBeTruthy();
+  });
+
   it("plots one metric at a time and shows who leads on it", () => {
     renderTabs();
     // Before any inspection the read-out shows the end of the game, with
@@ -348,7 +400,9 @@ describe("Match timeline tabs and read-out", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       "Army1,5001,800 (ahead)+300",
       "Workers30 (ahead)26+4",
+      "Supply50/62 (ahead)48/54+2",
     ]);
+    expect(rows[2].querySelector("line")).toBeNull();
     // The leader on each row is underlined in their colour.
     expect(within(rows[0]).getByText("1,800").className).toContain("decoration-player-opp");
     expect(within(rows[1]).getByText("30").className).toContain("decoration-player-you");

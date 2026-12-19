@@ -18,6 +18,7 @@ import type {
   UnitTimelineEntry,
 } from "./MacroBreakdownPanel.types";
 import { nearestPriorPoint, type SeriesPoint } from "./activeArmyLayout";
+import { formatSupply } from "./timelineMetrics";
 import {
   countUpgradesAt,
   deriveBuildingComposition,
@@ -44,7 +45,7 @@ export interface BuildOrderResponse {
 }
 
 export interface CompositionSnapshotProps {
-  /** Two cards with 48px logical tiles inside the modal's 50% overview. */
+  /** Compact, unscaled cards placed side by side on phones. */
   fitOverview?: boolean;
   /**
    * Pre-built per-tick series for the local player. Built once by the
@@ -63,6 +64,8 @@ export interface CompositionSnapshotProps {
   unitTimeline?: UnitTimelineEntry[];
   /** Currently hovered game-time second. */
   hoveredTime?: number | null;
+  /** Clicked or tapped time, held while the user scrolls. */
+  locked?: boolean;
   /** Total game length, used for the "latest sample" fallback. */
   gameLengthSec?: number;
   myName?: string | null;
@@ -142,7 +145,7 @@ interface ChipDetail {
 /**
  * Live unit + building composition strip beneath the chart. Mirrors
  * sc2replaystats's overview: two side-by-side cards (you / opponent)
- * each showing army-value, workers, the army roster (sorted by cost
+ * each showing army value, supply, workers, the army roster (sorted by cost
  * desc), and the buildings count built so far. As the user hovers
  * the chart above, every count snaps to the matching tick.
  *
@@ -167,6 +170,7 @@ export function CompositionSnapshot({
   oppSeries,
   unitTimeline,
   hoveredTime,
+  locked = false,
   gameLengthSec,
   myName,
   oppName,
@@ -214,13 +218,6 @@ export function CompositionSnapshot({
     [oppSeries, targetT],
   );
 
-  const myComposition = pointComposition(myPoint);
-  const oppComposition = pointComposition(oppPoint);
-  const myWorkers = myPoint?.workers ?? 0;
-  const oppWorkers = oppPoint?.workers ?? 0;
-  const myArmyValue = myPoint?.army ?? 0;
-  const oppArmyValue = oppPoint?.army ?? 0;
-
   const myBuildingComp = useMemo(
     () =>
       deriveBuildingComposition({
@@ -252,7 +249,7 @@ export function CompositionSnapshot({
 
   const hasTimeline = Array.isArray(unitTimeline) && unitTimeline.length > 0;
   // Header time: snap to whichever side has the later prior sample
-  // (matches the chart tooltip's snap rule) so "Hovering 16:30" reads
+  // (matches the chart tooltip's snap rule) so "Inspecting 16:30" reads
   // the same on both. Falls back to the unit_timeline entry when the
   // series is empty (slim payload that still has a timeline).
   const snapshotTime = useMemo(() => {
@@ -280,8 +277,8 @@ export function CompositionSnapshot({
     !hasTimeline &&
     Object.keys(myBuildings).length === 0 &&
     Object.keys(oppBuildings).length === 0 &&
-    Object.keys(myComposition).length === 0 &&
-    Object.keys(oppComposition).length === 0 &&
+    Object.keys(pointComposition(myPoint)).length === 0 &&
+    Object.keys(pointComposition(oppPoint)).length === 0 &&
     Object.keys(myUpgrades).length === 0 &&
     Object.keys(oppUpgrades).length === 0 &&
     !buildOrderLoading;
@@ -302,13 +299,13 @@ export function CompositionSnapshot({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-caption text-text-muted">
+      <div className={`flex flex-wrap items-baseline justify-between gap-2 text-text-muted ${fitOverview ? "text-xs leading-4" : "text-caption"}`}>
         <span className="font-semibold uppercase tracking-wider text-text">
-          Unit &amp; building roster
+          {fitOverview ? "Army comparison" : "Unit & building roster"}
         </span>
-        <span className="text-micro tabular-nums">
-          {hoveredTime != null ? "Hovering " : "Game end "}
-          <span className="text-text">{formatGameClock(snapshotTime)}</span>
+        <span className={`${fitOverview ? "text-xs leading-4" : "text-micro"} tabular-nums`}>
+          {hoveredTime == null ? "Game end " : locked ? "Locked " : "Inspecting "}
+          <span className="font-semibold text-text">{formatGameClock(snapshotTime)}</span>
         </span>
       </div>
 
@@ -321,16 +318,13 @@ export function CompositionSnapshot({
         </p>
       ) : null}
 
-      <div className={fitOverview ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-3 md:grid-cols-2"}>
+      <div className={fitOverview ? "grid grid-cols-2 gap-2" : "grid grid-cols-1 gap-3 sm:grid-cols-2"}>
         <PlayerStrip
           fitOverview={fitOverview}
           side="me"
           name={myName?.trim() || "You"}
           race={myRace || ""}
-          composition={myComposition}
-          unitSource={myPoint?.unitsSource ?? "empty"}
-          workers={myWorkers}
-          armyValue={myArmyValue}
+          point={myPoint}
           buildings={myBuildings}
           buildingSource={myBuildingComp.source}
           upgrades={myUpgrades}
@@ -344,10 +338,7 @@ export function CompositionSnapshot({
           side="opp"
           name={oppName?.trim() || "Opponent"}
           race={oppRace || ""}
-          composition={oppComposition}
-          unitSource={oppPoint?.unitsSource ?? "empty"}
-          workers={oppWorkers}
-          armyValue={oppArmyValue}
+          point={oppPoint}
           buildings={oppBuildings}
           buildingSource={oppBuildingComp.source}
           upgrades={oppUpgrades}
@@ -369,10 +360,7 @@ function PlayerStrip({
   side,
   name,
   race,
-  composition,
-  unitSource,
-  workers,
-  armyValue,
+  point,
   buildings,
   buildingSource,
   upgrades,
@@ -385,10 +373,7 @@ function PlayerStrip({
   side: "me" | "opp";
   name: string;
   race: string;
-  composition: Record<string, number>;
-  unitSource: CompositionSource;
-  workers: number;
-  armyValue: number;
+  point: SeriesPoint | null;
   buildings: Record<string, number>;
   buildingSource: BuildingSource;
   upgrades: Record<string, number>;
@@ -399,6 +384,10 @@ function PlayerStrip({
   onSelect: (detail: ChipDetail) => void;
   fitOverview: boolean;
 }) {
+  const composition = pointComposition(point);
+  const unitSource = point?.unitsSource ?? "empty";
+  const workers = point?.workers ?? 0;
+  const supply = formatSupply(point);
   const sortedUnits = useMemo(
     () => sortedArmyComposition(composition, patchEra),
     [composition, patchEra],
@@ -423,39 +412,47 @@ function PlayerStrip({
     side === "me"
       ? "border-player-you/50 bg-player-you/[0.04]"
       : "border-player-opp/50 bg-player-opp/[0.04]";
+  const statClass = fitOverview ? "flex flex-col" : "flex items-baseline gap-1 sm:max-lg:flex-col sm:max-lg:gap-0";
+  const valueClass = fitOverview ? "font-bold text-text" : "text-body font-bold text-text";
 
   return (
     <section
       aria-label={`${name} composition at ${formatGameClock(time)}`}
-      className={`min-w-0 rounded-md border ${accentClass} p-3`}
+      className={`min-w-0 rounded-md border ${accentClass} ${fitOverview ? "p-2" : "p-3"}`}
     >
-      <header className="mb-2 flex items-baseline justify-between gap-2 text-caption">
-        <span className="flex min-w-0 items-center gap-2">
+      <header className={`mb-2 border-b border-border pb-2 ${fitOverview ? "space-y-1 text-xs leading-4" : "flex flex-wrap items-center justify-between gap-2 text-caption"}`}>
+        <span className={`flex min-w-0 items-center ${fitOverview ? "gap-1.5" : "grow basis-20 gap-2"}`}>
           {race ? (
             <Icon
               name={race.charAt(0).toUpperCase()}
               kind="race"
               size="sm"
+              className="h-5 w-4 object-contain"
               fallback={race.charAt(0).toUpperCase()}
               decorative
             />
           ) : null}
-          <span className="truncate font-semibold text-text">{name}</span>
+          <span className="truncate font-semibold text-text" title={name}>{name}</span>
         </span>
-        <span className="flex items-baseline gap-2 tabular-nums text-text-muted">
-          <span>
-            <span className="mr-1 text-micro uppercase tracking-wider text-text-muted">
-              army
-            </span>
-            <span className="font-semibold text-text">
-              {formatNumber(Math.round(armyValue))}
+        <span className="flex flex-wrap items-baseline gap-x-3 text-xs uppercase tabular-nums text-text-muted">
+          <span className={statClass}>
+            <span>Army</span>
+            <span className={valueClass}>
+              {formatNumber(Math.round(point?.army ?? 0))}
             </span>
           </span>
+          {supply != null ? (
+            <span className={statClass} title="Supply used / supply cap">
+              <span>Supply</span>
+              <span className={valueClass}>{supply}</span>
+            </span>
+          ) : null}
         </span>
       </header>
 
       <div className="space-y-2">
         <RosterRow
+          compact={fitOverview}
           label="Units"
           empty="No army units"
           source={unitSource}
@@ -485,6 +482,7 @@ function PlayerStrip({
           ]}
         />
         <RosterRow
+          compact={fitOverview}
           label="Buildings"
           // Map the building data source onto the shared badge: "alive"
           // is death-aware (destroyed structures already removed) so it
@@ -517,6 +515,7 @@ function PlayerStrip({
           ))}
         />
         <RosterRow
+          compact={fitOverview}
           label="Upgrades"
           empty={
             buildOrderState === "loading"
@@ -545,10 +544,12 @@ function RosterRow({
   chips,
   empty,
   source,
+  compact = false,
 }: {
   label: string;
   chips: React.ReactNode[];
   empty: string;
+  compact?: boolean;
   /**
    * When provided, surfaces a small badge next to the row label that
    * tells the user how the data was derived. ``hybrid`` and
@@ -559,17 +560,17 @@ function RosterRow({
 }) {
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-2">
-        <span className="text-micro uppercase tracking-wider text-text-dim">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className={`font-semibold uppercase text-text-muted ${compact ? "text-xs leading-4" : "text-micro tracking-wider"}`}>
           {label}
         </span>
         {source && source !== "timeline" && source !== "empty" ? (
-          <SourceBadge source={source} />
+          <SourceBadge source={source} compact={compact} />
         ) : null}
       </div>
-      <ul className="flex flex-wrap items-center gap-1.5">
+      <ul className={compact && chips.length ? "grid grid-cols-[repeat(auto-fill,minmax(32px,1fr))] gap-1" : "flex flex-wrap items-center gap-1.5"}>
         {chips.length === 0 ? (
-          <li className="text-caption text-text-muted">{empty}</li>
+          <li className={`${compact ? "text-xs leading-4" : "text-caption"} text-text-muted`}>{empty}</li>
         ) : (
           chips.map((chip, idx) => <li key={idx}>{chip}</li>)
         )}
@@ -578,11 +579,12 @@ function RosterRow({
   );
 }
 
-function SourceBadge({ source }: { source: CompositionSource }) {
+function SourceBadge({ source, compact = false }: { source: CompositionSource; compact?: boolean }) {
+  const sizing = compact ? "max-w-full text-xs leading-4 tracking-normal" : "text-micro tracking-wider";
   if (source === "hybrid") {
     return (
       <span
-        className="rounded bg-bg-elevated px-1.5 py-0.5 text-micro uppercase tracking-wider text-text-muted"
+        className={`rounded bg-bg-elevated px-1.5 py-0.5 uppercase text-text-muted ${sizing}`}
         title="Counts come from the build order; deaths are derived from the unit timeline. Most accurate when the v0.5+ agent has uploaded both."
       >
         build order + deaths
@@ -592,7 +594,7 @@ function SourceBadge({ source }: { source: CompositionSource }) {
   if (source === "build_order") {
     return (
       <span
-        className="rounded bg-bg-elevated px-1.5 py-0.5 text-micro uppercase tracking-wider text-warning"
+        className={`rounded bg-bg-elevated px-1.5 py-0.5 uppercase text-warning ${sizing}`}
         title="Counts come from the build order. Per-tick deaths aren't tracked for this game — re-upload via your v0.5+ agent for death-aware accuracy."
       >
         build order
@@ -637,7 +639,7 @@ function ChipIcon({
   fitOverview?: boolean;
 }) {
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
-  const tileSize = tile ? (fitOverview ? "h-[34px] w-[34px]" : TILE_ICON_CLASS) : undefined;
+  const tileSize = tile ? (fitOverview ? "h-6 w-6" : TILE_ICON_CLASS) : undefined;
   if (kind === "upgrade") {
     return (
       <Icon
@@ -738,10 +740,8 @@ function UnitChip({
   return (
     <button
       type="button"
-      // Phones: a 44px tile (48px in the fixed overview) with the number over the
-      // icon's corner, sc2replaystats' dense icon grid (seven across a
-      // typical phone). From sm up: the compact icon + number pill.
-      className={`relative inline-flex touch-manipulation items-center justify-center rounded-md ${toneClass} tabular-nums text-text transition-colors hover:bg-bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${ctx.fitOverview ? "h-12 w-12" : "h-11 w-11 sm:h-auto sm:w-auto sm:justify-start sm:gap-1.5 sm:rounded sm:px-2 sm:py-1 sm:text-[13px]"}`}
+      // Keep the count clear of the artwork, even in the two-column phone overview.
+      className={`flex touch-manipulation flex-col items-center justify-center rounded-md ${toneClass} tabular-nums text-text transition-colors hover:bg-bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${ctx.fitOverview ? "h-11 w-full" : "h-14 w-11 sm:h-8 sm:w-auto sm:min-w-[52px] sm:flex-row sm:gap-1.5 sm:px-1.5"}`}
       title={label}
       aria-label={label}
       aria-haspopup="dialog"
@@ -760,7 +760,7 @@ function UnitChip({
     >
       <ChipIcon name={name} kind={kind} side={ctx.side} fallback={fallback} tile fitOverview={ctx.fitOverview} />
       {countText != null ? (
-        <span className={`pointer-events-none absolute bottom-0.5 right-1 text-[15px] font-extrabold leading-none text-white [text-shadow:0_0_2px_rgb(0_0_0),0_0_2px_rgb(0_0_0),1px_1px_1px_rgb(0_0_0)] ${ctx.fitOverview ? "" : "sm:static sm:text-[13px] sm:font-semibold sm:leading-normal sm:text-text sm:[text-shadow:none]"}`}>
+        <span className={ctx.fitOverview ? "text-xs font-bold" : "text-caption font-semibold"}>
           {countText}
         </span>
       ) : null}

@@ -8,11 +8,6 @@ export interface MacroPenaltyBarsProps {
   caption?: string;
 }
 
-const MAX_BAR_FRACTION = 0.95;
-const BAR_FLOOR_PCT = 4;
-
-const TRACK_COLOR = "var(--color-border-track, rgb(var(--border)))";
-
 const TONE_FILL: Record<PenaltyRow["tone"], string> = {
   danger: "rgb(var(--danger))",
   success: "rgb(var(--success))",
@@ -36,7 +31,6 @@ const TONE_LABEL: Record<PenaltyRow["tone"], string> = {
  */
 export function MacroPenaltyBars({ rows, caption }: MacroPenaltyBarsProps) {
   const peak = rows.reduce((m, r) => (r.value > m ? r.value : m), 0);
-  const scale = peak <= 0 ? 0 : peak;
 
   return (
     <div
@@ -59,7 +53,7 @@ export function MacroPenaltyBars({ rows, caption }: MacroPenaltyBarsProps) {
                 {row.value > 0 ? `-${row.value.toFixed(1)}` : "0.0"} pts
               </span>
             </div>
-            <Track value={row.value} scale={scale} tone={row.tone} label={row.label} />
+            <Track value={row.value} scale={peak} tone={row.tone} label={row.label} />
           </li>
         ))}
       </ul>
@@ -78,11 +72,10 @@ function Track({
   tone: PenaltyRow["tone"];
   label: string;
 }) {
-  const fillPct = barFillPercent(value, scale);
+  const fillPct = value > 0 && scale > 0 ? (value / scale) * 100 : 0;
   return (
     <div
-      className="relative h-2 overflow-hidden rounded-full border border-border"
-      style={{ background: TRACK_COLOR }}
+      className="relative h-2 overflow-hidden rounded-full bg-bg-subtle"
       role="presentation"
     >
       <div
@@ -90,7 +83,6 @@ function Track({
         style={{
           width: `${fillPct}%`,
           background: TONE_FILL[tone],
-          opacity: value > 0 ? 1 : 0.35,
         }}
         aria-hidden
       />
@@ -99,11 +91,4 @@ function Track({
       </span>
     </div>
   );
-}
-
-function barFillPercent(value: number, scale: number): number {
-  if (value <= 0) return BAR_FLOOR_PCT;
-  if (scale <= 0) return BAR_FLOOR_PCT;
-  const ratio = Math.min(1, value / scale) * MAX_BAR_FRACTION;
-  return Math.max(BAR_FLOOR_PCT, ratio * 100);
 }

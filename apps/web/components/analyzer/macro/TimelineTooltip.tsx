@@ -3,7 +3,7 @@
 /**
  * The Match timeline's dark read-out card, beside the crosshair.
  *
- * One metric: the clock, each player's value (and whether they were
+ * One metric: the clock, each player's value, supply (and whether they were
  * supply blocked), then who is ahead and by how much.
  *
  * Several metrics: a compact table — the clock over one column per
@@ -23,7 +23,7 @@ import { formatGameClock } from "@/lib/macro";
 import { COLOR_OPP, COLOR_YOU, type HoverState } from "./ActiveArmyChartParts";
 import type { ChartLayout } from "./activeArmyLayout";
 import { LineKey } from "./TimelineControls";
-import { describeMetric, formatSigned, metricLead, timelineMetric, TIMELINE_BANK_VIEWS } from "./timelineMetrics";
+import { describeMetric, extraSupplyMetric, formatSigned, formatSupply, metricLead, timelineMetric, TIMELINE_BANK_VIEWS } from "./timelineMetrics";
 import { formatNumber } from "@/lib/i18n/format";
 
 /** Below this chart width the card drops the margin column. */
@@ -169,12 +169,14 @@ function SingleMetric({ layout, hover, myName, oppName, myBlocked, oppBlocked }:
             color={COLOR_YOU}
             name={myName}
             value={describeMetric(metric, hover.my)}
+            supply={metric.key === "supply" ? null : formatSupply(hover.my)}
             blocked={myBlocked}
           />
           <TooltipRow
             color={COLOR_OPP}
             name={oppName}
             value={describeMetric(metric, hover.opp)}
+            supply={metric.key === "supply" ? null : formatSupply(hover.opp)}
             blocked={oppBlocked}
           />
           {lead != null ? (
@@ -197,15 +199,17 @@ function TooltipRow({
   color,
   name,
   value,
+  supply,
   blocked,
 }: {
   color: string;
   name: string;
   value: string;
+  supply: string | null;
   blocked: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 py-0.5">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-0.5">
       <span className="flex min-w-0 items-center gap-1.5">
         <span
           aria-hidden
@@ -215,7 +219,12 @@ function TooltipRow({
         <span className="truncate font-medium">{name}</span>
         {blocked ? <BlockedTag /> : null}
       </span>
-      <span className="flex-shrink-0 font-bold tabular-nums">{value}</span>
+      <span className="text-right font-bold tabular-nums">{value}</span>
+      {supply != null ? (
+        <span className="col-span-2 flex justify-between pl-4 text-bg/75">
+          Supply <span className="font-semibold tabular-nums">{supply}</span>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -248,9 +257,17 @@ function MetricRows({
       plotted: metric.title === timelineMetric("bank", view.key).title,
     }))
     : [{ metric, key: metric.key, label: metric.label, plotted: true }]);
+  // Show supply even with its line off, without suggesting another plotted series.
+  const extraSupply = extraSupplyMetric(layout.tracks.map((tr) => tr.metric), hover.my, hover.opp);
+  if (extraSupply) {
+    rows.push({ metric: extraSupply, key: extraSupply.key, label: extraSupply.label, plotted: false });
+  }
   return (
     <table className="border-collapse tabular-nums">
-      <caption className="sr-only">{layout.tracks.some(({ metric }) => metric.key === "bank") ? "Plotted metrics and bank resource breakdown" : "Every plotted metric"} at {formatGameClock(hover.t)}</caption>
+      <caption className="sr-only">
+        {layout.tracks.some(({ metric }) => metric.key === "bank") ? "Plotted metrics and bank resource breakdown" : "Every plotted metric"}
+        {extraSupply ? " with supply" : ""} at {formatGameClock(hover.t)}
+      </caption>
       <thead>
         <tr className="border-b border-bg/25">
           <th scope="col" className="pb-1.5 pr-2 text-left align-bottom">

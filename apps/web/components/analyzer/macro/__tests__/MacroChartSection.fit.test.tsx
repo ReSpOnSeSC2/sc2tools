@@ -25,7 +25,25 @@ afterEach(() => {
 });
 
 describe("fitted timeline and compositions", () => {
-  it("keeps every metric, bank and supply control outside the transform and casualties outside the overview", () => {
+  it("shows each side's supply and active blocks under the phone chart without plotting extra lines", () => {
+    const mine = [{ time: 75, food_used: 31, food_made: 31, army_value: 725 }];
+    const theirs = [{ time: 75, food_used: 28, food_made: 38, army_value: 850 }];
+    render(<MacroChartSection fitOverview samples={mine} oppSamples={theirs} leaks={[]}
+      inspectionTime={75} gameLengthSec={300} supplyBlockWindows={[{ start: 60, end: 90 }]} />);
+    const chart = within(screen.getByRole("figure", { name: "Match timeline chart" }));
+    expect(chart.getByText("31/31")).toBeTruthy();
+    expect(chart.getByText("28/38")).toBeTruthy();
+    expect(chart.getByText("Blocked")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Workers" }));
+    expect(chart.getByRole("columnheader", { name: /You.*Blocked/ })).toBeTruthy();
+    expect(chart.getByRole("row", { name: /^Supply/ }).querySelector("line")).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Show supply blocks" }));
+    expect(chart.queryByText("Blocked")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Supply" }));
+    expect(chart.getByRole("row", { name: /^Supply/ }).querySelector("line")).toBeTruthy();
+  });
+
+  it("keeps metric, bank and supply controls above the overview and casualties outside it", () => {
     render(<MacroChartSection fitOverview samples={samples} oppSamples={samples} leaks={[]} gameLengthSec={300} supplyBlockWindows={[{ start: 60, end: 90 }]} />);
     const stage = screen.getByRole("region", { name: "Timeline and both armies" });
     expect(stage.contains(screen.getByRole("group", { name: "Chart metrics" }))).toBe(false);
@@ -36,15 +54,16 @@ describe("fitted timeline and compositions", () => {
     expect(stage.contains(screen.getByRole("heading", { name: "Killed & lost", hidden: true }))).toBe(false);
   });
 
-  it("uses the physical transformed plot fraction once, preserving both rosters and passive inspection through late data", () => {
+  it("uses the native plot fraction once and updates both readable rosters without a tooltip covering the phone chart", () => {
     const onSeek = vi.fn();
     const view = render(<MacroChartSection fitOverview gameId="one" samples={samples} oppSamples={samples} leaks={[]} gameLengthSec={300} onSeek={onSeek} />);
     const chart = screen.getByRole("img", { name: /Army value/ });
     const overlay = chart.querySelector<SVGRectElement>('rect[fill="transparent"]')!;
-    // Logical600px plot shown at50%: a physical75px is75s, not150s.
+    // A quarter of the physical plot selects a quarter of the match.
     vi.spyOn(overlay, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 300, 110));
     fireEvent.click(overlay, { clientX: 95, clientY: 40 });
     expect(onSeek).toHaveBeenCalledTimes(1); expect(onSeek).toHaveBeenCalledWith(75);
+    expect(screen.queryByRole("status")).toBeNull();
     for (const name of ["You composition at 1:15", "Opponent composition at 1:15"]) expect(screen.getByRole("region", { name })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Timeline and armies zoom" })).toBeNull();
     const later = [...samples, { time: 360, army_value: 3400, food_workers: 50 }];

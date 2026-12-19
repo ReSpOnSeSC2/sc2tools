@@ -21,6 +21,7 @@ import { formatGameClock } from "@/lib/macro";
 import type { SeriesPoint } from "./activeArmyLayout";
 import {
   describeMetric,
+  extraSupplyMetric,
   formatSigned,
   metricIcon,
   metricLead,
@@ -38,7 +39,9 @@ const PHONE_ICON_SEGMENTS = 4;
 const KEY_PX = 22;
 
 const SEGMENT =
-  "relative flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-micro font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:min-h-8 sm:gap-1.5 sm:px-4 sm:text-caption";
+  "relative flex min-h-11 min-w-max flex-1 items-center justify-center gap-1 rounded-full px-2 text-micro font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:min-h-9 sm:text-caption lg:gap-1.5";
+const COMPACT_SEGMENT =
+  "relative flex min-h-11 min-w-max flex-1 items-center justify-center rounded-lg px-0.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent min-[360px]:px-1";
 const SEGMENT_ON = "bg-accent text-white shadow-sm";
 const SEGMENT_OFF = "text-text-muted hover:bg-bg-elevated hover:text-text";
 
@@ -104,10 +107,11 @@ export function MetricSwitch({
   const on = new Set(selected);
   const allOn = metrics.every((m) => on.has(m.key));
   const keyed = metrics.filter((m) => on.has(m.key)).length > 1;
+  const segment = singleRow ? COMPACT_SEGMENT : SEGMENT;
   // The labels need the room on phones once a fifth segment appears,
   // and on the narrowest phones always.
   const iconHide =
-    metrics.length + 1 > PHONE_ICON_SEGMENTS ? "max-sm:hidden" : "max-[359px]:hidden";
+    metrics.length + 1 > PHONE_ICON_SEGMENTS ? "max-md:hidden" : "max-[359px]:hidden";
   const inOrder = (keys: Set<TimelineMetric>) =>
     metrics.filter((m) => keys.has(m.key)).map((m) => m.key);
   const toggle = (key: TimelineMetric) => {
@@ -122,7 +126,7 @@ export function MetricSwitch({
       aria-label="Chart metrics"
       onFocus={singleRow ? revealFocusedMetric : undefined}
       className={singleRow
-        ? "flex max-w-full flex-nowrap gap-0.5 overflow-x-auto rounded-full border border-border bg-bg-subtle p-1"
+        ? "flex max-w-full flex-nowrap gap-px overflow-x-auto rounded-xl border border-border bg-bg-subtle p-1"
         : "flex max-w-full flex-wrap gap-0.5 rounded-2xl border border-border bg-bg-subtle p-1 sm:rounded-full"}
     >
       {metrics.map((m) => {
@@ -136,24 +140,24 @@ export function MetricSwitch({
             aria-pressed={pressed}
             title={m.title}
             onClick={() => toggle(m.key)}
-            className={`${SEGMENT} ${pressed ? SEGMENT_ON : SEGMENT_OFF}`}
+            className={`${segment} ${pressed ? SEGMENT_ON : SEGMENT_OFF}`}
           >
-            {icon ? (
+            {!singleRow && icon ? (
               <Icon
                 name={icon}
                 size={18}
                 decorative
                 className={`rounded-[3px] ${iconHide} ${pressed ? "" : "opacity-80"}`}
               />
-            ) : Glyph ? (
+            ) : !singleRow && Glyph ? (
               <Glyph aria-hidden className={`h-4 w-4 flex-shrink-0 ${iconHide}`} />
             ) : null}
             <span className="whitespace-nowrap">{m.label}</span>
             {pressed && keyed ? (
-              // Under the label on phones, beside it from ``sm`` up.
+              // Keep the control widths stable on narrower charts.
               <LineKey
                 dash={m.dash}
-                className="absolute bottom-[3px] left-1/2 -translate-x-1/2 sm:static sm:translate-x-0"
+                className={singleRow ? "absolute bottom-[3px] left-1/2 -translate-x-1/2" : "absolute bottom-[3px] left-1/2 -translate-x-1/2 lg:static lg:translate-x-0"}
               />
             ) : null}
           </button>
@@ -164,7 +168,7 @@ export function MetricSwitch({
         aria-pressed={allOn}
         title={allOn ? "Clear every metric" : "Plot every metric"}
         onClick={() => onChange(allOn ? [] : metrics.map((m) => m.key))}
-        className={`${SEGMENT} ml-0.5 !px-2.5 before:pointer-events-none before:absolute before:-left-[3px] before:inset-y-1.5 before:w-px before:bg-border before:content-[''] sm:!px-3.5 ${
+        className={`${segment} ml-0.5 ${singleRow ? "" : "sm:!flex-none sm:!px-5"} before:pointer-events-none before:absolute before:-left-[3px] before:inset-y-1.5 before:w-px before:bg-border before:content-[''] ${
           allOn ? SEGMENT_ON : SEGMENT_OFF
         }`}
       >
@@ -226,6 +230,9 @@ export function TimelineSummary({
   myName,
   oppName,
   averages = null,
+  compact = false,
+  myBlocked = false,
+  oppBlocked = false,
 }: {
   /** The plotted metrics, in switch order (may be empty). */
   metrics: readonly TimelineMetricDef[];
@@ -239,7 +246,17 @@ export function TimelineSummary({
   oppName: string;
   /** Whole-game pace per player, shown as a second row (the APM view). */
   averages?: { my: GamePace | null; opp: GamePace | null } | null;
+  /** Narrow modal readouts use one row per metric, preserving readable values. */
+  compact?: boolean;
+  myBlocked?: boolean;
+  oppBlocked?: boolean;
 }) {
+  // On phones this readout replaces the floating card.
+  const supply = compact ? extraSupplyMetric(metrics, my, opp) : null;
+  if (compact && metrics.length > 1) {
+    return <CompactMetricTable metrics={metrics} supply={supply} time={time} locked={locked}
+      my={my} opp={opp} myName={myName} oppName={oppName} myBlocked={myBlocked} oppBlocked={oppBlocked} />;
+  }
   if (metrics.length !== 1) {
     return (
       <MetricTable
@@ -267,6 +284,7 @@ export function TimelineSummary({
       </div>
       <PlayerCell
         name={myName}
+        blocked={compact && myBlocked}
         caption={metric.caption}
         value={describeMetric(metric, my)}
         lead={lead > 0 ? lead : 0}
@@ -274,11 +292,19 @@ export function TimelineSummary({
       />
       <PlayerCell
         name={oppName}
+        blocked={compact && oppBlocked}
         caption={metric.caption}
         value={describeMetric(metric, opp)}
         lead={lead < 0 ? -lead : 0}
         tone="text-player-opp"
       />
+      {supply ? (
+        <div className="col-span-full grid grid-cols-subgrid border-t border-border text-xs">
+          <dt className="px-3 py-1 font-medium text-text-muted">{supply.label}</dt>
+          <dd className="border-l border-border px-3 py-1 font-semibold tabular-nums"><span className="sr-only">{myName} </span>{describeMetric(supply, my)}</dd>
+          <dd className="border-l border-border px-3 py-1 font-semibold tabular-nums"><span className="sr-only">{oppName} </span>{describeMetric(supply, opp)}</dd>
+        </div>
+      ) : null}
       {averages && metric.key === "apm" ? (
         <>
           <div className="border-t border-border px-3 py-1">
@@ -298,6 +324,58 @@ export function TimelineSummary({
   );
 }
 
+/** Three stable columns keep every selected metric readable on a phone. */
+function CompactMetricTable({ metrics, supply, time, locked, my, opp, myName, oppName, myBlocked, oppBlocked }: {
+  metrics: readonly TimelineMetricDef[];
+  supply: TimelineMetricDef | null;
+  time: number;
+  locked: boolean;
+  my: SeriesPoint | null;
+  opp: SeriesPoint | null;
+  myName: string;
+  oppName: string;
+  myBlocked: boolean;
+  oppBlocked: boolean;
+}) {
+  const rows = supply ? [...metrics, supply] : metrics;
+  const players = [{ name: myName, point: my, blocked: myBlocked, tone: "bg-player-you", underline: "decoration-player-you" },
+    { name: oppName, point: opp, blocked: oppBlocked, tone: "bg-player-opp", underline: "decoration-player-opp" }];
+  return <table className="w-full table-fixed border-y border-border text-left text-xs leading-4">
+    <caption className="sr-only">{`${rows.map((m) => m.title).join(", ")} for both players at ${formatGameClock(time)}`}</caption>
+    <thead>
+      <tr>
+        <th scope="col" className="w-[38%] px-2 py-1 font-normal">
+          <span className="flex items-center gap-1.5"><GameTimeLabel locked={locked} compact /><span className="font-semibold tabular-nums text-text">{formatGameClock(time)}</span></span>
+        </th>
+        {players.map((player, index) => <th key={index} scope="col" className="min-w-0 border-l border-border px-2 py-1 align-top font-semibold text-text">
+          <span className="flex min-w-0 items-center gap-1"><span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${player.tone}`} /><span className="truncate">{player.name}</span></span>
+          {player.blocked ? <SupplyBlockedLabel /> : null}
+        </th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((metric) => {
+        const lead = metricLead(metric, my, opp) ?? 0;
+        return <tr key={metric.key} className="border-t border-border/50">
+          <th scope="row" className="px-2 py-0.5 font-medium text-text-muted">
+            <span className="flex items-center gap-1.5">
+              {metric === supply ? <span aria-hidden className="w-4" /> : <LineKey dash={metric.dash} width={16} />}
+              {metric.label}
+            </span>
+          </th>
+          {players.map((player, index) => {
+            const ahead = index === 0 ? lead > 0 : lead < 0;
+            return <td key={index} className="whitespace-nowrap border-l border-border px-2 py-0.5 font-semibold tabular-nums text-text">
+              <span className={ahead ? `underline decoration-2 underline-offset-[3px] ${player.underline}` : undefined}>{describeMetric(metric, player.point)}</span>
+              {ahead ? <span className="sr-only"> (ahead)</span> : null}
+            </td>;
+          })}
+        </tr>;
+      })}
+    </tbody>
+  </table>;
+}
+
 /** One player's game-average APM and SPM; wraps onto two lines on a phone. */
 function PaceCell({ name, pace }: { name: string; pace: GamePace | null }) {
   return (
@@ -315,14 +393,20 @@ function PaceCell({ name, pace }: { name: string; pace: GamePace | null }) {
   );
 }
 
+function SupplyBlockedLabel() {
+  return <span className="block text-xs font-semibold text-warning"><span className="sr-only">Supply </span>Blocked</span>;
+}
+
 function PlayerCell({
   name,
+  blocked,
   caption,
   value,
   lead,
   tone,
 }: {
   name: string;
+  blocked: boolean;
   caption: string;
   value: string;
   /** How far ahead this player is on the metric, else 0. */
@@ -347,6 +431,7 @@ function PlayerCell({
           </span>
         ) : null}
       </dd>
+      {blocked ? <dd><SupplyBlockedLabel /></dd> : null}
     </div>
   );
 }
@@ -390,7 +475,7 @@ function MetricTable({
     );
   }
   // Five columns on a phone need the smaller numbers to fit "120/130".
-  const valueSize = metrics.length > 3 ? "text-micro sm:text-caption" : "text-caption";
+  const valueSize = metrics.length > 3 ? "text-micro sm:text-caption" : "text-caption lg:text-body";
   const leads = metrics.map((m) => metricLead(m, my, opp) ?? 0);
   return (
     <table className="w-full table-fixed border-y border-border text-left">
@@ -401,11 +486,13 @@ function MetricTable({
         <tr>
           <th
             scope="col"
-            className={`${metrics.length > 3 ? "w-16" : "w-24"} px-3 pb-0.5 pt-1.5 align-bottom font-normal sm:w-40`}
+            className={`${metrics.length > 3 ? "w-16 sm:w-28" : "w-24 sm:w-40"} px-3 pb-0.5 pt-1.5 align-bottom font-normal lg:w-52`}
           >
-            <GameTimeLabel locked={locked} compact />
-            <span className="block text-caption font-bold tabular-nums text-text">
-              {formatGameClock(time)}
+            <span className="flex flex-wrap items-center gap-x-2">
+              <GameTimeLabel locked={locked} compact />
+              <span className="text-caption font-bold tabular-nums text-text">
+                {formatGameClock(time)}
+              </span>
             </span>
           </th>
           {metrics.map((m) => (
@@ -415,10 +502,10 @@ function MetricTable({
               title={m.title}
               className="border-l border-border px-1 pb-0.5 pt-1.5 align-bottom text-micro font-semibold text-text-muted sm:px-3"
             >
-              <span className="flex min-w-0 items-center gap-1.5">
+              <span className={`flex min-w-0 items-center gap-1.5 ${metrics.length > 3 ? "sm:max-lg:-mx-2" : ""}`}>
                 <LineKey
                   dash={m.dash}
-                  className={metrics.length > 3 ? "max-sm:hidden" : "max-[389px]:hidden"}
+                  className={metrics.length > 3 ? "max-lg:hidden" : "max-[389px]:hidden"}
                 />
                 <span className="truncate">{m.label}</span>
               </span>
@@ -428,7 +515,7 @@ function MetricTable({
       </thead>
       <tbody>
         {(["my", "opp"] as const).map((side) => (
-          <tr key={side}>
+          <tr key={side} className={side === "my" ? "bg-player-you/[0.04]" : "bg-player-opp/[0.04]"}>
             <th scope="row" className="min-w-0 px-3 py-0.5 text-micro font-semibold text-text">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span
@@ -444,7 +531,7 @@ function MetricTable({
               return (
                 <td
                   key={m.key}
-                  className={`truncate border-l border-border px-1 py-0.5 font-bold tabular-nums text-text sm:px-3 ${valueSize}`}
+                  className={`truncate border-l border-border px-1 py-0.5 font-bold tabular-nums text-text lg:px-3 ${metrics.length <= 3 ? "sm:px-3" : ""} ${valueSize}`}
                   title={value}
                 >
                   <span

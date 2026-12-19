@@ -7,6 +7,7 @@
  * the DOM — every function is a deterministic data transform.
  */
 
+import { supplyOrNull } from "@/lib/gameTimeline";
 import { formatGameClock } from "@/lib/macro";
 import type { PatchEra } from "@/lib/meta";
 import { computeArmyValue } from "@/lib/sc2-units";
@@ -328,12 +329,12 @@ function economyFields(
   const out: Pick<SeriesPoint, "supply" | "supplyCap" | "income" | "bank" | "bankMinerals" | "bankGas"> = {};
   const num = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) ? v : undefined;
-  const used = num(sample.food_used);
-  const cap = num(sample.food_made);
+  const used = supplyOrNull(sample.food_used);
+  const cap = supplyOrNull(sample.food_made);
   const minerals = num(sample.minerals_collection_rate);
   const gas = num(sample.vespene_collection_rate);
-  if (used !== undefined) out.supply = used;
-  if (cap !== undefined) out.supplyCap = cap;
+  if (used !== null && used >= 0) out.supply = used;
+  if (cap !== null && cap >= 0) out.supplyCap = cap;
   if (minerals !== undefined || gas !== undefined) {
     out.income = (minerals ?? 0) + (gas ?? 0);
   }

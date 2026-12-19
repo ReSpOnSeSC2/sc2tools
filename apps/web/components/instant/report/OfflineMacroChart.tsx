@@ -20,7 +20,7 @@
  *   const props = macroChartProps(payload, gameBuilds(payload));
  *   {props ? <OfflineMacroChart {...props} /> : null}
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { ActiveArmyChart, TIMELINE_CONTROL_ATTR } from "@/components/analyzer/macro/ActiveArmyChart";
 import { CasualtySnapshot } from "@/components/analyzer/macro/CasualtySnapshot";
 import { CompositionSnapshot } from "@/components/analyzer/macro/CompositionSnapshot";
@@ -56,16 +56,17 @@ function useSeries(props: OfflineMacroChartProps) {
 }
 
 function TimelineHeader({ hasBlocks, showBlocks, onShowBlocks }: { hasBlocks: boolean; showBlocks: boolean; onShowBlocks: (on: boolean) => void }) {
+  const supplyToggleId = useId();
   return (
     <div className="flex items-center justify-between gap-3 px-4 sm:px-0">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <h3 className="text-caption font-semibold uppercase tracking-wider text-text">Match timeline</h3>
-        <p className="text-micro text-text-muted">Hover, tap or drag across the chart to inspect a moment</p>
+        <p className="text-micro text-text-muted">Hover or drag to inspect. Click or tap to lock.</p>
       </div>
       {hasBlocks ? (
-        <label {...{ [TIMELINE_CONTROL_ATTR]: "" }} className="flex flex-shrink-0 items-center gap-2 text-micro font-semibold text-text-muted">
+        <label htmlFor={supplyToggleId} {...{ [TIMELINE_CONTROL_ATTR]: "" }} className="flex flex-shrink-0 items-center gap-2 text-micro font-semibold text-text-muted">
           <span className="whitespace-nowrap">Supply blocks</span>
-          <Toggle checked={showBlocks} onChange={onShowBlocks} label="Show supply blocks" />
+          <Toggle id={supplyToggleId} checked={showBlocks} onChange={onShowBlocks} label="Show supply blocks" />
         </label>
       ) : null}
     </div>
@@ -136,6 +137,7 @@ export function OfflineMacroChart(props: OfflineMacroChartProps) {
           oppSeries={oppSeries}
           unitTimeline={props.unitTimeline}
           hoveredTime={hover.time}
+          locked={hover.sticky}
           gameLengthSec={gameLengthSec}
           myName={myName}
           oppName={oppName}

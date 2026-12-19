@@ -3,7 +3,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { useMacroOverviewFit } from "./useMacroOverviewFit";
 
-/** Fixed mobile overview. Controls and detail-dialog portals stay full size. */
+/** Native-width mobile overview. Dense rosters remain reachable by scrolling. */
 export function MacroOverviewFit({ children, gameId }: { children: ReactNode; gameId?: string | null }) {
   const fit = useMacroOverviewFit(gameId);
   useEffect(() => {
@@ -13,14 +13,13 @@ export function MacroOverviewFit({ children, gameId }: { children: ReactNode; ga
     view.addEventListener("keydown", handleKey);
     return () => view.removeEventListener("keydown", handleKey);
   }, [fit.viewportRef]);
-  const measured = fit.size.width > 0 && fit.size.height > 0;
+  const measured = fit.size.availableHeight > 0;
   return <div className="space-y-2 px-3 sm:px-0" data-macro-overview="">
     <div ref={fit.viewportRef} data-macro-overview-viewport="" role="region" aria-label="Timeline and both armies"
-      className="max-w-full overflow-auto rounded-md max-sm:max-h-[var(--macro-overview-max)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+      className="min-w-0 max-w-full overflow-auto rounded-md max-sm:max-h-[var(--macro-overview-max)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       style={measured ? { "--macro-overview-max": `${fit.size.availableHeight}px` } as CSSProperties : undefined}>
-      <div data-macro-overview-reservation="" className="relative" style={measured ? { width: fit.logicalWidth * fit.scale, height: Math.ceil(fit.size.height * fit.scale), overflow: "clip" } : undefined}>
-        <div ref={fit.contentRef} data-macro-overview-content="" className="space-y-3 p-1" style={{ width: fit.size.width > 0 ? fit.logicalWidth : undefined,
-          ...(measured ? { position: "absolute", left: 0, top: 0, transform: `scale(${fit.scale})`, transformOrigin: "top left" } : {}) }}>
+      <div data-macro-overview-reservation="" className="min-w-0 w-full">
+        <div ref={fit.contentRef} data-macro-overview-content="" className="min-w-0 w-full space-y-3 p-1">
           {children}
         </div>
       </div>

@@ -81,12 +81,7 @@ export const TIMELINE_METRICS: readonly TimelineMetricDef[] = [
     caption: "supply",
     read: (p) => (typeof p.supply === "number" ? p.supply : null),
     floor: 20,
-    describe: (p) =>
-      typeof p.supply !== "number"
-        ? "—"
-        : typeof p.supplyCap === "number" && p.supplyCap > 0
-          ? `${Math.round(p.supply)}/${Math.round(p.supplyCap)}`
-          : String(Math.round(p.supply)),
+    describe: (p) => formatSupply(p) ?? "—",
     icon: { P: "Pylon", T: "SupplyDepot", Z: "Overlord" },
     dash: "0.1 5",
   },
@@ -170,6 +165,23 @@ export function metricIcon(
 export function formatMetricValue(v: number | null | undefined): string {
   if (typeof v !== "number" || !Number.isFinite(v)) return "—";
   return formatNumber(Math.round(v));
+}
+
+/** Supply used / current cap. Older replays may have only one counter. */
+export function formatSupply(point: SeriesPoint | null): string | null {
+  if (point?.supply == null && point?.supplyCap == null) return null;
+  const used = formatMetricValue(point.supply);
+  return point.supplyCap == null ? used : `${used}/${formatMetricValue(point.supplyCap)}`;
+}
+
+/** Supply is useful context even when its line is switched off. */
+export function extraSupplyMetric(
+  metrics: readonly TimelineMetricDef[],
+  my: SeriesPoint | null,
+  opp: SeriesPoint | null,
+): TimelineMetricDef | null {
+  if (!metrics.length || metrics.some((m) => m.key === "supply")) return null;
+  return [my, opp].some((p) => p?.supply != null || p?.supplyCap != null) ? timelineMetric("supply") : null;
 }
 
 /** One player's number for ``metric``, "—" when the sample lacks it. */

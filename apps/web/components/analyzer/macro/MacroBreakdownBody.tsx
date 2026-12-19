@@ -86,7 +86,7 @@ export function MacroBreakdownBody({
         aria-label="Match timeline"
         // Edge to edge on phones (the chart uses the full screen width);
         // a card on larger screens.
-        className="-mx-4 sm:mx-0 sm:rounded-lg sm:border sm:border-border sm:bg-bg-elevated/40 sm:p-4"
+        className="-mx-4 sm:mx-0 sm:rounded-lg sm:border sm:border-border sm:bg-bg-elevated/40 sm:px-4 sm:py-3"
       >
         {samplesMissing ? (
           <div className="px-4 sm:px-0">
@@ -129,9 +129,10 @@ export function MacroBreakdownBody({
         patchEra={patchEra}
       /> : null}
 
-      <Headline score={score} colourClass={headlineColour} />
-
-      <MacroKpiRow raw={raw} apm={gameApm} apmLoading={apmReq.isLoading} league={league} />
+      <div className="grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
+        <Headline score={score} colourClass={headlineColour} />
+        <MacroKpiRow raw={raw} apm={gameApm} apmLoading={apmReq.isLoading} league={league} />
+      </div>
 
       <section
         aria-labelledby={`${headingId}-penalty`}
@@ -145,7 +146,7 @@ export function MacroBreakdownBody({
         </h3>
         <MacroPenaltyBars
           rows={penaltyRows}
-          caption="Each bar shows how much that discipline shaved off the headline. Empty bars mean the penalty was zero."
+          caption="Points lost in each category. The longest bar shows the largest penalty."
         />
         {detail &&
         raw[detail.actualKey] != null &&
@@ -222,12 +223,12 @@ function Headline({
   colourClass: string;
 }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-3">
-      <span className="text-caption uppercase tracking-wider text-text-dim">
+    <div className="flex flex-wrap items-center gap-3 lg:flex-col lg:items-start lg:justify-center lg:gap-1 lg:pr-3">
+      <span className="text-micro font-semibold uppercase tracking-wider text-text-muted">
         Macro Score
       </span>
       <span
-        className={`text-display-lg font-bold tabular-nums ${colourClass}`}
+        className={`text-h2 font-bold tabular-nums lg:text-display-lg ${colourClass}`}
         aria-label={
           typeof score === "number"
             ? `Score ${score} of 100`
