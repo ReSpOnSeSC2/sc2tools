@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { fmtDate, fmtDuration, type AdminGameDetailGame } from "./AdminGameDetail";
 import { ResultBadge } from "./ResultBadge";
 import { RESULT_SPOKEN, resultOf } from "./adminResult";
+import { adminMatchup } from "./adminReplay";
 
 const EDITABLE = "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog']";
 const narrowLayout = () => window.matchMedia?.("(max-width: 1023px)").matches ?? false;
@@ -137,7 +138,7 @@ export function AdminGamesMasterDetail<G extends AdminGameDetailGame>({
                       <span className="text-caption text-text-dim">{fmtDate(game.date)}</span>
                     </span>
                     <span className="text-caption text-text-muted">
-                      {(game.myRace || "?")[0]}v{(game.opponent.race || "?")[0]}
+                      {adminMatchup(game)}
                       {" · "}
                       {game.map || "—"}
                       {" · "}

@@ -7,7 +7,10 @@ import { AdminGameDetail, type AdminGameDetailGame } from "./AdminGameDetail";
 
 /** Off-page links use existing owner-scoped detail endpoints, never guessed owners. */
 export function AdminSelectedGame({ userId, gameId, row, onClear }: { userId: string; gameId: string; row?: AdminGameDetailGame; onClear: () => void }) {
-  const probe = useApi<{ my_race?: string; opp_race?: string }>(!row && userId ? `/v1/admin/users/${encodeURIComponent(userId)}/games/${encodeURIComponent(gameId)}/build-order` : null, { revalidateOnFocus: false });
+  const probe = useApi<{ my_race?: string; opp_race?: string }>(
+    !row && userId ? `/v1/admin/users/${encodeURIComponent(userId)}/games/${encodeURIComponent(gameId)}/build-order` : null,
+    { revalidateOnFocus: false, keepPreviousData: false },
+  );
   if (!userId || probe.error?.code === "game_not_found") return <Card padded><h3 className="text-h3">Game not found</h3><p className="text-caption">The owner and game must identify a saved replay.</p><Button variant="secondary" onClick={onClear}>Clear selection</Button></Card>;
   if (probe.error) return <RequestError error={probe.error} onRetry={() => probe.mutate()} />;
   if (!row && !probe.data) return <p role="status">Loading selected game…</p>;

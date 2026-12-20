@@ -622,6 +622,38 @@ describe("services/perGameCompute", () => {
       expect(await svc.buildOrder("u1", "g1")).toBeNull();
     });
 
+    test("admin includes observed Depot and Battery starts for their own players only", async () => {
+      const svc = buildService({
+        gameId: "g1", buildLog: ["[0:41] Barracks"], oppBuildLog: ["[0:14] Pylon"],
+        buildLogSupply: [17], buildLogFull: ["[0:00] SCV", "[0:12] SCV"],
+        macroBreakdown: {
+          production_buildings: [
+            { name: "SupplyDepotLowered", started_time: 16, born_time: 37 },
+            { name: "SupplyDepot", born_time: 130 },
+            { name: "SupplyDepot", started_time: 330, born_time: 351 },
+          ],
+          opp_production_buildings: [{ name: "ShieldBattery", started_time: 89, born_time: 118 }],
+          stats_events: [{ time: 14, food_used: 13 }],
+          opp_stats_events: [{ time: 80, food_used: 24 }],
+        },
+      });
+      svc.catalog = { lookup: name => name === "SCV" ? { category: "unit" } : null };
+      const out = await svc.buildOrder("u1", "g1", { admin: true });
+      expect(out.recorded_units_built).toEqual({ SCV: 2 });
+      expect(out.events).toMatchObject([
+        { time: 16, name: "SupplyDepot", supply: 13, is_building: true },
+        { time: 41, name: "Barracks", supply: 17, supplyApprox: false },
+        { time: 330, name: "SupplyDepot" },
+      ]);
+      expect(out.early_events).toEqual(out.events.slice(0, 2));
+      expect(out.opp_events).toMatchObject([
+        { time: 14, name: "Pylon" }, { time: 89, name: "ShieldBattery", supply: 24 },
+      ]);
+      const personal = await svc.buildOrder("u1", "g1");
+      expect(personal.events).toHaveLength(1);
+      expect(personal.opp_events).toHaveLength(1);
+    });
+
     test("parses every stored build log array", async () => {
       const svc = buildService({
         gameId: "g1",

@@ -60,6 +60,30 @@ const RECORDED_PLAYBACK = {
 const TRACKER_PLAYBACK = { v: 6, mapName: "Test map", gameLength: 600, units: [],
   fidelity: { positions: "tracker", paths: "observed", complete: false } };
 
+function playerBuildOrdersContract(getStore) {
+  test("multiplayer log attribution survives metric writes but never attaches to a legacy combined log", async () => {
+    const store = getStore();
+    const details = new GameDetailsService(store);
+    const date = new Date();
+    const playerBuildOrders = [
+      { pid: 1, side: "me", name: "One", race: "Protoss" },
+      { pid: 2, side: "opp", name: "Two", race: "Terran" },
+      { pid: 3, side: "other", name: "Three", race: "Zerg", buildLog: ["[0:47] Hatchery"] },
+    ];
+    const recorded = { buildLogFull: ["[0:00] Probe"], buildLogSupply: [14], playerBuildOrders };
+    for (const playback of [{}, { mapPlayback: TRACKER_PLAYBACK }]) {
+      await details.upsert("u1", "team", date, { ...recorded, buildLog: ["[0:15] Pylon"], oppBuildLog: ["[0:41] Barracks"] });
+      await details.upsert("u1", "team", date, { apmCurve: { v: 3 } });
+      const roster = await details.findMany("u1", ["team"], { fields: Object.keys(recorded), tolerateCorruptObjects: true });
+      expect(roster.get("team")).toEqual(recorded);
+      await details.upsert("u1", "team", date, { oppBuildLog: ["[0:41] Barracks", "[0:47] Hatchery"], ...playback });
+      expect(await store.read("u1", "team")).not.toHaveProperty("playerBuildOrders");
+      await details.upsert("u1", "team", date, { playerBuildOrders });
+      expect(await store.read("u1", "team")).toMatchObject({ playerBuildOrders, oppBuildLog: [] });
+    }
+  });
+}
+
 function playbackPreservationContract(getStore) {
   test("tracker and partial resyncs preserve recorded playback while updating other analytics", async () => {
     const store = getStore();
@@ -133,6 +157,7 @@ describe("MongoDetailsStore", () => {
   let collection;
 
   playbackPreservationContract(() => store);
+  playerBuildOrdersContract(() => store);
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -456,6 +481,7 @@ describe("R2DetailsStore", () => {
   let store;
 
   playbackPreservationContract(() => store);
+  playerBuildOrdersContract(() => store);
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();

@@ -36,6 +36,7 @@ const BUILD_LOG_LINE_MAX_LENGTH = 256;
 const { PLAY_SIGNATURE_SCHEMA, validPlaySignatureSemantics } = require("./playSignature");
 const { PRESET_EVIDENCE_SCHEMA } = require("./presetEvidence");
 const { CASUALTY_EVENTS_SCHEMA } = require("./casualtyEvents");
+const { validPlayerBuildOrders } = require("./playerBuildOrders");
 const { FIGHT_SUMMARY_SCHEMA } = require("./fightSummary");
 const { INGEST_PROVENANCE, LIMITS } = require("../config/constants");
 
@@ -429,6 +430,9 @@ function validateGameRecord(raw) {
   }
   if (value.buildLogSupply && value.buildLogSupply.length !== value.buildLog?.length) {
     return { valid: false, errors: ["/buildLogSupply must align with buildLog"] };
+  }
+  if (value.playerBuildOrders !== undefined && !validPlayerBuildOrders(value)) {
+    return { valid: false, errors: ["/playerBuildOrders contains invalid or inconsistent player data"] };
   }
   if (value.opponent?.playSignature && !validPlaySignatureSemantics(value.opponent.playSignature)) {
     return { valid: false, errors: ["/opponent/playSignature contains duplicate or inconsistent replay evidence"] };

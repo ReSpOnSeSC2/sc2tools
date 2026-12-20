@@ -425,6 +425,8 @@ describe("/v1/admin", () => {
       result: "Defeat",
       gameVersion: "5.0.17.98100",
       gameBuild: 98100,
+      playerCount: 4,
+      matchFormat: "team",
       opponent: { pulseId, toonHandle: pulseId, displayName: "GoMeZ", race: "Zerg" },
     });
     for (const g of [g1, g2]) {
@@ -449,8 +451,8 @@ describe("/v1/admin", () => {
     expect(list.body.items[1].result).toBe("Victory");
     // The client version rides the row so the detail view prices units by
     // the replay's own patch; a row without one reads null.
-    expect(list.body.items[0]).toMatchObject({ gameVersion: "5.0.17.98100", gameBuild: 98100 });
-    expect(list.body.items[1]).toMatchObject({ gameVersion: null, gameBuild: null });
+    expect(list.body.items[0]).toMatchObject({ gameVersion: "5.0.17.98100", gameBuild: 98100, playerCount: 4, matchFormat: "team" });
+    expect(list.body.items[1]).toMatchObject({ gameVersion: null, gameBuild: null, playerCount: null, matchFormat: null });
 
     // Per-game build order for an arbitrary user's game.
     const bo = await asAdmin(
@@ -497,6 +499,135 @@ describe("/v1/admin", () => {
     );
     expect(macro.status).toBe(404);
     expect(macro.body.error.code).toBe("macro_not_computed");
+  });
+
+  test.each([
+    ["Terran - Barracks", "Zerg - Hatch First"],
+    [null, null],
+  ])("admin uses the replay detector labels (%s, %s) while the owner keeps both check-ins", async (myBuild, oppBuild) => {
+    const user = await asUser(request(app).get("/v1/me"));
+    const owner = user.body.userId;
+    const gameId = "2026-06-10T12:00:00|Swarm|Map|600";
+    const date = new Date("2026-06-10T12:00:00Z");
+    const checkIn = (name, detected) => ({
+      status: "confirmed", applied: true, build: { name },
+      detected: { name: detected }, notes: "private replay note",
+    });
+    await db.games.insertOne({
+      userId: owner, gameId, date, gameVersion: "5.0.17.98100", gameBuild: 98100,
+      playerCount: 2, matchFormat: "1v1",
+      myDisplayName: "Pilot", myRace: "Terran", myBuild: "Planned mech",
+      opponent: { displayName: "Swarm", race: "Zerg", strategy: "Corrected rush" },
+      buildIntent: {
+        ...checkIn("Planned mech", myBuild),
+        opponent: checkIn("Corrected rush", oppBuild),
+      },
+      buildLog: ["[0:42] Barracks"], oppBuildLog: ["[0:47] Hatchery"],
+      macroBreakdown: {
+        stats_events: [{ time: 30, food_used: 15 }],
+        opp_stats_events: [{ time: 30, food_used: 17 }],
+      },
+    });
+
+    const path = `/games/${encodeURIComponent(gameId)}/build-order`;
+    const personal = await asUser(request(app).get(`/v1${path}?admin=true`));
+    expect(personal.status).toBe(200);
+    expect(personal.body).toMatchObject({
+      my_build: "Planned mech", opp_strategy: "Corrected rush",
+      my_race: "Terran", opponent: "Swarm", opp_race: "Zerg",
+      events: [{ name: "Barracks", time: 42, supply: 15 }],
+      opp_events: [{ name: "Hatchery", time: 47, supply: 17 }],
+    });
+    for (const key of ["my_name", "player_count", "match_format", "game_version", "game_build", "date", "buildIntent"]) {
+      expect(personal.body).not.toHaveProperty(key);
+    }
+
+    const admin = await asAdmin(request(app).get(`/v1/admin/users/${owner}${path}`));
+    expect(admin.status).toBe(200);
+    expect(admin.body).toEqual({
+      ...personal.body,
+      my_build: myBuild, opp_strategy: oppBuild, my_name: "Pilot",
+      player_count: 2, match_format: "1v1",
+      game_version: "5.0.17.98100", game_build: 98100, date: date.toISOString(),
+    });
+  });
+
+  test.each([
+    ["team", 4], ["ffa", 8], [null, 4], ["team", null], [null, null],
+  ])("admin passes through match format %s and player count %s without guessing teams", async (format, count) => {
+    await db.games.insertOne({
+      userId: adminUserId, gameId: "multiplayer",
+      buildLog: ["[0:10] SupplyDepot"], oppBuildLog: ["[0:15] Pylon", "[0:35] Hatchery"],
+      opponent: { strategy: "Old label" },
+      ...(format ? { matchFormat: format } : {}),
+      ...(count ? { playerCount: count } : {}),
+    });
+    const response = await asAdmin(request(app).get(
+      `/v1/admin/users/${adminUserId}/games/multiplayer/build-order`,
+    ));
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      player_count: count, match_format: format, my_name: null,
+      game_version: null, game_build: null, date: null,
+      events: [{ name: "SupplyDepot" }],
+    });
+    if (format || count) {
+      expect(response.body).toMatchObject({
+        opp_events: [], opp_early_events: [], opp_strategy: null, opp_status: "not_extracted",
+      });
+    } else {
+      expect(response.body.opp_events).toHaveLength(2);
+    }
+    const personal = await asAdmin(request(app).get("/v1/games/multiplayer/build-order"));
+    expect(personal.body.opp_events).toHaveLength(2);
+    expect(personal.body.opp_strategy).toBe("Old label");
+  });
+
+  test("team logs round-trip through the detail store and use each player's own clock and supply", async () => {
+    const gameId = "recorded-team";
+    const players = [
+      { pid: 4, side: "other", teamId: 2, name: "Rival", race: "Protoss",
+        buildLog: ["[0:15] Pylon"], stats_events: [{ time: 10, food_used: 14 }] },
+      { pid: 2, side: "me", teamId: 1, name: "Owner", race: "Protoss" },
+      { pid: 1, side: "other", teamId: 1, name: "Ally", race: "Terran",
+        buildLog: ["[0:45] Marine"], stats_events: [{ time: 20, food_used: 16 }, { time: 44, food_used: 30 }],
+        unit_timeline: [{ time: 45, my: { Marine: 1 } }],
+        production_buildings: [{ name: "SupplyDepotLowered", started_time: 14, born_time: 35, died_time: 110, destroyed: false }] },
+      { pid: 3, side: "opp", teamId: 2, name: "Rival", race: "Protoss" },
+    ];
+    const upload = await asAdmin(request(app).post("/v1/games")).send(SAMPLE_GAME({
+      gameId, playerCount: 4, matchFormat: "team", playerBuildOrders: players,
+      opponent: { displayName: "Rival", race: "Protoss", strategy: "Robo" },
+      buildLog: ["[0:15] Gateway"], oppBuildLog: ["[0:20] RoboticsFacility"],
+    }));
+    expect(upload.status).toBeLessThan(300);
+    expect(await db.games.findOne({ userId: adminUserId, gameId })).not.toHaveProperty("playerBuildOrders");
+    const path = `/v1/admin/users/${adminUserId}/games/${gameId}/build-order`;
+    const { body, status } = await asAdmin(request(app).get(path));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      events: [{ name: "Gateway" }], opp_events: [{ name: "RoboticsFacility" }],
+      players: [
+        { pid: 4, side: "other", teamId: 2, events: [{ name: "Pylon", supply: 14 }] },
+        players[1],
+        { pid: 1, side: "other", teamId: 1, events: [
+          { name: "SupplyDepot", time: 14 }, { name: "Marine", complete_time: 45, supply: 16 },
+        ],
+          stats_events: players[2].stats_events, unit_timeline: players[2].unit_timeline,
+          production_buildings: players[2].production_buildings },
+        players[3],
+      ],
+    });
+    expect(body.players[2].events[1].time).toBeLessThan(44);
+    expect(JSON.stringify(body.players)).not.toContain("buildLog");
+    const personal = await asAdmin(request(app).get(`/v1/games/${gameId}/build-order`));
+    expect(personal.body).not.toHaveProperty("players");
+    expect(personal.body.opp_events).toEqual(body.opp_events);
+
+    await db.gameDetails.updateOne({ userId: adminUserId, gameId }, { $set: { "playerBuildOrders.2.pid": 4 } });
+    const corrupt = await asAdmin(request(app).get(path));
+    expect(corrupt.body).not.toHaveProperty("players");
+    expect(corrupt.body.opp_events).toEqual([]);
   });
 
   test.each(["inline", "mongo", "r2", "r2-legacy"])("admin reads another player's %s details without mistaking them for an empty replay", async (storage) => {

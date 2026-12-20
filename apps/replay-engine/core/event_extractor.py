@@ -376,8 +376,34 @@ def _is_explicit_hallucination(event) -> bool:
     return getattr(unit, "hallucinated", False) is True
 
 
+def replay_participants(replay):
+    return [p for p in getattr(replay, "players", ()) or ()
+            if not getattr(p, "is_observer", False) and not getattr(p, "is_referee", False)]
+
+
+def replay_team_id(player) -> Optional[int]:
+    """sc2reader exposes the same one-based ID directly and on the Team."""
+    for value in (getattr(player, "team_id", None), getattr(getattr(player, "team", None), "number", None)):
+        if type(value) is int and 1 <= value <= 16:
+            return value
+    return None
+
+
+def primary_opponent(players, me):
+    """In multiplayer, keep slot order among opponents and skip teammates."""
+    own_team = replay_team_id(me)
+    others = [p for p in players if p is not me]
+    if own_team is None or len(players) <= 2:
+        return next(iter(others), None)
+    for player in others:
+        if replay_team_id(player) not in (None, own_team):
+            return player
+    return next((p for p in others if replay_team_id(p) is None), None)
+
+
 def extract_events(
     replay, my_pid: int, *, own_supply_buildings: Optional[List[Dict]] = None, include_source_frames: bool = False,
+    player_events: Optional[Dict[int, List[Dict]]] = None,
 ) -> Tuple[List[Dict], List[Dict], Dict]:
     """Walk a replay's tracker events and split them by player.
 
@@ -385,6 +411,9 @@ def extract_events(
     in {"building", "unit", "upgrade", "worker"} plus a `time` (game seconds)
     and optional `x`/`y` for spatial events. Iteration is wrapped in try/except
     so a corrupt tracker stream still yields whatever it managed to read.
+    In multiplayer the pair is always the owner and primary opponent.
+    Pass an empty `player_events` mapping to retain each participant's
+    own tracker stream in the same pass, keyed by replay PID.
 
     ``worker`` events (Probe / SCV / Drone births, the starting workers
     included) exist only for the build classifiers' worker counts. Until
@@ -402,6 +431,22 @@ def extract_events(
     """
     my_events: List[Dict] = []
     opp_events: List[Dict] = []
+    players = replay_participants(replay)
+    by_pid = player_events if player_events is not None else {}
+    if len(players) > 2 or player_events is not None:
+        me = next((p for p in players if p.pid == my_pid), None)
+        opponent = primary_opponent(players, me) if me is not None else None
+        by_pid.update({p.pid: [] for p in players})
+        my_events = by_pid.get(my_pid, [])
+        opp_events = by_pid.get(opponent.pid, []) if opponent else []
+
+    def record(pid, row):
+        if by_pid:
+            if pid in by_pid:
+                by_pid[pid].append(row)
+        else:
+            (my_events if pid == my_pid else opp_events).append(row)
+
     stats = {
         'total': 0,
         'pid_failed': 0,
@@ -454,7 +499,7 @@ def extract_events(
                     continue
                 if clean in KNOWN_BUILDINGS:
                     evt = {'type': 'building', 'subtype': 'init', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': x, 'y': y}
-                    (my_events if pid == my_pid else opp_events).append(evt)
+                    record(pid, evt)
                     stats['processed'] += 1
 
             elif isinstance(event, UnitBornEvent):
@@ -484,7 +529,7 @@ def extract_events(
                 else:
                     if clean in WORKER_UNITS:
                         evt = {'type': 'worker', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': x, 'y': y}
-                        (my_events if pid == my_pid else opp_events).append(evt)
+                        record(pid, evt)
                         stats['workers'] += 1
                         continue
                     if clean in SKIP_UNITS:
@@ -500,7 +545,7 @@ def extract_events(
                     if clean in UNIT_MORPH_COMPLETIONS:
                         morphed_unit_ids.add((_resolve_unit_id(event), clean))
                     evt = {'type': 'unit', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': x, 'y': y}
-                (my_events if pid == my_pid else opp_events).append(evt)
+                record(pid, evt)
                 stats['processed'] += 1
 
             elif isinstance(event, UnitTypeChangeEvent):
@@ -535,7 +580,7 @@ def extract_events(
                     if clean in SKIP_BUILDINGS:
                         continue
                     evt = {'type': 'building', 'subtype': 'morph', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': x, 'y': y}
-                    (my_events if pid == my_pid else opp_events).append(evt)
+                    record(pid, evt)
                     stats['processed'] += 1
                 elif clean in UNIT_MORPH_COMPLETIONS:
                     key = (_resolve_unit_id(event), clean)
@@ -546,7 +591,7 @@ def extract_events(
                     # Unit's location is wherever it was last seen, not
                     # where the morph finished.
                     evt = {'type': 'unit', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': 0, 'y': 0}
-                    (my_events if pid == my_pid else opp_events).append(evt)
+                    record(pid, evt)
                     stats['processed'] += 1
 
             elif isinstance(event, UnitDoneEvent):
@@ -567,7 +612,7 @@ def extract_events(
                     if clean in UNIT_MORPH_COMPLETIONS:
                         morphed_unit_ids.add((_resolve_unit_id(event), clean))
                     evt = {'type': 'unit', 'name': clean, 'time': event_seconds(event, replay), **source_frame(event), 'x': x, 'y': y}
-                    (my_events if pid == my_pid else opp_events).append(evt)
+                    record(pid, evt)
                     stats['processed'] += 1
 
             elif isinstance(event, UpgradeCompleteEvent):
@@ -577,7 +622,7 @@ def extract_events(
                     stats['pid_failed'] += 1
                     continue
                 evt = {'type': 'upgrade', 'name': name, 'time': event_seconds(event, replay), **source_frame(event)}
-                (my_events if pid == my_pid else opp_events).append(evt)
+                record(pid, evt)
                 stats['processed'] += 1
     except Exception:
         stats['errors'] += 1
@@ -1188,7 +1233,7 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
                                vespene_collection_rate}] for ``my_pid``.
 
       ``production_buildings`` List[{name, unit_id, born_time, died_time,
-                               destroyed}]
+                               destroyed, started_time?}]
                                Production buildings (Barracks, Gateway, etc.)
                                and town-halls. ``died_time`` defaults to
                                game_length when no death event was seen;
@@ -1198,6 +1243,9 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
                                cancelled DURING construction (born_time =
                                construction start) so death-aware building
                                rosters can subtract them.
+                               Supply Depots and Shield Batteries include
+                               ``started_time`` when a UnitInitEvent was
+                               observed, since classifier logs omit them.
 
       ``bases``                List of the same shape, filtered to town-halls
                                (Hatchery/Lair/Hive, Nexus, CC/OC/PF). Used by
@@ -1271,6 +1319,15 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
     # (when present) so the SPA never has to handle missing keys.
     player_counters: Dict[int, Dict[str, int]] = {}
     counted_pids = [p for p in (my_pid, opp_pid) if p is not None]
+    multiplayer = len(replay_participants(replay)) > 2
+
+    def credited_killer(killer_pid, victim_pid):
+        # A third player's kill must not be credited to the other side of
+        # the selected pair. Keep the historic 1v1 fallback for old replays.
+        if multiplayer or killer_pid in player_counters:
+            return killer_pid
+        return my_pid if victim_pid == opp_pid else opp_pid
+
     for _pid in counted_pids:
         player_counters[_pid] = {
             "units_produced": 0,
@@ -1392,6 +1449,25 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
     # into in-progress death records; completed buildings resolve via
     # lifetimes / opp_lifetimes first, so stale entries are harmless.
     started_buildings: Dict[int, Dict] = {}
+
+    def building_record(uid, pid, info):
+        born = int(info.get("born") or 0)
+        died = info.get("died")
+        record = {
+            "unit_id": uid,
+            "name": info.get("name", "?"),
+            "born_time": born,
+            "died_time": int(died) if died is not None else int(game_end or born),
+            "destroyed": died is not None,
+        }
+        # Depots can change stance after completion. Resolve the original
+        # construction event by unit ID and owner, never by build duration.
+        init = started_buildings.get(uid)
+        if (init and init["pid"] == pid
+                and record["name"] in ("SupplyDepot", "SupplyDepotLowered", "ShieldBattery")):
+            record["started_time"] = int(init["born"])
+        return record
+
     # In-progress structure deaths, materialized straight into
     # production_buildings / opp_production_buildings at the end. Kept
     # OUT of bases / opp_bases: a town hall that never finished can't
@@ -1784,16 +1860,14 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
                         # my_pid's "structures_lost".
                         if my_pid in player_counters:
                             player_counters[my_pid]["structures_lost"] += 1
-                        cred = killer_pid if killer_pid in player_counters \
-                            else opp_pid
+                        cred = credited_killer(killer_pid, my_pid)
                         if cred in player_counters and cred != my_pid:
                             player_counters[cred]["structures_killed"] += 1
                     if uid in opp_lifetimes:
                         opp_lifetimes[uid]["died"] = died_t
                         if opp_pid in player_counters:
                             player_counters[opp_pid]["structures_lost"] += 1
-                        cred = killer_pid if killer_pid in player_counters \
-                            else my_pid
+                        cred = credited_killer(killer_pid, opp_pid)
                         if cred in player_counters and cred != opp_pid:
                             player_counters[cred]["structures_killed"] += 1
                     # Structure died while still under construction
@@ -1806,14 +1880,9 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
                     if (uid not in lifetimes
                             and uid not in opp_lifetimes
                             and uid in started_buildings):
-                        info = started_buildings.pop(uid)
-                        record = {
-                            "unit_id": uid,
-                            "name": info.get("name", "?"),
-                            "born_time": int(info.get("born") or 0),
-                            "died_time": int(died_t),
-                            "destroyed": True,
-                        }
+                        info = started_buildings[uid]
+                        record = building_record(uid, info["pid"], {**info, "died": died_t})
+                        del started_buildings[uid]
                         if info.get("pid") == my_pid:
                             my_inprogress_deaths.append(record)
                         else:
@@ -1823,9 +1892,7 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
                         victim_pid = unit_lifetimes[uid].get("pid")
                         if victim_pid in player_counters:
                             player_counters[victim_pid]["units_lost"] += 1
-                        cred = killer_pid if killer_pid in player_counters else (
-                            my_pid if victim_pid == opp_pid else opp_pid
-                        )
+                        cred = credited_killer(killer_pid, victim_pid)
                         if cred in player_counters and cred != victim_pid:
                             player_counters[cred]["units_killed"] += 1
                     continue
@@ -1916,16 +1983,7 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
     # ``destroyed`` bit so a complete structure wipe remains distinguishable
     # from a game where the final structure survived to that timestamp.
     for uid, info in lifetimes.items():
-        born = int(info.get("born") or 0)
-        died = info.get("died")
-        died_time = int(died) if died is not None else int(game_end or born)
-        record = {
-            "unit_id": uid,
-            "name": info.get("name", "?"),
-            "born_time": born,
-            "died_time": died_time,
-            "destroyed": died is not None,
-        }
+        record = building_record(uid, my_pid, info)
         out["production_buildings"].append(record)
         if record["name"] in _BASE_TYPES:
             out["bases"].append(record)
@@ -1937,16 +1995,7 @@ def extract_macro_events(replay, my_pid: int, opp_pid: Optional[int] = None) -> 
     # build-order count (destroyed spines / spores / cannons never
     # drop off — the "43 Spine Crawlers" symptom).
     for uid, info in opp_lifetimes.items():
-        born = int(info.get("born") or 0)
-        died = info.get("died")
-        died_time = int(died) if died is not None else int(game_end or born)
-        record = {
-            "unit_id": uid,
-            "name": info.get("name", "?"),
-            "born_time": born,
-            "died_time": died_time,
-            "destroyed": died is not None,
-        }
+        record = building_record(uid, opp_pid, info)
         out["opp_production_buildings"].append(record)
         if record["name"] in _BASE_TYPES:
             out["opp_bases"].append(record)
@@ -2081,7 +2130,7 @@ def _canonical_unit_name(raw):
     return _UNIT_NAME_ALIASES.get(name, name)
 
 
-def extract_unit_tracks(replay, my_pid):
+def extract_unit_tracks(replay, my_pid, *, opp_pid=None):
     """Observed positions and lifetimes, with time-local unit forms.
 
     Commands are destinations, never observations. Shared sc2reader Units
@@ -2187,6 +2236,8 @@ def extract_unit_tracks(replay, my_pid):
 
     my_units, opp_units = [], []
     for uid, rec in units.items():
+        if opp_pid is not None and rec["owner_pid"] not in (my_pid, opp_pid):
+            continue
         if not rec["waypoints"]:
             continue
         flat = []

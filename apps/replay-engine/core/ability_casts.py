@@ -540,7 +540,7 @@ def _update_selection(event, groups) -> bool:
     return True
 
 
-def extract_ability_casts(replay, my_pid, unit_tracks=None) -> Dict:
+def extract_ability_casts(replay, my_pid, unit_tracks=None, *, opp_pid=None) -> Dict:
     """Walk the replay's command events and pull out the spell casts.
 
     Returns ``{"casts": [...], "unmapped": {raw_name: count}}``,
@@ -583,7 +583,7 @@ def extract_ability_casts(replay, my_pid, unit_tracks=None) -> Dict:
             if (getattr(ev, "flag", None) or {}).get("set_autocast"):
                 continue
             pid = _resolve_pid(ev)
-            if not pid:
+            if not pid or (opp_pid is not None and pid not in (my_pid, opp_pid)):
                 continue
 
             raw = getattr(ev, "ability_name", "") or ""

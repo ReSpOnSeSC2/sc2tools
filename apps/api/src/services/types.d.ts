@@ -1150,7 +1150,7 @@ export interface StrategyPhasesService {
 
 export interface PerGameComputeService {
   hasGame(userId: string, gameId: string): Promise<boolean>;
-  buildOrder(userId: string, gameId: string): Promise<object | null>;
+  buildOrder(userId: string, gameId: string, opts?: { admin?: boolean }): Promise<object | null>;
   macroBreakdown(userId: string, gameId: string): Promise<object | null>;
   mapPlayback(userId: string, gameId: string): Promise<object | null>;
   apmCurve(userId: string, gameId: string): Promise<object | null>;

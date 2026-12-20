@@ -24,6 +24,7 @@ const { stampBuildSupply } = require("./buildOrderSupply");
 const { gamesMatchStage } = require("../util/parseQuery");
 const { validateMyMechanics } = require("../validation/myMechanics");
 const { validateCasualtyEvents } = require("../validation/casualtyEvents");
+const { validPlayerBuildOrders } = require("../validation/playerBuildOrders");
 const {
   AGREES_WITH_DETECTOR_MATCH,
   BUILD_INTENT_LABEL_PROJECTION,
@@ -41,6 +42,14 @@ const {
 
 const BUILD_LOG_LINE_RE = /^\[(\d+):(\d{2})\]\s+(.+?)\s*$/;
 const BUILD_LOG_NOISE_RE = /^(Beacon|Reward|Spray)/;
+const ADMIN_BUILD_ORDER_PROJECTION = Object.freeze({
+  myDisplayName: 1,
+  playerCount: 1,
+  matchFormat: 1,
+  ...BUILD_INTENT_LABEL_PROJECTION,
+  ...OPP_INTENT_LABEL_PROJECTION,
+});
+
 // Spatial lifecycle timestamps retain fractions while buildLog lines are
 // formatted to whole seconds. This covers that quantization without letting
 // normally distinct structure starts bleed together.
@@ -123,6 +132,67 @@ function readOppEarlyBuildLog(game) {
 }
 
 /**
+ * Classifier logs omit Depots and Batteries. Recover only observed starts
+ * from this player's structure records for the admin display. A structure's
+ * born_time is normally its completion, and lowering a Depot is not a build.
+ * Leave a missing/suppressed log missing, and never change detector inputs.
+ * @param {ReturnType<typeof parseBuildLogLines>} events
+ * @param {unknown} buildings
+ * @param {Parameters<typeof parseBuildLogLines>[1]} catalog
+ * @param {ReturnType<typeof parseBuildLogLines>} [early]
+ */
+function addRecordedStarts(events, buildings, catalog, early) {
+  if (!events.length || !Array.isArray(buildings)) return;
+  const logged = new Set(events.map(e => e.name === "SupplyDepotLowered" ? "SupplyDepot" : e.name));
+  const lines = [];
+  for (const b of buildings) {
+    const name = b?.name === "SupplyDepotLowered" ? "SupplyDepot" : b?.name;
+    if ((name !== "SupplyDepot" && name !== "ShieldBattery") || logged.has(name)) continue;
+    const t = b.started_time;
+    if (!Number.isInteger(t) || t < 0 || t > 86400 || t > b.born_time) continue;
+    lines.push(`[${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}] ${name}`);
+  }
+  // eventsToStartTime sorts the merged events before stamping supply.
+  for (const event of parseBuildLogLines(lines, catalog)) {
+    events.push(event);
+    if (early && event.time <= EARLY_BUILD_LOG_CUTOFF_SEC) early.push(event);
+  }
+}
+
+/**
+ * The primary two players already have separate log and macro fields.
+ * Every other player gets the same clock conversion, using their own
+ * supply samples and never the primary opponent's spatial annotations.
+ * @param {Record<string, any>} game
+ * @param {Parameters<typeof parseBuildLogLines>[1]} catalog
+ */
+function adminBuildMetadata(game, catalog) {
+  const players = validPlayerBuildOrders(game)
+    ? game.playerBuildOrders.map((/** @type {Record<string, any>} */ player) => {
+      const { pid, teamId, name, race, side, stats_events, unit_timeline, production_buildings } = player;
+      const identity = { pid, teamId, name, race, side };
+      if (side !== "other") return identity;
+      const raw = parseBuildLogLines(player.buildLog || [], catalog);
+      addRecordedStarts(raw, production_buildings, catalog);
+      return {
+        ...identity,
+        events: stampBuildSupply(eventsToStartTime(raw, game), stats_events),
+        stats_events, unit_timeline, production_buildings,
+      };
+    })
+    : undefined;
+  return {
+    players,
+    my_name: typeof game.myDisplayName === "string" ? game.myDisplayName.trim() || null : null,
+    player_count: Number.isInteger(game.playerCount) ? game.playerCount : null,
+    match_format: typeof game.matchFormat === "string" ? game.matchFormat : null,
+    game_version: typeof game.gameVersion === "string" ? game.gameVersion : null,
+    game_build: typeof game.gameBuild === "number" ? game.gameBuild : null,
+    date: game.date instanceof Date || typeof game.date === "string" ? game.date : null,
+  };
+}
+
+/**
  * PerGameComputeService — operates on a single stored game document.
  *
  * Build-order parsing is pure JavaScript so it never needs Python on
@@ -185,7 +255,7 @@ class PerGameComputeService {
    * @private
    * @param {string} userId
    * @param {string} gameId
-   * @param {{ slim?: object | null, fields?: string[], signal?: AbortSignal } | undefined} [opts]
+   * @param {{ slim?: object | null, fields?: string[], signal?: AbortSignal, adminBuildOrder?: boolean }} [opts]
    *        when the caller already loaded the slim games doc, pass
    *        it through to avoid a second findOne.
    * @returns {Promise<{ slim: any | null, blob: Record<string, any> }>}
@@ -206,6 +276,7 @@ class PerGameComputeService {
       "opponent.displayName": 1,
       "opponent.race": 1,
       "opponent.strategy": 1,
+      ...(opts.adminBuildOrder ? ADMIN_BUILD_ORDER_PROJECTION : {}),
       spatial: 1,
       // Patch era (util/patchEra): 8- vs 12-worker build durations.
       gameVersion: 1,
@@ -273,17 +344,30 @@ class PerGameComputeService {
    *
    * @param {string} userId
    * @param {string} gameId
+   * @param {{ admin?: boolean }} [opts] Admin reads use detected labels
+   *   (ADR 0025) and include player and patch metadata for off-page links.
    * @returns {Promise<object | null>}
    */
-  async buildOrder(userId, gameId) {
+  async buildOrder(userId, gameId, { admin = false } = {}) {
     const { slim, blob } = await this._readGameWithDetails(userId, gameId, {
-      fields: ["buildLog", "buildLogFull", "buildLogSupply", "oppBuildLog", "macroBreakdown"],
+      adminBuildOrder: admin,
+      fields: ["buildLog", "buildLogFull", "buildLogSupply", "oppBuildLog", "macroBreakdown", ...(admin ? ["playerBuildOrders"] : [])],
     });
     if (!slim) return null;
+    const labels = admin ? withDetectorLabels(slim) : slim;
     // Merge so ``readEarlyBuildLog`` / ``readOppEarlyBuildLog`` see
     // a single object with the build-log fields populated, regardless
     // of whether they came from the slim row or the detail store.
     const merged = { ...slim, ...blob };
+    const metadata = admin ? adminBuildMetadata(merged, this.catalog) : null;
+    const mixedOpponent = admin && !metadata?.players
+      && (slim.playerCount > 2 || slim.matchFormat === "team" || slim.matchFormat === "ffa");
+    // Older multiplayer logs combine every other player's events. A
+    // single player's build and strategy cannot be recovered from them.
+    if (mixedOpponent) {
+      delete merged.oppBuildLog;
+      delete merged.oppEarlyBuildLog;
+    }
     // The agent stores recorded times — start for non-morph
     // structures, finish for units / morphs / upgrades. The
     // BuildOrderTimeline UI presents construction-START times
@@ -318,6 +402,10 @@ class PerGameComputeService {
       oppProxy.rows,
       oppProxy.known,
     );
+    if (admin) {
+      addRecordedStarts(rawEvents, merged.macroBreakdown?.production_buildings, this.catalog, rawEarly);
+      addRecordedStarts(rawOpp, merged.macroBreakdown?.opp_production_buildings, this.catalog, rawOppEarly);
+    }
     // Diagnostic reason codes for the UI's empty state. ``not_extracted``
     // = the agent hasn't uploaded a build log for this side yet (the
     // common case when the user is on an older agent for opponent
@@ -328,9 +416,10 @@ class PerGameComputeService {
     return {
       ok: true,
       game_id: slim.gameId,
-      my_build: slim.myBuild || null,
+      ...metadata,
+      my_build: labels.myBuild || null,
       my_race: slim.myRace || null,
-      opp_strategy: slim.opponent?.strategy || null,
+      opp_strategy: mixedOpponent ? null : labels.opponent?.strategy || null,
       opponent: slim.opponent?.displayName || null,
       opp_race: slim.opponent?.race || null,
       map: slim.map || null,

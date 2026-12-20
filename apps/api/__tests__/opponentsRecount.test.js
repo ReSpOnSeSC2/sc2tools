@@ -27,6 +27,7 @@ const pino = require("pino");
 const { connect } = require("../src/db/connect");
 const { buildApp } = require("../src/app");
 const { PulseMmrService } = require("../src/services/pulseMmr");
+const { insertDeviceToken } = require("./helpers/browserIngestHarness");
 
 jest.mock("@clerk/backend", () => ({
   verifyToken: jest.fn(async (token) => {
@@ -61,6 +62,8 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
   let mongo;
   let db;
   let app;
+  let userId;
+  const emit = jest.fn();
 
   const config = {
     port: 0,
@@ -85,6 +88,7 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
     db = await connect({ uri: mongo.getUri(), dbName: config.mongoDb });
     const built = buildApp({
       db,
+      io: { to: () => ({ emit }) },
       logger: pino({ level: "silent" }),
       config,
       // Network-disabled pulse service: ingest's refreshMetadata does
@@ -111,11 +115,14 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
     await db.games.deleteMany({});
     await db.gameDetails.deleteMany({});
     await db.opponents.deleteMany({});
+    await db.opponentNotes.deleteMany({});
     // Bootstrap user row by hitting /v1/me — same path the SPA uses.
     const me = await request(app)
       .get("/v1/me")
       .set("authorization", "Bearer test-token");
     expect(me.status).toBe(200);
+    userId = me.body.userId;
+    emit.mockClear();
   });
 
   function postGame(payload) {
@@ -163,6 +170,94 @@ describe("/v1/games ingest does not double-count opponent counters on re-upload"
     expect(Object.values(opp2.openings || {})[0]).toBe(1);
     // games row count: also still 1 (dedupes on gameId).
     expect(await db.games.countDocuments({ gameId: SAMPLE_GAME.gameId })).toBe(1);
+  });
+
+  test.each([false, true])("a team reparse moves one game from teammate to rival, keeping notes and history (prior encounters %s)", async (hasHistory) => {
+    const oldId = SAMPLE_GAME.opponent.pulseId;
+    const rivalId = "2-S2-1-918273";
+    const rival = { pulseId: rivalId, toonHandle: rivalId, displayName: "Rival", race: "Zerg" };
+    const legacy = {
+      ...SAMPLE_GAME, playerCount: 4, matchFormat: "team",
+      opponent: { ...SAMPLE_GAME.opponent, strategy: "Teammate strategy", mmrSource: "replay" },
+      oppPulseId: oldId, oppMmr: 4500, oppRace: "Protoss", opp_strategy: "Teammate strategy",
+      macroBreakdown: {
+        player_stats: { me: { pid: 1 }, opponent: { pid: 2 } },
+        stats_events: [{ time: 15, food_used: 14 }], opp_stats_events: [{ time: 15, food_used: 22 }],
+        unit_timeline: [{ time: 15, my: { Probe: 14 }, opp: { Probe: 22 } }],
+        raw: { sq: 70, opp_supply_block_windows: [] }, opp_production_buildings: [{ name: "Nexus" }],
+      },
+    };
+    if (hasHistory) {
+      await postGame({ ...SAMPLE_GAME, gameId: "prior-ally", date: "2026-05-01T11:00:00Z", result: "Defeat" });
+      await postGame({ ...SAMPLE_GAME, gameId: "prior-rival", date: "2026-05-02T11:00:00Z", opponent: rival, result: "Defeat" });
+    }
+    const token = await insertDeviceToken(db, userId);
+    const desktop = payload => request(app).post("/v1/games").set("authorization", "Bearer " + token).send(payload);
+    expect((await desktop(legacy)).body.accepted[0].created).toBe(true);
+    const { gameId } = legacy;
+    const note = { userId, pulseId: oldId, text: "My teammate note" };
+    await db.opponentNotes.insertOne(note);
+    await db.games.updateOne({ userId, gameId }, { $set: {
+      "opponent.mmrLookupAttempted": true, "opponent.leagueLookupAttempted": true,
+      _customOpponentStrategySlug: "old-slug",
+      buildIntent: { notes: "Keep my check-in", opponent: {
+        status: "confirmed", applied: true, build: { name: "Declared" },
+        notes: "My opponent note", detected: { name: "Teammate strategy", slug: "old-slug" },
+      } },
+    } });
+    const corrected = {
+      ...SAMPLE_GAME, gameId, playerCount: 4, matchFormat: "team",
+      playerBuildOrders: [
+        { pid: 1, teamId: 1, name: "Me", race: "Protoss", side: "me" },
+        { pid: 2, teamId: 1, name: "Deroke", race: "Protoss", side: "other", buildLog: legacy.oppBuildLog },
+        { pid: 3, teamId: 2, name: "Rival", race: "Zerg", side: "opp" },
+        { pid: 4, teamId: 2, name: "Partner", race: "Terran", side: "other" },
+      ],
+      oppBuildLog: ["[0:20] Overlord"],
+      opponent: { ...rival, ...(hasHistory ? {} : { mmrSource: "unavailable" }) },
+      ...(hasHistory ? {} : { macroBreakdown: {
+        player_stats: { me: { pid: 1 }, opponent: { pid: 3 } },
+        opp_stats_events: [{ time: 15, food_used: 13 }],
+      } }),
+    };
+    // A normal desktop retry cannot replace an existing parse. The user's
+    // Recompute request admits one new analysis of this specific game.
+    await desktop(corrected).expect(202);
+    expect((await db.games.findOne({ userId, gameId })).opponent.pulseId).toBe(oldId);
+    await request(app).post("/v1/games/" + encodeURIComponent(gameId) + "/macro-breakdown")
+      .set("authorization", "Bearer test-token").expect(202);
+    expect(emit).toHaveBeenCalledWith("macro:recompute_request", { gameIds: [gameId] });
+    let revision;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await desktop(corrected);
+      expect(response.body.accepted).toMatchObject([{ gameId, created: false }]);
+      const row = await db.games.findOne({ userId, gameId });
+      if (attempt === 0) revision = row._customBuildRevision;
+      else expect(row._customBuildRevision).toBe(revision);
+      expect(row.opponent).toMatchObject(rival);
+      for (const key of ["pulseCharacterId", "mmr", "leagueId", "opening", "mmrLookupAttempted", "leagueLookupAttempted"]) {
+        expect(row.opponent).not.toHaveProperty(key);
+      }
+      for (const key of ["oppMmr", "oppPulseId", "oppRace", "opp_strategy"]) expect(row).not.toHaveProperty(key);
+      expect(row._customOpponentStrategySlug).not.toBe("old-slug");
+      expect(row.buildIntent).toMatchObject({ notes: "Keep my check-in", opponent: { notes: "My opponent note", build: { name: "Declared" } } });
+      expect(row.buildIntent.opponent.detected?.name).not.toBe("Teammate strategy");
+      const details = await db.gameDetails.findOne({ userId, gameId });
+      expect(details.macroBreakdown).toEqual(hasHistory ? {
+        player_stats: { me: { pid: 1 } }, stats_events: legacy.macroBreakdown.stats_events,
+        raw: { sq: 70 }, unit_timeline: [{ time: 15, my: { Probe: 14 } }],
+      } : corrected.macroBreakdown);
+      expect(await db.opponentNotes.findOne({ userId, pulseId: oldId })).toEqual(note);
+      const old = await db.opponents.findOne({ userId, pulseId: oldId });
+      if (hasHistory) {
+        expect(old).toMatchObject({ gameCount: 1, wins: 0, losses: 1, lastSeen: new Date("2026-05-01T11:00:00Z") });
+        expect(Object.values(old.openings)).toEqual([1]);
+      } else expect(old).toBeNull();
+      expect(await db.opponents.findOne({ userId, pulseId: rivalId })).toMatchObject({
+        gameCount: hasHistory ? 2 : 1, wins: 1, losses: hasHistory ? 1 : 0, openings: {},
+      });
+    }
+    expect(await db.games.countDocuments({ userId, gameId })).toBe(1);
   });
 
   test("re-upload still refreshes mutable metadata (mmr, lastSeen)", async () => {

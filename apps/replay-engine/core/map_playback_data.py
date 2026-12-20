@@ -24,6 +24,8 @@ from .event_extractor import (
     extract_events,
     extract_resource_nodes,
     extract_unit_tracks,
+    primary_opponent,
+    replay_participants,
 )
 
 
@@ -342,7 +344,7 @@ def extract_camera_tracks(replay, me_pid, opp_pid, game_length):
     return tracks
 
 
-def build_playback_data(file_path: str, player_name: str) -> Optional[Dict]:
+def build_playback_data(file_path: str, player_name: str, *, player_pid: Optional[int] = None) -> Optional[Dict]:
     """Walk the replay once and produce all data the viewer needs."""
     try:
         replay = load_replay_with_fallback(file_path)
@@ -350,15 +352,18 @@ def build_playback_data(file_path: str, player_name: str) -> Optional[Dict]:
         print(f"map_playback: failed to load replay {file_path}: {exc}")
         return None
 
-    me, opp = None, None
-    for p in replay.players:
-        if p.name == player_name:
-            me = p
-        elif (not getattr(p, "is_observer", False)
-              and not getattr(p, "is_referee", False)):
-            opp = p
-    if me is None or opp is None:
+    players = replay_participants(replay)
+    matches = [p for p in players if p.name == player_name
+               and (player_pid is None or p.pid == player_pid)]
+    if len(matches) != 1:
         return None
+    me = matches[0]
+    opp = primary_opponent(players, me)
+    if opp is None:
+        return None
+    # Pair-shaped playback provides the proxy annotations for both logs.
+    # Keep its tracks and casts on that same pair in multiplayer games.
+    pair = {"opp_pid": opp.pid} if len(players) > 2 else {}
 
     my_events, opp_events, extract_stats = extract_events(replay, me.pid)
     # Worker births exist for the build classifiers only; they would
@@ -454,7 +459,7 @@ def build_playback_data(file_path: str, player_name: str) -> Optional[Dict]:
     # corrupt replay doesn't kill the whole payload -- worst case we emit
     # empty unit lists and the viewer just shows buildings.
     try:
-        tracks = extract_unit_tracks(replay, me.pid)
+        tracks = extract_unit_tracks(replay, me.pid, **pair)
     except Exception as exc:
         print(f"map_playback: extract_unit_tracks failed: {exc}")
         tracks = {"my_units": [], "opp_units": []}
@@ -505,7 +510,7 @@ def build_playback_data(file_path: str, player_name: str) -> Optional[Dict]:
     # unit tracks: a replay whose command events confuse sc2reader
     # still gets a full playback, just without spells.
     try:
-        cast_data = extract_ability_casts(replay, me.pid, tracks)
+        cast_data = extract_ability_casts(replay, me.pid, tracks, **pair)
     except Exception as exc:
         print(f"map_playback: extract_ability_casts failed: {exc}")
         cast_data = {"casts": [], "unmapped": {}}

@@ -274,6 +274,11 @@ corresponding GitHub Release.
 
 ### Admin analysis
 
+- Compare two players' build orders, armies and buildings at the same
+  point in a replay. Team games show both lineups and let you choose any
+  two players. Older uploads that combined several players' steps need
+  the updated desktop agent to reprocess the original replay.
+
 - Apply Global Trends game and player filters together, remove individual
   filters from the chart header, and save private cohorts or copy a link
   for another administrator.

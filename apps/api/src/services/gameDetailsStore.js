@@ -2,8 +2,8 @@
 
 /**
  * Pluggable storage backends for the per-game heavy-field blob
- * (``buildLog`` / ``oppBuildLog`` / ``macroBreakdown`` / ``apmCurve`` /
- * ``mapPlayback``).
+ * (``buildLog`` / ``buildLogFull`` / ``buildLogSupply`` / ``oppBuildLog`` /
+ * ``macroBreakdown`` / ``apmCurve`` / ``mapPlayback`` / ``playerBuildOrders``).
  *
  * The ``GameDetailsService`` (services/gameDetails.js) is the public
  * API every reader / writer talks to. Internally it delegates blob I/O
@@ -32,7 +32,7 @@
  *   async delete(userId, gameId)
  *   async deleteAllForUser(userId)
  *
- * ``blob`` is always the JSON-serialisable subset of the five heavy
+ * ``blob`` is always the JSON-serialisable subset of the heavy
  * fields. Stores are responsible for any compression / serialisation;
  * callers never touch raw bytes.
  */
@@ -112,15 +112,23 @@ class MongoDetailsStore {
     /** @type {Record<string, any>} */
     const set = { userId, gameId, date, ...blob, ...detailSummaryUpdate(blob) };
     stampVersion(set, COLLECTIONS.GAME_DETAILS);
+    // A legacy opponent-log upload can combine every other player. Never
+    // pair it with the distinct player identities from an earlier parse.
+    const clearRoster = blob.oppBuildLog !== undefined && blob.playerBuildOrders === undefined;
     // A full sync can carry tracker playback even after another computer
     // uploaded a complete recording. Evaluate preservation atomically inside
     // Mongo, while still accepting updated stats/build logs in this write.
     const update = blob.mapPlayback === undefined
-      ? { $setOnInsert: { createdAt: new Date() }, $set: set }
+      ? {
+        $setOnInsert: { createdAt: new Date() },
+        $set: set,
+        ...(clearRoster ? { $unset: { playerBuildOrders: "" } } : {}),
+      }
       : [{ $set: {
         ...Object.fromEntries(Object.entries(set).map(([key, value]) => [key, { $literal: value }])),
         createdAt: { $ifNull: ["$createdAt", { $literal: new Date() }] },
         mapPlayback: mongoPlaybackReplacement(blob.mapPlayback),
+        ...(clearRoster ? { playerBuildOrders: "$$REMOVE" } : {}),
       } }];
     await this.db.gameDetails.updateOne(
       { userId, gameId },
@@ -220,7 +228,7 @@ class MongoDetailsStore {
  * R2 / S3-backed implementation. Persists the blob as a single
  * gzip-compressed JSON object at ``${prefix}/${userId}/${gameId}.json.gz``.
  *
- * Why one object per game (and not per-field) — the five heavy
+ * Why one object per game (and not per-field) — the heavy
  * fields are always read together (per-game inspector pulls all of
  * them), so atomic write + atomic read is the natural unit. Per-field
  * objects would 4× the request count without changing what's
@@ -429,6 +437,8 @@ class R2DetailsStore {
         || {};
       if (opts.assertLease) await opts.assertLease();
       const merged = { ...previous, ...blob };
+      // Mirror Mongo's invalidation of stale multiplayer log attribution.
+      if (blob.oppBuildLog !== undefined && blob.playerBuildOrders === undefined) delete merged.playerBuildOrders;
       // Re-evaluate on every ETag retry: a concurrent engine upload may have
       // upgraded playback since the preceding read/conditional PUT failed.
       if (blob.mapPlayback !== undefined && preserveRecordedPlayback(previous.mapPlayback, blob.mapPlayback)) {
@@ -932,7 +942,8 @@ function hasCorruptProjectedFields(blob, fields) {
       continue;
     }
     if (blob[field] === undefined) continue;
-    if (field === "buildLog" || field === "oppBuildLog") {
+    if (field === "buildLog" || field === "buildLogFull" || field === "buildLogSupply"
+      || field === "oppBuildLog" || field === "playerBuildOrders") {
       if (!Array.isArray(blob[field])) return true;
       continue;
     }

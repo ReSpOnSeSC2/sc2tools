@@ -29,7 +29,9 @@ except ImportError:  # pragma: no cover
         print("Missing library 'sc2reader'. Install with: pip install sc2reader", file=sys.stderr)
     sys.exit(1)
 
-from .event_extractor import extract_events, extract_macro_events, PlayerStatsEvent
+from .event_extractor import (
+    extract_events, extract_macro_events, PlayerStatsEvent, primary_opponent, replay_participants,
+)
 from analytics.macro_score import compute_macro_score
 # Canonical detector stack — the detectors/ package is now a
 # compatibility shim over these, so import the source directly. The
@@ -89,9 +91,7 @@ def process_replay_task(file_path: str, player_name: str) -> dict:
                     'error': f"Parse error: {e2}"}
 
         # Drop observers/referees so they never get picked as opponent.
-        humans = [p for p in replay.players
-                  if not getattr(p, "is_observer", False)
-                  and not getattr(p, "is_referee", False)]
+        humans = replay_participants(replay)
         me = next(
             (p for p in humans
              if _bulk_is_me(getattr(p, "name", "") or "", player_name)),
@@ -105,7 +105,7 @@ def process_replay_task(file_path: str, player_name: str) -> dict:
                     'error': f"Player '{player_name}' not in replay "
                              f"(saw: {seen_names}).",
                     'observed_names': seen_names}
-        opponent = next((p for p in humans if p is not me), None)
+        opponent = primary_opponent(humans, me)
         if opponent is None:
             return {'status': 'error', 'reason': 'no_opponent',
                     'file_path': file_path,
@@ -113,7 +113,9 @@ def process_replay_task(file_path: str, player_name: str) -> dict:
 
         date_str = replay_timestamp_iso(replay.date) if replay.date else 'unknown'
         length_sec = getattr(replay, 'game_length', None).seconds if getattr(replay, 'game_length', None) else 0
-        game_id = f"{date_str}|{opponent.name}|{replay.map_name or 'unknown'}|{length_sec}"
+        # Preserve the legacy replay key, matching sc2_replay_parser.
+        key_player = next(p for p in humans if p is not me)
+        game_id = f"{date_str}|{key_player.name}|{replay.map_name or 'unknown'}|{length_sec}"
 
         my_events, opp_events, ext_stats = extract_events(replay, me.pid)
         if not my_events:
@@ -227,12 +229,9 @@ def debug_analyze_replay(file_path: str, player_name: str) -> str:
     lines.append(f"Game Length: {getattr(replay, 'game_length', None)}")
     lines.append(f"Players: {[(p.name, p.play_race, p.pid, p.result) for p in replay.players]}")
 
-    me, opponent = None, None
-    for p in replay.players:
-        if p.name == player_name:
-            me = p
-        else:
-            opponent = p
+    players = replay_participants(replay)
+    me = next((p for p in players if p.name == player_name), None)
+    opponent = primary_opponent(players, me)
 
     if not me or not opponent:
         lines.append(f"\n[FAIL] Players not resolved.")

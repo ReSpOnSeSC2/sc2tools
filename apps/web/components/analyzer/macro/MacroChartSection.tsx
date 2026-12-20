@@ -46,6 +46,13 @@ import type { PatchEra } from "@/lib/meta";
 export interface MacroChartSectionProps {
   /** Use a native-width compact chart and two army columns in the mobile modal. */
   fitOverview?: boolean;
+  /** Same compact layout in a narrow page column, without a modal scroll area. */
+  compactInline?: boolean;
+  /** A host inspecting someone else's replay must supply its own scoped result,
+   * including while loading, instead of querying the signed-in user's games. */
+  buildOrderResult?: { data?: BuildOrderResponse; isLoading: boolean; error?: unknown };
+  /** A two-player casualty ledger cannot describe an arbitrary pair in a team game. */
+  showCasualties?: boolean;
   inspectionTime?: number | null;
   onSeek?: (time: number) => void;
   samples: StatsEvent[];
@@ -139,8 +146,12 @@ export function MacroChartSection({
   gameId,
   apm = null,
   patchEra,
-  fitOverview = false,
+  fitOverview: fitModal = false,
+  compactInline = false,
+  buildOrderResult,
+  showCasualties = true,
 }: MacroChartSectionProps) {
+  const fitOverview = fitModal || compactInline;
   const [hover, setHover] = useState<HoverState>(INITIAL_HOVER);
   const [showBlocks, setShowBlocks] = useState(true);
   const supplyToggleId = useId();
@@ -156,10 +167,11 @@ export function MacroChartSection({
     if (inspectionTime != null && Number.isFinite(inspectionTime)) setHover({ time: inspectionTime, sticky: true, card: false });
   }, [inspectionTime]);
 
-  const buildOrder = useApi<BuildOrderResponse>(
-    gameId ? `/v1/games/${encodeURIComponent(gameId)}/build-order` : null,
+  const ownerBuildOrder = useApi<BuildOrderResponse>(
+    gameId && !buildOrderResult ? `/v1/games/${encodeURIComponent(gameId)}/build-order` : null,
     { revalidateOnFocus: false },
   );
+  const buildOrder = buildOrderResult ?? ownerBuildOrder;
 
   // Build the per-tick series ONCE here and thread to both children.
   // ActiveArmyChart turns it into the line geometry; CompositionSnapshot
@@ -295,9 +307,10 @@ export function MacroChartSection({
           <MetricSwitch selected={shownMetrics.map((metric) => metric.key)} onChange={setChosenMetrics} race={myRace} metrics={metrics} singleRow />
           {shownMetrics.some((metric) => metric.key === "bank") ? <BankViewSwitch view={bankView} onChange={setBankView} /> : null}
         </div>
-        <MacroOverviewFit gameId={gameId}>{overview}</MacroOverviewFit>
+        {fitModal ? <MacroOverviewFit gameId={gameId}>{overview}</MacroOverviewFit>
+          : <div className="space-y-3 px-3 sm:px-0">{overview}</div>}
       </> : overview}
-      <div hidden={!hasArmy && !hasWorkers} className="px-4 sm:px-0">
+      {showCasualties ? <div hidden={!hasArmy && !hasWorkers} className="px-4 sm:px-0">
         <CasualtySnapshot
           events={casualtyEvents}
           time={casualtyTime}
@@ -308,7 +321,7 @@ export function MacroChartSection({
           recomputing={recomputing}
           patchEra={patchEra}
         />
-      </div>
+      </div> : null}
     </div>
   );
 }

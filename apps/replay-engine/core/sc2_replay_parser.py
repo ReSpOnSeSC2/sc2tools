@@ -47,7 +47,9 @@ from .build_definitions import (
     name_for_game_version,
 )
 from .custom_builds import load_custom_builds
-from .event_extractor import build_log_lines, extract_events
+from .event_extractor import (
+    build_log_lines, extract_events, primary_opponent, replay_participants, replay_team_id,
+)
 from .strategy_detector import OpponentStrategyDetector, UserBuildDetector
 from .timebase import replay_timestamp_iso
 from .preset_policy import policy_snapshot, classification_evidence
@@ -81,9 +83,9 @@ class PlayerInfo:
     is_observer: bool = False
     # Race selected in the ladder queue. For Random players this remains
     # ``"Random"`` while ``race`` is the concrete race that spawned.
-    # Kept last so positional callers using the legacy PlayerInfo field
-    # order remain compatible.
+    # Append optional metadata after the legacy positional fields.
     selected_race: Optional[str] = None
+    team_id: Optional[int] = None
 
 
 @dataclass
@@ -137,8 +139,9 @@ class ReplayContext:
     # Exact UTC game start reported by sc2reader. Kept separate from
     # ``date_iso``, which is the replay's end time, so downstream VOD
     # deep links do not have to reconstruct the start from game length.
-    # Added last to preserve positional compatibility for older callers.
     started_at_iso: Optional[str] = None
+    # Logs outside the primary pair, keyed by PID even for identical names.
+    other_build_logs: Dict[int, List[str]] = field(default_factory=dict)
 
 
 # =========================================================
@@ -285,6 +288,7 @@ def _player_to_info(p) -> PlayerInfo:
         league_id=_get_player_league_id(p),
         is_human=getattr(p, "is_human", True),
         is_observer=getattr(p, "is_observer", False),
+        team_id=replay_team_id(p),
     )
 
 
@@ -374,29 +378,20 @@ def _is_resumed_replay(replay: Any) -> bool:
 def _resolve_me_opp(replay, my_handle: str) -> Tuple[Optional[Any], Optional[Any]]:
     """
     Return (me_player, opp_player) by substring-matching my_handle.
-    First non-me human player is treated as opponent.
+    Prefer a member of an opposing team in a multiplayer replay.
     """
     scope = _OWNED_TOONS.get()
+    players = replay_participants(replay)
     if scope is not None:
         owned = scope[0]
-        players = [p for p in replay.players if not getattr(p, "is_observer", False)
-                   and not getattr(p, "is_referee", False)]
         matches = [p for p in players if (str(getattr(p, "toon_handle", "")) in owned if owned is not None
                    else is_me(getattr(p, "name", ""), my_handle))]
         if len(matches) != 1:
             return None, None
         me = matches[0]
-        return me, next((p for p in players if p is not me), None)
-    me, opp = None, None
-    for p in replay.players:
-        if getattr(p, "is_observer", False) or getattr(p, "is_referee", False):
-            continue
-        if me is None and is_me(getattr(p, "name", ""), my_handle):
-            me = p
-        else:
-            if opp is None:
-                opp = p
-    return me, opp
+    else:
+        me = next((p for p in players if is_me(getattr(p, "name", ""), my_handle)), None)
+    return me, primary_opponent(players, me)
 
 
 # =========================================================
@@ -479,7 +474,8 @@ def parse_replay(file_path: str, my_handle: str, depth: str = "live") -> ReplayC
     gl = getattr(replay, "game_length", None)
     ctx.length_seconds = gl.seconds if gl else 0
 
-    ctx.all_players = [_player_to_info(p) for p in getattr(replay, "players", [])]
+    players = replay_participants(replay)
+    ctx.all_players = [_player_to_info(p) for p in players]
 
     # AI/computer-game detection: any non-human main slot disqualifies the replay.
     ctx.is_ai_game = any(
@@ -493,8 +489,11 @@ def parse_replay(file_path: str, my_handle: str, depth: str = "live") -> ReplayC
     ctx.opponent = _player_to_info(opp) if opp else None
 
     if ctx.me and ctx.opponent:
+        # Existing uploads used the first other slot in the key, even if
+        # that slot was a teammate. A resync must update the original row.
+        key_player = next(p for p in players if p is not me)
         ctx.game_id = (
-            f"{ctx.date_iso}|{ctx.opponent.name}|"
+            f"{ctx.date_iso}|{getattr(key_player, 'name', '') or ''}|"
             f"{ctx.map_name or 'unknown'}|{ctx.length_seconds}"
         )
 
@@ -509,9 +508,16 @@ def parse_replay(file_path: str, my_handle: str, depth: str = "live") -> ReplayC
         return ctx  # caller already gets enough metadata to skip cleanly
 
     own_supply_buildings: List[Dict] = []
+    player_events: Optional[Dict[int, List[Dict]]] = {} if len(players) > 2 else None
     my_events, opp_events, ext_stats = extract_events(
         replay, me.pid, own_supply_buildings=own_supply_buildings, include_source_frames=True,
+        player_events=player_events,
     )
+    if player_events is not None:
+        ctx.other_build_logs = {
+            pid: build_log_lines(events)
+            for pid, events in player_events.items() if pid not in (me.pid, opp.pid)
+        }
     ctx.my_events = my_events
     ctx.opp_events = opp_events
     ctx.extract_stats = ext_stats

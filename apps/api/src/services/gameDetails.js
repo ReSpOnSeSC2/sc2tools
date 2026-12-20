@@ -53,6 +53,7 @@ const HEAVY_FIELDS = Object.freeze([
   "macroBreakdown",
   "apmCurve",
   "mapPlayback",
+  "playerBuildOrders",
 ]);
 
 class GameDetailsService {
@@ -109,6 +110,12 @@ class GameDetailsService {
         blob[k] = fields[k];
         any = true;
       }
+    }
+    // A fresh multiplayer roster and its two primary logs are one parse.
+    // Do not inherit old combined logs if a new parse had no steps.
+    if (blob.playerBuildOrders !== undefined) {
+      blob.buildLog ??= [];
+      blob.oppBuildLog ??= [];
     }
     if (!any) {
       // Nothing heavy to persist (legacy v0.3.x agent, or AI game).

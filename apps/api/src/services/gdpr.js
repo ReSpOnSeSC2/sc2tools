@@ -1,6 +1,7 @@
 "use strict";
 const { gameWrite } = require("../util/userRevision");
 const { gameStatsWritesFor } = require("./gameStatsWrites");
+const { competitiveOpponentBuckets, recountOpponent } = require("./opponentRecount");
 const { markAllFingerprintRaces } = require("./fingerprintChanges");
 const { deviceCredentialWritesFor } = require("./deviceCredentialWrites");
 const { takeRepairLivenessIssuer } = require("./gdprRepairLiveness");
@@ -1044,7 +1045,7 @@ class GdprService {
    */
   async rebuildOpponentsForUser(userId) {
     const dropped = await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteMany({ userId }));
-    const buckets = await this._competitiveOpponentBuckets(userId);
+    const buckets = await competitiveOpponentBuckets(this.db, userId);
     if (buckets.size > 0) {
       const docs = /** @type {Array<Record<string, any>>} */ ([]);
       for (const b of buckets.values()) {
@@ -1095,90 +1096,7 @@ class GdprService {
   /** Recount only one owner's affected opponent, preserving curated metadata.
    * @param {string} userId @param {string} pulseId */
   async recountOpponent(userId, pulseId) {
-    const buckets = await this._competitiveOpponentBuckets(userId, pulseId);
-    const bucket = buckets.get(pulseId);
-    if (!bucket) { await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId })); return; }
-    await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, { $set: stampVersion({ ...bucket }, COLLECTIONS.OPPONENTS) }, { upsert: true }));
-  }
-
-  /**
-   * @private
-   * @param {string} userId
-   * @param {string} [pulseId]
-   * @returns {Promise<Map<string, any>>}
-   */
-  async _competitiveOpponentBuckets(userId, pulseId) {
-    const cursor = this.db.games.find(
-      {
-        userId,
-        isResumedFromReplay: { $ne: true },
-        excluded: { $ne: true },
-        _deleted: { $ne: true },
-        _deletionPending: { $ne: true },
-        "opponent.pulseId": pulseId || { $exists: true, $ne: "" },
-      },
-      {
-        projection: {
-          _id: 0,
-          gameId: 1,
-          date: 1,
-          result: 1,
-          "opponent.pulseId": 1, "opponent.pulseCharacterId": 1,
-          "opponent.displayName": 1, "opponent.race": 1, "opponent.mmr": 1,
-          "opponent.leagueId": 1, "opponent.toonHandle": 1, "opponent.opening": 1,
-        },
-      },
-    );
-    /** @type {Map<string, any>} */
-    const buckets = new Map();
-    for await (const g of cursor) {
-      const opp = g.opponent || {};
-      const pulseId = opp.pulseId;
-      if (typeof pulseId !== "string" || !pulseId) continue;
-      const playedAt = g.date instanceof Date ? g.date : new Date(g.date);
-      if (Number.isNaN(playedAt.getTime())) continue;
-      let bucket = buckets.get(pulseId);
-      if (!bucket) {
-        bucket = {
-          userId,
-          pulseId,
-          displayNameSample: opp.displayName || "",
-          race: opp.race || "U",
-          firstSeen: playedAt,
-          lastSeen: playedAt,
-          gameCount: 0,
-          wins: 0,
-          losses: 0,
-          openings: /** @type {Record<string, number>} */ ({}),
-          mmr: typeof opp.mmr === "number" ? opp.mmr : undefined,
-          leagueId: typeof opp.leagueId === "number" ? opp.leagueId : undefined,
-          toonHandle: typeof opp.toonHandle === "string" ? opp.toonHandle : undefined,
-          pulseCharacterId:
-            typeof opp.pulseCharacterId === "string" ? opp.pulseCharacterId : undefined,
-        };
-        buckets.set(pulseId, bucket);
-      }
-      bucket.gameCount += 1;
-      if (g.result === "Victory") bucket.wins += 1;
-      else if (g.result === "Defeat") bucket.losses += 1;
-      if (playedAt < bucket.firstSeen) bucket.firstSeen = playedAt;
-      if (playedAt > bucket.lastSeen) {
-        bucket.lastSeen = playedAt;
-        if (opp.displayName) bucket.displayNameSample = opp.displayName;
-        if (opp.race) bucket.race = opp.race;
-        if (typeof opp.mmr === "number") bucket.mmr = opp.mmr;
-        if (typeof opp.leagueId === "number") bucket.leagueId = opp.leagueId;
-        if (typeof opp.toonHandle === "string") bucket.toonHandle = opp.toonHandle;
-        if (typeof opp.pulseCharacterId === "string") {
-          bucket.pulseCharacterId = opp.pulseCharacterId;
-        }
-      }
-      if (opp.opening) {
-        const k = String(opp.opening).replace(/[.$ ]/g, "_");
-        bucket.openings[k] = (bucket.openings[k] || 0) + 1;
-      }
-    }
-    return buckets;
+    await gameWrite(this.userRevision, userId, () => recountOpponent(this.db, userId, pulseId));
   }
 
   /**

@@ -152,7 +152,7 @@ test("details retain one result; strict options and explicit missing status prec
     return new Map(id === "one" ? [[id, projected]] : []);
   }) };
   const rows = await records(accountExportStream({ games: finiteCollection([{ gameId: "one" }, { gameId: "gone" }]), users: finiteCollection([]) }, details, "A", { details: true }));
-  const fields = ["buildLog", "buildLogFull", "buildLogSupply", "oppBuildLog", "macroBreakdown", "apmCurve", "mapPlayback"];
+  const fields = ["buildLog", "buildLogFull", "buildLogSupply", "oppBuildLog", "macroBreakdown", "apmCurve", "mapPlayback", "playerBuildOrders"];
   expect(details.findMany.mock.calls).toEqual([
     ["A", ["one"], { fields, strict: true, concurrency: 1, signal: undefined }],
     ["A", ["gone"], { fields, strict: true, concurrency: 1, signal: undefined }],

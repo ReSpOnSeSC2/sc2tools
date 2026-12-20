@@ -548,6 +548,9 @@ class CloudGame:
     my_play_signature: Optional[Dict[str, Any]] = None
     my_display_name: Optional[str] = None
     play_signature_sha256: Optional[str] = None
+    # Multiplayer-only detail. The primary pair uses the existing logs
+    # and macro breakdown so those large streams are not stored twice.
+    player_build_orders: Optional[List[Dict[str, Any]]] = None
 
     def to_payload(self) -> Dict[str, Any]:
         # ``earlyBuildLog`` / ``oppEarlyBuildLog`` are intentionally
@@ -604,6 +607,8 @@ class CloudGame:
             out["playerCount"] = int(self.player_count)
         if self.match_format:
             out["matchFormat"] = str(self.match_format)
+        if self.player_build_orders:
+            out["playerBuildOrders"] = self.player_build_orders
         if self.is_ladder_game is not None:
             out["isLadderGame"] = bool(self.is_ladder_game)
         if self.game_version:
@@ -964,7 +969,12 @@ def parse_replay_for_cloud_ex(
                 # path that fills those — calling _resolve_me_opp on
                 # the existing ctx would skip them.
                 try:
-                    ctx = _parse_with_preset_policy(parse_deep, file_path, me_p.name, state_dir)
+                    with ExitStack() as scopes:
+                        # Keep the exact replay slot when a teammate shares
+                        # this name or matches its substring.
+                        if len(ctx.all_players) > 2:
+                            scopes.enter_context(owned_replay_identity((toon,)))
+                        ctx = _parse_with_preset_policy(parse_deep, file_path, me_p.name, state_dir)
                 except Exception as exc:  # noqa: BLE001
                     log.warning(
                         "parse_deep_failed_after_toon_recovery for %s: %s",
@@ -1269,6 +1279,7 @@ def parse_replay_for_cloud_ex(
         play_signature_sha256=replay_hash,
         player_count=_player_count(ctx),
         match_format=_match_format(ctx),
+        player_build_orders=_player_build_orders(ctx),
         is_ladder_game=is_ladder,
         game_version=getattr(ctx, "game_version", None),
         game_build=getattr(ctx, "game_build", None),
@@ -1292,6 +1303,9 @@ def parse_replay_for_cloud_ex(
     from .upload_json import GAME_BODY_MAX_BYTES, compact_json_bytes, playback_byte_budget
     try:
         budget = playback_byte_budget(game.to_payload())
+        while budget <= 0 and game.player_build_orders:
+            _reduce_player_build_orders(game)
+            budget = playback_byte_budget(game.to_payload())
         if budget <= 0:
             raise PlaybackBudgetExceeded("Game analysis alone exceeds the API request capacity")
         # Complete recordings use separate immutable R2 segments. Ordinary
@@ -1305,8 +1319,10 @@ def parse_replay_for_cloud_ex(
             game.playback_artifact_path = _build_segmented_playback(ctx, raw, Path(state_dir), file_path)
         else:
             game.map_playback = _compute_map_playback(ctx, max_bytes=budget)
-        if len(compact_json_bytes({"games": [game.to_payload()]})) > GAME_BODY_MAX_BYTES:
-            raise PlaybackBudgetExceeded("Complete game analysis exceeds the API request capacity")
+        while len(compact_json_bytes({"games": [game.to_payload()]})) > GAME_BODY_MAX_BYTES:
+            if not game.player_build_orders:
+                raise PlaybackBudgetExceeded("Complete game analysis exceeds the API request capacity")
+            _reduce_player_build_orders(game)
     except PlaybackBudgetExceeded as exc:
         log.warning("map_playback_budget_exceeded: %s", exc)
         return None, "playback_budget_exceeded"
@@ -1354,6 +1370,72 @@ def _build_segmented_playback(
             file_path.name, type(exc).__name__, exc,
         )
         return None
+
+
+def _reduce_player_build_orders(game: CloudGame) -> None:
+    """Shed optional charts first, then logs, keeping the roster if possible."""
+    for fields in (("stats_events", "unit_timeline", "production_buildings"), ("buildLog",)):
+        removed = False
+        for player in game.player_build_orders or []:
+            for field in fields:
+                if field in player:
+                    del player[field]
+                    removed = True
+        if removed:
+            return
+    game.player_build_orders = None
+
+
+def _player_build_orders(ctx: Any) -> Optional[List[Dict[str, Any]]]:
+    """Retain one PID-scoped build and army timeline per multiplayer slot."""
+    players = getattr(ctx, "all_players", None) or []
+    if not 2 < len(players) <= 16 or _match_format(ctx) == "1v1":
+        return None
+    pids = [getattr(p, "pid", None) for p in players]
+    if (any(type(pid) is not int or not 1 <= pid <= 16 for pid in pids)
+            or len(set(pids)) != len(players)):
+        return None
+    me, opp = getattr(ctx.me, "pid", None), getattr(ctx.opponent, "pid", None)
+    logs = getattr(ctx, "other_build_logs", None) or {}
+    if me not in pids or opp not in pids or me == opp or set(logs) != set(pids) - {me, opp}:
+        # Do not mark an old parser's merged opponent stream as isolated.
+        return None
+
+    rows = []
+    for player in players:
+        pid = player.pid
+        row: Dict[str, Any] = {
+            "pid": pid,
+            "name": re.sub(r"[\x00-\x1f\x7f]", "", _sanitize_name(player.name))[:80].strip() or f"Player {pid}",
+            "race": re.sub(r"[\x00-\x1f\x7f]", "", player.race or "")[:24].strip() or "Unknown",
+            "side": "me" if pid == me else "opp" if pid == opp else "other",
+        }
+        team = getattr(player, "team_id", None)
+        if type(team) is int and 1 <= team <= 16:
+            row["teamId"] = team
+        rows.append(row)
+        if pid in (me, opp):
+            continue
+        row["buildLog"] = [line[:256] for line in logs[pid][:_BUILD_LOG_CAP]]
+        try:
+            # Only this player's perspective. Never relabel the original
+            # pair's sampled army or building lifetimes for another PID.
+            macro = _load_sc2ra_module("core.event_extractor").extract_macro_events(ctx.raw, pid)
+            samples = _downsample_stats_events(macro.get("stats_events") or [])[:5000]
+            timeline = _downsample_unit_timeline(
+                macro.get("unit_timeline") or [],
+                kept_times=[int(s["time"]) for s in samples],
+            )
+            row["stats_events"] = samples
+            row["unit_timeline"] = [
+                {"time": t["time"], "my": t["my"]} for t in timeline[:5000]
+            ]
+            buildings = macro.get("production_buildings")
+            if isinstance(buildings, list) and len(buildings) <= 2000:
+                row["production_buildings"] = buildings
+        except Exception as exc:  # noqa: BLE001
+            log.warning("multiplayer_macro_unavailable pid=%s: %s", pid, exc)
+    return rows
 
 
 def _build_log_from_events(
@@ -1606,7 +1688,8 @@ def _raw_map_playback(ctx: Any, playback_mod: Any) -> Optional[Dict[str, Any]]:
     player_name = getattr(me, "name", None) if me is not None else None
     if not replay_path or not player_name:
         return None
-    key = (str(replay_path), str(player_name))
+    player_pid = getattr(me, "pid", None) if (_player_count(ctx) or 0) > 2 else None
+    key = (str(replay_path), str(player_name), player_pid)
     cached = getattr(ctx, _RAW_MAP_PLAYBACK_CACHE_ATTR, None)
     if (
         isinstance(cached, tuple)
@@ -1615,9 +1698,9 @@ def _raw_map_playback(ctx: Any, playback_mod: Any) -> Optional[Dict[str, Any]]:
     ):
         return cached[1]
     try:
-        # Production signature is (file_path, player_name). The selected
-        # perspective must be passed or player-2 uploads invert ownership.
-        playback = playback_mod.build_playback_data(*key)
+        # Identical names in a team game need the PID to disambiguate.
+        identity = {"player_pid": player_pid} if player_pid is not None else {}
+        playback = playback_mod.build_playback_data(*key[:2], **identity)
     except Exception as exc:  # noqa: BLE001
         log.debug("map_playback_build_failed: %s", exc)
         playback = None
@@ -4040,16 +4123,18 @@ def _resolve_by_toon(
     unambiguous — no clan-tag or rename collisions like the substring
     match against display names suffers.
     """
+    players = [p for p in all_players if not getattr(p, "is_observer", False)
+               and not getattr(p, "is_referee", False)]
     me = None
-    opp = None
-    for p in all_players:
-        if getattr(p, "is_observer", False) or getattr(p, "is_referee", False):
-            continue
+    for p in players:
         handle = getattr(p, "handle", None)
-        if me is None and handle and str(handle) == toon:
+        if handle and str(handle) == toon:
             me = p
-        elif opp is None:
-            opp = p
+            break
+    if me is not None and len(players) > 2:
+        opp = _load_sc2ra_module("core.event_extractor").primary_opponent(players, me)
+    else:
+        opp = next((p for p in players if p is not me), None)
     return me, opp
 
 

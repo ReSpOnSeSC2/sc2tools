@@ -374,11 +374,8 @@ function buildAdminRouter(deps) {
     },
   );
 
-  // Build order (player + opponent, parsed into timeline events) for a
-  // single game owned by an ARBITRARY user. Delegates to the same
-  // compute service the user-facing /v1/games/:gameId/build-order route
-  // uses, just with the target userId instead of the caller's — so the
-  // admin view renders identically to the owner's own replay.
+  // Use the owner's replay events with the same detected labels as the
+  // global admin reports, even when the owner corrected either build.
   router.get(
     "/admin/users/:userId/games/:gameId/build-order",
     async (req, res, next) => {
@@ -386,6 +383,7 @@ function buildAdminRouter(deps) {
         const out = await deps.perGame.buildOrder(
           String(req.params.userId),
           String(req.params.gameId),
+          { admin: true },
         );
         if (!out) {
           res.status(404).json({ error: { code: "game_not_found" } });

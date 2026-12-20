@@ -329,7 +329,7 @@ export function CompositionSnapshot({
           buildingSource={myBuildingComp.source}
           upgrades={myUpgrades}
           time={snapshotTime}
-          buildOrderState={buildOrderState}
+          buildOrderState={buildOrderState === "ok" && !buildOrderData?.events ? "absent" : buildOrderState}
           patchEra={patchEra}
           onSelect={setDetail}
         />
@@ -343,7 +343,7 @@ export function CompositionSnapshot({
           buildingSource={oppBuildingComp.source}
           upgrades={oppUpgrades}
           time={snapshotTime}
-          buildOrderState={buildOrderState}
+          buildOrderState={buildOrderState === "ok" && !buildOrderData?.opp_events ? "absent" : buildOrderState}
           patchEra={patchEra}
           onSelect={setDetail}
         />
@@ -438,7 +438,7 @@ function PlayerStrip({
           <span className={statClass}>
             <span>Army</span>
             <span className={valueClass}>
-              {formatNumber(Math.round(point?.army ?? 0))}
+              {point ? formatNumber(Math.round(point.army)) : "—"}
             </span>
           </span>
           {supply != null ? (
@@ -454,9 +454,9 @@ function PlayerStrip({
         <RosterRow
           compact={fitOverview}
           label="Units"
-          empty="No army units"
+          empty={point ? "No army units" : "Unit counts unavailable"}
           source={unitSource}
-          chips={[
+          chips={point ? [
             <UnitChip
               ctx={chipContext}
               key="__worker__"
@@ -479,7 +479,7 @@ function PlayerStrip({
                 source={unitSource}
               />
             )),
-          ]}
+          ] : []}
         />
         <RosterRow
           compact={fitOverview}
@@ -489,7 +489,7 @@ function PlayerStrip({
           // renders no badge, exactly like the unit "timeline" source;
           // "build_order" surfaces the same "deaths not tracked" warning
           // the units row uses.
-          source={buildingSource === "alive" ? "timeline" : "build_order"}
+          source={buildOrderState !== "ok" ? undefined : buildingSource === "alive" ? "timeline" : "build_order"}
           empty={
             buildOrderState === "loading"
               ? "Loading…"
@@ -520,7 +520,7 @@ function PlayerStrip({
           empty={
             buildOrderState === "loading"
               ? "Loading…"
-              : "No upgrades yet"
+              : buildOrderState !== "ok" ? "Upgrades unavailable" : "No upgrades yet"
           }
           chips={sortedUpgrades.map(({ name: upgradeName, count }) => (
             <UnitChip

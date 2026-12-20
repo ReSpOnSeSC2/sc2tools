@@ -41,6 +41,7 @@ it.each(["opponent", "global"])("the %s list keeps tie/unknown results and owner
   state.items = ["Tie", "Undecided", null].map((result, index) => ({
     gameId: `game-${index}`, userId: "other-owner", userEmail: "fixture@example.test",
     result, date: "2026-10-28T12:00:00Z", myRace: "Protoss", map: `Map ${index}`,
+    ...(index === 1 ? { matchFormat: "team", playerCount: 4 } : {}),
     durationSec: 600, opponent: { race: "Zerg" },
   }));
   navigation.url = kind === "opponent" ? "/admin/users/owner/opponents/pulse?before=cursor&debug=1" : "/admin/global/players/pulse?before=cursor&debug=1";
@@ -49,6 +50,8 @@ it.each(["opponent", "global"])("the %s list keeps tie/unknown results and owner
     render(kind === "opponent" ? <OpponentGamesPage params={Promise.resolve({ userId: "owner", pulseId: "pulse" })} /> : <GlobalPlayerPage params={Promise.resolve({ pulseId: "pulse" })} />);
   });
   expect(screen.getByText("Tie")).toBeTruthy();
+  expect(screen.getByText(/^Team game · 4 players · Map 1/)).toBeTruthy();
+  expect(screen.getAllByText(/^PvZ · Map/)).toHaveLength(2);
   expect(screen.getAllByText("Result not recorded")).toHaveLength(2);
   expect(screen.queryByText("Loss")).toBeNull();
   expect(navigation.url).toBe(before);

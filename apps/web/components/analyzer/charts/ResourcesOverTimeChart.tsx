@@ -29,6 +29,8 @@ export interface ResourcesOverTimeChartProps {
   samples: StatsEvent[];
   oppSamples: StatsEvent[];
   gameLengthSec?: number;
+  myName?: string;
+  oppName?: string;
 }
 
 const VIEW_W = 720;
@@ -183,6 +185,8 @@ export function ResourcesOverTimeChart({
   samples,
   oppSamples,
   gameLengthSec,
+  myName,
+  oppName,
 }: ResourcesOverTimeChartProps) {
   const chartId = useId();
   const layout = useMemo(() => {
@@ -203,6 +207,7 @@ export function ResourcesOverTimeChart({
   const yTickFracs = [0, 0.25, 0.5, 0.75, 1];
   const seriesKeys = ["income", "unspent", "in_progress"] as const;
   const bandSource = layout.my || layout.opp;
+  const bandPlayer = layout.my ? myName : oppName;
   const bandPath = bandSource
     ? bandPolygon(
         bandSource.time,
@@ -249,7 +254,7 @@ export function ResourcesOverTimeChart({
         <span className="font-semibold uppercase tracking-wider text-text">
           Resources over time
         </span>
-        <Legend />
+        <Legend myName={myName} oppName={oppName} />
       </figcaption>
 
       <div className="overflow-x-auto rounded-lg border border-border bg-bg-elevated">
@@ -339,8 +344,8 @@ export function ResourcesOverTimeChart({
       <p className="px-1 text-caption text-text-dim">
         Income = minerals + vespene per minute. Unspent = current bank.
         In&nbsp;progress = mineral+gas cost of units, buildings, and upgrades
-        still under construction. Green band = the 60-80 mineral/worker/minute
-        rate you should be hitting given your worker count.
+        still under construction. The green band shows 60–80 minerals per
+        minute per worker{bandPlayer ? ` for ${bandPlayer}` : ""}.
       </p>
     </figure>
   );
@@ -363,15 +368,15 @@ function ChartEmptyState() {
   );
 }
 
-function Legend() {
+function Legend({ myName = "you", oppName = "opp" }: { myName?: string; oppName?: string }) {
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro">
-      <LegendSwatch color={COLOR_INCOME} dashed label={SERIES_LABEL.income} suffix="(you)" />
-      <LegendSwatch color={COLOR_UNSPENT} dashed label={SERIES_LABEL.unspent} suffix="(you)" />
-      <LegendSwatch color={COLOR_PROGRESS} dashed label={SERIES_LABEL.in_progress} suffix="(you)" />
-      <LegendSwatch color={COLOR_INCOME} label={SERIES_LABEL.income} suffix="(opp)" />
-      <LegendSwatch color={COLOR_UNSPENT} label={SERIES_LABEL.unspent} suffix="(opp)" />
-      <LegendSwatch color={COLOR_PROGRESS} label={SERIES_LABEL.in_progress} suffix="(opp)" />
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro [overflow-wrap:anywhere]">
+      <LegendSwatch color={COLOR_INCOME} dashed label={SERIES_LABEL.income} suffix={`(${myName})`} />
+      <LegendSwatch color={COLOR_UNSPENT} dashed label={SERIES_LABEL.unspent} suffix={`(${myName})`} />
+      <LegendSwatch color={COLOR_PROGRESS} dashed label={SERIES_LABEL.in_progress} suffix={`(${myName})`} />
+      <LegendSwatch color={COLOR_INCOME} label={SERIES_LABEL.income} suffix={`(${oppName})`} />
+      <LegendSwatch color={COLOR_UNSPENT} label={SERIES_LABEL.unspent} suffix={`(${oppName})`} />
+      <LegendSwatch color={COLOR_PROGRESS} label={SERIES_LABEL.in_progress} suffix={`(${oppName})`} />
     </span>
   );
 }

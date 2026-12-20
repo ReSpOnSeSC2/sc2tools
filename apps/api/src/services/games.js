@@ -12,6 +12,8 @@ const { ObjectId } = require("mongodb");
 const { LIMITS, COLLECTIONS, INGEST_PROVENANCE } = require("../config/constants");
 const { expectedVersion, stampVersion } = require("../db/schemaVersioning");
 const { HEAVY_FIELDS } = require("./gameDetails");
+const { validPlayerBuildOrders } = require("../validation/playerBuildOrders");
+const { recountOpponent } = require("./opponentRecount");
 const { ladderRegionFromToonHandle } = require("../util/regionFromToonHandle");
 const { opponentBuildOrderBusyError } = require("./opponentBuildOrderFence");
 const { PROXY_CLASSIFICATION_VERSION } = require("./proxyClassification");
@@ -320,7 +322,11 @@ class GamesService {
     if (!game || !game.gameId) throw new Error("gameId required");
     const statsOwner = admissionOwner || await this.gameStatsWrites.capture(userId);
     if (statsOwner.userId !== userId) throw Object.assign(new Error("game_stats_owner_unavailable"), { code: "game_stats_owner_unavailable", status: 503 });
-    const controls = await this.db.games.findOne({ userId, gameId: game.gameId }, { projection: { _id: 0, _deleted: 1, _deletionPending: 1, excluded: 1 } });
+    const teamRoster = game.matchFormat === "team" && validPlayerBuildOrders(game);
+    const controls = await this.db.games.findOne({ userId, gameId: game.gameId }, {
+      projection: { _id: 0, _deleted: 1, _deletionPending: 1, excluded: 1,
+        ...(teamRoster && !game.macroBreakdown ? { "opponent.pulseId": 1, macroBreakdown: 1 } : {}) },
+    });
     if (controls?._deleted || controls?._deletionPending) throw require("../util/deletedGames").gameDeletedError();
     const date = game.date instanceof Date ? game.date : new Date(game.date);
     if (Number.isNaN(date.getTime())) throw new Error("invalid game.date");
@@ -446,6 +452,9 @@ class GamesService {
     // re-uploads and must survive them; $setting the whole parent
     // object would erase the marker and retry Pulse misses forever.
     const slimSet = buildSlimSet(doc);
+    // Older team parsers picked the first other slot, sometimes a teammate.
+    // A new parse keeps that gameId but can now identify the real opponent.
+    const teamPulseId = teamRoster ? slimSet["opponent.pulseId"] : null;
     // The receipt is written atomically with the successful slim-row update.
     // buildSlimSet deliberately has no mapping for client-provided receipts.
     if (options?.replaySyncRun) slimSet._replaySyncRun = options.replaySyncRun;
@@ -475,6 +484,13 @@ class GamesService {
       };
     if (protectOpponentMmr) update = protectStoredOpponentMmr(update, slimSet);
     if (this.gameDetails && Object.keys(heavy).length > 0) {
+      if (teamPulseId && controls?.opponent?.pulseId && controls.opponent.pulseId !== teamPulseId && !heavy.macroBreakdown) {
+        // A partial reparse must not pair a fresh roster with the teammate's
+        // old macro PID or stamp their supply on the new opponent's events.
+        const old = await this.gameDetails.findOne(userId, game.gameId, { fields: ["macroBreakdown"] });
+        const previous = old?.macroBreakdown || controls.macroBreakdown;
+        if (previous) heavy.macroBreakdown = ownerMacroOnly(previous);
+      }
       // Commit the detail payload before creating the slim row. The route
       // uses the slim-row insert result as the exactly-once gate for
       // OpponentsService.recordGame. If a transient detail-store failure
@@ -496,13 +512,17 @@ class GamesService {
         const now = new Date();
         const attempt = await this.gameStatsWrites.write(statsOwner, async session => {
           const current = await this.db.games.findOne({ userId, gameId: game.gameId }, {
-            projection: { _id: 1, _deleted: 1, _deletionPending: 1, excluded: 1, ...FINGERPRINT_SEATS }, ...(session ? { session } : {}),
+            projection: { _id: 1, _deleted: 1, _deletionPending: 1, excluded: 1, ...FINGERPRINT_SEATS,
+              ...(teamPulseId ? { isResumedFromReplay: 1 } : {}) }, ...(session ? { session } : {}),
           });
           if (current?._deleted || current?._deletionPending) throw require("../util/deletedGames").gameDeletedError();
+          const previousId = current?.opponent?.pulseId;
+          const corrected = teamPulseId && typeof previousId === "string" && previousId && previousId !== teamPulseId;
           const updated = await this.db.games.updateOne(
             {
               userId,
               gameId: game.gameId,
+              ...(corrected ? { "opponent.pulseId": previousId } : {}),
               _deleted: { $ne: true },
               _deletionPending: { $ne: true },
               $or: [
@@ -511,9 +531,15 @@ class GamesService {
                 { "_opponentBuildOrderWriteLease.leaseUntil": { $exists: false } },
               ],
             },
-            withUpdatedAt(update),
+            withUpdatedAt(corrected ? replaceTeamOpponent(update) : update),
             ...sessionArgs(session),
           );
+          if (corrected && updated.matchedCount > 0 && !current?.excluded && !current?.isResumedFromReplay) {
+            // Read our own game change and repair both derived rows in the
+            // same transaction. Ordinary retries still only refresh metadata.
+            await recountOpponent(this.db, userId, previousId, session);
+            await recountOpponent(this.db, userId, teamPulseId, session);
+          }
           if (updated.matchedCount > 0 || updated.upsertedCount > 0) return { result: updated, current, excluded: current?.excluded === true };
           const existing = await this.db.games.findOne(
             { userId, gameId: game.gameId },
@@ -2048,6 +2074,43 @@ function normalizeOpponentMmrProvenance(set) {
   return false;
 }
 
+/** @param {Record<string, any> | Record<string, any>[]} update
+ * @returns {Record<string, any>[]} */
+function gameUpdatePipeline(update) {
+  return Array.isArray(update) ? update : [
+    { $set: { ...Object.fromEntries(Object.entries(update.$set).map(([key, value]) => [key, { $literal: value }])),
+      createdAt: { $ifNull: ["$createdAt", new Date()] } } },
+    { $unset: Object.keys(update.$unset) },
+  ];
+}
+
+/** Keep the owner's data from an older two-player projection. Casualties
+ * encode both sides, so they require a fresh parse as well.
+ * @param {Record<string, any>} macro */
+function ownerMacroOnly(macro) {
+  const own = { ...macro };
+  for (const key of Object.keys(own)) {
+    if (key.startsWith("opp_") || key === "casualty_events") delete own[key];
+  }
+  if (own.raw) own.raw = Object.fromEntries(Object.entries(own.raw).filter(([key]) => !key.startsWith("opp_")));
+  if (own.player_stats) own.player_stats = { me: own.player_stats.me };
+  if (Array.isArray(own.unit_timeline)) {
+    own.unit_timeline = own.unit_timeline.map((/** @type {any} */ row) => ({ time: row.time, my: row.my }));
+  }
+  return own;
+}
+
+/** Discard the former player's derived fields before applying the normal
+ * patch and MMR provenance rules. Keep the owner's check-in and notes.
+ * @param {Record<string, any> | Record<string, any>[]} update */
+function replaceTeamOpponent(update) {
+  return [
+    { $unset: ["opponent", "oppPulseId", "oppMmr", "oppRace", "opp_strategy",
+      "_customOpponentStrategySlug", "buildIntent.opponent.detected", "spatial"] },
+    ...gameUpdatePipeline(update),
+  ];
+}
+
 /** Keep provenance and its numeric value atomic under concurrent resyncs.
  * The existing approximate opponent rating remains available to older views;
  * only verified replay evidence participates in historical MMR comparisons.
@@ -2055,11 +2118,7 @@ function normalizeOpponentMmrProvenance(set) {
  * @param {Record<string, any>} incoming
  * @returns {Record<string, any>[]} */
 function protectStoredOpponentMmr(update, incoming) {
-  const pipeline = Array.isArray(update) ? update : [
-    { $set: { ...Object.fromEntries(Object.entries(update.$set).map(([key, value]) => [key, { $literal: value }])),
-      createdAt: { $ifNull: ["$createdAt", new Date()] } } },
-    { $unset: Object.keys(update.$unset) },
-  ];
+  const pipeline = gameUpdatePipeline(update);
   const knownNumber = { $and: [{ $isNumber: "$opponent.mmr" }, { $gte: ["$opponent.mmr", 500] }, { $lte: ["$opponent.mmr", 9999] }] };
   const keepReplay = { $and: [knownNumber, { $eq: ["$opponent.mmrSource", "replay"] }] };
   const set = pipeline[0].$set;

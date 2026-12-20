@@ -2,6 +2,47 @@
 
 const { validateGameRecord } = require("../src/validation/gameRecord");
 
+describe("multiplayer replay details", () => {
+  const me = { pid: 3, side: "me", name: "Owner", race: "Terran", teamId: 1 };
+  const opp = { pid: 2, side: "opp", name: "Rival", race: "Zerg", teamId: 2 };
+  const other = { pid: 1, side: "other", name: "Ally", race: "Protoss", teamId: 1, buildLog: ["[0:15] Pylon"] };
+  const game = {
+    gameId: "team", date: "2026-12-01T12:00:00Z", result: "Victory", myRace: "Terran", map: "Arena",
+    playerCount: 3, matchFormat: "team", playerBuildOrders: [me, opp, other],
+  };
+
+  test("accepts a complete roster in any slot order, including a free-for-all without team IDs", () => {
+    expect(validateGameRecord(game).valid).toBe(true);
+    const ffa = game.playerBuildOrders.map(({ teamId: _teamId, ...row }) => row);
+    expect(validateGameRecord({ ...game, matchFormat: "ffa", playerBuildOrders: ffa }).valid).toBe(true);
+  });
+
+  test.each([
+    { playerCount: 4 },
+    { matchFormat: "1v1" },
+    { playerBuildOrders: [me, opp, { ...other, pid: me.pid }] },
+    { playerBuildOrders: [me, opp, { ...me, pid: 1 }] },
+    { playerBuildOrders: [me, { ...other, pid: 2 }, other] },
+    { playerBuildOrders: [me, { ...opp, teamId: 1 }, other] },
+    { playerBuildOrders: [me, { ...opp, buildLog: [] }, other] },
+    { macroBreakdown: { player_stats: { opponent: { pid: 1 } } } },
+  ])("rejects ambiguous player attribution %#", (extra) => {
+    expect(validateGameRecord({ ...game, ...extra }).valid).toBe(false);
+  });
+
+  test.each([
+    { pid: 17 }, { name: " " }, { teamId: 0 },
+    { buildLog: Array(5001).fill("Marine") }, { buildLog: ["x".repeat(257)] },
+    { stats_events: [{ time: -1 }] }, { stats_events: [{ time: 0, unknown: "private" }] },
+    { unit_timeline: [{ time: 0, my: { Drone: -1 } }] },
+    { unit_timeline: [{ time: 0, my: { ["x".repeat(65)]: 1 } }] },
+    { production_buildings: [{ name: "Nexus", born_time: 0, died_time: null }] },
+  ])("rejects unbounded or malformed additional player evidence %#", (extra) => {
+    const playerBuildOrders = [me, opp, { ...other, ...extra }];
+    expect(validateGameRecord({ ...game, playerBuildOrders }).valid).toBe(false);
+  });
+});
+
 describe("validateGameRecord", () => {
   test.each([
     [{ mmr: 4200, mmrSource: "replay" }, true],

@@ -161,6 +161,8 @@ export type OpponentsListResp = {
 
 export type AdminGameVsOpponentRow = {
   gameId: string;
+  matchFormat?: string | null;
+  playerCount?: number | null;
   date: string | null;
   gameVersion?: string | null;
   gameBuild?: number | null;
@@ -586,6 +588,8 @@ export type GlobalPlayerProfileResp = {
 /** One game (owned by some user) played against a global player. */
 export type GlobalPlayerGameRow = {
   gameId: string;
+  matchFormat?: string | null;
+  playerCount?: number | null;
   userId: string;
   userEmail: string | null;
   date: string | null;

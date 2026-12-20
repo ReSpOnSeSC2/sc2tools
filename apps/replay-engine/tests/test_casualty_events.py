@@ -68,6 +68,23 @@ def test_exact_deaths_preserve_time_side_and_disjoint_categories(extractor):
     assert reversed_rows[0]["killer"] == "me"
 
 
+def test_build_starts_require_an_observed_init_for_the_same_owner(extractor):
+    ee = extractor
+    rows = [
+        event(ee.UnitInitEvent, 0, uid=1, name="SupplyDepot"),
+        event(ee.UnitInitEvent, 1, uid=2, name="Barracks"),
+        event(ee.UnitInitEvent, 2, uid=3, pid=2, name="ShieldBattery"),
+        event(ee.UnitDoneEvent, 20, uid=1, name="SupplyDepot"),
+        event(ee.UnitDoneEvent, 21, uid=4, name="SupplyDepot"),
+        event(ee.UnitDoneEvent, 31, uid=3, pid=1, name="ShieldBattery"),
+        event(ee.UnitDoneEvent, 47, uid=2, name="Barracks"),
+    ]
+    buildings = ee.extract_macro_events(replay(rows), 1, 2)["production_buildings"]
+    assert {b["unit_id"]: b.get("started_time") for b in buildings} == {
+        1: 0, 2: None, 3: None, 4: None,
+    }
+
+
 def test_consumption_cancels_hallucinations_and_temporary_units_are_excluded(extractor):
     ee = extractor
     rows = []

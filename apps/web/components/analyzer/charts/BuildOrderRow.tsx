@@ -21,6 +21,8 @@ export interface BuildOrderRowProps {
   onClick?: (row: BuildEventRow) => void;
   /** Optional secondary line (notes, scouted-at, etc.). */
   notes?: string;
+  /** Use the trailing column for supply in lists with a Supply header. */
+  showSupply?: boolean;
 }
 
 const RAIL_CLASSES: Record<BuildEventRow["category"], string> = {
@@ -57,7 +59,7 @@ const BASE_LAYOUT_CLASSES = [
 const INTERACTIVE_CLASSES =
   "hover:bg-bg-elevated focus-visible:outline-none focus-visible:bg-bg-elevated focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset cursor-pointer";
 
-export function BuildOrderRow({ row, onClick, notes }: BuildOrderRowProps) {
+export function BuildOrderRow({ row, onClick, notes, showSupply }: BuildOrderRowProps) {
   const interactive = !!onClick;
   const className = [
     ...BASE_LAYOUT_CLASSES,
@@ -68,7 +70,7 @@ export function BuildOrderRow({ row, onClick, notes }: BuildOrderRowProps) {
     .join(" ");
 
   const content = (
-    <RowContent row={row} notes={notes} />
+    <RowContent row={row} notes={notes} showSupply={showSupply} />
   );
 
   if (interactive) {
@@ -99,10 +101,8 @@ export function BuildOrderRow({ row, onClick, notes }: BuildOrderRowProps) {
 function RowContent({
   row,
   notes,
-}: {
-  row: BuildEventRow;
-  notes?: string;
-}): ReactNode {
+  showSupply,
+}: BuildOrderRowProps): ReactNode {
   return (
     <>
       <span
@@ -143,14 +143,21 @@ function RowContent({
           </span>
         ) : null}
       </span>
-      <span
-        className={[
-          "shrink-0 pt-0.5 text-caption font-medium uppercase tracking-wide",
-          CATEGORY_TEXT_CLASSES[row.category],
-        ].join(" ")}
-      >
-        {CATEGORY_LABEL[row.category]}
-      </span>
+      {showSupply ? (
+        <span className="w-12 shrink-0 pt-0.5 text-right font-mono text-caption tabular-nums text-text-muted">
+          <span className="sr-only">{CATEGORY_LABEL[row.category]}, supply </span>
+          {row.supply == null ? "—" : `${row.supplyApprox ? "≈" : ""}${row.supply}`}
+        </span>
+      ) : (
+        <span
+          className={[
+            "shrink-0 pt-0.5 text-caption font-medium uppercase tracking-wide",
+            CATEGORY_TEXT_CLASSES[row.category],
+          ].join(" ")}
+        >
+          {CATEGORY_LABEL[row.category]}
+        </span>
+      )}
     </>
   );
 }
