@@ -1,6 +1,6 @@
 // @ts-nocheck
 "use strict";
-const { UserRevision, validRevision } = require("../src/util/userRevision");
+const { UserRevision, validRevision, gameWrite, gameWriteBatch } = require("../src/util/userRevision");
 const deferred = () => { let resolve; const promise = new Promise((yes) => { resolve = yes; }); return { promise, resolve }; };
 function setup(options = {}) {
   let row = { userId: "a", clerkUserId: "clerk-a" };
@@ -18,6 +18,33 @@ test("disabled writes preserve exact result/error with no new commands or state"
   const error = new Error("write"); await expect(revisions.run("a", async () => { throw error; })).rejects.toBe(error);
   expect(users.findOne).not.toHaveBeenCalled(); expect(users.findOneAndUpdate).not.toHaveBeenCalled();
   expect(revisions.owners.size).toBe(0);
+});
+test.each([true, false])("nested opponent writes defer dataRev until the transaction ends (commit %s)", async commit => {
+  const { users, revisions } = setup();
+  const before = await revisions.snapshot("a");
+  const error = new Error("recount failed");
+  const unexpected = jest.fn();
+  let nested;
+  const result = gameWriteBatch(revisions, "a", async fence => {
+    nested = fence;
+    await expect(gameWrite(fence, "b", unexpected)).rejects.toThrow("invalid_game_write_scope");
+    try {
+      await gameWrite(fence, "a", async () => {
+        expect(revisions.owners.get("a").active).toBe(2);
+        if (!commit) throw error;
+      });
+    } finally {
+      expect(revisions.owners.get("a").active).toBe(1);
+      expect(users.findOneAndUpdate).not.toHaveBeenCalled();
+    }
+  });
+  if (commit) await result;
+  else await expect(result).rejects.toBe(error);
+  await expect(gameWrite(nested, "a", unexpected)).rejects.toThrow("invalid_game_write_scope");
+  expect(unexpected).not.toHaveBeenCalled();
+  expect(revisions.current(before)).toBe(false);
+  expect(revisions.owners.get("a").active).toBe(0);
+  expect(users.findOneAndUpdate).toHaveBeenCalledTimes(1);
 });
 test("legacy absent revision seeds as zero without a write; first change increments", async () => {
   const { users, revisions } = setup(); const first = await revisions.snapshot("a");

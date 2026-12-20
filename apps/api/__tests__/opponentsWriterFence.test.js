@@ -22,7 +22,7 @@ const count = list => list.reduce((counts, site) => ({ ...counts, [site.file]: (
 test("every in-process opponents write carries the owner's fence, and the inventory is exact", () => {
   const inProcess = sites.filter(site => !site.file.startsWith("db/migrations/"));
   expect(inProcess.filter(site => !site.text.includes(FENCE))).toEqual([]);
-  expect(count(inProcess)).toEqual({ "services/gdpr.js": 4, "services/opponents.js": 9 });
+  expect(count(inProcess)).toEqual({ "services/gdpr.js": 2, "services/opponentRecount.js": 2, "services/opponents.js": 9 });
 });
 
 test("the only other direct writer is the out-of-band migration, and the one collection alias only reads", () => {

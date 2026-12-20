@@ -130,19 +130,21 @@ describe("AllGamesTable: Ask for a review", () => {
     expect((question as HTMLTextAreaElement).value).toBe("Why did my blink all-in fail?");
   });
 
-  it("clicks inside the macro breakdown never toggle the row either", () => {
+  it("loads the macro breakdown on demand and keeps its clicks out of the row", async () => {
     useApiMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
     render(<AllGamesTable games={[GAME]} opponentContext={{ pulseId: "1-S2-1-7" }} />);
+    expect(macroPanelMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole("button", { name: /Open macro breakdown/ })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "Inside the macro panel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inside the macro panel" }));
     expect(screen.queryByText("▾")).toBeNull();
   });
 
-  it("hands the row's client version to the macro breakdown for its patch era", () => {
+  it("hands the row's client version to the macro breakdown for its patch era", async () => {
     useApiMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
     const game = { ...GAME, gameVersion: "5.0.17.98100", gameBuild: 98_100 };
     render(<AllGamesTable games={[game]} />);
     fireEvent.click(screen.getAllByRole("button", { name: /Open macro breakdown/ })[0]);
+    await screen.findByRole("dialog", { name: "Macro breakdown" });
     expect(macroPanelMock).toHaveBeenLastCalledWith(expect.objectContaining({
       gameId: "game/77",
       headerMeta: expect.objectContaining({
@@ -160,12 +162,13 @@ describe("AllGamesTable: Ask for a review", () => {
     expect(screen.getAllByRole("button", { name: "Ask for a review of this game" })).toHaveLength(2);
   });
 
-  it.each(["team", "ffa", "other"] as const)("hides review actions for %s games, including inside the macro panel", (matchFormat) => {
+  it.each(["team", "ffa", "other"] as const)("hides review actions for %s games, including inside the macro panel", async (matchFormat) => {
     vi.stubEnv("NEXT_PUBLIC_REVIEWS_ENABLED", "on");
     useApiMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
     render(<AllGamesTable games={[{ ...GAME, matchFormat, playerCount: 4 }]} opponentContext={{ pulseId: "1-S2-1-7" }} />);
     expect(screen.queryByRole("button", { name: "Ask for a review of this game" })).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /Open macro breakdown/ })[0]);
+    await screen.findByRole("dialog", { name: "Macro breakdown" });
     expect(macroPanelMock).toHaveBeenLastCalledWith(expect.objectContaining({ gameId: GAME.id, reviewable: false }));
   });
 

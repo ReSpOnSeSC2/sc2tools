@@ -2,6 +2,7 @@
 
 const { stampVersion } = require("../db/schemaVersioning");
 const { COLLECTIONS } = require("../config/constants");
+const { gameWrite } = require("../util/userRevision");
 
 /**
  * Stream the selected competitive history into per-opponent counters. A
@@ -87,27 +88,31 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   return buckets;
 }
 
-/**
- * Only the derived aggregate is replaced or removed. Notes live separately
- * in opponentNotes, keyed by their original identity. The caller owns the
- * user revision and any transaction surrounding the game mutation.
- * @param {import('../db/connect').DbContext} db
- * @param {string} userId
- * @param {string} pulseId
- * @param {import('mongodb').ClientSession} [session]
- */
-async function recountOpponent(db, userId, pulseId, session) {
-  const buckets = await competitiveOpponentBuckets(db, userId, pulseId, session);
-  const bucket = buckets.get(pulseId);
-  const options = session ? { session } : {};
-  if (!bucket) {
-    await db.opponents.deleteOne({ userId, pulseId }, options);
-    return;
+class OpponentRecount {
+  /** @param {import('../db/connect').DbContext} db
+   * @param {Pick<import('../util/userRevision').UserRevision, "run">|null} userRevision */
+  constructor(db, userRevision) {
+    this.db = db;
+    this.userRevision = userRevision;
   }
-  const fields = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
-  await db.opponents.updateOne({ userId, pulseId },
-    { $set: stampVersion(fields, COLLECTIONS.OPPONENTS) },
-    { ...options, upsert: true });
+
+  /** Only the derived aggregate is replaced or removed. Notes live separately
+   * in opponentNotes, keyed by their original identity.
+   * @param {string} userId @param {string} pulseId
+   * @param {import('mongodb').ClientSession} [session] */
+  async recount(userId, pulseId, session) {
+    const buckets = await competitiveOpponentBuckets(this.db, userId, pulseId, session);
+    const bucket = buckets.get(pulseId);
+    const options = session ? { session } : {};
+    if (!bucket) {
+      await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId }, options));
+      return;
+    }
+    const fields = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId },
+      { $set: stampVersion(fields, COLLECTIONS.OPPONENTS) },
+      { ...options, upsert: true }));
+  }
 }
 
-module.exports = { competitiveOpponentBuckets, recountOpponent };
+module.exports = { competitiveOpponentBuckets, OpponentRecount };

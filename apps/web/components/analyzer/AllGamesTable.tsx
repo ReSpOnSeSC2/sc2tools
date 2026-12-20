@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { GameAnalysisLink } from "./GameAnalysisLink";
 import { OpponentLink } from "./OpponentLink";
 import { ArrowUpRight } from "lucide-react";
@@ -13,7 +14,6 @@ import { QueryState, hasQueryData } from "@/components/ui/QueryState";
 import { MapLabel } from "@/components/maps/MapArtwork";
 import { useSort, SortableTh } from "@/components/ui/SortableTh";
 import type { ProfileGame } from "./Last5GamesTimeline";
-import { MacroBreakdownPanel } from "./macro/MacroBreakdownPanel";
 import { AskForReviewButton, STOP_POINTER_EVENTS } from "@/components/reviews/AskForReviewButton";
 import { isReviewableGame, matchupFromRaces } from "@/lib/reviews";
 import type { PanelHeaderMeta } from "./macro/MacroBreakdownPanel.types";
@@ -482,6 +482,15 @@ function GameDeepDiveLink({
     </GameAnalysisLink>
   );
 }
+
+// Keep the chart and composition code out of the replay list until a score is opened.
+const MacroBreakdownPanel = dynamic(
+  () => import("./macro/MacroBreakdownPanel").then(module => module.MacroBreakdownPanel),
+  {
+    ssr: false,
+    loading: () => <span role="status" className="text-caption text-text-muted">Loading macro breakdown…</span>,
+  },
+);
 
 function MacroCell({
   game,

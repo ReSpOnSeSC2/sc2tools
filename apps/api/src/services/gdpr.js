@@ -1,7 +1,7 @@
 "use strict";
 const { gameWrite } = require("../util/userRevision");
 const { gameStatsWritesFor } = require("./gameStatsWrites");
-const { competitiveOpponentBuckets, recountOpponent } = require("./opponentRecount");
+const { competitiveOpponentBuckets, OpponentRecount } = require("./opponentRecount");
 const { markAllFingerprintRaces } = require("./fingerprintChanges");
 const { deviceCredentialWritesFor } = require("./deviceCredentialWrites");
 const { takeRepairLivenessIssuer } = require("./gdprRepairLiveness");
@@ -1096,7 +1096,7 @@ class GdprService {
   /** Recount only one owner's affected opponent, preserving curated metadata.
    * @param {string} userId @param {string} pulseId */
   async recountOpponent(userId, pulseId) {
-    await gameWrite(this.userRevision, userId, () => recountOpponent(this.db, userId, pulseId));
+    await new OpponentRecount(this.db, this.userRevision).recount(userId, pulseId);
   }
 
   /**

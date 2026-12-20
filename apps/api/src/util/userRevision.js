@@ -158,8 +158,30 @@ function validRevision(value) { return typeof value === "number" && Number.isSaf
 function revisionError(status, code) { return Object.assign(new Error(code), { status, code }); }
 
 /** Optional injection keeps standalone services and disabled deployments exact.
- * @template T @param {UserRevision|null|undefined} revisions @param {string} owner
+ * @template T @param {Pick<UserRevision, "run">|null|undefined} revisions @param {string} owner
  * @param {()=>Promise<T>} work @param {(result:T)=>boolean} [changed] @returns {Promise<T>} */
 function gameWrite(revisions, owner, work, changed) { return revisions ? revisions.run(owner, work, changed) : work(); }
 
-module.exports = { UserRevision, validRevision, MAX_OWNERS, gameWrite };
+/** Keep the owner's fence open through transaction commit or rollback.
+ * Nested writers still retire local readers, but only the outer scope can
+ * persist dataRev. The transaction already holds the user's document lock.
+ * @template T @param {UserRevision|null} revisions @param {string} owner
+ * @param {(fence: Pick<UserRevision, "run">|null)=>Promise<T>} work @returns {Promise<T>} */
+function gameWriteBatch(revisions, owner, work) {
+  return gameWrite(revisions, owner, async () => {
+    if (!revisions?.enabled) return work(null);
+    let open = true;
+    try {
+      return await work({
+        async run(userId, write) {
+          if (!open || owner !== userId) throw new Error("invalid_game_write_scope");
+          const finish = revisions.begin(userId);
+          try { return await write(); }
+          finally { await finish(false); }
+        },
+      });
+    } finally { open = false; }
+  });
+}
+
+module.exports = { UserRevision, validRevision, MAX_OWNERS, gameWrite, gameWriteBatch };

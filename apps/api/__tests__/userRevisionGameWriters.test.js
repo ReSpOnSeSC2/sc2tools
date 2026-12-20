@@ -26,6 +26,31 @@ test("insert, existing-row reupload and quarantine retire real chart inputs with
   expect((await db.users.findOne({ userId: "a" })).dataRev).toBe(3);
   expect(await db.games.findOne({ userId: "a", gameId: "game" })).toMatchObject({ macroScore: 88, isResumedFromReplay: true });
 });
+test("both opponent writes join the team reparse fence and retire one owner revision", async () => {
+  const games = new GamesService(db, { userRevision: revisions });
+  await db.games.insertOne({ ...game(), userId: "a" });
+  await db.opponents.insertOne({ userId: "a", pulseId: "opponent", gameCount: 1 });
+  const before = await revisions.snapshot("a");
+  const writes = [];
+  for (const method of ["deleteOne", "updateOne"]) {
+    const original = db.opponents[method].bind(db.opponents);
+    jest.spyOn(db.opponents, method).mockImplementation(async (...args) => {
+      writes.push([method, args[0].pulseId, revisions.owners.get("a").active, revisions.counters.revision_bump]);
+      return original(...args);
+    });
+  }
+  await games.upsert("a", game({
+    matchFormat: "team", playerCount: 3, opponent: { pulseId: "rival", race: "Terran" },
+    playerBuildOrders: [
+      { pid: 1, side: "me", teamId: 1, name: "Owner", race: "Protoss" },
+      { pid: 2, side: "other", teamId: 1, name: "Ally", race: "Zerg" },
+      { pid: 3, side: "opp", teamId: 2, name: "Rival", race: "Terran" },
+    ],
+  }));
+  expect(writes).toEqual([["deleteOne", "opponent", 2, 0], ["updateOne", "rival", 2, 0]]);
+  expect(revisions.current(before)).toBe(false);
+  expect((await db.users.findOne({ userId: "a" })).dataRev).toBe(1);
+});
 test("an upsert's lost acknowledgement preserves its rejection and retires the committed row", async () => {
   const games = new GamesService(db, { userRevision: revisions }); const original = db.games.updateOne.bind(db.games), error = new Error("unknown commit");
   await db.games.insertOne({ ...game(), userId: "a" });

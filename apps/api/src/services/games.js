@@ -1,5 +1,5 @@
 "use strict";
-const { gameWrite } = require("../util/userRevision");
+const { gameWrite, gameWriteBatch } = require("../util/userRevision");
 const { gameStatsWritesFor, sessionArgs } = require("./gameStatsWrites");
 const { LIVE_GAME_MATCH, STATS_GAME_MATCH } = require("../util/gameVisibility");
 const { withUpdatedAt } = require("../util/corpusUpdatedAt");
@@ -13,7 +13,7 @@ const { LIMITS, COLLECTIONS, INGEST_PROVENANCE } = require("../config/constants"
 const { expectedVersion, stampVersion } = require("../db/schemaVersioning");
 const { HEAVY_FIELDS } = require("./gameDetails");
 const { validPlayerBuildOrders } = require("../validation/playerBuildOrders");
-const { recountOpponent } = require("./opponentRecount");
+const { OpponentRecount } = require("./opponentRecount");
 const { ladderRegionFromToonHandle } = require("../util/regionFromToonHandle");
 const { opponentBuildOrderBusyError } = require("./opponentBuildOrderFence");
 const { PROXY_CLASSIFICATION_VERSION } = require("./proxyClassification");
@@ -504,7 +504,7 @@ class GamesService {
     // Do not tear down an active opponent-detail writer's lease/fence. The
     // full replay upsert waits for that short serialized critical section,
     // then atomically invalidates classification state with its fresh row.
-    return gameWrite(this.userRevision, userId, async () => {
+    return gameWriteBatch(this.userRevision, userId, async fence => {
       let res;
       let excluded = controls?.excluded === true;
       const leaseDeadline = Date.now() + 1_000;
@@ -537,8 +537,9 @@ class GamesService {
           if (corrected && updated.matchedCount > 0 && !current?.excluded && !current?.isResumedFromReplay) {
             // Read our own game change and repair both derived rows in the
             // same transaction. Ordinary retries still only refresh metadata.
-            await recountOpponent(this.db, userId, previousId, session);
-            await recountOpponent(this.db, userId, teamPulseId, session);
+            const opponents = new OpponentRecount(this.db, fence);
+            await opponents.recount(userId, previousId, session);
+            await opponents.recount(userId, teamPulseId, session);
           }
           if (updated.matchedCount > 0 || updated.upsertedCount > 0) return { result: updated, current, excluded: current?.excluded === true };
           const existing = await this.db.games.findOne(
