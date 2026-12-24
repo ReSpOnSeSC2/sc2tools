@@ -390,7 +390,7 @@ html.touch #touch { display: block; }
       var dbg = G && G.debug, top = (G && G.scenes && G.scenes.top) ? G.scenes.top() : null;
       if (dbg) for (var i = 0; i < dbg.errors.length; i++) errors.push(dbg.errors[i].where + ': ' + dbg.errors[i].name + ': ' + dbg.errors[i].message);
       publish({ frame: (G && typeof G.frame === 'number') ? G.frame : -1, errors: errors, ticks: done, scene: top ? top.name : null,
-        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 345, build: true });
+        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 347, build: true });
     }
     if (!G || !G.booted || typeof G.tick !== 'function' || typeof G.render !== 'function') { errors.push('boot: the game did not start'); finish(); return; }
     var channel = (typeof MessageChannel === 'function') ? new MessageChannel() : null;
@@ -437,7 +437,7 @@ html.touch #touch { display: block; }
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"cdda44c5adf6","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/replay_data.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"d4146ba462f5","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/replay_data.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -10996,6 +10996,14 @@ html.touch #touch { display: block; }
     return { h: K.hair, l: [K.hair, A.LIGHT], d: [K.hair, A.DARK], b: [K.band, A.FLAT] };
   }
 
+  // A face (h5_birthday; HOMELIFE 3.7, docs/api/hair_art.md part 6): spec.facial names a def of CG.FACIALS, layers as hair.
+  function drawFacial(c, x0, view) {
+    var A = c.A, K = c.K, d = typeof c.S.facial === 'string' && Object.prototype.hasOwnProperty.call(CG.FACIALS, c.S.facial) ? CG.FACIALS[c.S.facial] : null;
+    if (!d || !d[view]) return;
+    drawLayers(c, d[view], x0, { h: K.hair, l: [K.hair, A.LIGHT], d: [K.hair, A.DARK], s: [K.skin, A.DARK],
+      m: [G.mix(K.skin, K.hair, 0.5), A.FLAT], f: PAL.white, F: [PAL.white, A.DARK] }, Z.hair);
+  }
+
   function gearMap(c) {
     var A = c.A, K = c.K;
     return { c: K.gear, C: K.gear2, k: [G.mix(PAL.ink, K.gear, 0.25), A.FLAT], y: [K.badge, A.FLAT],
@@ -11295,6 +11303,7 @@ html.touch #touch { display: block; }
       if (has(S, 'beard')) onHead(c, Z.hair, HX + 1, 7, ['h.......h', 'hhhhhhhhh', '.hhhhhhh.'], hairMap(c));
       if (has(S, 'moustache')) onHead(c, Z.hair, HX + 3, 7, ['.hhh.', 'h...h'], { h: [K.hair, A.DARK] });
     }
+    if (S.facial) drawFacial(c, HX, back ? 'back' : 'front');
     var pm = has(S, 'headphones') ? phonesMap(c, 1) : null;
     var band = ['...ooooooo...', '..o.......o..', '.o.........o.', '.o.........o.'];
     if (pm && c.gear) onHead(c, Z.hair, HX - 1, 0, band, pm);          // under a hat: the band goes on first
@@ -11644,6 +11653,7 @@ html.touch #touch { display: block; }
     drawLayers(c, hatCut(c, HAIR[c.hairStyle].side, 'side'), hx, hairMap(c), Z.hair);
     if (has(S, 'beard')) onHead(c, Z.hair, hx, 7, ['....hh.', '.hhhhh.', '...hhh.'], hairMap(c));
     if (has(S, 'moustache')) onHead(c, Z.hair, hx, 7, ['hhh'], { h: [K.hair, A.DARK] });
+    if (S.facial) drawFacial(c, hx, 'side');
     var pm = has(S, 'headphones') ? phonesMap(c, 2) : null;
     if (pm && c.gear) onHead(c, Z.hair, hx + 7, -1, ['o', 'o', 'o', 'o', 'o'], pm);   // under a hat
     if (c.gear) drawLayers(c, GEAR[c.gear].side, hx, gearMap(c), Z.gear);
@@ -11885,6 +11895,9 @@ html.touch #touch { display: block; }
   // New parts. def: hair / headgear { front, side, back } layer lists; top { sleeves, sleeve2, legs, stripes,
   // paint(c, m), after(c, m) }; extra { pre, body, post }; pattern fn(x, y) -> 0 | 1 | 2.
   CG.addHair = function (name, def) { HAIR[name] = def; CG.HAIR_STYLES = Object.keys(HAIR); return def; };
+  // Faces (hair_art.md part 6): addFacial(id, { front, side, back }); an art file calls it at load. CG.FACIALS holds the defs.
+  CG.FACIALS = {};
+  CG.addFacial = function (id, def) { CG.FACIALS[id] = def; return def; };
   CG.hairDef = function (name) { return Object.prototype.hasOwnProperty.call(HAIR, name) ? G.deepCopy(HAIR[name]) : undefined; };   // read-only copy (tools/sheet-hair.js)
   CG.addGear = function (name, def) { GEAR[name] = def; CG.HEADGEAR = Object.keys(GEAR); return def; };
   CG.addTop = function (name, def) { TOPS[name] = def; CG.TOPS = Object.keys(TOPS); return def; };
@@ -12005,7 +12018,15 @@ html.touch #touch { display: block; }
     if (look.hairColor) out.hair.color = look.hairColor;
     var def = CG.hairFor(look.hairStyle || out.hair.style, look.hairTexture, look.hairLen, out.body);
     if (def) out.hair.style = def;
+    if (typeof look.facial === 'string' && Object.prototype.hasOwnProperty.call(CG.FACIALS, look.facial)) out.facial = look.facial;
     return out;
+  };
+  // baseOf(id) -> base[id], or a copy of it on the body a birthday gave that hero (G.groom.bodyFor, js/systems/groom_birthday.js)
+  CG.baseOf = function (id) {
+    var b = CG.base[id], fn = G.groom && G.groom.bodyFor, body = b && typeof fn === 'function' ? fn(id) : null;
+    if (!body || body === b.body || !BODY[body]) return b;
+    b = G.deepCopy(b); b.body = body;
+    return b;
   };
   // h3_philo (HOMELIFE 3.6, section 10 row 12, ruling 15.4): Philo's look keys, painted from the one table of
   // js/systems/groom_philo.js (G.groom.philoPaint(look) -> { wood, bezel, screen, laces, dust }); keys the look does not
@@ -12047,7 +12068,7 @@ html.touch #touch { display: block; }
 
   // hero(id, look) -> a fresh spec of a defined character with the look applied (undefined: unknown id).
   CG.hero = function (id, look) {
-    return CG.base[id] ? CG.withLook(CG.base[id], look) : undefined;
+    return CG.base[id] ? CG.withLook(CG.baseOf(id), look) : undefined;
   };
 
   // ---- gear looks: what a hero wears changes how he looks (js/data/gear_looks.js, js/art/gear_parts.js) ----
@@ -12108,11 +12129,15 @@ html.touch #touch { display: block; }
   // screen shows the hair). An empty weapon slot puts the deck in the bag: it leaves his back.
   CG.dressed = function (id, opts) {
     opts = opts || {};
-    var base = CG.base[id];
+    var base = CG.baseOf(id);
     if (!base) return undefined;
     var d = G.state && G.state.chars && G.state.chars[id];
     var spec = CG.withLook(base, opts.look !== undefined ? opts.look : d && d.look);
     if (spec.body === 'tv') return spec;
+    if (!spec.facial && G.groom && typeof G.groom.facialFor === 'function') {       // the face he has grown or kept; a look's own (foam) wins
+      var face = G.groom.facialFor(id);
+      if (face && Object.prototype.hasOwnProperty.call(CG.FACIALS, face)) spec.facial = face;
+    }
     var equip = opts.equip !== undefined ? opts.equip : d ? d.equip : startEquip(id);
     var keep = (G.gearLooks && G.gearLooks.keep && G.gearLooks.keep[id]) || [];
     equip = equip && typeof equip === 'object' ? equip : {};
@@ -12163,7 +12188,7 @@ html.touch #touch { display: block; }
   // A hero keeps his gear on.
   CG.setLook = function (id, look) {
     if (!CG.base[id]) return false;
-    use(id, dressable(id) ? CG.dressed(id, { look: look || {} }) : CG.withLook(CG.base[id], look));
+    use(id, dressable(id) ? CG.dressed(id, { look: look || {} }) : CG.withLook(CG.baseOf(id), look));
     return true;
   };
 
@@ -13498,6 +13523,56 @@ html.touch #touch { display: block; }
   });
 })();
 //# sourceURL=js/art/gear_parts.js
+</script>
+<script>
+/* HUMDINGERS - the faces a hero grows, keeps or lathers (docs/api/hair_art.md part 6; HOMELIFE 3.7, section 11 row 15).
+ * Simple drawings by the build desk, 23 December 2026, so that stubble can be seen from the start of the game; the design
+ * desk may redraw any of them in place (same ids). Look: node tools/sheet-hair.js --check  (tmp/hair/faces.png).
+ *
+ * Layers [dz, ox, oy, rows] on head rows and columns, as hair. s = the skin's dark tone, m = skin and hair color mixed,
+ * h / d = hair color and its dark tone, f / F = white and its dark tone. Column 5 of row 8 is the mouth: left open in front
+ * (from the side the mouth is column 1), but for the foam.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var CG = G.chargen;
+  if (!CG || typeof CG.addFacial !== 'function') return;
+
+  CG.addFacial('shadow', {
+    front: [[0, 0, 8, ['.ss.....ss.', '..sssssss..']]],
+    side: [[0, 0, 8, ['...sss.....', '..ssss.....']]]
+  });
+  CG.addFacial('stubble', {
+    front: [[0, 0, 8, ['.ms.....sm.', '..msmsmsm..']]],
+    side: [[0, 0, 7, ['.....sm....', '...msms....', '..msms.....']]]
+  });
+  CG.addFacial('scruff', {
+    front: [[0, 0, 7, ['.m.......m.', '.mmm...mmm.', '..mmmmmmm..']]],
+    side: [[0, 0, 7, ['.....mm....', '..mmmmm....', '..mmmm.....']]]
+  });
+  CG.addFacial('shortbeard', {
+    front: [[0, 0, 7, ['.hh.....hh.', '.hhh...hhh.', '..hhhhhhh..']]],
+    side: [[0, 0, 7, ['....hhh....', '..hhhhh....', '..hhhh.....']]]
+  });
+  CG.addFacial('rumor', {
+    front: [[0, 0, 7, ['...mmmmm...']]],
+    side: [[0, 0, 7, ['mmm........']]]
+  });
+  CG.addFacial('attempt', {
+    front: [[0, 0, 9, ['....hhh....']]],
+    side: [[0, 0, 9, ['..hh.......']]]
+  });
+  CG.addFacial('sideburns', {
+    front: [[0, 0, 4, ['.h.......h.', '.h.......h.', '.h.......h.', '.hh.....hh.']]],
+    side: [[0, 0, 4, ['.....h.....', '.....h.....', '.....h.....', '....hh.....']]]
+  });
+  CG.addFacial('foam', {
+    front: [[0, 0, 7, ['.fff...fff.', '.ffff.ffff.', '..fFFFFFf..']]],
+    side: [[0, 0, 7, ['...ffff....', '..fffff....', '..fFFf.....']]]
+  });
+})();
+//# sourceURL=js/art/hair_faces.js
 </script>
 <script>
 /* HUMDINGERS animals: four-direction walk sheets in the layout of the people.   Reference: docs/api/people.md
@@ -44888,6 +44963,17 @@ html.touch #touch { display: block; }
     if (ahead) return { ent: ahead };
     return side ? { ent: side } : null;
   };
+  // First words: something a person says once before their own talk, in the same script. addFirstWord(id, fn(ent) -> null or
+  // async fn(S, ent)); the first that answers speaks alone (js/systems/groom_kind.js, js/systems/groom_birthday.js).
+  var firstWords = [];
+  W.addFirstWord = function (id, fn) { firstWords = firstWords.filter(function (f) { return f.id !== id; }).concat([{ id: id, fn: fn }]); };
+  W.firstWord = function (ent) {
+    for (var i = 0; i < firstWords.length; i++) {
+      var f = G.attempt('firstWord:' + firstWords[i].id, firstWords[i].fn, null, ent);
+      if (typeof f === 'function') return f;
+    }
+    return null;
+  };
   function useEnt(p, best) {
     G.emit('interact', { ent: best });
     if (best.kind === 'npc' && best.turn !== false) {
@@ -44897,7 +44983,10 @@ html.touch #touch { display: block; }
     var k = W.kinds.get(best.kind), run = null;
     if (typeof best.interact === 'function') run = G.attempt('ent:' + best.id + '.interact', best.interact, best, best);
     else if (k && k.interact) run = G.attempt('kind:' + best.kind + '.interact', k.interact, k, best);
-    else if (typeof best.talk === 'function') run = G.script.run(best.talk, best);
+    else if (typeof best.talk === 'function') {
+      var first = W.firstWord(best);
+      run = G.script.run(first ? async function (S, self) { await first(S, self); return best.talk(S, self); } : best.talk, best);
+    }
     else W.emote(best, '...', 40);
     if (best.kind === 'npc' && best.move !== 'wander' && best._homeDir !== undefined && run && typeof run.then === 'function') {
       run.then(function () { if (!best.dead && !best._target) best.dir = best._homeDir; best._homeDir = undefined; });
@@ -50659,7 +50748,8 @@ html.touch #touch { display: block; }
     else if (s.target === 'allies') targets = this.alliesFor(h, s.desc || s.text);
     else targets = [h];
     var act = this.act(h, 'skill:' + s.id, { target: targets[0] || target, targets: targets, skill: s, all: targets.length > 1 });
-    await this.lead(s.text ? this.fmt(s.text, h, targets[0]) : this.Name(h) + ' tried ' + s.name + '!', { quick: true }, act);
+    var words = typeof s.textFor === 'function' ? G.attempt('skill.textFor(' + s.id + ')', s.textFor, s, this, h) || s.text : s.text;   // a skill may word one use its own way
+    await this.lead(words ? this.fmt(words, h, targets[0]) : this.Name(h) + ' tried ' + s.name + '!', { quick: true }, act);
     if ((s.target === 'foe' || s.target === 'foes') && !targets.length) { act.report({ fail: true }); await this.say('But nobody was there.'); return null; }
     if (typeof s.run === 'function') {
       if (!act.live) return s.run(this, h, targets[0], targets, s);
@@ -51623,8 +51713,24 @@ html.touch #touch { display: block; }
   P.constructor = Battle;
   BT.Battle = Battle;
 
+  // The level rule (the difficulty curve, docs/SPINE.md 8): a boss whose def has `gate`, the level its fight is made for,
+  // is GATE.per stronger in offence, defence and HP for every level the party is under it, and as much weaker for every
+  // level over, inside GATE.lo..hi. So training and exploring count. Off in a rerun and in New Game Plus, which scale foes
+  // themselves (js/systems/replay.js). The party's level: the average of its heroes, whoever is conked out too.
+  BT.GATE = { per: 0.1, lo: 0.7, hi: 1.5 };
+  P.gateShare = function (def) {
+    var gate = num(def && def.gate, 0), hs = this.heroes || [], rp = G.state && G.state.replay;
+    if (!(gate > 0) || !hs.length || (this.opts && this.opts.replayRerun) || (!this.sim && rp && rp.mode === 'plus' && rp.plus > 0)) return 1;
+    var lv = hs.reduce(function (n, h) { return n + num(h.lv, 1); }, 0) / hs.length;
+    return Math.max(BT.GATE.lo, Math.min(BT.GATE.hi, 1 + BT.GATE.per * (gate - lv)));
+  };
   P.addFoe = function (def) {
-    var f = makeFoe(def, 'foe');
+    var f = makeFoe(def, 'foe'), k = this.gateShare(def);
+    if (k !== 1) {
+      f.gateShare = k;
+      f.base.off = Math.max(1, Math.round(f.base.off * k)); f.base.def = Math.max(0, Math.round(f.base.def * k));
+      f.hpMax = f.hp = Math.max(1, Math.round(f.hpMax * k));
+    }
     if (this.rules.endOnTune) f.floor = 1;
     this.enemies.push(f);
     return f;
@@ -52522,9 +52628,10 @@ html.touch #touch { display: block; }
       var u = ups[i], hero = this.heroes.filter(function (h) { return h.id === u.id; })[0];
       if (this.ui) await this.ui.levelUp(this, hero, u);
       for (j = 0; j < (u.learned || []).length; j++) {
-        var sk = G.reg.peek('skill', u.learned[j]);
+        var sk = G.reg.peek('skill', u.learned[j]) || G.reg.peek('club', u.learned[j]);
         this.sfx('tune_lock');
         await this.say((hero ? hero.name : 'Jay') + ' learned ' + (sk ? sk.name : u.learned[j]) + '!');
+        if (sk && sk.teach) await this.say(sk.teach);   // a move that changes a fight says what it does
       }
     }
     await this.afterTag('win');
@@ -52620,6 +52727,10 @@ html.touch #touch { display: block; }
     SNAP.forEach(function (k) { G.state[k] = G.deepCopy(s[k]); });
     if (G.party) G.party.members().forEach(function (c) { if (c.clearBuffs) c.clearBuffs(); });
   }
+  // A boss of two fights in a row is one fight to the player: "Try Again" in the second goes back to before the first. The
+  // scene takes BT.mark() before the first fight and gives it to the second as opts.restartAt; a retry then puts the party,
+  // bag, money and Tagalong back as marked and resolves 'restart', and the scene plays from its first fight again.
+  BT.mark = function () { return snapshot(); };
   function emptyResult(result) { return { result: result, exp: 0, money: 0, drops: [], rounds: 0, tamed: [], tagalong: null }; }
 
   BT.start = async function (opts, extra) {
@@ -52660,6 +52771,7 @@ html.touch #touch { display: block; }
           if (G.party && G.party.healAll) G.party.healAll();     // nobody to ask: as good as Go Home
           if (G.transition) await G.transition.crtOn(24);
         }
+        if (pick === 'retry' && opts.retry !== false && opts.restartAt) { restore(opts.restartAt); out = emptyResult('restart'); break; }
         if (pick === 'retry' && opts.retry !== false) { restore(snap); continue; }
         break;
       }
@@ -55627,6 +55739,7 @@ html.touch #touch { display: block; }
  *     slowFoe: true,                   // a clean contact makes the foe act last next round (Backspin)
  *     status, statusChance, turns,     // what a clean contact may leave behind (a duff never does)
  *     stun: 0.6,                       // chance that a clean contact costs the foe its next turn
+ *     open: 1.6, openRounds: 3,        // the foe is up on a tee: every hit of the party on it x that much for that many more rounds (Tee Up)
  *     interrupt: 1.8,                  // x that much on a foe winding up (charging), and the wind-up is lost
  *     finisher: 2.2,                   // x that much on a foe under a third of its HP
  *     defCut: 0.6, cutTurns: 3,        // its defence x defCut for cutTurns turns
@@ -55681,6 +55794,8 @@ html.touch #touch { display: block; }
     boost: 'Best ball: everybody hits harder for a while.',                    // LINE NEEDED (Best Ball)
     slow: '{t} is still spinning. It will go last.',                        // LINE NEEDED (Backspin)
     shieldOff: '{t}\'s guard is broken!',                                   // LINE NEEDED (Punch Shot)
+    open: '{t} is up on a tee. Everybody hits it harder for {n} rounds!',      // LINE NEEDED (Tee Up)
+    openEnd: '{t} got down off the tee.',                                   // LINE NEEDED (Tee Up, over)
     recovery: '{e} played a Recovery Shot and stayed up with 1 HP left.',                        // LINE NEEDED (Recovery Shot)
     perkNew: '{e} can pick a new perk. At a bed, press [ok] and pick \'{e}\'s perks\'.'   // LINE NEEDED (a perk tier reached)
   };
@@ -55716,8 +55831,8 @@ html.touch #touch { display: block; }
     var def = c.def || {}, d = c.data || {}, lv = num(c.lv, 1);
     function add(id) { if (out.length < SW.OWN && out.indexOf(id) < 0 && club(id)) out.push(id); }
     arr(def.clubs).forEach(add);
-    arr(def.learn).forEach(function (e) { if (e && e.club && lv >= num(e.lv, 1)) add(e.club); });
     if (G.clubs && typeof G.clubs.start === 'function') arr(G.clubs.start(c.id)).forEach(add);
+    arr(def.learn).forEach(function (e) { if (e && e.club && lv >= num(e.lv, 1)) add(e.club); });
     arr(d.clubs).forEach(add);
     return out;
   };
@@ -55943,7 +56058,7 @@ html.touch #touch { display: block; }
   function gambleRoll(b) { var g = b.rng.next(); return g < 0.5 ? 1.9 : g < 0.85 ? 1 : 0.3; }
   function mem(b) {
     var m = b.mem.sw;
-    if (!m) m = b.mem.sw = { last: {}, slow: {}, ward: {}, regen: {}, swings: 0, hits: 0, streak: 0, green: false, marked: null, upNext: false, downNext: false, doOver: false, recovery: false };
+    if (!m) m = b.mem.sw = { last: {}, slow: {}, open: {}, ward: {}, regen: {}, swings: 0, hits: 0, streak: 0, green: false, marked: null, upNext: false, downNext: false, doOver: false, recovery: false };
     return m;
   }
   // the power of a club in Mia's hands this swing: the perks on single-foe clubs, the Putter, the long clubs
@@ -55990,6 +56105,12 @@ html.touch #touch { display: block; }
         m.green = true;
         var wk = arr(t.weak || (t.def && t.def.weak));
         if (wk.length) await b.say(b.fmt(SW.LINES.green, hero, t).replace('{k}', wk.join(' and ')), { quick: true });
+      }
+      if (c.open && !t.out && !b.result) {                      // Tee Up: a mishit (the sure dial) holds a round less
+        var on = Math.max(1, Math.floor(num(c.openRounds, 3)) - (clean ? 0 : 1));
+        m.open[t.uid] = { until: b.round + on, mult: num(c.open, 1.5) };
+        b.fx('status', t);
+        await b.say(b.fmt(SW.LINES.open, hero, t).replace('{n}', on), { quick: true });
       }
       if (t.out || b.result || !clean) continue;
       if (c.interrupt && winding && t.charging) {
@@ -56160,6 +56281,7 @@ html.touch #touch { display: block; }
       if (!t || t.kind !== 'foe' || !me || b.team(me) !== 'party') return v;
       var mult = 1;
       if (m && m.marked === t) mult *= 1.1;
+      if (SW.opened(b, t)) mult *= m.open[t.uid].mult;
       var bb = b.mem.swingBoost;
       if (bb && b.round <= bb.until && (me.isHero || me.kind === 'tag')) mult *= num(bb.mult, 1);
       return v * mult;
@@ -56197,6 +56319,8 @@ html.touch #touch { display: block; }
       return out;
     }
   };
+  // Tee Up: is this foe up on a tee now? -> the rounds left after this one + 1, or 0
+  SW.opened = function (b, t) { var m = b && b.mem && b.mem.sw, o = m && t && m.open && m.open[t.uid]; return o && b.round <= o.until ? o.until - b.round + 1 : 0; };
   async function wardCheck(b) {
     var m = b.mem && b.mem.sw;
     if (!m || b.result) return;
@@ -56213,6 +56337,12 @@ html.touch #touch { display: block; }
       var m = b.mem && b.mem.sw;
       if (!m || n <= 1) return;
       await wardCheck(b);
+      for (var u in m.open) {
+        if (b.round <= m.open[u].until) continue;
+        delete m.open[u];
+        var fo = b.wild().filter(function (f) { return String(f.uid) === u && !f.out; })[0];
+        if (fo) await b.say(b.fmt(SW.LINES.openEnd, fo, fo), { quick: true });
+      }
       var any = false;
       for (var i = 0; i < b.heroes.length; i++) {
         var h = b.heroes[i], g = m.regen[h.uid];
@@ -56284,6 +56414,10 @@ html.touch #touch { display: block; }
       else if ((c.status === 'Soggy' || c.status === 'Wobbly') && !t.has(c.status)) v += ch * 0.2 * threatOf(b, t, hero);
       if (c.interrupt && t.charging) v += threatOf(b, t, hero);
       if (c.slowFoe) v += 0.25 * threatOf(b, t, hero);
+      if (c.open && !SW.opened(b, t) && t === focusOf(foes)) {           // the extra good every hit does while it stands on the tee
+        var more = Math.min(num(c.openRounds, 3), (t.hp - d) / teamHit(b, hero, t) - 1);
+        if (more > 1) v += (num(c.open, 1.5) - 1) * teamHit(b, hero, t) * 1.5 * more;
+      }
       if (c.breakShield && t.has && t.has('Shielded')) v += 0.5 * teamHit(b, hero, t);
       if (c.defCut && t.stat('def') >= t.def.def * 0.9 && (foes.length === 1 || t === focusOf(foes))) {
         var left = (t.hp - d) / teamHit(b, hero, t);
@@ -73666,6 +73800,286 @@ html.touch #touch { display: block; }
 //# sourceURL=js/systems/furniture.js
 </script>
 <script>
+/* HUMDINGERS - birthdays, stubble and legs (docs/design/HOMELIFE.md 3.7, section 10 row 13). Label h5_birthday.
+ * Card: docs/api/groom_birthday.md. Test: node tools/test-groom-birthday.js.
+ *
+ * service groom.birthday()   the kitchen calendar (int_jay_1f's check jay_calendar): asks "Have a birthday?" once the row
+ *                            'calendar' of G.homelife.open holds (w1 5, the owner, 23 Dec 2026) and EVERY sleeps have passed since the last
+ *                            one. Truthy: it spoke. False: not yet, and the calendar tells its own joke.
+ *   Yes: the black card, var birthdays +1 (to MAX), supper, one gift, event groom:birthday { n }.
+ * G.groom.bodyFor(hero)   -> 'teen' | null   read by G.chargen.baseOf        G.groom.facialFor(hero) -> face id | null (dressed)
+ * G.birthday.n() .age(hero) .due() .setSupper(fn)
+ *   stubble: .toShave() .hasRazor() .askShave(S) .applyShave(how, by) .shaveLine(how)      (groom_look.js: sink, bed, barber)
+ *   legs:    .legHeroes() .legs(S)      Pep Talk: .pepText(hero)
+ * State G.state.birthday = { last, faceSince, keep, gnomes }; the stage itself is G.state.groom.jay.face (groom_clock.js).
+ * Stubble grows from New Game and Legs is there from the first sink; a birthday never opens by itself: it needs a press.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var BD = G.birthday = G.birthday || {};
+  var GR = G.groom = G.groom || {};
+  var own = Object.prototype.hasOwnProperty;
+
+  var RULES = BD.RULES = {
+    MAX: 4, EVERY: 12, OPEN_ROW: 'calendar',
+    AGES: { jay: 12, mia: 12, sprocket: 11 },            // the story's ages; one more a birthday
+    TEEN: { jay: 2, mia: 2, sprocket: 3 },               // the birthday that gives the teen body
+    LEGS: { jay: 0, mia: 0, sprocket: 0 },               // and the Legs row (the owner, 23 Dec 2026: right from the start)
+    SHAVER: 'jay', RAZOR: 'safety_razor',
+    STUBBLE: 0, KEEP: 3, BEARD: 4,                       // birthdays from which it grows (0: New Game), some may be kept, a short beard is possible
+    FACE_DAYS: 3, FACE_DAYS_FAST: 2, CRACK: 20,          // growth days a stage (fast from KEEP on); Pep Talk's one time in twenty
+    GIFTS: { 1: 'furn_bedding_13', 4: 'furn_art_license' }
+  };
+  var FACES = BD.FACES = [null, 'shadow', 'stubble', 'scruff', 'shortbeard'];
+  var KEEPS = BD.KEEPS = [{ id: 'rumor', name: 'The Rumor' }, { id: 'attempt', name: 'The Attempt' }, { id: 'sideburns', name: 'The Sideburns (Both)' }];
+
+  var LINES = BD.LINES = {
+    ask: 'Have a birthday?', yes: 'Yes', no: 'Not yet',                                              // 3.7
+    card: 'ONE YEAR LATER.', cardSmall: 'IT WAS A QUIET YEAR. HUMDRUM INSISTED.',                     // 3.7
+    noPages: 'No pages left. Mom has a new one on order. It has been on order since March.',         // 3.7
+    supper: 'Supper at home. There was a cake with {age} candles on it. Mom counted them twice.',    // LINE NEEDED
+    height: 'Mom stood Jay against the end post and marked his height in pencil.',                   // LINE NEEDED
+    sticker: 'Philo got a small "year of service" sticker on his back.',                             // LINE NEEDED
+    philo: 'I do not age. I depreciate. Slowly, and with dignity.',                                  // 3.7
+    gift1: 'A present from Mom: bed sheets with a big 13 on them. They are in the boxes.',           // LINE NEEDED
+    razor: 'It was mine. Before that it was a different one.',                                       // 3.7, Pop-Pop
+    razorHow: 'Stand at the bathroom sink and press [ok]. Pick Shave for your face. Pick Wash, then Legs, for your legs.',   // LINE NEEDED
+    razorGot: 'Jay got the Safety Razor.',                                                           // LINE NEEDED
+    razorHad: 'Jay already had one. Now he has a spare, and Pop-Pop has custody of it.',             // LINE NEEDED
+    cart: 'A present from Mom and Pop-Pop: {title}, a cartridge for the Ho-Hum 16.',                 // LINE NEEDED
+    cartHad: 'A present: a cartridge Jay already owns. Mom kept the receipt. Jay got ${n}.',         // LINE NEEDED
+    dardIn: 'Sgt. Dard was at the door. He had a form.',                                             // LINE NEEDED
+    dard: 'Standard procedure. It is backdated four years.',                                         // 3.7
+    gift4: 'It is a driver\'s license. Mom had it framed. It is in the boxes.',                      // LINE NEEDED
+    gnomes: 'A whole year. I repainted the gnomes. All ten. The same colors.',                       // 3.7, Mrs. Pumpernickel
+    crack: 'Jay\'s voice cracked in the middle. It still worked.',                                   // 3.7
+    noRazor: 'This needs a razor. Buzz Cutter sells a Safety Razor at Hair Today.',                  // LINE NEEDED
+    shaveAll: 'Shave it all', keepSome: 'Keep some', leave: 'Leave it', keepAsk: 'Keep which?',      // keepAsk, shaveAll: LINE NEEDED
+    shaved: 'Jay shaved. Something came off this time.',                                             // LINE NEEDED
+    kept: 'Jay shaved around it. {name} stays.',                                                     // LINE NEEDED
+    legs: 'Legs', legsAsk: 'Legs:', legsWho: 'Whose legs?', legsShave: 'Shave', legsLeave: 'Leave',  // 3.7; legsWho: LINE NEEDED
+    legLines: {
+      jay: { shaved: [null, 'Jay shaved his legs. Cyclists do it. Jay owns a skateboard. Close enough.'],   // 3.7
+        left: [null, 'Jay left his legs alone. It changed nothing.'] },                              // LINE NEEDED
+      mia: { shaved: ['Mia', 'It takes two strokes off my swing. I measured.'],                      // 3.7
+        left: ['Mia', 'It changes nothing. I measured that too.'] },                                 // 3.7
+      sprocket: { shaved: ['Sprocket', 'Less drag, chief. That\'s just engineering.'],               // LINE NEEDED
+        left: ['Sprocket', 'They\'re MY legs, chief. They\'re load-bearing.'] }                      // 3.7
+    }
+  };
+
+  // ---- helpers ----------------------------------------------------------------------------------------------------------
+  function obj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+  function int(v, lo, hi, dflt) { var n = Math.floor(Number(v)); return isFinite(n) && n >= lo && n <= hi ? n : dflt; }
+  function num(name) { return G.state ? int(G.var(name, 0), 0, 1e9, 0) : 0; }
+  function fill(t, map) { return String(t).replace(/\{(\w+)\}/g, function (all, k) { return map[k] !== undefined ? map[k] : all; }); }
+  function fresh() { return { last: null, faceSince: 0, keep: null, gnomes: 0 }; }
+  function st() { if (!obj(G.state.birthday)) G.state.birthday = fresh(); return G.state.birthday; }
+  function inParty(id) { return !!(G.party && typeof G.party.ids === 'function' && G.party.ids().indexOf(id) >= 0); }
+  function stale(gen) { return !!(G.script && typeof G.script.stale === 'function' && G.script.stale(gen)); }
+  function dress(id) { var c = G.chargen; if (c && typeof c.dress === 'function') c.dress(id); }
+  function keepOf(id) { for (var i = 0; i < KEEPS.length; i++) if (KEEPS[i].id === id) return KEEPS[i]; return null; }
+  function philoHome() { return !(G.flag('dl_philo_taken') && !G.flag('dl_philo_walks')); }
+
+  BD.n = function () { return Math.min(RULES.MAX, num('birthdays')); };
+  BD.age = function (hero) { return RULES.AGES[hero] === undefined ? null : RULES.AGES[hero] + BD.n(); };
+  function teen(id) { return own.call(RULES.TEEN, id) && BD.n() >= RULES.TEEN[id]; }
+
+  // ---- what chargen asks ---------------------------------------------------------------------------------------------------
+  GR.bodyFor = function (id) { return G.state && teen(id) ? 'teen' : null; };
+  GR.facialFor = function (id) {
+    if (!G.state || id !== RULES.SHAVER || BD.n() < RULES.STUBBLE) return null;
+    var b = G.state.birthday;
+    if (obj(b) && b.keep) return b.keep;
+    return FACES[Math.min(face(), top())] || null;
+  };
+
+  // ---- the calendar ----------------------------------------------------------------------------------------------------------
+  function open() { var HL = G.homelife; return !!(HL && typeof HL.open === 'function' && HL.open(RULES.OPEN_ROW)); }
+  // due() -> true when the calendar would ask
+  BD.due = function () {
+    if (!G.state || !open() || BD.n() >= RULES.MAX) return false;
+    var last = st().last;
+    return last === null || num('day') - last >= RULES.EVERY;
+  };
+  async function calendar(S) {
+    if (!open()) return false;
+    if (BD.n() >= RULES.MAX) { await S.say(LINES.noPages); return true; }
+    if (!BD.due()) return false;
+    var i = await S.choice([LINES.yes, LINES.no], { prompt: LINES.ask, cancelable: true });
+    if (i === 0) await birthday(S);
+    return true;
+  }
+  async function birthday(S) {
+    var gen = G.script.gen, n = BD.n() + 1;
+    await S.fadeOut(12, G.PAL.black);
+    if (stale(gen)) return;
+    st().last = num('day');
+    G.setVar('birthdays', n);                                    // under the black: the post, the bodies and the clocks follow it
+    var p = G.scenes.push('dl_daycard', { id: 'birthday', big: LINES.card, small: LINES.cardSmall });   // the day cards' scene (js/story/dl_core.js)
+    await S.fadeIn(1);
+    await p;
+    if (stale(gen)) return;
+    var given = false, info = { n: n, lines: LINES, gift: async function (S2) { if (!given) { given = true; await gift(S2 || S, n); } } };
+    await (hook || supper)(S, info);
+    if (stale(gen)) return;
+    await info.gift(S);                                          // a scene that forgot the gift still gives it
+    G.emit('groom:birthday', { n: n });
+  }
+  // The supper with everybody where they stand. setSupper(fn(S, { n, lines, gift(S) })) puts a staged scene in its place (null: this one).
+  var hook = null;
+  BD.setSupper = function (fn) { hook = typeof fn === 'function' ? fn : null; };
+  async function supper(S, info) {
+    await S.fadeIn(12);
+    await S.say(fill(LINES.supper, { age: RULES.AGES.jay + info.n }));
+    await S.say(LINES.height);
+    if (philoHome()) {
+      await S.say(LINES.sticker);
+      await S.say('Philo', LINES.philo);
+    }
+    await info.gift(S);
+  }
+  function box(piece) { return G.furniture && typeof G.furniture.box === 'function' ? G.furniture.box(piece, 1) : false; }
+  async function gift(S, n) {
+    if (n === 1) { box(RULES.GIFTS[1]); S.sfx('got_item'); await S.say(LINES.gift1); return; }
+    if (n === 2) {
+      var had = BD.hasRazor();
+      await S.say('Pop-Pop', LINES.razor);
+      if (!had) { G.inv.add(RULES.RAZOR, 1); S.sfx('got_item'); }
+      await S.say(had ? LINES.razorHad : LINES.razorGot);
+      await S.say('Pop-Pop', LINES.razorHow);
+      return;
+    }
+    if (n === 3) {
+      var HH = G.hohum, all = HH && Array.isArray(HH.carts) ? HH.carts : [];
+      var can = all.filter(function (c) { return HH.canBuy(c.id); });
+      if (can.length) {
+        var c = can[(G.rng || G.fxrng).int(0, can.length - 1)];
+        G.inv.add(c.id, 1); S.sfx('got_item');
+        await S.say(fill(LINES.cart, { title: c.title }));
+        return;
+      }
+      var most = all.reduce(function (m, c) { return c.world === 1 && c.price > m ? c.price : m; }, 0);   // a Humdrum cartridge's worth
+      await S.money(most, { silent: true });
+      await S.say(fill(LINES.cartHad, { n: most }));
+      return;
+    }
+    await S.say(LINES.dardIn);
+    await S.say('Sgt. Dard', LINES.dard);
+    box(RULES.GIFTS[4]); S.sfx('got_item');
+    await S.say(LINES.gift4);
+  }
+
+  // ---- stubble ----------------------------------------------------------------------------------------------------------------
+  function face() { var c = typeof GR.clock === 'function' ? GR.clock(RULES.SHAVER) : null; return c ? c.face : 0; }
+  function top() { return BD.n() >= RULES.BEARD ? 4 : 3; }
+  function every() { return BD.n() >= RULES.KEEP ? RULES.FACE_DAYS_FAST : RULES.FACE_DAYS; }
+  function setFace(v) { if (typeof GR.reset === 'function') GR.reset(RULES.SHAVER, { face: v }); }
+  function grow() {
+    var b = st(), g = num('growth'), f = face(), was = f;
+    if (b.faceSince > g) b.faceSince = g;
+    if (BD.n() < RULES.STUBBLE || b.keep || f >= top()) { b.faceSince = g; return; }      // it waits: not started, kept, or at the top
+    while (f < top() && g - b.faceSince >= every()) { f++; b.faceSince += every(); }
+    if (f === was) return;
+    setFace(f);
+    dress(RULES.SHAVER);
+    G.emit('groom:stubble', { hero: RULES.SHAVER, face: f });
+  }
+  BD.toShave = function () { return !!G.state && inParty(RULES.SHAVER) && BD.n() >= RULES.STUBBLE && (face() > 0 || !!st().keep); };
+  BD.kept = function () { return G.state && obj(G.state.birthday) ? G.state.birthday.keep : null; };
+  BD.hasRazor = function () { return !!(G.inv && typeof G.inv.has === 'function' && G.inv.has(RULES.RAZOR)); };
+  // askShave(S) -> { all: true } | { keep: id } | null (backed out). A kept style is shaved off or left; it never becomes another.
+  BD.askShave = async function (S) {
+    if (st().keep) {
+      var k = await S.choice([LINES.shaveAll, LINES.leave], { prompt: keepOf(st().keep).name + '.', cancelable: true });
+      return k === 0 ? { all: true } : null;
+    }
+    if (BD.n() < RULES.KEEP) return { all: true };
+    var i = await S.choice([LINES.shaveAll, LINES.keepSome], { cancelable: true });
+    if (i === 0) return { all: true };
+    if (i !== 1) return null;
+    var j = await S.choice(KEEPS.map(function (x) { return x.name; }), { prompt: LINES.keepAsk, cancelable: true });
+    return j >= 0 && j < KEEPS.length ? { keep: KEEPS[j].id } : null;
+  };
+  BD.shaveLine = function (how) { return how && how.keep ? fill(LINES.kept, { name: keepOf(how.keep).name }) : LINES.shaved; };
+  BD.applyShave = function (how, by) {
+    if (!G.state || !obj(how)) return false;
+    var b = st();
+    if (how.keep) { if (!keepOf(how.keep)) return false; b.keep = how.keep; }
+    else { b.keep = null; setFace(0); }
+    b.faceSince = num('growth');
+    dress(RULES.SHAVER);
+    G.emit('groom:shave', { hero: RULES.SHAVER, kept: b.keep, by: by || 'sink' });
+    return true;
+  };
+
+  // ---- legs: one row, the same words for all three -----------------------------------------------------------------------------
+  BD.legHeroes = function () { return G.state ? Object.keys(RULES.LEGS).filter(function (id) { return inParty(id) && BD.n() >= RULES.LEGS[id]; }) : []; };
+  BD.legs = async function (S) {
+    var ids = BD.legHeroes(), i = 0, none = { act: 'none' };
+    if (!ids.length) return none;
+    if (ids.length > 1) {
+      i = await S.choice(ids.map(function (id) { return G.party.get(id).name; }), { prompt: LINES.legsWho, cancelable: true });
+      if (!(i >= 0 && i < ids.length)) return none;
+    }
+    var k = await S.choice([LINES.legsShave, LINES.legsLeave], { prompt: LINES.legsAsk, cancelable: true });
+    if (k !== 0 && k !== 1) return none;
+    if (k === 0 && !BD.hasRazor()) { await S.say(LINES.noRazor); return none; }
+    if (k === 0 && typeof GR.grant === 'function') GR.grant(ids[i], 'two_strokes_off');
+    var l = LINES.legLines[ids[i]][k === 0 ? 'shaved' : 'left'];
+    if (l[0]) await S.say(l[0], l[1]); else await S.say(l[1]);
+    return { act: 'legs', hero: ids[i], shaved: k === 0 };
+  };
+
+  // ---- Pep Talk (js/data/skills.js asks): from thirteen on, one time in twenty ---------------------------------------------------
+  BD.pepText = function (hero) {
+    if (!hero || hero.id !== 'jay' || BD.n() < 1 || !G.fxrng) return null;     // fxrng: words never move the battle's own dice
+    return G.fxrng.int(1, RULES.CRACK) === 1 ? LINES.crack : null;
+  };
+
+  // ---- the clocks and the state ----------------------------------------------------------------------------------------------------
+  G.on('var', function (e) {
+    if (!e || !G.state) return;
+    if (e.name === 'growth') grow();
+    else if (e.name === 'birthdays') { st().faceSince = num('growth'); if (G.chargen && G.chargen.syncLooks) G.chargen.syncLooks(); }
+  });
+  G.onNewGame(function birthdayState(state) { state.birthday = fresh(); });
+  BD.sanitize = function (state) {
+    state = state || G.state;
+    if (!state) return 0;
+    var fixed = 0, v = obj(state.vars) ? state.vars : {}, b, want;
+    if (v.birthdays !== undefined && int(v.birthdays, 0, RULES.MAX, null) !== v.birthdays) {
+      v.birthdays = Math.max(0, Math.min(RULES.MAX, Math.floor(Number(v.birthdays)) || 0)); fixed++;
+    }
+    var n = v.birthdays || 0, day = int(v.day, 0, 1e9, 0), g = int(v.growth, 0, 1e9, 0);
+    b = obj(state.birthday) ? state.birthday : {};
+    want = { last: b.last === null || b.last === undefined ? null : int(b.last, 0, day, day), faceSince: int(b.faceSince, 0, g, g),
+      keep: n >= RULES.KEEP && keepOf(b.keep) ? b.keep : null, gnomes: int(b.gnomes, 0, n, 0) };
+    if (JSON.stringify(state.birthday) !== JSON.stringify(want)) { state.birthday = want; fixed++; }
+    return fixed;
+  };
+  G.on('load', function () { BD.sanitize(); });
+
+  // ---- registration -----------------------------------------------------------------------------------------------------------------
+  G.services.register('groom.birthday', function () { return G.script.run(calendar); });
+  G.onInit(function birthdayInit() {
+    if (G.replay && typeof G.replay.carry === 'function') G.replay.carry('birthday', 'drop', 'New Game Plus starts the summer over: twelve again, no stubble (HOMELIFE 3.7)');
+    var GL = G.groomLook;
+    if (GL && typeof GL.addBedRow === 'function') {                            // the Wash Kit's Shave, at a bed
+      GL.addBedRow({ id: 'shave', label: 'Shave', when: function () { return BD.toShave() && BD.hasRazor(); }, run: function (S) { return GL.USES.shave(S, {}); } });
+    }
+    if (G.world && typeof G.world.addFirstWord === 'function') {
+      G.world.addFirstWord('birthday_gnomes', function (ent) {                   // once after each birthday, awake
+        if (!ent || ent.id !== 'mrs_pumpernickel' || ent.viewer || !G.state || BD.n() <= st().gnomes) return null;
+        return async function (S) { st().gnomes = BD.n(); await S.say('Mrs. Pumpernickel', LINES.gnomes); };
+      });
+    }
+  }, 63);
+})();
+//# sourceURL=js/systems/groom_birthday.js
+</script>
+<script>
 /* HUMDINGERS - the growth clock (HOMELIFE 3.1, 3.2 Length, 3.6, 3.8; section 10 row 8). Label h3_growth.
  * Card: docs/api/groom_clock.md. Test: node tools/test-groom-clock.js.
  *
@@ -73676,7 +74090,7 @@ html.touch #touch { display: block; }
  * G.state.groomClock = { arrived: [entry ids in line order] }: the arrivals already counted.
  *
  *   G.groom.clock(heroId) -> copy of the entry | null     G.groom.length(heroId) -> 0..5
- *   G.groom.reset(heroId, { len } | { dust }) -> copy | null    G.groom.sanitizeClock(state) -> fixes
+ *   G.groom.reset(heroId, { len } | { dust } | { face }) -> copy | null    G.groom.sanitizeClock(state) -> fixes
  *   G.groom.HAIR  G.groom.CLOCK  G.groom.arrived() -> [ids]
  *   events: groom:grow { hero, len, style } (after G.groom.setHair(hero, { grown: true }) when that exists),
  *           groom:dust { dust, by: 'growth' }
@@ -73814,6 +74228,7 @@ html.touch #touch { display: block; }
     if (!e || !obj(o)) return e ? copy(e) : null;
     if (o.len !== undefined) { var l = int(o.len, 0, CLOCK.LEN_MAX, null); if (l !== null) { e.len = l; e.since = growth(); } }
     if (o.dust !== undefined) { var d = int(o.dust, 0, CLOCK.DUST_MAX, null); if (d !== null) { e.dust = d; e.since = growth(); } }
+    if (o.face !== undefined) { var f = int(o.face, 0, CLOCK.SEAM_MAX, null); if (f !== null) e.face = f; }   // row 13 counts its own days
     return copy(e);
   };
   GR.arrived = function () { return G.state && obj(G.state.groomClock) && Array.isArray(G.state.groomClock.arrived) ? G.state.groomClock.arrived.slice() : []; };
@@ -74034,7 +74449,7 @@ html.touch #touch { display: block; }
     return apply(hero, outgrow(style, len, tex), len, tex, given, setLen !== null ? 'always' : null);
   };
   GR.styleFor = function (hero) {
-    var c = CG(), base = c && c.base ? c.base[hero] : null;
+    var c = CG(), base = c && c.base ? (typeof c.baseOf === 'function' ? c.baseOf(hero) : c.base[hero]) : null;
     if (!base || typeof c.withLook !== 'function') return null;
     var ch = chars(hero), spec = c.withLook(base, ch && obj(ch.look) ? ch.look : {});
     return spec.hair && typeof spec.hair.style === 'string' ? spec.hair.style : 'short';
@@ -74156,6 +74571,7 @@ html.touch #touch { display: block; }
       texture: { viewer: '...a perm... or the opposite... stay tuned...', awake: 'A texture change! A perm, or the opposite of one! Nobody saw it coming!' },   // LINE NEEDED
       shave: { viewer: '...a shave... nothing to shave... stay tuned...',                                         // viewer: LINE NEEDED
         awake: 'A shave for the young man! There is nothing to shave! He is going for it anyway, folks!' },        // 924
+      shaveSome: { viewer: null, awake: 'A shave for the young man! And there is something to shave! Mark the date, folks!' },   // LINE NEEDED
       works: { viewer: '...the works... the whole broadcast... stay tuned...', awake: 'The Works! Cut, wash and the whole broadcast! That is a full game, sport!' }   // LINE NEEDED
     },
     // one line a cut, in this order (3.3 lines 507-508): the first is the design's, the other eleven are LINE NEEDED
@@ -74184,7 +74600,9 @@ html.touch #touch { display: block; }
       after: { cut: 'There. Neat as a dock. The gulls will not know you.', same: 'Same as you came in. I took the lake out of it, at least.',
         tie: 'Tied off like a mooring line. It will hold through a squall.', color: 'New color. The lake will try to wash it out. The lake will lose.',
         texture: 'Different hair, same kid. Thirty summers, and that one still gets me.', shave: 'A shave. There was nothing there. I did it anyway.',
-        works: 'The Works. Cut, wash and a shave of nothing. You look like the first day of camp.' }
+        shaveSome: 'A shave. There was something there this time. The gulls saw it too.',                       // LINE NEEDED
+        works: 'The Works. Cut, wash and a shave of nothing. You look like the first day of camp.',
+        worksSome: 'The Works. Cut, wash and a shave of something. You look like the first day of camp.' }
     },
     other: {
       menu: 'What can I do for you?', again: 'Anything else?', declined: 'Another time, then.',
@@ -74405,22 +74823,29 @@ html.touch #touch { display: block; }
       if (st) st.pool = (n + 1) % BUZZ.pool.length;
       await S.say(b.def.name, BUZZ.pool[n]);
     }
-    var res = { changed: false };
+    async function refund() {                                               // backed out: nothing changed, nothing owed (505)
+      if (price > 0) {
+        await S.money(price, { silent: true });
+        await S.say(b.def.name, buzzCut ? builtLine('cancel') : say(b, 'cancel', null, { price: money(price) }));
+      } else await S.say(b.def.name, say(b, 'cancelFree'));                // a free The Works: nothing to hand back
+      return 'cancel';
+    }
+    var res = { changed: false }, B = G.birthday, how = null;               // how: what a real shave takes off (row 13; js/systems/groom_birthday.js)
+    if (B && who === NAMES.shaver && (s === 'shave' || s === 'works') && B.toShave()) {
+      if (s === 'shave') { how = await B.askShave(S); if (stale(gen)) return 'cancel'; if (!how) return refund(); }
+      else if (!B.kept()) how = { all: true };                              // The Works leaves a lip he keeps on purpose
+    }
     if (s !== 'shave') {
       var deep = deepFor(s, who, b), tip = LABEL[s] + ': ' + (price > 0 ? money(price) : 'free') + '.\nBack: no charge.';
       var pick = await screen(who, 'barber', deep, b.def.title, tip);
       if (stale(gen)) return 'cancel';
-      if (!pick) {                                                          // backed out: nothing changed, nothing owed (505)
-        if (price > 0) {
-          await S.money(price, { silent: true });
-          await S.say(b.def.name, buzzCut ? builtLine('cancel') : say(b, 'cancel', null, { price: money(price) }));
-        } else await S.say(b.def.name, say(b, 'cancelFree'));              // a free The Works: nothing to hand back
-        return 'cancel';
-      }
+      if (!pick) return refund();
       res = give(who, pick, { style: !!deep.rows && deep.rows.indexOf('hairStyle') >= 0, cut: !!deep.cut, color: s === 'color', texture: s === 'texture' });
     }
+    if (how) B.applyShave(how, b.id);
     S.sfx('cash_register');
     if (buzzCut) line = builtLine(res.changed ? 'after' : 'same');
+    else if (how && say(b, 'after', s + 'Some')) line = say(b, 'after', s + 'Some');
     else if (b.def.voiced) line = say(b, 'after', s);
     else line = say(b, 'after', s === 'cut' && !res.changed ? 'same' : s);
     if (line) await S.say(b.def.name, line);
@@ -74440,6 +74865,8 @@ html.touch #touch { display: block; }
     }
     var who = await sit(S, LINES.sitBarber);
     if (!who) { await S.say(b.def.name, b.def.voiced && viewer() ? builtLine('no') : say(b, 'declined')); return false; }
+    var longHair = G.groomKind && !(b.def.voiced && viewer()) ? G.groomKind.groomer(b.id, who) : null;   // 3.4, 15.13: once, to very long hair
+    if (longHair) await S.say(b.def.name, longHair);
     if (HERO_LINES[who]) await S.say(heroName(who), HERO_LINES[who]);
     var sold = 0;
     for (var round = 0; round < 12; round++) {
@@ -74508,6 +74935,11 @@ html.touch #touch { display: block; }
   var USES = {
     wash: async function (S, ctx) {
       if (!washOpen()) return looked(S, ctx);
+      if (G.birthday && G.birthday.legHeroes().length) {                     // 3.7: Legs, once somebody here is old enough
+        var i = await S.choice(['Wash', G.birthday.LINES.legs], { cancelable: true });
+        if (i === 1) return G.birthday.legs(S);
+        if (i !== 0) return { act: 'none' };
+      }
       scrub();
       await S.say(LINES.wash);
       return { act: 'wash', piece: ctx && ctx.piece };
@@ -74516,9 +74948,16 @@ html.touch #touch { display: block; }
       if (!washOpen() || !open(NAMES.open.shave)) return looked(S, ctx);
       var ids = G.party && G.party.ids ? G.party.ids() : ['jay'];
       if (ids.indexOf(NAMES.shaver) < 0) { await S.say(LINES.noShaver); return { act: 'none' }; }
+      var B = G.birthday, how = null;                                       // something to shave (row 13): the razor's own shave
+      if (B && B.toShave()) {
+        if (!B.hasRazor()) { await S.say(B.LINES.noRazor); return { act: 'none' }; }
+        how = await B.askShave(S);
+        if (!how) return { act: 'none' };
+      }
       var foam = facials() && G.chargen && typeof G.chargen.setLook === 'function' && lookOf(NAMES.shaver);
       if (foam) G.chargen.setLook(NAMES.shaver, Object.assign({}, lookOf(NAMES.shaver), { facial: 'foam' }));   // never saved
-      await S.say(LINES.shave);
+      await S.say(how ? B.shaveLine(how) : LINES.shave);
+      if (how) B.applyShave(how, 'sink');
       if (foam && typeof G.chargen.dress === 'function') G.chargen.dress(NAMES.shaver);
       scrub();
       return { act: 'shave', piece: ctx && ctx.piece };
@@ -76351,7 +76790,7 @@ html.touch #touch { display: block; }
     { id: 'town_stores', when: '<tag> 40', what: 'its stores join The Storefront once walked into', rule: function (tag) { return HL.woken(tag); }, by: 'store.towns' },
     { id: 'catalogue', when: 'w3_complete', what: 'the Honest Catalogue\'s page on The Storefront', rule: function () { return flag('w3_complete'); }, by: 'store.catalogueOpen' },
     { id: 'philo_groom', when: 'dl_philo_walks', what: 'Philo is groomed on the road; his laces', rule: function () { return flag('dl_philo_walks'); }, by: null },
-    { id: 'calendar', when: 'dl_game_complete', what: 'the kitchen calendar: birthdays; stubble and legs', rule: function () { return flag('dl_game_complete'); }, by: null }
+    { id: 'calendar', when: 'w1 5', what: 'the kitchen calendar: birthdays (stubble grows from New Game)', rule: function () { return stage(1, 5); }, by: 'groom.birthday' }
   ];
   var byId = {};
   OPEN.forEach(function (r) { byId[r.id] = r; });
@@ -78971,7 +79410,7 @@ html.touch #touch { display: block; }
     phone: function () { return has('store.phone') && fn(G.store, 'hasPhone'); },
     games: function () { return has('games.console'); },                         // row 17 (built: js/systems/hohum.js)
     keys: function () { return fn(G.homes, 'places'); },                         // row 19 (built: js/systems/homes_keys.js)
-    birthday: function () { return has('groom.birthday'); }                      // row 13 (not built)
+    birthday: function () { return has('groom.birthday'); }                      // row 13 (js/systems/groom_birthday.js)
   };
   function ownedHomes() {
     try { var o = G.homes && fn(G.homes, 'owned') ? G.homes.owned() : []; return Array.isArray(o) ? o : []; } catch (e) { return []; }
@@ -79007,7 +79446,6 @@ html.touch #touch { display: block; }
         try { var p = G.homes.places(id); return !!p && p.bays > 0; } catch (e) { return false; }
       });
     },
-    after_ending: function () { return !!G.flag('dl_game_complete'); },
     morning_after: function () {                                                 // the morning after Mom's birthday lesson
       return L.said('birthday', 'mom') && typeof rec().bday === 'number' && G.var('day', 0) > rec().bday;
     }
@@ -80598,6 +81036,7 @@ html.touch #touch { display: block; }
     gains.pp = c.ppMax - pp0;
     (def.learn || []).forEach(function (e) {
       if (e && e.skill && num(e.lv, 1) === d.lv && d.skills.indexOf(e.skill) < 0) { d.skills.push(e.skill); learned.push(e.skill); }
+      if (e && e.club && num(e.lv, 1) === d.lv) learned.push(e.club);       // a club learned by level: G.swing.owned reads the level itself
     });
     d.hp = c.hpMax;
     d.pp = c.ppMax;
@@ -107429,7 +107868,7 @@ html.touch #touch { display: block; }
     fx: [['static', 'self', { w: 30, h: 44, frames: 18, alpha: 0.35 }, 'end']] }]], after: skillTail('cast', 0), back: 'home' });
 
   // ---------------------------------------------------------------- Jay's tunes from level 15 (label dltag; docs/dl/BIBLE.md 5)
-  A.COVER.dl = ['dl_pep_talk_fm', 'dl_two_way', 'dl_signal_boost', 'dl_earworm_fm', 'dl_crosstalk', 'dl_static_cling', 'dl_feedback_fm',
+  A.COVER.dl = ['dl_pep_talk_fm', 'dl_two_way', 'dl_up_to_eleven', 'dl_signal_boost', 'dl_earworm_fm', 'dl_crosstalk', 'dl_static_cling', 'dl_feedback_fm',
     'dl_station_break', 'dl_party_line', 'dl_dead_air_fm', 'dl_fine_tuning', 'dl_request_line', 'dl_pep_rally_fm', 'dl_simulcast',
     'dl_quiet_word', 'dl_broadcast_fm', 'dl_house_lights', 'dl_open_mike', 'dl_same_wavelength', 'dl_carrier_wave', 'dl_local_interest',
     'dl_brain_static_uhf', 'dl_pep_rally_uhf', 'dl_broadcast_uhf'];
@@ -107444,6 +107883,9 @@ html.touch #touch { display: block; }
   A.define('skill:dl_two_way', { c: 20, steps: [S, ['point', 8, { mirror: 'target', prop: ['phone', 'hand'], mark: 'contact',
     fx: [['beam', 'hand', { style: 'dots', color: 'cream', toward: 'target' }, 2], ['sparkle', 'target', { color: 'white' }, 'end']] }]],
     after: skillTail('point'), back: 'home' });
+  // Up to Eleven: headphones held high, the knob shakes in his hand; the volume itself is the dial's, turn by turn (js/data/skills.js)
+  A.define('skill:dl_up_to_eleven', { c: 22, steps: [S, ['tune', 10, { wig: { dx: [-1, 0, 1, 0], every: 2 }, mark: 'contact',
+    fx: [['tune', 'self', { r: 26, color: 'amber' }, 2], ['notes', 'head', { count: 2 }, 'end']] }]], after: skillTail('wide'), back: 'home' });
   A.define('skill:dl_signal_boost', { c: 18, steps: [['tune', 8, { frameEvery: 4, mark: 'contact',
     fx: [['text', 'head', { text: 'llll', color: 'lime', frames: 30 }, 2, [0, -12]], ['notes', 'tagcard', { count: 2 }, 'end']] }]],
     after: skillTail('tune'), back: 'home' });
@@ -107758,6 +108200,8 @@ html.touch #touch { display: block; }
     scatter: { ball: { arc: 22, ticks: 6, next: 4, spin: true }, fx: [['confetti', 'foesTop', { count: 10 }, 'end']] },
     trapdoor: { tail: [['crouch', 6, { fx: [['dust', 'feet', { count: 8 }, 'end']] }]] },
     // Mia's real clubs (label w2mia; docs/w2/BIBLE.md 5): the shots the placeholders had no row for
+    tee: { wind: [['crouch', 4, { fx: [['dust', 'target', { count: 4, color: 'grass' }, 'end']] }], ['address', 2, { frame: 1, prop: CLUB_DOWN }]], ball: { arc: 0, roll: true, ticks: 7 },
+      fx: [['text', 'targetTop', { text: 'TEE UP', color: 'orange', frames: 30 }, 'end'], ['dust', 'target', { count: 6, color: 'sand' }, 'end']] },
     turf: { ball: { arc: 12, ticks: 8, next: 4 }, fx: [['dust', 'foesTop', { count: 10, color: 'grass' }, 'end']] },
     rescue: { ball: { to: 'cards', arc: 36, ticks: 12 }, fx: [['sparkle', 'head', { color: 'white' }, 'end'], ['heal', 'head', {}, 'end']] },
     slice: { ball: { arc: 22, ticks: 11 }, fx: [['smear', 'target', { r: 12, color: 'lilac' }, 'end']] },
@@ -109500,8 +109944,8 @@ html.touch #touch { display: block; }
 //# sourceURL=js/data/cars.js
 </script>
 <script>
-/* HUMDINGERS - data: Mia's 24 clubs (label w2mia). docs/w2/BIBLE.md section 5 writes her whole kit (SPINE 8, Powers: 24
- * clubs, 6 in World 2, 3 a world after; 14 in the bag, changed at a bed); later bibles place their clubs, never mint.
+/* HUMDINGERS - data: Mia's 26 clubs (label w2mia). docs/w2/BIBLE.md section 5 writes her whole kit (SPINE 8, Powers: 26
+ * clubs, 8 in World 2, 3 a world after; 14 in the bag, changed at a bed); later bibles place their clubs, never mint.
  * Ids, names, PP, hits, dials and effects are the bible's table; desc is its "What it does" cell word for word.
  * The address / text / duff lines of every club are the build desk's (LINE NEEDED: the bible writes none).
  * The engine is js/battle/cmd_swing.js (G.swing); the icons js/art/sprites_clubs.js; the acting rows swing:<act> of
@@ -109510,8 +109954,9 @@ html.touch #touch { display: block; }
  *
  *   gain: 'start'   in Mia's bag when she joins (World 2)      'reward'  a story or side-quest reward
  *         'won'     a contest or a sport's prize               'found'   a chest or a hidden spot     'bought'  a shop row
+ *         'level'   learned by level (js/data/heroes.js, her `learn` list): never an item
  *         null      not placed yet: the later bible's (G.clubs.place)
- *   from: the bible's "From" cell. Every club that is not 'start' is also an ITEM of the same id (type 'key', max 1):
+ *   from: the bible's "From" cell. Every club that is not 'start' or 'level' is also an ITEM of the same id (type 'key', max 1):
  *   whatever gives that item (a chest, a shop, S.give, G.inv.add) puts the club in
  *   the bag of the hero with the Swing command (G.swing: item:add). The items of a world are registered once its LINE row says
  *   built (World 1 ships none); a test registers them by hand while it loads (G.clubs.registerItems(world?)).
@@ -109554,6 +109999,15 @@ html.touch #touch { display: block; }
       desc: 'She shouts first. 40% chance of Staticky.', shot: 'foes', pp: 5, power: 0.6, kind: 'noise', status: 'Staticky', statusChance: 0.4, turns: 3,
       dial: 'sure', act: 'shout', icon: ['driver', 'amber', 'ink'],
       address: '{e} filled her lungs...', text: '{e} yelled FORE and sent it at {t}!', duff: '{e} yelled FORE first. The ball was an afterthought.' },
+
+    // the two she learns by level (the owner, 23 December 2026: leveling brings moves that change a fight)
+    { id: 'w2_club_tee_up', name: 'Tee Up', world: 2, lv: 16, gain: 'level', from: 'w2 level 16',
+      desc: 'Pops a foe up onto a tee. For 3 rounds, everybody hits it 60% harder.', teach: 'Tee Up: pop a foe up onto a tee, and everybody hits it much harder for 3 rounds.', shot: 'foe', pp: 7, power: 0.5, kind: 'bonk', open: 1.6, openRounds: 3,
+      dial: 'sure', act: 'tee', icon: ['iron', 'orange', 'navy'],                                                              // LINE NEEDED
+      address: '{e} pushed a tee into the ground under {t}...', text: '{e} popped {t} up onto the tee!', duff: '{e} got {t} up there. It is a bit wobbly.' },
+    { id: 'w2_club_nineteenth_hole', name: 'Nineteenth Hole', world: 2, lv: 19, gain: 'level', from: 'w2 level 19',
+      desc: 'Drinks for everybody. Each hero gets half of max HP back.', teach: 'Nineteenth Hole: drinks for everybody. Each hero gets half of their HP back.', shot: 'allies', pp: 12, heal: 0.5, dial: 'sure', act: 'heal', icon: ['wood', 'aqua', 'cream'],   // LINE NEEDED
+      address: '{e} called a break for drinks...', text: '{e} brought everybody a cold lemonade. That hit the spot.', duff: '{e} spilled some of the lemonade. There was still plenty.' },
 
     // ---------------------------------------------------------------- World 3
     { id: 'w2_club_rescue', name: 'Rescue', world: 3, lv: 23, gain: null, from: 'w3',
@@ -109626,17 +110080,18 @@ html.touch #touch { display: block; }
   C.row = function (id) { for (var i = 0; i < C.TABLE.length; i++) if (C.TABLE[i].id === id) return C.TABLE[i]; return null; };
   C.byWorld = function (n) { return C.TABLE.filter(function (r) { return r.world === n; }); };
   C.start = function (hero) { return hero && hero !== C.HERO ? [] : C.TABLE.filter(function (r) { return r.gain === 'start'; }).map(function (r) { return r.id; }); };
-  var GAIN = { found: 'Found', bought: 'Bought', won: 'Won', reward: 'A reward', start: 'In her bag from the start' };
+  var GAIN = { found: 'Found', bought: 'Bought', won: 'Won', reward: 'A reward', start: 'In her bag from the start', level: 'Learned at level ' };
   C.gainText = function (r) {
     if (!r) return '';
     if (r.gain === 'start') return GAIN.start;
+    if (r.gain === 'level') return GAIN.level + r.lv;
     return (GAIN[r.gain] || 'Turns up') + ', world ' + r.world;
   };
   // A later bible's one data call: where a club is gained. G.clubs.place(id, { gain, price, where }) -> true.
   // gain: 'found' | 'bought' | 'won' | 'reward'; price: a shop's price (the item's too); where: a place or quest id.
   C.place = function (id, o) {
     var r = C.row(id);
-    if (!r || r.gain === 'start' || !o || !GAIN[o.gain]) { if (G.debug) G.debug.warn('clubs:place:' + id, 'G.clubs.place: no club "' + id + '" to place, or a bad gain'); return false; }
+    if (!r || r.gain === 'start' || r.gain === 'level' || !o || !GAIN[o.gain] || o.gain === 'level') { if (G.debug) G.debug.warn('clubs:place:' + id, 'G.clubs.place: no club "' + id + '" to place, or a bad gain'); return false; }
     r.gain = o.gain;
     if (o.where) r.where = String(o.where);
     if (typeof o.price === 'number' && o.price >= 0) {
@@ -109647,9 +110102,9 @@ html.touch #touch { display: block; }
     return true;
   };
 
-  // the item of a club (every club but the start ones) -> true when it was registered now
+  // the item of a club (every club but the start ones and those learned by level) -> true when it was registered now
   function item(r) {
-    if (r.gain === 'start' || (G.reg.has && G.reg.has('item', r.id))) return false;
+    if (r.gain === 'start' || r.gain === 'level' || (G.reg.has && G.reg.has('item', r.id))) return false;
     G.reg.define('item', r.id, { name: r.name, desc: 'A club for Mia\'s bag. ' + r.desc, type: 'key', price: r.price || 0, sell: 0, max: 1, precious: true, world: 'w' + r.world,
       icon: 'it_key', article: 'the', club: r.id, useText: 'A club. Mia knows what to do with it.' });
     return true;
@@ -110815,7 +111270,7 @@ html.touch #touch { display: block; }
   // Every number the fight is tuned with. tools/test-e_finale.js reads them; nothing else may.
   var T = {
     half: 0.5,                                                 // Vance goes to commercial at this share of his HP
-    start: 40, climb: 15, max: 100, after: 40,                 // Ratings: where they start, per turn of his, the cap, after a Finale
+    start: 40, climb: 18, max: 100, after: 40,                 // Ratings: where they start, per turn of his, the cap, after a Finale
     kabonk: 15, shave: 10, flip: 40, signal: 20,               // his KA-BONK on Jay, Jay's on him, a channel change, the pirate signal
     jiggle: 15,                                                // a Tune-In that did not land (counted on his next turn)
     falter: 20, falterDef: 0.4, falterWeak: 'bonk',            // under this he falters: defence x this, and a plain Whack is what he hates
@@ -110824,8 +111279,8 @@ html.touch #touch { display: block; }
     pledge: 10,                                                // PP a Pledge Drive takes off Jay
     willTop: 0.6, willPer: 200, willMin: 0.05, resist: 2,      // the dial: will = willTop - Ratings / willPer (the bigger the signal, the
                                                                // easier it is to find); rounds he cannot be flipped again
-    finale: 1.85, finaleTag: 1.0, crescendo: 1.3,              // the big hits, on Jay and on the Tagalong
-    cliffAt: 0.7, cliffs: 1,                                   // the Cliffhanger: from this share of his HP, this many a fight
+    finale: 1.54, finaleTag: 1.0, crescendo: 1.3,              // the big hits, on Jay and on the Tagalong
+    cliffAt: 0.7, cliffs: 2,                                   // the Cliffhanger: from this share of his HP, this many a fight
     pirateJay: 0.25, piratePrime: 0.4,                         // the pirate signal: Jay at this share of his HP, or PRIME TIME under this
     lateRound: 60, lateShare: 0.1,                             // no broadcast lasts for ever: past this round he fades, this share a turn
     addHp: 46, addOff: 15, addRounds: 2                        // the Commercial Break: a short spot
@@ -111375,7 +111830,7 @@ html.touch #touch { display: block; }
 
   G.reg.define('enemy', 'prime_time', {
     name: 'PRIME TIME', article: '', lv: 16, boss: true,
-    hp: 320, pp: 0, off: 30, def: 17, spd: 13, luck: 18,
+    hp: 360, pp: 0, off: 36, def: 17, spd: 13, luck: 18,
     exp: 780, money: 50, drops: [{ item: 'second_wind', chance: 1 }],
     will: 'immune',                                            // until he is on the air: then the dial follows his Ratings (T.willTop)
     weak: ['noise'], resist: ['mind', 'zap'],                  // a broadcast: static does not mind static. Interference, though
@@ -120393,12 +120848,12 @@ html.touch #touch { display: block; }
       join: { world: 'w2', level: 'jay', weapon: 'spare_putter', gear: 'tier',
         equip: { body: 'w2_polo_links', head: 'visor_pro', charm: 'w2_charm_lanyard' }, items: [['w2_reveille_roll', 2]],
         firstTurn: 'Press [ok] at the top. Not near the top. AT the top.' },
-      kit: { of: 'clubs', total: 24, first: 6, then: 3, bag: 14, change: 'bed', perks: [3, 69, 3], bible: 'docs/w2/BIBLE.md section 5' },
+      kit: { of: 'clubs', total: 26, first: 8, then: 3, bag: 14, change: 'bed', perks: [3, 69, 3], bible: 'docs/w2/BIBLE.md section 5' },
       base: { hp: 28, pp: 14, off: 7, def: 2, spd: 6, guts: 3, luck: 6 },
       growth: { hp: 7, pp: 3.6, off: 2.2, def: 1.0, spd: 1.25, guts: 0.7, luck: 0.95 },
       startEquip: { weapon: 'spare_putter', body: 'w2_polo_links', head: 'visor_pro', charm: 'w2_charm_lanyard' },
       weaponItem: { item: 'spare_putter', stats: { off: 24 } },
-      clubs: [], learn: [], immune: [], weak: []
+      clubs: [], learn: [{ lv: 16, club: 'w2_club_tee_up' }, { lv: 19, club: 'w2_club_nineteenth_hole' }], immune: [], weak: []
     },
     sprocket: {
       name: 'Sprocket', cmd: 'Build', sprite: 'char:sprocket', self: 'herself',
@@ -120982,7 +121437,7 @@ html.touch #touch { display: block; }
     { id: 'shave', thing: 'The foam shave', flag: 'groom_shave_taught', needs: 'shave_sink', teachers: [
       { who: 'poppop', where: 'the living room, w1 5', when: 'always',
         lines: ['Every man in this family learned to shave at the bathroom sink upstairs, kiddo. Stand at the sink, press [ok] and pick Shave.',
-          'You have nothing to shave. Neither did I, at your age. We shave anyway.'] },
+          'You do not have much to shave yet. It grows while you sleep. Mine still does.'] },
       { who: 'buzz', where: 'in his shop ("Shave" on his menu, from w1 5)', when: 'always', needs: 'shave_barber',
         lines: ['You can do this one at home, sport. Stand at the bathroom sink upstairs, press [ok] and pick Shave. Or pay me three dollars and hear it called live.'] }] },
 
@@ -121022,7 +121477,7 @@ html.touch #touch { display: block; }
         lines: ['Every car a peach! And a peach ought to sleep at home, kid. Got a place with a garage? Press [ok] on the key board inside it and pick this car. It will be parked right outside.'] }] },
 
     { id: 'birthday', thing: 'Birthdays', flag: 'groom_birthday_taught', needs: 'birthday', teachers: [
-      { who: 'mom', where: 'the first supper after the ending', when: 'after_ending',
+      { who: 'mom', where: 'the kitchen, w1 5', when: 'always',
         lines: ['The calendar in the kitchen. Press [ok] on it when you want a birthday. Not before. You can be twelve a while longer. Nobody is checking.'] },
       { who: 'poppop', where: 'the next morning', when: 'morning_after',
         lines: ['Your mother told you about the calendar on the kitchen wall? Press [ok] on it and you get a year older.', 'I have had more birthdays than I will say on the air. I recommend spacing them out.'] }] }
@@ -121501,7 +121956,7 @@ html.touch #touch { display: block; }
   // SANDBOX 8 says HP about 250 (SPINE 8: foe(16).hp x 1.2), and two loops alone, one and a half with a Tagalong. At 250 Brain
   // Static FM (about 145 a cast at 16) ends it in two rounds; 700 gives the design's lengths (about 6 rounds, whacking alone
   // mostly loses). The design desk decides (forDesign); this is the one place to change it.
-  C.BOSS_HP = 700;
+  C.BOSS_HP = 800;
   C.FOG = { luck: 9 };                                      // its luck x9 until its Storm: a Whack misses about half the time
   function jayOf(b) { var h = b.heroes || []; for (var i = 0; i < h.length; i++) if (!h[i].out) return h[i]; return null; }
   function forecastScript(b, me) { return CARDS[C.cardFor(b.round)]; }
@@ -121564,7 +122019,7 @@ html.touch #touch { display: block; }
     }
   }
   G.reg.define('enemy', 'r6_extended_forecast', {
-    name: NAMES.r6_extended_forecast, article: '', lv: 16, hp: C.BOSS_HP, pp: 0, off: 35, def: 20, spd: 18, luck: 16,
+    name: NAMES.r6_extended_forecast, article: '', lv: 16, gate: 15, hp: C.BOSS_HP, pp: 0, off: 38, def: 20, spd: 18, luck: 16,
     exp: 1014, money: 68, drops: [], will: 'immune', weak: [], resist: [], immune: C.IMMUNE, boss: true, r6First: true,
     bg: 'boss_weather', music: 'boss', script: forecastScript,
     idea: 'Relay pole 6 1/2. It plays the same four weather cards forever.',
@@ -122664,6 +123119,7 @@ html.touch #touch { display: block; }
     name: 'Pep Talk', pp: 4, target: 'ally', heal: 35, cures: null, field: true,
     desc: '"You can do it. Probably." Gives Jay or his Tagalong 35 HP back.',
     text: '{e} gave {t} a pep talk.',
+    textFor: function (b, h) { return G.birthday && G.birthday.pepText ? G.birthday.pepText(h) : null; },   // HOMELIFE 3.7: from thirteen on
     run: null
   });
 
@@ -122758,7 +123214,7 @@ html.touch #touch { display: block; }
   G.dl = G.dl || {};
   var DL = G.dl;
   // THE table: level -> tune. Change it here (SPINE.md section 8, BIBLE 5). UHF: never by level.
-  DL.JAY_TUNES = [[15, 'dl_pep_talk_fm'], [17, 'dl_two_way'], [20, 'dl_signal_boost'], [23, 'dl_earworm_fm'], [26, 'dl_crosstalk'],
+  DL.JAY_TUNES = [[15, 'dl_pep_talk_fm'], [17, 'dl_two_way'], [19, 'dl_up_to_eleven'], [20, 'dl_signal_boost'], [23, 'dl_earworm_fm'], [26, 'dl_crosstalk'],
     [29, 'dl_static_cling'], [31, 'dl_feedback_fm'], [34, 'dl_station_break'], [37, 'dl_party_line'], [40, 'dl_dead_air_fm'],
     [43, 'dl_fine_tuning'], [46, 'dl_request_line'], [47, 'dl_pep_rally_fm'], [50, 'dl_simulcast'], [53, 'dl_quiet_word'],
     [55, 'dl_broadcast_fm'], [58, 'dl_house_lights'], [61, 'dl_open_mike'], [64, 'dl_same_wavelength'], [67, 'dl_carrier_wave'],
@@ -122808,6 +123264,37 @@ html.touch #touch { display: block; }
       if (a) await b.extraTurn(to, a);
       to.dialBoost = 0;
       return { ok: true };
+    } });
+  // ---- 19. Up to Eleven (the owner, 23 December 2026: a big hit that is fun, not plain). Up to three turns of the knob, each a
+  // dial, each tighter and faster than the last: 5, 8, 11. Stop the needle and it gets louder; the first miss, and it goes off as
+  // loud as it is. Then the speakers have to cool down. ELEVEN: power at each volume, the bands, the rounds of rest
+  DL.ELEVEN = { base: 1.2, rest: 2, turns: [{ vol: 5, power: 2.2, band: 0.32, speed: 1 }, { vol: 8, power: 3.6, band: 0.25, speed: 1.15 }, { vol: 11, power: 5.4, band: 0.18, speed: 1.3 }] };
+  skill('dl_up_to_eleven', { name: 'Up to Eleven', pp: 12, target: 'foe', kind: 'noise', power: 3.6, field: false, icon: 'kind:noise',
+    desc: 'Jay cranks the volume. Stop the needle up to 3 times: 5, 8, 11! Nobody shrugs off an 11. Then it cools down for 2 rounds.',   // LINE NEEDED
+    teach: 'Up to Eleven: stop the needle to turn the volume up, three times if you can. Miss, and it goes off as loud as it is.',   // LINE NEEDED
+    text: '{e} grabbed the volume knob.',                                                                                      // LINE NEEDED
+    run: async function (b, user, t, targets, s) {
+      var E = DL.ELEVEN, got = null, SW = G.swing, i, r, loud = function (n) { if (b.ui && G.gfx && G.gfx.shake) G.gfx.shake(6 + n * 5, 1 + n); };
+      user.elevenAt = b.round + E.rest + 1;
+      for (i = 0; i < E.turns.length; i++) {
+        var step = E.turns[i];
+        r = await b.actionCmd('dial', { band: step.band, speed: step.speed, label: 'Volume ' + step.vol }, t);
+        if (b.result) return null;
+        if (!b.ui && r.hit && SW && SW.ease && !b.rng.chance(SW.ease(step))) r = { hit: false, quality: 0 };       // a sim: a tight dial is missed more
+        if (!r.hit) break;
+        got = step;
+        b.fx('tune', user); loud(i);
+        await b.say(step.vol === 11 ? 'Volume... ELEVEN!' : 'Volume ' + step.vol + '!', { quick: true });                    // LINE NEEDED
+      }
+      if (t.out) t = b.liveTarget(user, t);
+      if (!t) return null;
+      b.fx('notes', t); loud(got ? E.turns.indexOf(got) + 1 : 0);
+      await b.say(!got ? 'The knob slipped. It went off at volume 2.' : got.vol === 11 ? 'It goes up to eleven. ' + b.Name(t) + ' got ALL of it!'
+        : 'The knob slipped at volume ' + got.vol + '. That is still loud!', { quick: true });                                  // LINE NEEDED
+      // nobody shrugs off an eleven: a foe that resists noise (or is deaf to it) takes it as a kind it does not resist
+      var kind = s.kind, no = function (k) { return (t.resist || []).indexOf(k) >= 0 || (t.immune || []).indexOf(k) >= 0; };
+      if (got && got.vol === 11 && no(kind)) kind = ['mind', 'zap', 'bonk'].filter(function (k) { return !no(k) && (t.weak || []).indexOf(k) < 0; })[0] || kind;
+      return b.attack(user, t, { power: got ? got.power : E.base, kind: kind, crit: false, noMiss: true, name: s.name });
     } });
   // ---- 20
   skill('dl_signal_boost', { name: 'Signal Boost', pp: 8, target: 'self', icon: 'trick', field: false,
@@ -123132,6 +123619,7 @@ html.touch #touch { display: block; }
       if ((s.id === 'dl_two_way' || s.id === 'dl_request_line') && !others(b, hero).length) why = NOBODY;
       else if (s.id === 'dl_request_line' && !others(b, hero).some(function (f) { return DL.replayable(b, f); })) why = 'Nothing to play back yet.';   // LINE NEEDED
       else if (s.id === 'dl_crosstalk' && b.wild().filter(function (f) { return isPart(b, f); }).length < 2) why = 'It takes two foes.';   // LINE NEEDED
+      else if (s.id === 'dl_up_to_eleven' && hero.elevenAt > b.round) why = 'The speakers are still cooling down.';           // LINE NEEDED
       else if (s.id === 'dl_local_interest' && b.boss) why = 'Never a boss.';
       else if (s.id === 'dl_local_interest' && b.mem.localInterest) why = 'Once per fight.';           // LINE NEEDED
       return why ? Object.assign({}, s, { blocked: why }) : s;
@@ -123171,6 +123659,16 @@ html.touch #touch { display: block; }
       }
       var single = foes.slice().sort(function (p2, q) { return p2.hp - q.hp; })[0];
       if (best && bestV > b.estimate(h, single, 2.3, 'mind') * 1.2) return { type: 'skill', skill: best, target: null };
+    }
+    // Up to Eleven: best on a foe that stands on Mia's tee, so with a tee still to come he waits a round for it, once
+    var up = k.knows('dl_up_to_eleven'), SW = G.swing;
+    if (up && !up.blocked && h.pp - b.skillCost(h, up) >= Math.min(reserve, 4)) {
+      var big = foes.slice().sort(function (p2, q) { return (SW && SW.opened ? (SW.opened(b, q) ? 1 : 0) - (SW.opened(b, p2) ? 1 : 0) : 0) || q.hp - p2.hp; })[0];
+      if (big && big.hp > b.estimate(h, big, 2.3, 'mind')) {
+        var tee = b.heroes.filter(function (x) { return !x.out && x !== h && SW && SW.bag && x.char && x.char.cmd === 'Swing' && SW.bag(x).indexOf('w2_club_tee_up') >= 0 && x.pp >= 7; })[0];
+        if (!tee || SW.opened(b, big) || h.elevenWait >= 1) { h.elevenWait = 0; return { type: 'skill', skill: up, target: big }; }
+        h.elevenWait = 1;
+      }
     }
     var uhf = k.knows('dl_brain_static_uhf');
     if (uhf && h.pp - b.skillCost(h, uhf) >= reserve) {
@@ -123858,8 +124356,8 @@ html.touch #touch { display: block; }
  * Ids, names, levels and Ideas binding: docs/w2/WORLD.md 4; each boss's one idea exactly as docs/w2/SANDBOX.md 8 writes it;
  * the lines of STORY.md 2.7 to 2.9 word for word (Mia in round 1, Pop-Pop and Philo on the walkie in round 2); par and
  * trophies of the Rerun Booth: SANDBOX 8.
- *   THE RUNNING GAG (18, the Pines, fight w2_running_gag): the same bit, a tenth bigger a round; a hero's first use of an
- *     action trips it: it loses its turn and takes half as much again that round.
+ *   THE RUNNING GAG (18, the Pines, fight w2_running_gag): the same bit, a quarter bigger a round; a hero's first use of an
+ *     action trips it: it loses its turn and takes half as much again that round. From its second bit on, every other bit hits everybody.
  *   THE WET BLANKET (19, the islets, fight w2_wet_blanket): eyes one hero (a round early), then smothers that hero every
  *     round (Soggy; no Swing, no Tune) until the other hero hits it; heat does half as much again. On the Tagalong:
  *     announced, a grab that Sit tight shrugs off.
@@ -123886,14 +124384,16 @@ html.touch #touch { display: block; }
   function bossExp(lv) { return Math.round((4 + 1.5 * lv + 0.5 * lv * lv) * 5 * C.EXP_FACTOR); }
   // hp: what ships (SPINE 8's lengths, six to eight rounds); spine: G.rules.foe(lv).hp x 2.0 as SANDBOX 8 gives it
   var NUM = C.NUM = {
-    w2_running_gag: { lv: 18, hp: 2900, spine: 490, off: 40, def: 19, spd: 20, luck: 18, money: 76 },
-    w2_wet_blanket: { lv: 19, hp: 2700, spine: 530, off: 43, def: 20, spd: 9, luck: 19, money: 80 },
-    w2_rimshot: { lv: 20, hp: 2400, spine: 570, off: 45, def: 21, spd: 22, luck: 20, money: 84 }
+    w2_running_gag: { lv: 18, gate: 17, hp: 2700, spine: 490, off: 48, def: 19, spd: 20, luck: 18, money: 76 },
+    w2_wet_blanket: { lv: 19, gate: 18, hp: 2350, spine: 530, off: 65, def: 20, spd: 9, luck: 19, money: 80 },
+    w2_rimshot: { lv: 20, gate: 19, hp: 2400, spine: 570, off: 63, def: 21, spd: 22, luck: 20, money: 84 }
   };
   // the dials of the rules (one place for the design desk)
   var RULES = C.RULES = {
-    gagGrow: 0.1,            // the bit, a tenth bigger a round
+    gagGrow: 0.25,           // the bit, a quarter bigger a round (a tenth until the curve of 23 Dec)
     gagBit: 1.0,             // its power in round 1
+    gagAllAt: 2,             // from its 2nd bit on, every other bit is told to the whole room: it hits everybody ...
+    gagAll: 1,               // ... at this share of the bit's power
     tripTaken: 1.5,          // tripped: half as much again that round
     smother: 0.95,           // the smother, wet, on the hero under it
     blanketTag: 0.25,        // the chance it picks the Tagalong next (never twice running)
@@ -123958,12 +124458,15 @@ html.touch #touch { display: block; }
   // ======================================================================================================== THE RUNNING GAG
   var BIT = { id: 'bit', w: 1, name: 'The Bit', kind: 'bonk', power: RULES.gagBit, target: 'one',
     text: '{e} wound up exactly the same way as last time and hit {t} with the same old bit.' };
+  var BIT_ALL = { id: 'bit_all', w: 0, name: 'The Bit, for Everybody', kind: 'bonk', power: RULES.gagBit * RULES.gagAll, target: 'all',
+    text: '{e} did the same old bit, but bigger. It hit everybody.' };                               // LINE NEEDED
   function gagMeter(b, me) { if (b.meter) b.meter({ label: 'THE BIT: ' + (me.mem.bits || 0), value: Math.min(10, me.mem.bits || 0), max: 10, color: 'coral' }); }
   function gagScript(b, me) {
     if (!wild(b, me)) return;
     me.mem.bits = (me.mem.bits || 0) + 1;
     gagMeter(b, me);
-    return Object.assign({}, BIT, { power: RULES.gagBit * (1 + RULES.gagGrow * Math.max(0, b.round - 1)) });
+    var all = me.mem.bits >= RULES.gagAllAt && (me.mem.bits - RULES.gagAllAt) % 2 === 0;
+    return Object.assign({}, all ? BIT_ALL : BIT, { power: RULES.gagBit * (all ? RULES.gagAll : 1) * (1 + RULES.gagGrow * Math.max(0, b.round - 1)) });
   }
   // the key of a hero's action: each Tune skill and each club its own; Whack, Brace and "an item" one each; an order to the
   // Tagalong is one of Jay's (its own acts are not a hero's)
@@ -124001,7 +124504,7 @@ html.touch #touch { display: block; }
     await says(b, '{e} had never seen that move, and tripped! It loses a turn, and hits hurt it more while it is down.', gag);                // LINE NEEDED
   }
   G.reg.define('enemy', ID.gag, {
-    name: NAMES.w2_running_gag, article: '', lv: NUM.w2_running_gag.lv, hp: NUM.w2_running_gag.hp, pp: 0,
+    name: NAMES.w2_running_gag, article: '', lv: NUM.w2_running_gag.lv, gate: NUM.w2_running_gag.gate, hp: NUM.w2_running_gag.hp, pp: 0,
     off: NUM.w2_running_gag.off, def: NUM.w2_running_gag.def, spd: NUM.w2_running_gag.spd, luck: NUM.w2_running_gag.luck,
     exp: bossExp(NUM.w2_running_gag.lv), money: NUM.w2_running_gag.money, drops: [], boss: true,
     will: 'immune', weak: ['bonk'], resist: ['mind'], immune: [], bg: 'boss_spiral', music: 'boss',
@@ -124018,7 +124521,7 @@ html.touch #touch { display: block; }
     }, { speed: 0, sight: 0, nudge: false,
       thought: ['I am the arrow they shoot into the pines. They look for me. They never find me. Big laugh. Every day.', 'Same bit. Same laugh. Same squirrel.', 'I would like to be found. Just once. Then I would like a nap.'] }),
     intro: 'THE RUNNING GAG stood up out of the pile of arrows, sighed, and got ready to do its bit again.',      // LINE NEEDED
-    moves: [BIT],
+    moves: [BIT, BIT_ALL],
     script: gagScript,
     death: '{e} folded up into one ordinary arrow.'
   });
@@ -124057,7 +124560,7 @@ html.touch #touch { display: block; }
     if (fresh) await b.say(b.Name(t) + ' is stuck under the blanket and cannot use ' + cmd + ' until the other hero hits the blanket and knocks it off.', { quick: true });   // LINE NEEDED
   }
   G.reg.define('enemy', ID.blanket, {
-    name: NAMES.w2_wet_blanket, article: '', lv: NUM.w2_wet_blanket.lv, hp: NUM.w2_wet_blanket.hp, pp: 0,
+    name: NAMES.w2_wet_blanket, article: '', lv: NUM.w2_wet_blanket.lv, gate: NUM.w2_wet_blanket.gate, hp: NUM.w2_wet_blanket.hp, pp: 0,
     off: NUM.w2_wet_blanket.off, def: NUM.w2_wet_blanket.def, spd: NUM.w2_wet_blanket.spd, luck: NUM.w2_wet_blanket.luck,
     exp: bossExp(NUM.w2_wet_blanket.lv), money: NUM.w2_wet_blanket.money, drops: [], boss: true,
     will: 'immune', weak: ['heat'], resist: ['wet'], immune: ['Soggy'], bg: 'boss_spiral', music: 'boss',
@@ -124177,7 +124680,7 @@ html.touch #touch { display: block; }
     if (me.mem.pend && up(me)) await flatten(b, me);                  // a KA-BONK earlier this round: flat from now
   }
   G.reg.define('enemy', ID.rim, {
-    name: NAMES.w2_rimshot, article: '', lv: NUM.w2_rimshot.lv, hp: NUM.w2_rimshot.hp, pp: 0,
+    name: NAMES.w2_rimshot, article: '', lv: NUM.w2_rimshot.lv, gate: NUM.w2_rimshot.gate, hp: NUM.w2_rimshot.hp, pp: 0,
     off: NUM.w2_rimshot.off, def: NUM.w2_rimshot.def, spd: NUM.w2_rimshot.spd, luck: NUM.w2_rimshot.luck,
     exp: bossExp(NUM.w2_rimshot.lv), money: NUM.w2_rimshot.money, drops: [], boss: true,
     will: 'immune', weak: ['heat'], resist: ['noise'], immune: [], bg: 'studio_bars', music: 'boss',
@@ -124355,7 +124858,7 @@ html.touch #touch { display: block; }
  * writes it; STORY.md 2.12 and 2.13's lines word for word; Rerun Booth par and trophies: SANDBOX 8; the hall's own scene:
  * SANDBOX 7 (dng_w2_kamp).
  *   THE LAUGH TRACK (21, KAMP's control booth, fight w2_laugh_track): it keeps each hero's action of last round on a cue
- *     light; a repeat: it heals 8% and the hit halves; a change: silence, full damage. At half HP it adds Applause (the hero
+ *     light; a repeat: it heals 5% and the hit halves; a change: silence, full damage. At half HP it adds Applause (the hero
  *     it claps is Mesmerized unless Braced; announced a round early). Tune-In on it plays laugh nineteen backwards: stunned
  *     a round, once. Bounds (label w2boss): the tape holds forty laughs (RULES.tapeLaughs): after 39 reruns a repeat neither
  *     heals nor halves; under the tutorial rule endOnTune Tune-In tunes it as anywhere else.
@@ -124386,13 +124889,13 @@ html.touch #touch { display: block; }
   K.bossExp = bossExp;
   // hp: what ships (SPINE 8's lengths); spine: SANDBOX 8's "Lv / HP about" (a flat: each of the five)
   var NUM = K.NUM = {
-    w2_laugh_track: { lv: 21, hp: 2250, spine: 610, off: 46, def: 22, spd: 21, luck: 21, money: 88 },
-    w2_flat: { lv: 22, hp: 255, spine: 70, off: 50, def: 22, spd: 34, luck: 22, money: 18 },
-    w2_very_special: { lv: 24, hp: 2900, spine: 620, off: 54, def: 24, spd: 12, luck: 24, money: 120 }
+    w2_laugh_track: { lv: 21, gate: 20, hp: 3000, spine: 610, off: 37, def: 22, spd: 21, luck: 21, money: 88 },
+    w2_flat: { lv: 22, gate: 21, hp: 255, spine: 70, off: 70, def: 22, spd: 34, luck: 22, money: 18 },
+    w2_very_special: { lv: 24, gate: 21, hp: 3300, spine: 620, off: 70, def: 24, spd: 12, luck: 24, money: 120 }
   };
   // the dials of the rules (one place for the design desk)
   var RULES = K.RULES = {
-    laughHeal: 0.08,         // a repeat: it heals 8% of its HP
+    laughHeal: 0.05,         // a repeat: it heals 5% of its HP (8% until the curve of 23 Dec)
     laughTaken: 0.5,         // ... and the hit halves
     tapeLaughs: 40,          // the bound (label w2boss): "A tape reel of forty laughs" (WORLD 4). A rerun plays laughs 1 to 40 in
                              // turn, never nineteen: after 39 reruns the tape is out, and a rerun neither heals nor halves
@@ -124599,7 +125102,7 @@ html.touch #touch { display: block; }
     }
   }
   G.reg.define('enemy', ID.track, {
-    name: NAMES.w2_laugh_track, article: '', lv: NUM.w2_laugh_track.lv, hp: NUM.w2_laugh_track.hp, pp: 0,
+    name: NAMES.w2_laugh_track, article: '', lv: NUM.w2_laugh_track.lv, gate: NUM.w2_laugh_track.gate, hp: NUM.w2_laugh_track.hp, pp: 0,
     off: NUM.w2_laugh_track.off, def: NUM.w2_laugh_track.def, spd: NUM.w2_laugh_track.spd, luck: NUM.w2_laugh_track.luck,
     exp: bossExp(NUM.w2_laugh_track.lv), money: NUM.w2_laugh_track.money, drops: [], boss: true,
     will: 0, weak: ['noise'], resist: [], immune: [], bg: 'studio_bars', music: 'boss',
@@ -124728,7 +125231,7 @@ html.touch #touch { display: block; }
   }
   function flatScript(b, me) { if (wild(b, me)) return FLAT_MOVE[sceneOf(me)] || 'reveille'; }
   G.reg.define('enemy', ID.flat, {
-    name: NAMES.w2_flat, article: '', lv: NUM.w2_flat.lv, hp: NUM.w2_flat.hp, pp: 0,
+    name: NAMES.w2_flat, article: '', lv: NUM.w2_flat.lv, gate: NUM.w2_flat.gate, hp: NUM.w2_flat.hp, pp: 0,
     off: NUM.w2_flat.off, def: NUM.w2_flat.def, spd: NUM.w2_flat.spd, luck: NUM.w2_flat.luck,
     exp: Math.round(bossExp(NUM.w2_flat.lv) / 5), money: NUM.w2_flat.money, drops: [], boss: true,
     will: 0.3, weak: ['heat'], resist: [], immune: [], bg: 'studio_bars', music: 'boss', scene: 'morning',
@@ -124870,7 +125373,7 @@ html.touch #touch { display: block; }
     if (b.rng.chance(reps ? 0.6 : 0.3)) return Object.assign({}, LEARNED, { power: RULES.learnedBase * (1 + RULES.learnedStep * reps) });
   }
   G.reg.define('enemy', ID.skip, {
-    name: NAMES.w2_very_special, article: '', lv: NUM.w2_very_special.lv, hp: NUM.w2_very_special.hp, pp: 0,
+    name: NAMES.w2_very_special, article: '', lv: NUM.w2_very_special.lv, gate: NUM.w2_very_special.gate, hp: NUM.w2_very_special.hp, pp: 0,
     off: NUM.w2_very_special.off, def: NUM.w2_very_special.def, spd: NUM.w2_very_special.spd, luck: NUM.w2_very_special.luck,
     exp: bossExp(NUM.w2_very_special.lv), money: NUM.w2_very_special.money, drops: [], boss: true,
     will: 'immune', weak: [], resist: [], immune: ['Snoozing'], bg: 'mind_waves', music: 'boss',
@@ -125078,7 +125581,7 @@ html.touch #touch { display: block; }
   var EXP_FACTOR = 1.3;                                     // SPINE 8, w2; a boss pays enemyExp(lv) x 5 (battle sheet)
   function bossExp(lv) { return Math.round((4 + 1.5 * lv + 0.5 * lv * lv) * 5 * EXP_FACTOR); }
   // hp: what ships (a superboss's length: tools/test-w2-clipshow.js's table); spine: SANDBOX 8's "HP about"
-  var NUM = X.NUM = { lv: 26, hp: 3400, spine: 1200, off: 60, def: 26, spd: 23, luck: 26, money: 250 };
+  var NUM = X.NUM = { lv: 26, hp: 4100, spine: 1200, off: 60, def: 26, spd: 23, luck: 26, money: 250 };
   // the dials of the rules (one place for the design desk)
   var RULES = X.RULES = {
     reel: 8,                 // "the eight biggest single hits" (SANDBOX 8)
@@ -125297,7 +125800,7 @@ html.touch #touch { display: block; }
         x.dmg = Math.max(1, Math.round(me && typeof b.estimate === 'function' ? b.estimate(h, me, x.pw, x.kind) : 10 * x.pw));
       });
       l = l.filter(function (x) { return !have.some(function (c) { return c.hero === x.hero && c.key === x.key; }); });
-      l.sort(function (p, q) { return q.dmg - p.dmg; });
+      l.sort(function (p, q) { return (q.key === 'whack') - (p.key === 'whack') || q.dmg - p.dmg; });      // the Whack always, then the best
       lists.push(l);
     });
     var out = [];
@@ -126233,7 +126736,7 @@ html.touch #touch { display: block; }
     if (b.round >= 2 && !me.charging && b.round - (me.mem.big || -9) >= 3) { me.mem.big = b.round + 1; return 'thrash'; }
   }
   G.reg.define('enemy', 'w2_got_away', {
-    name: NAMES.w2_got_away, article: '', lv: 18, hp: 1150, pp: 0, off: 44, def: 19, spd: 18, luck: 18,
+    name: NAMES.w2_got_away, article: '', lv: 18, hp: 1500, pp: 0, off: 44, def: 19, spd: 18, luck: 18,
     exp: exp(18) * 3, money: 70, drops: [], boss: true,
     will: 0.6, weak: ['zap'], resist: ['wet'], immune: ['Soggy'], bg: 'boss_spiral', music: 'boss',
     idea: 'A fish that gets bigger every time somebody tells the story. Found in the creek pool.',
@@ -126488,7 +126991,7 @@ html.touch #touch { display: block; }
     if (b.round >= 2 && !me.charging && b.round - (me.mem.jump || -9) >= 3) { me.mem.jump = b.round + 1; return 'climb_out'; }
   }
   G.reg.define('enemy', 'w2_cannonball', {
-    name: MID.NAMES.w2_cannonball, article: '', lv: 19, hp: 1500, pp: 0, off: 42, def: 20, spd: 19, luck: 19,
+    name: MID.NAMES.w2_cannonball, article: '', lv: 19, hp: 1750, pp: 0, off: 42, def: 20, spd: 19, luck: 19,
     exp: exp(19) * 3, money: 74, drops: [], boss: true,
     will: 0.6, weak: ['zap'], resist: ['wet'], immune: ['Soggy'], bg: 'boss_spiral', music: 'boss',
     idea: 'A splash with no swimmer in it. Found at the swim dock in the morning.',
@@ -126545,7 +127048,7 @@ html.touch #touch { display: block; }
     await b.heal(me, n);
   }
   G.reg.define('enemy', SNACK.ID, {
-    name: SNACK.NAME, article: '', lv: 21, hp: 2250, pp: 0, off: 45, def: 21, spd: 21, luck: 21,
+    name: SNACK.NAME, article: '', lv: 21, hp: 2600, pp: 0, off: 45, def: 21, spd: 21, luck: 21,
     exp: exp(21) * 3, money: 77, drops: [], boss: true,
     will: 0.6, weak: ['cold'], resist: ['heat'], immune: ['Queasy'], bg: 'boss_spiral', music: 'boss',
     idea: 'A raccoon made of snacks. Found at the mess hall bins on Taco Night.',
@@ -126726,7 +127229,7 @@ html.touch #touch { display: block; }
     if (b.round >= 2 && !me.charging && b.round - (me.mem.breath || -9) >= 3) { me.mem.breath = b.round + 1; return 'breath'; }
   }
   G.reg.define('enemy', 'w2_catchphrase', {
-    name: KAMP.NAMES.w2_catchphrase, article: '', lv: 23, hp: 1700, pp: 0, off: 48, def: 23, spd: 22, luck: 23,
+    name: KAMP.NAMES.w2_catchphrase, article: '', lv: 23, hp: 2250, pp: 0, off: 48, def: 23, spd: 22, luck: 23,
     exp: exp(23) * 3, money: 80, drops: [], boss: true,
     will: 0.6, weak: ['noise'], resist: [], immune: ['Scrambled'], bg: 'studio_bars', music: 'boss',
     idea: 'A speech bubble with a line that everybody says. Found at KAMP after THE VERY SPECIAL EPISODE.',
@@ -151790,6 +152293,12 @@ html.touch #touch { display: block; }
     F(38, 34, 41, 36); F(44, 33, 48, 37); F(45, 32, 47, 32); F(45, 38, 45, 38); F(47, 38, 47, 38);   // fork 6 and its ferns
     F(45, 26, 47, 28); F(43, 16, 50, 22); F(57, 16, 57, 16); F(58, 30, 59, 31); // a widening, the last clearing, the hollow's gate, a nook
     box(HOL, 55, 7, 59, 15); box(HOL, 54, 8, 60, 14); box(HOL, 53, 9, 61, 13);  // the hollow
+    // the way home is a walk, not a corridor (the lead's look, tmp/design/look-w2.md 02): three small glades on it and a wider nook
+    F(54, 20, 60, 23); F(55, 19, 59, 19); F(55, 24, 58, 24);                    // the Overshoot: where the arrows that cleared the hollow came down
+    F(58, 29, 60, 29); F(60, 30, 60, 31);                                       // the nook, a row and a column wider
+    F(58, 35, 60, 38); F(58, 34, 59, 34);                                       // the Snag: a dead pine halfway down the walk
+    F(55, 41, 59, 44); F(56, 45, 58, 45);                                       // the Back Way: the turn for home
+    F(45, 44, 50, 45); F(46, 46, 49, 46);                                       // the Shoe Rock, south of the last stretch
     R(31, 45, 33, 47); R(32, 27, 33, 44);                                       // in from the range
     R(30, 22, 34, 22); R(30, 26, 34, 26); R(30, 22, 30, 26); R(34, 22, 34, 26); // worn round the stump
     R(32, 12, 33, 21); R(32, 9, 33, 11);                                        // fork 1's quiet way, north
@@ -151923,7 +152432,27 @@ html.touch #touch { display: block; }
       [[21, 9], [21, 6], [24, 5], [23, 8], [22, 36], [22, 37], [25, 41], [27, 41], [57, 16], [45, 32], [47, 32], [45, 38], [47, 38], [11, 22], [12, 22], [12, 21], [35, 24], [30, 43], [29, 44],
         [22, 27], [21, 4], [26, 4], [8, 12], [13, 25], [20, 38], [50, 22], [59, 30], [44, 16], [48, 16], [44, 17], [48, 17], [36, 22], [26, 6], [8, 22], [50, 17], [9, 13], [20, 9], [17, 36], [25, 28]].forEach(function (p) { keep(p[0], p[1]); });
       for (var hy = 13; hy <= 19; hy++) keep(12, hy);
+      [[59, 20], [60, 22], [59, 23], [58, 24], [55, 24], [60, 30], [59, 44], [58, 44], [49, 45], [50, 45], [46, 45], [50, 44], [56, 41], [57, 44], [59, 34], [59, 35], [60, 36], [58, 38], [59, 38], [59, 36]].forEach(function (p) { keep(p[0], p[1]); });
       dress(m, g, kept);
+      // ---- the way home (tmp/design/look-w2.md 02): what stands in its glades
+      [['w2_pine_arrow', 54, 20], ['stump', 58, 24], ['stump', 60, 30], ['w2_log_seat', 58, 42], ['rock_big', 47, 44], ['bush_berry', 50, 44], ['bush', 56, 41], ['rock_mossy', 55, 44]].forEach(function (c) { if (has(c[0])) m.stamp(c[0], c[1], c[2]); });
+      [[59, 20, 'w2_woods_arrow'], [60, 22, 'w2_woods_arrow'], [59, 23, 'w2_woods_arrows'], [58, 44, 'w2k_boots'], [49, 45, 'pebbles'], [55, 24, 'w2_woods_shrooms'], [57, 44, 'leaves']].forEach(function (c) { if (has(c[2])) m.set(c[0], c[1], c[2]); });
+      [[has('w2_woods_snag') ? 'w2_woods_snag' : 'dead_tree', 59, 34], ['log', 58, 38], ['bush', 60, 38]].forEach(function (c) { if (has(c[0])) m.stamp(c[0], c[1], c[2]); });
+      if (has('w2_woods_shrooms')) m.set(60, 36, 'w2_woods_shrooms');
+      m.region('The Snag', 58, 34, 3, 5);
+      m.check(59, 36, ['A dead pine, bare to the top. Halfway up, one camp sneaker hangs by its laces.', 'Nobody knows how it got there. The sneaker is not saying.'], { id: 'w2w_c_sneaker' });
+      m.region('The Overshoot', 54, 19, 7, 6); m.region('The Back Way', 55, 41, 5, 5); m.region('The Shoe Rock', 45, 43, 6, 4);
+      m.check(55, 23, ['A pine with an arrow in it, a long way up. Somebody has carved a word in the bark below: "CLOSE."', 'It was not close. The target is on the other side of the hollow.'], { id: 'w2w_c_overshoot' });
+      m.check(60, 22, 'An arrow, standing in the moss. It cleared the whole hollow. Whoever shot it was very proud, or very sorry.', { id: 'w2w_c_long' });
+      m.check(59, 23, 'Three arrows in one spot, a hand apart. The only good grouping in these woods. There is nothing here to aim at.', { id: 'w2w_c_group' });
+      m.check(47, 45, ['A boulder with a seat worn into it. For thirty summers campers have sat here to shake one stone out of one shoe.',
+        'The stones are in a small heap beside it. Somebody has been keeping score.'], { w: 2, h: 1, id: 'w2w_c_shoe' });
+      m.check(58, 42, 'A log, set down across the turn. It faces back the way you came. It is a good place to decide you are not going back.', { w: 2, h: 1, id: 'w2w_c_turn' });
+      m.object({ id: 'w2w_lantern', x: 59, y: 44, sprite: 'tile:' + (has('w2k_lantern') ? 'w2k_lantern' : 'lake_campfire'), solid: true, glow: 'lamp', shadow: false,
+        talk: async function (S) { await S.say(['A camp lantern on the moss, still lit. A tag is tied to the handle: "FOR WHOEVER FINDS THE BACK WAY OUT."',
+          '"WE LOOKED FOR IT ALL JULY. - CABIN 2." The lantern has been very patient about it.']); } });
+      animal(m, { id: 'w2w_hare', kind: 'rabbit', x: 50, y: 45, name: 'Trail Rabbit', dir: 'left', says: 'The rabbit sits dead still in the ferns. It believes it is a fern. It is doing well.',
+        thinks: 'Everybody who comes this way looks pleased with themselves. Nobody ever tells me why. I assume it is my ferns.' });
       m.spawnPoint('entrance', 32, 45, 'up'); m.spawnPoint('stump', STUMP[0], STUMP[1], 'left');
       m.exit({ x: 31, y: 47, w: 3, h: 1, to: 'lollygag', spawn: 'w2_woods_door' });
       m.region('The Old Stump', 26, 19, 14, 11); m.region('The Laugh Loop', 18, 23, 9, 11); m.region('The Brook', 2, 19, 16, 8);
@@ -154665,6 +155194,70 @@ html.touch #touch { display: block; }
         s.pset(sx, y + 1, P.cream); s.pset(sx, y + 2, P.cream);
       }, FLAT);
     });
+
+    // ---- the lead's look (tmp/design/look-w2.md 05, 06, 07, 10): what four thin rooms were missing
+    var tall = K.tall;
+    // on a table (deco2): three postcards of the lake and the pen that wrote them
+    one('w2ld_postcards', function (s) {
+      s.rect(3, 6, 6, 4, P.cream); s.hline(3, 6, 6, P.white); s.rect(4, 7, 2, 2, P.sky); s.hline(7, 8, 1, P.gray3);
+      s.rect(7, 8, 6, 4, P.cream); s.hline(7, 8, 6, P.white); s.rect(8, 9, 2, 2, P.aqua); s.pset(11, 9, P.coral); s.hline(10, 10, 2, P.gray3);
+      s.hline(9, 5, 4, P.navy); s.pset(13, 5, P.gray2);
+    }, ONWALL);
+    // inn slippers, side by side, toes to the door
+    one('w2ld_slippers', function (s) {
+      [4, 9].forEach(function (x) { s.rect(x, 8, 3, 6, TEAL.m); s.rect(x, 11, 3, 3, TEAL.l); s.hline(x, 8, 3, TEAL.d); s.pset(x + 1, 12, P.cream); });
+    }, FLAT);
+    // the toppings bar: six tubs under a glass guard
+    big('w2ld_toppings', 2, 1, function (s, sh) {
+      s.rect(0, 6, 32, 9, P.gray1); s.hline(0, 6, 32, P.white); s.rect(0, 13, 32, 2, P.gray2); s.hline(0, 1, 32, P.glass); s.vline(0, 1, 5, P.gray2); s.vline(31, 1, 5, P.gray2);
+      [P.coral, P.amber, P.lime, P.sky, P.pink, P.cream].forEach(function (c, i) {
+        var x = 2 + i * 5; s.rect(x, 3, 4, 4, c); s.hline(x, 7, 4, P.gray3); s.pset(x + 1, 4, P.white); s.pset(x + 2, 5, i === 5 ? P.coral : P.white);
+      });
+      fin(s, sh);
+    }, { solid: true, tags: ['furniture'] });
+    // a plaster cone as tall as a child: waffle, one pink scoop, a cherry, a plinth
+    if (tall) big('w2ld_cone', 1, 2, function (s, sh) {
+      var r, w;
+      for (r = 0; r < 12; r++) { w = 10 - Math.floor(r * 9 / 12); s.hline(8 - (w >> 1), 16 + r, w, r % 3 === 0 ? P.wood : P.tan); if (w > 3) s.pset(8 - (w >> 1) + 1 + (r % 3), 16 + r, P.wood); }
+      s.circle(8, 10, 6, P.pink); s.circle(6, 8, 1, P.white); s.hline(3, 15, 10, P.rose); s.pset(4, 16, P.pink); s.pset(11, 16, P.pink); s.pset(7, 17, P.pink);
+      s.circle(8, 3, 2, P.red); s.pset(7, 2, P.white); s.pset(9, 0, P.forest); s.pset(9, 1, P.forest);
+      s.rect(4, 28, 8, 3, P.gray2); s.hline(4, 28, 8, P.gray1); s.hline(4, 30, 8, P.gray3);
+      A.shadeOval(sh, 8, 30, 6, 2); fin(s, sh);
+    }, tall(1, { tags: ['prop'] }));
+    // a fishing net on the wall, three glass floats and what it caught
+    big('w2ld_net', 2, 1, function (s) {
+      var x, y;
+      for (y = 4; y < 15; y++) for (x = 1; x < 31; x++) if (y - 4 <= 10 - Math.abs(x - 16) / 2.2 && ((x + y) % 3 === 0 || (x - y + 33) % 3 === 0)) s.pset(x, y, (x + y) % 2 ? P.sand : P.tan);
+      s.hline(0, 2, 32, P.umber); s.hline(0, 3, 32, P.wood);
+      s.rect(3, 1, 4, 4, P.coral); s.rect(14, 1, 4, 4, P.aqua); s.rect(25, 1, 4, 4, P.coral); s.pset(4, 2, P.white); s.pset(15, 2, P.white); s.pset(26, 2, P.white);
+      s.rect(11, 7, 3, 5, P.umber); s.hline(11, 11, 6, P.umber); s.hline(11, 12, 6, P.ink); s.rect(19, 6, 6, 4, P.gray1); s.hline(20, 7, 4, P.navy); s.hline(20, 8, 4, P.navy);
+    }, ONWALL);
+    // on a table (deco2): tartar, more tartar, and the red bottle
+    one('w2ld_sauce', function (s) {
+      s.rect(4, 5, 2, 5, P.cream); s.hline(4, 4, 2, P.gray3); s.rect(7, 5, 2, 5, P.cream); s.hline(7, 4, 2, P.gray3); s.rect(10, 4, 2, 6, P.red); s.hline(10, 3, 2, P.white);
+      s.pset(4, 7, P.roofTeal); s.pset(7, 7, P.roofTeal); s.pset(10, 6, P.amber); s.rect(4, 10, 8, 2, P.gray1); s.hline(4, 11, 8, P.gray2);
+    }, ONWALL);
+    // a writing shelf: forms, a pen, a chain, a second chain
+    big('w2ld_writing', 2, 1, function (s, sh) {
+      s.rect(1, 7, 30, 7, WOOD.m); s.hline(1, 13, 30, WOOD.d); s.rect(2, 3, 28, 4, PINE.m); s.hline(2, 3, 28, PINE.l); s.hline(2, 6, 28, PINE.d);
+      s.rect(5, 4, 6, 2, P.white); s.rect(14, 4, 6, 2, P.cream); s.hline(15, 5, 3, P.gray3); s.hline(22, 4, 4, P.navy);
+      s.pset(26, 5, P.gray2); s.pset(27, 6, P.gray3); s.pset(28, 7, P.gray2); s.pset(29, 8, P.gray3); s.pset(28, 9, P.gray2); s.pset(29, 10, P.gray3);
+      s.vline(2, 14, 2, WOOD.d); s.vline(29, 14, 2, WOOD.d);
+      A.shadeOval(sh, 16, 15, 14, 1.5); fin(s, sh);
+    }, { solid: true, tags: ['furniture'] });
+    // post office boxes: brass doors, three across, a keyhole each
+    if (tall) big('w2ld_pobox', 1, 2, function (s, sh) {
+      var r, c;
+      s.rect(1, 5, 14, 25, P.metalDark); s.hline(1, 5, 14, P.metal); s.hline(1, 29, 14, P.gray4);
+      for (r = 0; r < 6; r++) for (c = 0; c < 3; c++) { s.rect(2 + c * 4, 7 + r * 4, 3, 3, P.amber); s.hline(2 + c * 4, 7 + r * 4, 3, P.yellow); s.pset(3 + c * 4, 8 + r * 4, P.umber); }
+      fin(s, sh);
+    }, tall(1, { tags: ['furniture'] }));
+    // a poster: a pig, a coin, a rainy day
+    one('w2ld_poster_save', function (s) {
+      s.rect(3, 2, 10, 12, P.cream); s.hline(3, 2, 10, P.white); s.vline(12, 2, 12, P.gray2); s.hline(3, 13, 10, P.gray2);
+      s.rect(5, 7, 6, 4, P.pink); s.pset(5, 6, P.rose); s.pset(10, 6, P.rose); s.pset(6, 11, P.rose); s.pset(9, 11, P.rose); s.pset(11, 8, P.rose); s.pset(6, 8, P.ink);
+      s.hline(7, 7, 2, P.maroon); s.rect(7, 4, 2, 2, P.amber); s.hline(5, 12, 6, P.navy);
+    }, ONWALL);
   }, 25);
 
   // ================================================================ THE LATE CHECKOUT: the lobby
@@ -154742,6 +155335,23 @@ html.touch #touch { display: block; }
       : 'On the nightstand of Room 3, a card: "BREAKFAST TOMORROW. CHECK-OUT TOMORROW. THE REST OF TOMORROW IS YOURS."'); });
     m.check(12, 2, async function (S) { await S.say(w2() >= 40 ? 'The wardrobe of Room 2. Seven hangers. Six of them have been used exactly once each.' : 'A wardrobe. One spare blanket and a notice: "IN CASE OF TOMORROW, BREAK GLASS." There is no glass.'); });
     m.check(13, 4, async function (S) { await S.say(w2() >= 40 ? 'Through the wall, from Room 3: nothing. It is a very restful nothing.' : 'Through the wall, from Room 2: a suitcase being zipped. Then unzipped. Then a sigh. Then zipped.'); }, { h: 3 });
+    // (the lead's look, look-w2.md 05) a room somebody could stay in for six days running: books, a mirror, a settee, the desk, the cat
+    put(m, [['bookshelf', 9, 1], ['mirror_stand', 11, 1], ['sofa', 2, 6], ['w2ld_suitcase', 10, 8], ['plant_pot', 12, 8]]);
+    if (has('w2ld_slippers')) m.set(2, 4, 'w2ld_slippers');
+    over(m, 'w2ld_postcards', [[11, 5]]);
+    m.check(9, 2, 'A shelf of books that guests left behind. Every bookmark is one page from the end.');
+    m.check(11, 2, 'A mirror. You look exactly as you did this morning. So does the mirror.');
+    m.check(2, 4, 'Inn slippers, side by side, toes to the door. They have been ready to leave all week.');
+    m.check(2, 6, 'A settee facing the window. The cushion has two dents in it, a polite distance apart.', { w: 2 });
+    m.check(11, 5, async function (S) { await S.say(w2() >= 40 ? ['On the table of Room 2: six postcards home, all written. Every one says "BACK TOMORROW."', 'None was ever mailed. That saved six apologies.']
+      : ['On the table: three postcards of the lake and the inn\'s pen.', 'Printed on each card already: "HAVING A LOVELY TIME. STAYING ONE MORE NIGHT."']); });
+    m.check(10, 8, async function (S) { await S.say(w2() >= 40 ? 'The suitcase from behind the wall. It is zipped. It is by the door. It has never been this close.'
+      : 'A suitcase by the door, left by the guest before you. The tag: "BACK FOR IT TOMORROW."'); });
+    person(m, { id: 'w2ld_inn_cat', x: 7, y: 5, sprite: 'animal:cat', name: 'Inn Cat', dir: 'down', move: 'still', animal: true,
+      says: { hum: 'The inn cat is asleep in the middle of the rug. It checked in years ago. Nobody has had the heart to bring up the bill.',
+        woke: 'The inn cat is awake, at the window. It is watching the stars come out, one at a time, as if it had ordered them.' },
+      thinks: { hum: 'Guests come and guests go. Mostly, here, they do not go. I approve. A warm guest is a warm bed.',
+        woke: 'It got dark. I had forgotten dark. I am excellent in it.' } });
   });
 
   // ================================================================ THE LONG WEEKEND GENERAL
@@ -154854,6 +155464,23 @@ html.touch #touch { display: block; }
     m.check(9, 1, 'The post office clock has stopped. A stopped clock is right twice a day. This one has been right the same two times all week.');
     m.check(4, 2, 'A mailbox. "LAST PICKUP: TOMORROW. NEXT PICKUP: ALSO TOMORROW."');
     m.check(1, 1, 'A portrait of the first postmaster, with the words "HE GOT IT THERE EVENTUALLY".');
+    // (the lead's look, look-w2.md 10) a post office has a queue, a place to write, boxes with keys and a wall that sells savings
+    put(m, [['vending_in', 3, 1], ['w2ld_poster_save', 5, 0], ['palm_pot', 8, 1], ['w2ld_pobox', 12, 1], ['w2ld_pobox', 13, 1], ['w2ld_pobox', 14, 1], ['w2ld_writing', 6, 4],
+      ['sofa_lobby', 1, 8], ['magazine_rack', 3, 8], ['rope_barrier', 10, 6], ['rope_barrier', 11, 6], ['rope_barrier', 12, 6], ['rope_barrier', 13, 6], ['rope_barrier', 14, 6]]);
+    m.nine(7, 8, 4, 2, 'rug_blue');
+    m.check(3, 2, 'A stamp machine. It sells one kind of stamp: "TOMORROW CLASS." A card in the slot says it is out, until tomorrow.');
+    m.check(5, 1, ['A poster: a pig, a coin, and the words "SAVE FOR A RAINY DAY."', 'Somebody has added, in pencil: "FORECAST: THE SAME."']);
+    m.check(12, 2, 'Post office boxes, brass, numbered 1 to 30. All thirty open with the same key. Loch says it saves on keys.', { w: 3 });
+    m.check(6, 4, ['A shelf to write at. The pen is on a chain. The chain is on a second chain.', 'The form on top is filled in as far as "DATE". There the ink goes very thick, and stops.'], { w: 2 });
+    m.check(3, 8, 'A rack of forms. "CHANGE OF ADDRESS." "NO CHANGE OF ADDRESS." The second pile is nearly gone. It is the popular one.');
+    m.check(12, 6, 'A rope, to keep the queue in a line. The queue is one man. He is in a very good line.', { w: 3 });
+    person(m, { id: 'w2ld_stan', x: 11, y: 5, sprite: 'char:elder_paper', name: 'Stan Dinline', dir: 'up', move: 'still', adult: true,
+      says: { hum: ['I am next. I have been next since Monday.', 'Loch says he will be right with me. I believe him. He has an honest mustache.', '<laugh>'],
+        woke: ['He served me tonight. Just like that. He stamped it TODAY.', 'I had nothing planned for afterwards. I am still standing here out of habit.'],
+        done: ['I come in every morning now and I am served every morning.', 'I miss the rope a little. Do not tell Loch.'] },
+      thinks: { hum: 'My letter says "ARRIVING TOMORROW." Whenever it goes out, it will be true the day it gets there. I thought of that myself.',
+        woke: 'For six days I was next. Now I am only somebody who has been served. It is a step down, in a way.',
+        done: 'I mailed a letter to myself, to have a reason to come in. It says "SEE YOU TOMORROW."' } });
   });
 
   // ================================================================ THE SAME AGAIN (diner)
@@ -154914,6 +155541,17 @@ html.touch #touch { display: block; }
       says: ['I came in for a cone. I am looking at the taco. Everybody looks at the taco.', '<laugh>'], thinks: 'Nobody has ever bought the taco. If I bought it there would be nothing to look at. I could not do that to people.' });
     person(m, { id: 'w2ld_sherb', x: 10, y: 7, sprite: 'char:student_c', name: 'Sherb Bert', dir: 'right', move: 'still', adult: true, when: function () { return scene() === 3; },
       says: ['I am having two scoops, slowly. You cannot hurry Mel. People have tried. They are still here.', '<laugh>'], thinks: 'I ordered my two scoops on Monday. They are nearly ready. That is the Slow Scoop guarantee.' });
+    // (the lead's look, look-w2.md 06) a parlour with somebody eating ice cream in it: a window, toppings, stools, a rope, the big cone, a kid
+    put(m, [['win_in_shop', 12, 0], ['w2ld_toppings', 12, 2], ['w2ld_cone', 9, 6], ['rope_barrier', 9, 4], ['rope_barrier', 9, 5], ['stool', 3, 4], ['stool', 4, 4], ['stool', 8, 4]]);
+    m.check(12, 2, 'The toppings bar. Five tubs of sprinkles, sorted by color. The sixth tub is for the ones that would not be sorted.', { w: 2 });
+    m.check(9, 7, ['A plaster ice cream cone, as tall as you are. A notice hangs on it: "DO NOT LICK."', 'Under that, in smaller letters: "IT HAS BEEN TRIED."'], { id: 'w2_scoop_cone' });
+    m.check(9, 4, 'A rope for the queue. There is no queue. The rope keeps it orderly anyway.', { h: 2 });
+    person(m, { id: 'w2ld_pip', x: 13, y: 7, sprite: 'char:kid_icecream', name: 'Pip Sprinkle', dir: 'left', move: 'still',
+      says: { hum: ['This is my first cone. I got it on Monday.', 'It will not melt. I lick it and it is all still there. I have stopped asking why.', '<laugh>'],
+        woke: ['My cone melted tonight! All at once, right down my arm!', 'It is the best thing that has ever happened to me.'],
+        done: ['This is my second cone. Mel said to take my time.', 'I said no thank you.'] },
+      thinks: { hum: 'When the cone is finished I have to go home. It is a very good cone.', woke: 'My sleeve is sticky up to the elbow. I am never washing this arm.',
+        done: 'Three licks in and it is already dripping. I have to hurry. Nobody ever told me ice cream was a race.' } });
   });
 
   // ================================================================ THE REEL MEAL (fish fry)
@@ -154938,6 +155576,22 @@ html.touch #touch { display: block; }
       says: ['On Taco Night every restaurant serves tacos. But Finn only knows how to cook fish. So: fish tacos. Six nights in a row.', '<laugh>'], thinks: 'I would like a hamburger. I have not told anybody. A man can get a reputation.' });
     person(m, { id: 'w2ld_tess', x: 11, y: 10, sprite: 'char:shopper_d', name: 'Tess Tarter', dir: 'right', move: 'still', adult: true, when: function () { return scene() === 3; },
       says: ['Pass the sauce? ...Thank you. You passed it yesterday as well. You are good at it.', '<laugh>'], thinks: 'I have never seen this child before in my life. But the sauce knew him.' });
+    // (the lead's look, look-w2.md 07) a kitchen floor behind the counter, a third table with a regular at it, a net, the sauce, the lemons
+    m.rect(1, 2, 8, 2, 'floor_checker', 'ground');
+    put(m, [['crate', 7, 2], ['boxes', 8, 2], ['w2k_bucket', 13, 2], ['w2k_tackle', 14, 2], ['w2ld_net', 12, 1], ['win_in', 16, 0], ['table_small', 9, 4],
+      ['table_wood', 7, 7], ['chair_r', 6, 7], ['chair_l', 9, 8]]);
+    over(m, 'w2ld_sauce', [[9, 4]]); over(m, 'w2ld_dinner', [[7, 7], [12, 6]]);
+    m.check(7, 2, 'Crates of lemons. Every lemon is already cut into six wedges. Finn does not care for surprises.', { w: 2 });
+    m.check(9, 4, ['The sauce stand. TARTAR. EXTRA TARTAR. And one red bottle that nobody has opened.', 'The label on the red one says "FOR EMERGENCIES."']);
+    m.check(12, 1, 'A fishing net on the wall, with glass floats. Caught in it: a boot, a license plate, and a second, smaller net.', { w: 2 });
+    m.check(13, 2, 'A bait bucket and a tackle box. The bucket says "BAIT." The box says "ALSO BAIT." Finn is not a man for mysteries.', { w: 2 });
+    m.check(7, 8, 'The middle table. One fish dinner, one lemon wedge, one fork. The fork has not been used. The fish is being admired first.', { w: 2 });
+    person(m, { id: 'w2ld_walt', x: 9, y: 7, sprite: 'char:elder_cane', name: 'Walt Leye', dir: 'left', move: 'still', adult: true,
+      says: { hum: ['I am a regular. I have the fish basket. I had it yesterday.', 'I am told I will have it tomorrow. A man likes something to look forward to.', '<laugh>'],
+        woke: ['The basket tasted different tonight. I believe the fish was new.', 'I did not send it back. I am not made of stone.'],
+        done: ['I ordered the sandwich today. Finn had to sit down.', 'So did I, to be fair.'] },
+      thinks: { hum: 'I have never caught a fish in my life. In here, that makes me the one customer Finn can count on.', woke: 'A new fish. After all these years. I chewed it very slowly, out of respect.',
+        done: 'The sandwich was all right. I will not tell the basket.' } });
   });
 
   // ================================================================ LAKEVIEW LETTINGS
@@ -157138,6 +157792,48 @@ html.touch #touch { display: block; }
         s.rect(d[0], y, 3, 2, P.gray1); s.hline(d[0], y + 2, 3, P.gray3); s.pset(d[0] + 1, y, d[1]); s.pset(d[0] + 1, y + 1, d[1]);
       });
     }, FLAT);
+    // Skip's horseshoe pit (look-w2.md 04): a stake in a square of sand, one shoe round it and one that fell short; the slate with his score
+    one('w2le_shoe_stake', function (s) {
+      s.rect(2, 8, 12, 6, P.sand); s.hline(3, 7, 10, P.sand); s.hline(3, 14, 10, P.tan); s.pset(2, 8, P.tan); s.pset(13, 8, P.tan); s.pset(4, 12, P.tan); s.pset(10, 9, P.tan);
+      s.vline(7, 2, 9, P.gray1); s.vline(8, 2, 9, P.gray3); s.hline(7, 1, 2, P.gray2);
+      s.hline(5, 11, 6, P.gray4); s.vline(5, 9, 2, P.gray4); s.vline(10, 9, 2, P.gray4);
+      s.hline(11, 13, 3, P.metalDark); s.pset(11, 12, P.metalDark); s.pset(13, 12, P.metalDark);
+    });
+    one('w2le_slate', function (s) {
+      s.vline(4, 11, 4, P.bark); s.vline(11, 11, 4, P.bark); s.rect(3, 2, 10, 10, P.umber); s.rect(4, 3, 8, 8, P.gray4);
+      s.hline(5, 4, 3, P.white); s.hline(9, 4, 2, P.white); s.hline(5, 6, 3, P.white); s.hline(9, 6, 2, P.white); s.hline(5, 8, 6, P.gray2); s.pset(10, 9, P.white);
+    });
+    // ---- what a paddler meets on open water (the lead's look, tmp/design/look-w2.md 01 and 03)
+    // an anchored rowboat, bow to the east: two thwarts, a shipped oar, a bait bucket, the anchor line
+    if (K.big) K.big('w2le_boat', 2, 1, function (s) {
+      s.hline(1, 14, 29, P.foam); s.pset(0, 15, P.foam); s.pset(30, 15, P.foam); s.hline(6, 15, 9, P.foam); s.hline(20, 15, 6, P.foam);
+      s.rect(3, 8, 23, 6, P.wood); s.rect(26, 8, 2, 5, P.wood); s.rect(28, 8, 2, 3, P.wood); s.pset(30, 8, P.wood);
+      s.hline(4, 6, 24, P.umber); s.hline(2, 7, 29, P.tan); s.hline(3, 10, 26, P.bark); s.hline(3, 13, 23, P.umber); s.vline(2, 8, 6, P.bark);
+      s.rect(8, 5, 2, 2, P.tan); s.rect(19, 5, 2, 2, P.tan);
+      for (var i = 0; i < 9; i++) s.pset(3 + i, 5 - (i >> 1), P.sand);
+      s.rect(11, 0, 3, 2, P.sand); s.pset(13, 1, P.tan);
+      s.rect(13, 3, 4, 4, P.roofTeal); s.hline(13, 3, 4, P.teal); s.pset(14, 2, P.gray2); s.pset(15, 2, P.gray2);
+      s.vline(30, 9, 4, P.gray2); s.pset(31, 13, P.gray2);
+    }, { solid: true, tags: ['prop', 'nocanoe'] });
+    // the man in it: a straw hat, coral shoulders, a rod held up and out
+    one('w2le_angler', function (s) {
+      s.hline(2, 3, 10, P.tan); s.rect(4, 0, 6, 3, P.sand); s.hline(4, 2, 6, P.roofMustard);
+      s.rect(4, 4, 6, 3, P.skin2); s.pset(6, 5, P.ink); s.pset(8, 5, P.ink); s.hline(4, 6, 2, P.skin3);
+      s.rect(3, 7, 8, 2, P.coral); s.hline(3, 8, 8, P.red); s.rect(11, 6, 2, 2, P.skin2);
+      for (var i = 0; i < 4; i++) s.pset(12 + i, 5 - i, P.umber);
+    });
+    // his line and his float: red over white, a ring of foam that has not moved
+    one('w2le_bobber', function (s) {
+      for (var i = 0; i < 7; i++) s.pset(i, 2 + i, P.gray1);
+      s.pset(7, 8, P.white); s.rect(6, 9, 3, 2, P.red); s.hline(6, 11, 3, P.white); s.hline(4, 12, 7, P.foam); s.pset(3, 13, P.foam); s.pset(11, 13, P.foam);
+    }, FLAT);
+    // a heron: gray, on two thin legs, looking at one spot of water
+    one('w2le_heron', function (s) {
+      s.vline(6, 11, 4, P.gray4); s.vline(9, 11, 4, P.gray4); s.hline(4, 15, 8, P.foam);
+      s.rect(4, 7, 7, 4, P.gray2); s.hline(5, 6, 5, P.gray2); s.hline(2, 8, 3, P.gray3); s.hline(5, 10, 6, P.gray3); s.pset(2, 9, P.gray4);
+      s.vline(10, 3, 4, P.gray1); s.pset(11, 6, P.gray1); s.vline(9, 4, 2, P.gray2);
+      s.rect(10, 1, 3, 2, P.white); s.hline(8, 0, 3, P.navy); s.hline(13, 2, 3, P.amber); s.pset(11, 1, P.ink);
+    }, { solid: false });
   });
 
   // ================================================================ THE COURSES (map data: docs/api/canoe.md)
@@ -157182,7 +157878,9 @@ html.touch #touch { display: block; }
     { id: 'w2le_goose', x: 183, y: 107, sprite: 'animal:goose', name: 'Island Goose', says: 'The goose stands with its back to the rec hall, on purpose.',
       thinks: { hum: 'They laugh in there all day long. Not one of them has ever been chased. I could fix that.', woke: 'Quiet at last. Now they will hear me coming. Good.' } },
     { id: 'w2le_frog', x: 218, y: 102, sprite: 'animal:frog', name: 'Creek Frog', says: 'The frog sits where the creek leaves the lake, like a very small toll booth.',
-      thinks: 'Everything that goes up this creek comes back bigger, in the telling. I went up once. I am enormous.' }
+      thinks: 'Everything that goes up this creek comes back bigger, in the telling. I went up once. I am enormous.' },
+    { id: 'w2le_cat', x: 174, y: 106, sprite: 'animal:cat', name: 'Island Cat', says: 'A cat lies across the worn path, at the exact spot where it is most worn.',
+      thinks: 'He walks to his chair. He walks back. Thirty summers. I lie here so that he has something to step over. A man needs a hobby.' }
   ];
   function animal(m, o) {
     m.npc({ id: o.id, x: o.x, y: o.y, sprite: o.sprite, name: o.name, animal: true, move: 'wander', range: 1, thought: function () { return pick(o.thinks) || '...'; },
@@ -157331,6 +158029,28 @@ html.touch #touch { display: block; }
     }, { id: 'w2le_c_guy' });
     m.check(180, 105, ['A fire ring, cold. The log seats around it are worn smooth by thirty summers of sing-alongs.', 'The ashes are raked into a neat circle. Somebody rakes them every night.'], { id: 'w2le_c_fire' });
 
+    // ---- 7b the south lawn (the lead's look, tmp/design/look-w2.md 04): one man has lived here for thirty summers, and the lawn shows it.
+    // A path worn from the forecourt to the fire and from the fire to his chair; his washing, his vegetable rows, his horseshoe pit, his cat.
+    // Nothing hard inside the Lob's sight (170..187, 99..103), on the Point Carry (x 192) or in the south shore zone (164..171, 107..109).
+    function worn(rows, tile) {
+      rows.forEach(function (c) { for (var xx = c[0]; xx <= c[1]; xx++) {
+        if (wet(m.get(xx, c[2], 'ground'))) continue;
+        if (/^(fern|tuft|flowers_wild|leaves)$/.test(String(m.get(xx, c[2], 'deco')))) m.set(xx, c[2], null);
+        m.set(xx, c[2], tile, 'ground');
+      } });
+    }
+    worn([[178, 182, 104], [177, 183, 105], [177, 183, 106], [178, 182, 107], [179, 181, 108]], 'dirt');
+    worn([[179, 179, 102], [179, 180, 103], [172, 176, 106], [168, 171, 106], [167, 168, 105], [166, 167, 104]], 'path');
+    worn([[184, 186, 105], [184, 186, 106], [184, 186, 107]], has('soil') ? 'soil' : 'dirt');
+    put([['w2_washline', 173, 104], ['w2k_woodpile', 183, 104], ['w2k_birdhouse', 190, 103], ['w2le_shoe_stake', 173, 108], ['w2le_shoe_stake', 178, 108], ['w2le_slate', 175, 107], ['w2k_bucket', 186, 107]]);
+    flat([['crops', 184, 105], ['crops', 185, 105], ['crops', 186, 105], ['sprouts', 184, 106], ['sprouts', 185, 106], ['sprouts', 186, 106], ['crops', 184, 107], ['crops', 185, 107],
+      ['flowers_wild', 176, 109], ['flowers_wild', 182, 109], ['pebbles', 175, 108], ['sunflower', 187, 108]]);
+    m.check(174, 104, ['A washing line. Seven camp shirts, all the same shirt.', '"SKIP" is sewn into every collar, so that they do not get mixed up with each other.'], { w: 2, id: 'w2le_c_wash' });
+    m.check(184, 106, 'A vegetable patch, hoed in very straight rows. Each row has a label on a stick. Every label says "TOMATOES (NEXT YEAR)."', { w: 3, id: 'w2le_c_rows' });
+    m.check(175, 107, ['A horseshoe pit, and a slate to keep the score. "SKIP: 4,112. SKIP: 4,109."', 'It is a close game. It has been a close game for thirty summers.'], { id: 'w2le_c_shoes' });
+    m.check(183, 104, 'Firewood, split and stacked for the sing-along. The stack is the same height every morning. He burns exactly what he chops.', { id: 'w2le_c_wood' });
+    m.region('The Back Lawn', 172, 104, 16, 6);
+
     // ---- 8 the back dock: the van that loads itself (gone after the boss), the Portage badge on the carry
     if (!vanGone && has(VAN)) m.stamp(VAN, 193, 93);                                                  // its open doors face the dock
     m.object({ id: 'w2_van', x: 193, y: 94, sprite: has(VAN + '_0_1') ? 'tile:' + VAN + '_0_1' : 'obj:chest', solid: true, shadow: false,
@@ -157377,11 +158097,92 @@ html.touch #touch { display: block; }
       talk: async function (S, me) { if (await story(S, me.id)) return; await say(S, 'Uncle Skip', SKIP); } });
 
     // ---- 10 the east bank and the creek mouth; the Links side
-    put([['tree_pine', 218, 56], ['tree_pine', 218, 63], ['tree_pine', 218, 86], ['tree_pine', 218, 93], ['tree_pine', 218, 104], ['tree_pine', 218, 112], ['tree_pine', 218, 122],
-      ['tree_pine', 218, 130], ['tree_pine', 218, 138], ['tree_pine_small', 152, 144], ['lake_rock', 156, 145], ['log', 154, 146], ['lake_rock', 204, 145], ['tree_pine_small', 205, 145],
+    put([['tree_pine', 218, 56], ['tree_pine_small', 219, 60], ['tree_pine', 218, 64], ['bush', 219, 69], ['rock_mossy', 220, 72], ['stump', 219, 75], ['tree_pine_small', 219, 78],
+      ['tree_pine', 218, 86], ['tree_pine', 218, 90], ['bush', 220, 95], ['tree_pine', 218, 104], ['tree_pine_small', 219, 109], ['tree_pine', 218, 113], ['bush_berry', 219, 118],
+      ['rock_mossy', 220, 120], ['tree_pine_small', 219, 121], ['tree_pine', 218, 125], ['log', 219, 131], ['stump', 220, 133], ['tree_pine', 218, 135], ['tree_pine', 218, 139],
+      ['bush', 220, 144], ['tree_pine_small', 152, 144], ['lake_rock', 156, 145], ['log', 154, 146], ['lake_rock', 204, 145], ['tree_pine_small', 205, 145],
       ['w2k_canoe_teal', 197, 147], ['lake_log', 166, 149], ['rock_mossy', 212, 148]]);
     m.check(219, 100, 'The creek slides out of the lake here and off into the dark pines. A canoe would fit. A canoe is about the only thing that would.', { id: 'w2le_c_creek' });
     m.check(197, 147, ['A canoe, upside down on the sand. Painted on the hull: "LOLLYGAG LINKS - WATER HAZARD RETRIEVAL."', 'Under it: a great many golf balls, and one very old sandwich.'], { w: 2, id: 'w2le_c_boat' });
+
+    // ---- 10b the open water (the lead's look, tmp/design/look-w2.md 01 and 03). A bay is a place when there is something in it:
+    // north of the island a sandbar with a lifeguard chair and a goose on duty, a swim raft that drifted off and kept a frog, a shoal
+    // with a heron; south of it a man in an anchored boat, a rock with one pine, beds of reeds. Everything hard stands clear of both
+    // courses' gates, of the lines between them and of the straight lines dock to dock; lily pads lie anywhere (a canoe passes them).
+    var LW = G.w2LakeW || {}, ov = {}, k;
+    function hsh(xx, yy) { var v = (xx * 73856093) ^ (yy * 19349663); v = Math.imul(v ^ (v >>> 13), 1274126177); return (v ^ (v >>> 16)) >>> 0; }
+    function deep(xx, yy) { return /^water/.test(String(m.get(xx, yy, 'ground') || '')) && !m.get(xx, yy, 'deco'); }
+    function bed(x0, y0, x1, y1, kind) {                           // an oval in its box, ragged at the rim, on deep water only
+      var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, rx = (x1 - x0 + 1) / 2 + 0.3, ry = (y1 - y0 + 1) / 2 + 0.3, xx, yy, dx, dy, d;
+      for (yy = y0; yy <= y1; yy++) for (xx = x0; xx <= x1; xx++) {
+        dx = (xx + 0.5 - cx) / rx; dy = (yy + 0.5 - cy) / ry; d = dx * dx + dy * dy;
+        if (d > 1 || (d > 0.5 && hsh(xx, yy) % 4 === 0)) continue;
+        if (deep(xx, yy) && !ov[xx + ',' + yy]) ov[xx + ',' + yy] = kind;
+      }
+    }
+    function land(cells) { cells.forEach(function (c) { for (var xx = c[0]; xx <= c[1]; xx++) if (ov[xx + ',' + c[2]] || deep(xx, c[2])) ov[xx + ',' + c[2]] = 'L'; }); }
+    function relay(sand) {
+      var L = Object.keys(ov).filter(function (q) { return ov[q] === 'L'; });
+      if (typeof LW.relay === 'function') LW.relay(m, ov);
+      if (sand) L.forEach(function (q) { var c = q.split(','); if (!wet(m.get(+c[0], +c[1], 'ground'))) m.set(+c[0], +c[1], BEACH, 'ground'); });
+      ov = {};
+    }
+    function afloat(o) {                                           // somebody out on the water: Listened to from a canoe, never in the way
+      // (a hard tile is drawn over whoever stands on it: the frog and the man stand on the water one row south and are drawn a row up, oy)
+      m.object({ id: o.id, x: o.x, y: o.y, sprite: o.sprite, name: o.name, dir: o.dir || 'down', solid: false, floats: !!o.floats, tune: true, shadow: false, oy: o.oy || 0,
+        thought: function () { return pick(o.thinks) || '...'; },
+        nudge: async function (S) { await S.say(pick(o.says)); } });                    // no talk: nobody stands beside it (a Nudge reaches)
+    }
+    if (typeof LW.relay === 'function' && has('w2_shallows')) {
+      // the Camp Bay: the sandbar (three ragged rows of sand in a ring of pale water)
+      bed(160, 61, 172, 67, 'S'); land([[164, 168, 63], [162, 170, 64], [163, 167, 65]]); relay(true);
+      put([['w2_lifeguard_chair', 166, 62], ['w2k_deckchair', 169, 64], ['w2k_cooler', 168, 64], ['lake_log', 162, 64]]);
+      flat([['w2k_towel_flat', 164, 64], ['w2k_boots', 165, 65], ['pebbles', 167, 65], ['pebbles', 163, 64]]);
+      // the shoal off the island's north shore, and its rocks
+      bed(183, 75, 190, 78, 'S'); relay();
+      flat([['lake_rock', 185, 76], ['lake_rock', 188, 77], ['lake_rock', 186, 78]]);
+      // reeds in the quiet west of the bay
+      bed(149, 62, 154, 67, 'R'); relay();
+      // the south water: a rock with one pine on it, a shoal, reeds east and west
+      bed(159, 127, 167, 133, 'S'); land([[162, 163, 129], [162, 164, 130], [163, 164, 131]]); relay();
+      put([['tree_pine_small', 162, 128], ['lake_rock', 164, 130], ['bush', 163, 131]]); flat([['fern', 164, 131], ['tuft', 162, 130]]);
+      bed(176, 129, 180, 132, 'S'); relay(); flat([['lake_rock', 177, 130], ['lake_rock', 179, 131]]);
+      bed(194, 125, 199, 131, 'R'); relay(); bed(150, 128, 155, 132, 'R'); relay(); bed(206, 122, 210, 126, 'R'); relay();
+    }
+    // the swim raft that slipped its mooring (a hard thing: canoes go round), the stumps of an old jetty off the camp beach
+    put([['w2_raft', 174, 68], ['w2_pile', 188, 54], ['w2_pile', 188, 56], ['w2_pile', 189, 58]]);
+    // the anchored boat and its float
+    put([['w2le_boat', 180, 124]]); flat([['w2le_bobber', 182, 124]]);
+    // lily pads in drifts: the blue has a grain now, and a paddler has something to count
+    [[161, 67], [162, 68], [171, 62], [172, 63], [170, 68], [177, 70], [173, 71], [197, 67], [198, 68], [199, 66], [203, 70], [204, 69], [179, 60], [180, 59], [178, 61],
+      [192, 66], [193, 67], [165, 74], [166, 75], [164, 75], [168, 73], [176, 77], [177, 78], [193, 79], [194, 78], [150, 59], [151, 60], [155, 70], [156, 71], [149, 76], [153, 74],
+      [208, 79], [209, 78], [211, 60], [212, 61], [160, 58], [169, 57], [170, 58],
+      [166, 118], [167, 119], [172, 121], [173, 120], [185, 119], [186, 120], [190, 123], [176, 126], [177, 125], [184, 127], [168, 126], [169, 127], [160, 122], [161, 123],
+      [196, 119], [197, 120], [187, 135], [175, 136], [174, 137], [165, 136], [166, 137], [193, 136], [203, 128], [204, 129], [207, 119], [152, 124], [153, 125], [155, 135],
+      [150, 117], [158, 138], [171, 133], [183, 122], [188, 130], [200, 134], [211, 132], [212, 133]].forEach(function (c) {
+      if (has('lilypad') && wet(m.get(c[0], c[1], 'ground')) && m.get(c[0], c[1], 'ground') && !m.get(c[0], c[1], 'deco')) m.set(c[0], c[1], 'lilypad', 'deco');
+    });
+    // who is out there
+    afloat({ id: 'w2le_goose_guard', x: 167, y: 64, sprite: spr('animal:goose', 'animal:duck'), name: 'Sandbar Goose', dir: 'left',
+      says: 'A goose stands beside the lifeguard chair. It watches the water the way a lifeguard would, if a lifeguard hissed.',
+      thinks: { hum: 'The lifeguard paddled off in June. I took over. Nobody has drowned since. Nobody has swum here either. I count that as my doing.',
+        woke: 'The lake looked up last night. All of it. I blew no whistle. I do not have a whistle. I have a hiss, and I kept it to myself.' } });
+    afloat({ id: 'w2le_raft_frog', x: 175, y: 70, oy: -25, sprite: spr('animal:frog', 'animal:duck'), name: 'Raft Frog', dir: 'left',
+      says: 'A swim raft, a long way from any swimmers. A frog lies on the towel somebody left. It has not moved since you came in sight.',
+      thinks: 'The raft drifted off with me on it. I was going to get off. Then I thought: where was I going anyway?' });
+    afloat({ id: 'w2le_duck_float', x: 184, y: 125, sprite: spr('animal:duck', 'animal:goose'), name: 'Paddle Duck', dir: 'left', floats: true,
+      says: 'A duck floats beside the fishing float. It is watching the float. The float is not doing anything. The duck seems to admire that.',
+      thinks: 'The red thing has sat there all morning and nobody has shooed it. I am learning a great deal from the red thing.' });
+    if (has('w2le_heron')) afloat({ id: 'w2le_heron', x: 187, y: 76, sprite: 'tile:w2le_heron', name: 'Shoal Heron',
+      says: 'A heron stands on one leg in the pale water. It is looking at a fish. The fish is looking at it. Neither will go first.',
+      thinks: 'I picked this fish at breakfast. It is still breakfast. I can wait. I am mostly neck and patience.' });
+    if (has('w2le_angler') && has('w2le_boat')) afloat({ id: 'w2le_angler', x: 181, y: 125, oy: -16, sprite: 'tile:w2le_angler', name: 'Abel Tuwait',
+      says: { hum: ['The man in the boat does not turn round. "Morning," he says, to his float. "I have had a bite coming since this morning."',
+          '"It has been this morning for quite a while now. The fish and I are both fine with that."'],
+        woke: ['The man in the boat does not turn round. "It got dark last night," he says. "I caught one. First one of the summer."',
+          '"I put it back. We had been through a lot together."'] },
+      thinks: { hum: 'My wife thinks I am at the bank. The bank thinks I am at home. The fish knows exactly where I am, and it is not telling.',
+        woke: 'Stars. Whole sky of them. I looked up for one minute, and that is when it bit. Thirty years it waited for me to look away.' } });
 
     // ---- 11 rewards where curiosity goes: the island's shores, the two ends of the east lane
     loot(181, 84, 'w2_canned_laugh', 2, 130, 'teal'); m.lunchbox({ x: 167, y: 111, money: 220, color: 'gold' }); loot(195, 102, 'w2_smore', 2, 120);
@@ -157564,6 +158365,7 @@ html.touch #touch { display: block; }
     docks: ['w2_dock_swim', 'w2_dock_mess', 'w2_dock_reeds', 'w2_dock_clip', 'w2_dock_south'],
     ties: ['w2_lw_tie_beach_w', 'w2_lw_tie_beach_e', 'w2_lw_tie_raft', 'w2_lw_tie_ski', 'w2_lw_tie_stage', 'w2_lw_tie_break', 'w2_lw_tie_cove'],
     ducks: DUCKS, aboard: function () { return aboard; }, raftWest: raftWest,
+    relay: relay, kindOf: kindOf,                                                       // the east lake lays its sandbar and beds with these
     puzzle: { id: 'cove_gangplank', lob: 'w2_lw_gong', from: [88, 142], face: 'right', flag: F_BRIDGE, plank: 'w2_lw_plank', bridge: [[89, 142], [90, 142]], loot: [92, 143],
       plate: [87, 144], gate: 'w2_lw_wicket', gateAt: [87, 146], latch: F_WICKET, scene: 'taco' }
   };
@@ -158897,7 +159699,27 @@ html.touch #touch { display: block; }
     hang('orchard', 9, 124, 'feed', 'up');
     // the Other Lake (34,128)-(42,139)
     m.rect(34, 128, 9, 12, 'lawn');
-    m.pond(38, 133, 3, 2, { bank: 'stone' });
+    // (the lead's look, tmp/design/look-w2.md 08) a pond with a shore, not a plus sign: a kidney of water, one plank of jetty, a beach
+    // three tiles long, lilies, and a boy who obeys the sign. The duck's beat (36..38,136) and the sign's reading tile (41,132) stay dry.
+    var POND = { 131: [37, 39], 132: [36, 40], 133: [35, 41], 134: [35, 41], 135: [36, 41] }, CW = G.tiles && G.tiles.compose;
+    function inPond(xx, yy) { var r = POND[yy]; return !!r && xx >= r[0] && xx <= r[1] && !(xx === 39 && yy === 135); }
+    if (CW && typeof CW.water === 'function') CW.water(function (xx, yy) { return inPond(34 + xx, 128 + yy); }, 9, 12, { bank: 'stone' }).forEach(function (c) { m.set(34 + c.dx, 128 + c.dy, c.tile, c.layer || 'ground'); });
+    else m.pond(38, 133, 3, 2, { bank: 'stone' });
+    m.set(39, 135, has('lake_dock') ? 'lake_dock' : 'dock', 'ground');
+    [[36, 136], [37, 136], [38, 136], [37, 137], [38, 137]].forEach(function (c) { m.set(c[0], c[1], 'sand', 'ground'); });
+    [[40, 128], [40, 129], [40, 130], [39, 136]].forEach(function (c) { m.set(c[0], c[1], 'path', 'ground'); });
+    [[37, 133, 'lilypad'], [40, 134, 'lilypad'], [38, 132, 'lilypad'], [36, 134, 'lilypad'], [37, 137, 'w2k_towel_flat'], [35, 132, 'tallgrass'], [42, 135, 'tallgrass'], [36, 131, 'tallgrass'],
+      [41, 130, 'pebbles'], [39, 130, 'flowers_wild'], [35, 137, 'flowers_a'], [42, 132, 'flowers_wild'], [38, 129, 'tuft']].forEach(function (c) { if (has(c[2])) m.set(c[0], c[1], c[2]); });
+    put([['w2k_deckchair', 36, 137], ['w2k_bucket', 38, 137], ['rock_mossy', 35, 135], ['rock', 40, 131]]);
+    m.check(39, 135, 'The jetty of the Other Lake. It is one plank long. It is the longest thing on the lake.');
+    m.check(36, 137, ['The beach of the Other Lake: one deck chair, one towel, one pail.', 'High tide is whenever the duck gets in.'], { w: 3 });
+    person(m, { id: 'w2ld_bo', x: 42, y: 133, sprite: 'char:kid_cap', name: 'Bo Yant', dir: 'left', move: 'still',
+      says: { hum: ['The sign says no boating. So I am only holding my boat.', 'It is a very good boat. You can tell by how dry it is.', '<laugh>'],
+        woke: ['I put my boat in tonight. Nobody stopped me. The sign did not say anything about night.', 'It is still out there. I think it likes it.'] },
+      thinks: { hum: 'I sailed it once, on Monday. It crossed the whole lake in four seconds. The duck has not forgiven me.', woke: 'My boat is sailing under real stars. I am going to stand here until it comes back or I am called for supper.' } });
+    // the lot east of Main Street: something growing along the fence, a cone on duty (the three bays and the gate in the fence stay clear)
+    put([['planter_box', 47, 134], ['planter_box', 49, 134], ['planter_box', 53, 134], ['cone', 50, 128], ['bollard', 47, 132]]);
+    m.check(50, 128, 'A traffic cone, alone at the mouth of the lot. It is directing traffic. There is no traffic. The cone does not take that personally.');
     put([['tree_round_big', 34, 128], ['bench', 39, 137], ['lamp_post', 42, 136], ['flowers_c', 35, 136], ['flowers_a', 41, 129], ['tuft', 36, 138], ['bush_round', 42, 129]]);
     m.sign(41, 131, 'THE OTHER LAKE\nNo swimming. No boating.\nNo comparing.');
     hang('pond', 39, 138, 'bench', 'down');
@@ -159033,6 +159855,15 @@ html.touch #touch { display: block; }
       [[4, 6], [11, 6], [2, 8], [13, 8], [8, 4], [5, 3], [10, 3]].forEach(function (d) { s.pset(d[0], d[1], P.foam); });
       A.shadeOval(sh, 8, 13, 3, 1); fin(s, sh);
     }, { solid: false });
+    // (the lead's look, look-w2.md 09) in the bunker: rake lines with one ball in the middle of them; the rake, laid down with care
+    one('w2ls_ball', function (s) {
+      for (var y = 2; y < 15; y += 3) s.hline(0, y, 16, P.tan);
+      s.rect(7, 7, 3, 3, P.white); s.pset(9, 9, P.gray1); s.hline(7, 10, 3, P.wood); s.pset(7, 7, P.gray1);
+    }, { solid: false, tags: ['flat'] });
+    one('w2ls_rake', function (s) {
+      for (var i = 0; i < 11; i++) s.pset(2 + i, 12 - (i >> 1), P.wood);
+      s.rect(12, 4, 2, 5, P.gray3); s.pset(11, 4, P.gray4); s.pset(11, 6, P.gray4); s.pset(11, 8, P.gray4); s.pset(14, 5, P.gray2);
+    }, { solid: false, tags: ['flat'] });
     one('w2ls_hole', function (s) {
       s.rect(5, 8, 5, 4, P.umber); s.hline(5, 8, 5, P.bark); s.hline(6, 12, 3, P.umber);
       [[10, 12], [11, 13], [12, 13], [13, 12], [14, 11]].forEach(function (d, i) { s.pset(d[0], d[1], i % 2 ? P.bark : P.umber); });
@@ -159086,9 +159917,17 @@ html.touch #touch { display: block; }
     hedge(229, 160, 236, 160); hedge(229, 161, 229, 162); hedge(229, 167, 229, 168);
 
     // ---- 3 the windbreak between the course and Route 6 (trunks on row 162; the path, the trail and the verge stay clear)
-    put([['tree_pine', 209, 159], ['tree_pine_small', 212, 160], ['tree_pine', 214, 159], ['tree_pine', 217, 159], ['tree_pine_small', 220, 160],
-      ['tree_pine', 222, 159], ['tree_pine', 225, 159], ['fern', 211, 162], ['tuft', 216, 162], ['fern', 219, 163], ['flowers_wild', 221, 162],
-      ['fern', 224, 162], ['tuft', 227, 161], ['fern', 227, 163], ['flowers_wild', 213, 163], ['tuft', 208, 163]]);
+    // (the lead's look, tmp/design/look-w2.md 09) not seven pines on a ruler: two uneven stands, one set back behind the other, and
+    // between them a bunker with one ball in it. The bench (214..215,158), the repair sign (226,158) and its reading tile stay in the open.
+    if (has('golf_bunker_nw')) m.nine(215, 159, 4, 3, 'golf_bunker'); else m.rect(215, 159, 4, 3, 'sand');
+    put([['tree_pine', 211, 158], ['tree_pine', 209, 159], ['tree_pine_small', 213, 160], ['tree_pine', 223, 158], ['tree_pine', 220, 159], ['tree_pine_small', 219, 160],
+      ['bush', 208, 162], ['bush_berry', 225, 162], ['stump', 222, 163], ['rock_mossy', 214, 163],
+      ['fern', 211, 162], ['tuft', 216, 162], ['fern', 219, 163], ['flowers_wild', 226, 162],
+      ['fern', 224, 162], ['tuft', 227, 161], ['fern', 227, 163], ['flowers_wild', 213, 163], ['tuft', 208, 163], ['flowers_a', 217, 162], ['flowers_c', 218, 158], ['tallgrass', 221, 163]]);
+    if (has('w2ls_ball')) { m.set(216, 160, 'w2ls_ball'); m.set(218, 161, 'w2ls_rake'); m.set(215, 161, 'tallgrass'); m.set(218, 159, 'tuft'); }
+    m.check(216, 160, ['A bunker, raked in neat lines. One golf ball sits in the exact middle.', 'Nobody wants to spoil the raking. The ball has been there since Monday.'], { id: 'w2ls_c_bunker' });
+    m.object({ id: 'w2ls_barrow', x: 219, y: 162, sprite: 'obj:wheelbarrow', solid: true,
+      talk: async function (S) { await S.say(['A groundskeeper\'s barrow, full of sand for the bunker. A note is stuck in the sand: "TOP UP TOMORROW."', 'The bunker is not in any hurry. It is mostly sand already.']); } });
     // east of the rope the fairway runs on into the trees; the Far Pines lean in over it
     put([['tree_pine_small', 230, 151], ['tree_pine_small', 234, 151], ['bush', 232, 153], ['fern', 229, 153], ['fern', 236, 153], ['tree_pine', 229, 156],
       ['tree_pine', 233, 156], ['fern', 227, 153], ['tuft', 227, 158], ['fern', 232, 158], ['flowers_wild', 236, 158], ['tuft', 229, 159], ['stump', 227, 155]]);
@@ -170232,7 +171071,7 @@ html.touch #touch { display: block; }
   function sfx(S, id, o) { if (G.audio && typeof G.audio.hasSfx === 'function' && G.audio.hasSfx(id)) S.sfx(id, o); }
   function music(S, id) { if (G.audio && typeof G.audio.hasMusic === 'function' && G.audio.hasMusic(id)) S.music(id); }
   async function give(S, id, n) { if (!G.reg.has('item', id)) return false; return !!(await S.give(id, n || 1)); }
-  function fight(S, id) { return G.reg.has('fight', id) || G.reg.has('enemy', id) ? S.battle(id) : Promise.resolve('win'); }
+  function fight(S, id, opts) { return G.reg.has('fight', id) || G.reg.has('enemy', id) ? S.battle(id, opts) : Promise.resolve('win'); }
   function qs(id) { return G.quests && G.quests.state ? G.quests.state(id) || {} : {}; }
   function refresh() { if (G.world && G.world.refresh && G.world.map) G.world.refresh(); }
   function faceUp(S, e) { if (e) { if (e.visible === false) S.show(e); S.face(e, 'player'); S.face('player', e); } }
@@ -170240,6 +171079,18 @@ html.touch #touch { display: block; }
   async function pan(S, e) { if (e) { await S.camera.pan(e.tx, e.ty, 50); await S.wait(20); } }
   // the Lob target on the mast is on this map (the design desk's): the wrench waits for a Lob; else she Lobs it in the scene
   function mastHere() { try { return !!(G.lob && G.lob.targets && G.lob.targets().some(function (t) { return t && (t.id === N.mast || t.service === 'story.w2_stars'); })); } catch (e) { return false; } }
+
+  // [tune] is Jay's, and it opens nothing while Jay is conked out (js/world/puppet.js): with Jay down after the last boss, the
+  // Lob at the mast could never be thrown. So Jay is on his feet when the stars come out, and stays on them until the wrench is
+  // down: jayUp in the stars, and after any fight or on any map (a loaded save too) while the mast waits (w2endJayUp below).
+  function jayUp() {
+    var j = G.party && G.party.get ? G.party.get('jay') : null;
+    if (!j || !j.isOut || !j.isOut() || !j.revive(0.5)) return false;
+    G.emit('party:change', { ids: G.party.ids() });           // the walking order: Jay in front again
+    refresh();
+    return true;
+  }
+  function mastWaits() { return flag(F.stars) && !flag('got_w2_good_wrench'); }
 
   // ================================================================ 2.11 Rerun Island
   async function rerunIsland(S) {
@@ -170311,7 +171162,7 @@ html.touch #touch { display: block; }
 
   // ================================================================ 2.13 Uncle Skip, both halves
   async function skip(S) {
-    var gen = G.script.gen, host = S.ent(ppl.host);
+    var gen = G.script.gen, host = S.ent(ppl.host), before = null, r;
     if (!flag('boss_w2_places_everybody')) {
       await sign(S, L.banner);
       await narrate(S, Q.campers);
@@ -170319,13 +171170,21 @@ html.touch #touch { display: block; }
       await says(S, SKIP, L.hello);
       await narrate(S, Q.applause);
       await says(S, SKIP, L.places);
-      if ((await fight(S, N.fights.places)) !== 'win') return false;
-      if (stale(gen)) return false;
-      S.setFlag('boss_w2_places_everybody');
-      await says(S, SKIP, L.notHow);
+      before = G.battle && G.battle.mark ? G.battle.mark() : null;   // both halves are one fight: Try Again goes back to here
     }
-    await says(S, VSE, L.staying);
-    if ((await fight(S, N.fights.vse)) !== 'win') return false;
+    do {
+      if (!flag('boss_w2_places_everybody')) {
+        if ((await fight(S, N.fights.places)) !== 'win') return false;
+        if (stale(gen)) return false;
+        S.setFlag('boss_w2_places_everybody');
+        await says(S, SKIP, L.notHow);
+      }
+      await says(S, VSE, L.staying);
+      r = await fight(S, N.fights.vse, before ? { restartAt: before } : undefined);
+      if (stale(gen)) return false;
+      if (r === 'restart') S.setFlag('boss_w2_places_everybody', false);
+    } while (r === 'restart');
+    if (r !== 'win') return false;
     if (stale(gen)) return false;
     S.setFlag('boss_w2_very_special');
     await narrate(S, Q.clear);
@@ -170349,6 +171208,7 @@ html.touch #touch { display: block; }
     if (part) return wrench(S);                               // the Lob target on the mast: S.service(service, id, kind)
     if (flag(F.stars)) return false;
     var gen = G.script.gen;
+    jayUp();
     if (!flag(F.marv)) {                                      // still in the rec hall: the switch, Marv, Skip's station
       await narrate(S, Q.relay);
       sfx(S, 'static_burst', { vol: 0.4, pitch: 0.9 });
@@ -170655,6 +171515,11 @@ html.touch #touch { display: block; }
     G.story.npc(ppl.log, [{ when: function () { return stage() >= 30; },
       run: function (S) { return act3() && !flag('boss_w2_laugh_track') ? S.service('story.w2_kamp_booth') : readLog(S, !flag('w2_log_gn')); } }]);
     [ppl.van, ppl.sign, ppl.log].forEach(npcId);
+  }, 175);
+  G.onInit(function w2endJayUp() {
+    function check() { if (mastWaits()) jayUp(); }
+    G.on('map:enter', check);
+    G.on('battle:end', check);
   }, 175);
   // rules first in line: registered after every other file's (dl's masters, act 1 and act 2's people)
   G.onInit(function w2endPeople() {
@@ -177681,6 +178546,33 @@ else if (typeof G !== 'undefined') G.botkit = api;
     await opt.jump({ map: mapId, at: at, why: why || ('no way from ' + G.world.map.id + ' to ' + mapId), place: place || known(G, at, known(G, mapId, 'the way to ' + (mapId === 'lollygag' ? 'the camp' : mapId))) });
     return here();
   }
+  // Before a boss, as a person would: worn out (or Mia has perks to pick), a free nap on her bunk in Cabin 4. A nap is not a
+  // night: the day does not move. Nothing happens before Mia has joined, or where no way leads there. -> true when they napped
+  async function restUp(bot, opt) {
+    const G = bot.G, on = (m) => !!(G.world.map && G.world.map.id === m), SW = G.swing;
+    const worn = () => G.party.members().some((h) => h.hp < h.hpMax * 0.75 || h.pp < h.ppMax * 0.6);
+    const perks = () => !!(SW && SW.perkReady && SW.perkReady('mia'));
+    if (!on('lollygag') || !G.flag('dl_mia_joined') || !(worn() || perks())) return false;
+    if (G.canoe && G.canoe.mode() !== 'foot') await ashore(bot, opt, 'w2_cabin4');
+    if (!wayTo(G, 'int_w2_cabin4')) return false;
+    await toMap(bot, opt, 'int_w2_cabin4', 'w2_cabin4');
+    if (!on('int_w2_cabin4')) return false;
+    let napped = false;
+    const off = G.on('w2:nap', () => { napped = true; });
+    const pick = async (b) => {                                 // the perk screen: the first card of each level she has reached
+      const s = G.scenes.top(), d = s && s.debugState ? s.debugState() : {}, tier = d.ready;
+      if (!tier) { await b.tap('back'); await b.step(4); return; }
+      await b.tap(SW.perkTiers().indexOf(tier) === d.row ? 'ok' : 'down'); await b.step(4);
+    };
+    try {
+      for (let i = 0; i < 3 && !napped; i++) {
+        await bot.interact([1, 2], { from: 'bed', wait: false });
+        await bot.run({ choose: ['Yes', 'perks', 'Pick'], scenes: Object.assign({}, scenes, { swing_perks: pick }), battle: FIGHT, until: () => napped && !G.script.running && !(G.ui.busy && G.ui.busy()), timeout: 6000 });
+      }
+    } finally { if (typeof off === 'function') off(); }
+    await toMap(bot, opt, 'lollygag', 'w2_cabin4');
+    return napped;
+  }
   // a thing the story needs is not on the map yet: opt.jump({ service, args, choose, why }) plays its scene; else nothing
   async function missing(bot, opt, o) {
     if (!(opt && typeof opt.jump === 'function')) return false;
@@ -177822,6 +178714,7 @@ else if (typeof G !== 'undefined') G.botkit = api;
       // ---------------------------------------------------------------- act 2 (w2takes): three takes, the advised order
       { id: 'archery', run: async () => {
         if (!on('lollygag')) await toMap(bot, opt, 'lollygag', 'w2_range');
+        await restUp(bot, opt);
         await ring(bot, 1);
         for (let i = 0; i < 3 && !flag('w2takes_gag') && !flag('got_w2_lost_arrow'); i++) { await walk('w2_range'); await settle(() => flag('w2takes_gag'), 3000); }
         if (!flag('got_w2_lost_arrow')) {
@@ -177841,6 +178734,7 @@ else if (typeof G !== 'undefined') G.botkit = api;
       }, done: () => flag('w2_take_archery') && flag('boss_w2_running_gag') },
       { id: 'canoes', run: async () => {
         if (!on('lollygag') && !on('dng_w2_islets')) await toMap(bot, opt, 'lollygag', 'w2_boathouse');
+        await restUp(bot, opt);
         if (on('lollygag') && !flag('got_w2_finish_buoy')) {
           await ashore(bot, opt, 'w2_boathouse');
           await ring(bot, 2);
@@ -177903,6 +178797,7 @@ else if (typeof G !== 'undefined') G.botkit = api;
       }, done: () => flag('w2_take_canoes') && flag('boss_w2_wet_blanket') },
       { id: 'talent', run: async () => {
         if (!on('lollygag')) await toMap(bot, opt, 'lollygag', 'w2_mess');
+        await restUp(bot, opt);
         await ashore(bot, opt, 'w2_mess');
         await ring(bot, 4);
         const pick = opt && opt.doug === 'jump' ? 'Everybody' : 'lifebuoy';
@@ -177923,6 +178818,7 @@ else if (typeof G !== 'undefined') G.botkit = api;
       { id: 'island', run: async () => {
         if (flag('w2_sign_s') || w2() < 30) return;
         if (!on('lollygag')) await bot.travel('lollygag');
+        await restUp(bot, opt);
         if (!placeAt(G, 'w2_station')) {                        // Rerun Island is not on the lake yet: its scene where Jay stands
           await missing(bot, opt, { service: 'story.w2_rerun_island', why: 'no w2_station on lollygag yet (Rerun Island, the east lake)', place: known(G, 'w2_station', 'the jetty on Rerun Island') });
           await settle(() => flag('w2_sign_s'), 3000);

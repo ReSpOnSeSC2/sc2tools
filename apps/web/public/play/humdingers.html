@@ -390,7 +390,7 @@ html.touch #touch { display: block; }
       var dbg = G && G.debug, top = (G && G.scenes && G.scenes.top) ? G.scenes.top() : null;
       if (dbg) for (var i = 0; i < dbg.errors.length; i++) errors.push(dbg.errors[i].where + ': ' + dbg.errors[i].name + ': ' + dbg.errors[i].message);
       publish({ frame: (G && typeof G.frame === 'number') ? G.frame : -1, errors: errors, ticks: done, scene: top ? top.name : null,
-        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 345, build: true });
+        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 347, build: true });
     }
     if (!G || !G.booted || typeof G.tick !== 'function' || typeof G.render !== 'function') { errors.push('boot: the game did not start'); finish(); return; }
     var channel = (typeof MessageChannel === 'function') ? new MessageChannel() : null;
@@ -437,7 +437,7 @@ html.touch #touch { display: block; }
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"c30cfe047d11","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/replay_data.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"d4146ba462f5","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/replay_data.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -10996,6 +10996,14 @@ html.touch #touch { display: block; }
     return { h: K.hair, l: [K.hair, A.LIGHT], d: [K.hair, A.DARK], b: [K.band, A.FLAT] };
   }
 
+  // A face (h5_birthday; HOMELIFE 3.7, docs/api/hair_art.md part 6): spec.facial names a def of CG.FACIALS, layers as hair.
+  function drawFacial(c, x0, view) {
+    var A = c.A, K = c.K, d = typeof c.S.facial === 'string' && Object.prototype.hasOwnProperty.call(CG.FACIALS, c.S.facial) ? CG.FACIALS[c.S.facial] : null;
+    if (!d || !d[view]) return;
+    drawLayers(c, d[view], x0, { h: K.hair, l: [K.hair, A.LIGHT], d: [K.hair, A.DARK], s: [K.skin, A.DARK],
+      m: [G.mix(K.skin, K.hair, 0.5), A.FLAT], f: PAL.white, F: [PAL.white, A.DARK] }, Z.hair);
+  }
+
   function gearMap(c) {
     var A = c.A, K = c.K;
     return { c: K.gear, C: K.gear2, k: [G.mix(PAL.ink, K.gear, 0.25), A.FLAT], y: [K.badge, A.FLAT],
@@ -11295,6 +11303,7 @@ html.touch #touch { display: block; }
       if (has(S, 'beard')) onHead(c, Z.hair, HX + 1, 7, ['h.......h', 'hhhhhhhhh', '.hhhhhhh.'], hairMap(c));
       if (has(S, 'moustache')) onHead(c, Z.hair, HX + 3, 7, ['.hhh.', 'h...h'], { h: [K.hair, A.DARK] });
     }
+    if (S.facial) drawFacial(c, HX, back ? 'back' : 'front');
     var pm = has(S, 'headphones') ? phonesMap(c, 1) : null;
     var band = ['...ooooooo...', '..o.......o..', '.o.........o.', '.o.........o.'];
     if (pm && c.gear) onHead(c, Z.hair, HX - 1, 0, band, pm);          // under a hat: the band goes on first
@@ -11644,6 +11653,7 @@ html.touch #touch { display: block; }
     drawLayers(c, hatCut(c, HAIR[c.hairStyle].side, 'side'), hx, hairMap(c), Z.hair);
     if (has(S, 'beard')) onHead(c, Z.hair, hx, 7, ['....hh.', '.hhhhh.', '...hhh.'], hairMap(c));
     if (has(S, 'moustache')) onHead(c, Z.hair, hx, 7, ['hhh'], { h: [K.hair, A.DARK] });
+    if (S.facial) drawFacial(c, hx, 'side');
     var pm = has(S, 'headphones') ? phonesMap(c, 2) : null;
     if (pm && c.gear) onHead(c, Z.hair, hx + 7, -1, ['o', 'o', 'o', 'o', 'o'], pm);   // under a hat
     if (c.gear) drawLayers(c, GEAR[c.gear].side, hx, gearMap(c), Z.gear);
@@ -11885,6 +11895,9 @@ html.touch #touch { display: block; }
   // New parts. def: hair / headgear { front, side, back } layer lists; top { sleeves, sleeve2, legs, stripes,
   // paint(c, m), after(c, m) }; extra { pre, body, post }; pattern fn(x, y) -> 0 | 1 | 2.
   CG.addHair = function (name, def) { HAIR[name] = def; CG.HAIR_STYLES = Object.keys(HAIR); return def; };
+  // Faces (hair_art.md part 6): addFacial(id, { front, side, back }); an art file calls it at load. CG.FACIALS holds the defs.
+  CG.FACIALS = {};
+  CG.addFacial = function (id, def) { CG.FACIALS[id] = def; return def; };
   CG.hairDef = function (name) { return Object.prototype.hasOwnProperty.call(HAIR, name) ? G.deepCopy(HAIR[name]) : undefined; };   // read-only copy (tools/sheet-hair.js)
   CG.addGear = function (name, def) { GEAR[name] = def; CG.HEADGEAR = Object.keys(GEAR); return def; };
   CG.addTop = function (name, def) { TOPS[name] = def; CG.TOPS = Object.keys(TOPS); return def; };
@@ -12005,7 +12018,15 @@ html.touch #touch { display: block; }
     if (look.hairColor) out.hair.color = look.hairColor;
     var def = CG.hairFor(look.hairStyle || out.hair.style, look.hairTexture, look.hairLen, out.body);
     if (def) out.hair.style = def;
+    if (typeof look.facial === 'string' && Object.prototype.hasOwnProperty.call(CG.FACIALS, look.facial)) out.facial = look.facial;
     return out;
+  };
+  // baseOf(id) -> base[id], or a copy of it on the body a birthday gave that hero (G.groom.bodyFor, js/systems/groom_birthday.js)
+  CG.baseOf = function (id) {
+    var b = CG.base[id], fn = G.groom && G.groom.bodyFor, body = b && typeof fn === 'function' ? fn(id) : null;
+    if (!body || body === b.body || !BODY[body]) return b;
+    b = G.deepCopy(b); b.body = body;
+    return b;
   };
   // h3_philo (HOMELIFE 3.6, section 10 row 12, ruling 15.4): Philo's look keys, painted from the one table of
   // js/systems/groom_philo.js (G.groom.philoPaint(look) -> { wood, bezel, screen, laces, dust }); keys the look does not
@@ -12047,7 +12068,7 @@ html.touch #touch { display: block; }
 
   // hero(id, look) -> a fresh spec of a defined character with the look applied (undefined: unknown id).
   CG.hero = function (id, look) {
-    return CG.base[id] ? CG.withLook(CG.base[id], look) : undefined;
+    return CG.base[id] ? CG.withLook(CG.baseOf(id), look) : undefined;
   };
 
   // ---- gear looks: what a hero wears changes how he looks (js/data/gear_looks.js, js/art/gear_parts.js) ----
@@ -12108,11 +12129,15 @@ html.touch #touch { display: block; }
   // screen shows the hair). An empty weapon slot puts the deck in the bag: it leaves his back.
   CG.dressed = function (id, opts) {
     opts = opts || {};
-    var base = CG.base[id];
+    var base = CG.baseOf(id);
     if (!base) return undefined;
     var d = G.state && G.state.chars && G.state.chars[id];
     var spec = CG.withLook(base, opts.look !== undefined ? opts.look : d && d.look);
     if (spec.body === 'tv') return spec;
+    if (!spec.facial && G.groom && typeof G.groom.facialFor === 'function') {       // the face he has grown or kept; a look's own (foam) wins
+      var face = G.groom.facialFor(id);
+      if (face && Object.prototype.hasOwnProperty.call(CG.FACIALS, face)) spec.facial = face;
+    }
     var equip = opts.equip !== undefined ? opts.equip : d ? d.equip : startEquip(id);
     var keep = (G.gearLooks && G.gearLooks.keep && G.gearLooks.keep[id]) || [];
     equip = equip && typeof equip === 'object' ? equip : {};
@@ -12163,7 +12188,7 @@ html.touch #touch { display: block; }
   // A hero keeps his gear on.
   CG.setLook = function (id, look) {
     if (!CG.base[id]) return false;
-    use(id, dressable(id) ? CG.dressed(id, { look: look || {} }) : CG.withLook(CG.base[id], look));
+    use(id, dressable(id) ? CG.dressed(id, { look: look || {} }) : CG.withLook(CG.baseOf(id), look));
     return true;
   };
 
@@ -13498,6 +13523,56 @@ html.touch #touch { display: block; }
   });
 })();
 //# sourceURL=js/art/gear_parts.js
+</script>
+<script>
+/* HUMDINGERS - the faces a hero grows, keeps or lathers (docs/api/hair_art.md part 6; HOMELIFE 3.7, section 11 row 15).
+ * Simple drawings by the build desk, 23 December 2026, so that stubble can be seen from the start of the game; the design
+ * desk may redraw any of them in place (same ids). Look: node tools/sheet-hair.js --check  (tmp/hair/faces.png).
+ *
+ * Layers [dz, ox, oy, rows] on head rows and columns, as hair. s = the skin's dark tone, m = skin and hair color mixed,
+ * h / d = hair color and its dark tone, f / F = white and its dark tone. Column 5 of row 8 is the mouth: left open in front
+ * (from the side the mouth is column 1), but for the foam.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var CG = G.chargen;
+  if (!CG || typeof CG.addFacial !== 'function') return;
+
+  CG.addFacial('shadow', {
+    front: [[0, 0, 8, ['.ss.....ss.', '..sssssss..']]],
+    side: [[0, 0, 8, ['...sss.....', '..ssss.....']]]
+  });
+  CG.addFacial('stubble', {
+    front: [[0, 0, 8, ['.ms.....sm.', '..msmsmsm..']]],
+    side: [[0, 0, 7, ['.....sm....', '...msms....', '..msms.....']]]
+  });
+  CG.addFacial('scruff', {
+    front: [[0, 0, 7, ['.m.......m.', '.mmm...mmm.', '..mmmmmmm..']]],
+    side: [[0, 0, 7, ['.....mm....', '..mmmmm....', '..mmmm.....']]]
+  });
+  CG.addFacial('shortbeard', {
+    front: [[0, 0, 7, ['.hh.....hh.', '.hhh...hhh.', '..hhhhhhh..']]],
+    side: [[0, 0, 7, ['....hhh....', '..hhhhh....', '..hhhh.....']]]
+  });
+  CG.addFacial('rumor', {
+    front: [[0, 0, 7, ['...mmmmm...']]],
+    side: [[0, 0, 7, ['mmm........']]]
+  });
+  CG.addFacial('attempt', {
+    front: [[0, 0, 9, ['....hhh....']]],
+    side: [[0, 0, 9, ['..hh.......']]]
+  });
+  CG.addFacial('sideburns', {
+    front: [[0, 0, 4, ['.h.......h.', '.h.......h.', '.h.......h.', '.hh.....hh.']]],
+    side: [[0, 0, 4, ['.....h.....', '.....h.....', '.....h.....', '....hh.....']]]
+  });
+  CG.addFacial('foam', {
+    front: [[0, 0, 7, ['.fff...fff.', '.ffff.ffff.', '..fFFFFFf..']]],
+    side: [[0, 0, 7, ['...ffff....', '..fffff....', '..fFFf.....']]]
+  });
+})();
+//# sourceURL=js/art/hair_faces.js
 </script>
 <script>
 /* HUMDINGERS animals: four-direction walk sheets in the layout of the people.   Reference: docs/api/people.md
@@ -44888,6 +44963,17 @@ html.touch #touch { display: block; }
     if (ahead) return { ent: ahead };
     return side ? { ent: side } : null;
   };
+  // First words: something a person says once before their own talk, in the same script. addFirstWord(id, fn(ent) -> null or
+  // async fn(S, ent)); the first that answers speaks alone (js/systems/groom_kind.js, js/systems/groom_birthday.js).
+  var firstWords = [];
+  W.addFirstWord = function (id, fn) { firstWords = firstWords.filter(function (f) { return f.id !== id; }).concat([{ id: id, fn: fn }]); };
+  W.firstWord = function (ent) {
+    for (var i = 0; i < firstWords.length; i++) {
+      var f = G.attempt('firstWord:' + firstWords[i].id, firstWords[i].fn, null, ent);
+      if (typeof f === 'function') return f;
+    }
+    return null;
+  };
   function useEnt(p, best) {
     G.emit('interact', { ent: best });
     if (best.kind === 'npc' && best.turn !== false) {
@@ -44897,7 +44983,10 @@ html.touch #touch { display: block; }
     var k = W.kinds.get(best.kind), run = null;
     if (typeof best.interact === 'function') run = G.attempt('ent:' + best.id + '.interact', best.interact, best, best);
     else if (k && k.interact) run = G.attempt('kind:' + best.kind + '.interact', k.interact, k, best);
-    else if (typeof best.talk === 'function') run = G.script.run(best.talk, best);
+    else if (typeof best.talk === 'function') {
+      var first = W.firstWord(best);
+      run = G.script.run(first ? async function (S, self) { await first(S, self); return best.talk(S, self); } : best.talk, best);
+    }
     else W.emote(best, '...', 40);
     if (best.kind === 'npc' && best.move !== 'wander' && best._homeDir !== undefined && run && typeof run.then === 'function') {
       run.then(function () { if (!best.dead && !best._target) best.dir = best._homeDir; best._homeDir = undefined; });
@@ -50659,7 +50748,8 @@ html.touch #touch { display: block; }
     else if (s.target === 'allies') targets = this.alliesFor(h, s.desc || s.text);
     else targets = [h];
     var act = this.act(h, 'skill:' + s.id, { target: targets[0] || target, targets: targets, skill: s, all: targets.length > 1 });
-    await this.lead(s.text ? this.fmt(s.text, h, targets[0]) : this.Name(h) + ' tried ' + s.name + '!', { quick: true }, act);
+    var words = typeof s.textFor === 'function' ? G.attempt('skill.textFor(' + s.id + ')', s.textFor, s, this, h) || s.text : s.text;   // a skill may word one use its own way
+    await this.lead(words ? this.fmt(words, h, targets[0]) : this.Name(h) + ' tried ' + s.name + '!', { quick: true }, act);
     if ((s.target === 'foe' || s.target === 'foes') && !targets.length) { act.report({ fail: true }); await this.say('But nobody was there.'); return null; }
     if (typeof s.run === 'function') {
       if (!act.live) return s.run(this, h, targets[0], targets, s);
@@ -73710,6 +73800,286 @@ html.touch #touch { display: block; }
 //# sourceURL=js/systems/furniture.js
 </script>
 <script>
+/* HUMDINGERS - birthdays, stubble and legs (docs/design/HOMELIFE.md 3.7, section 10 row 13). Label h5_birthday.
+ * Card: docs/api/groom_birthday.md. Test: node tools/test-groom-birthday.js.
+ *
+ * service groom.birthday()   the kitchen calendar (int_jay_1f's check jay_calendar): asks "Have a birthday?" once the row
+ *                            'calendar' of G.homelife.open holds (w1 5, the owner, 23 Dec 2026) and EVERY sleeps have passed since the last
+ *                            one. Truthy: it spoke. False: not yet, and the calendar tells its own joke.
+ *   Yes: the black card, var birthdays +1 (to MAX), supper, one gift, event groom:birthday { n }.
+ * G.groom.bodyFor(hero)   -> 'teen' | null   read by G.chargen.baseOf        G.groom.facialFor(hero) -> face id | null (dressed)
+ * G.birthday.n() .age(hero) .due() .setSupper(fn)
+ *   stubble: .toShave() .hasRazor() .askShave(S) .applyShave(how, by) .shaveLine(how)      (groom_look.js: sink, bed, barber)
+ *   legs:    .legHeroes() .legs(S)      Pep Talk: .pepText(hero)
+ * State G.state.birthday = { last, faceSince, keep, gnomes }; the stage itself is G.state.groom.jay.face (groom_clock.js).
+ * Stubble grows from New Game and Legs is there from the first sink; a birthday never opens by itself: it needs a press.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var BD = G.birthday = G.birthday || {};
+  var GR = G.groom = G.groom || {};
+  var own = Object.prototype.hasOwnProperty;
+
+  var RULES = BD.RULES = {
+    MAX: 4, EVERY: 12, OPEN_ROW: 'calendar',
+    AGES: { jay: 12, mia: 12, sprocket: 11 },            // the story's ages; one more a birthday
+    TEEN: { jay: 2, mia: 2, sprocket: 3 },               // the birthday that gives the teen body
+    LEGS: { jay: 0, mia: 0, sprocket: 0 },               // and the Legs row (the owner, 23 Dec 2026: right from the start)
+    SHAVER: 'jay', RAZOR: 'safety_razor',
+    STUBBLE: 0, KEEP: 3, BEARD: 4,                       // birthdays from which it grows (0: New Game), some may be kept, a short beard is possible
+    FACE_DAYS: 3, FACE_DAYS_FAST: 2, CRACK: 20,          // growth days a stage (fast from KEEP on); Pep Talk's one time in twenty
+    GIFTS: { 1: 'furn_bedding_13', 4: 'furn_art_license' }
+  };
+  var FACES = BD.FACES = [null, 'shadow', 'stubble', 'scruff', 'shortbeard'];
+  var KEEPS = BD.KEEPS = [{ id: 'rumor', name: 'The Rumor' }, { id: 'attempt', name: 'The Attempt' }, { id: 'sideburns', name: 'The Sideburns (Both)' }];
+
+  var LINES = BD.LINES = {
+    ask: 'Have a birthday?', yes: 'Yes', no: 'Not yet',                                              // 3.7
+    card: 'ONE YEAR LATER.', cardSmall: 'IT WAS A QUIET YEAR. HUMDRUM INSISTED.',                     // 3.7
+    noPages: 'No pages left. Mom has a new one on order. It has been on order since March.',         // 3.7
+    supper: 'Supper at home. There was a cake with {age} candles on it. Mom counted them twice.',    // LINE NEEDED
+    height: 'Mom stood Jay against the end post and marked his height in pencil.',                   // LINE NEEDED
+    sticker: 'Philo got a small "year of service" sticker on his back.',                             // LINE NEEDED
+    philo: 'I do not age. I depreciate. Slowly, and with dignity.',                                  // 3.7
+    gift1: 'A present from Mom: bed sheets with a big 13 on them. They are in the boxes.',           // LINE NEEDED
+    razor: 'It was mine. Before that it was a different one.',                                       // 3.7, Pop-Pop
+    razorHow: 'Stand at the bathroom sink and press [ok]. Pick Shave for your face. Pick Wash, then Legs, for your legs.',   // LINE NEEDED
+    razorGot: 'Jay got the Safety Razor.',                                                           // LINE NEEDED
+    razorHad: 'Jay already had one. Now he has a spare, and Pop-Pop has custody of it.',             // LINE NEEDED
+    cart: 'A present from Mom and Pop-Pop: {title}, a cartridge for the Ho-Hum 16.',                 // LINE NEEDED
+    cartHad: 'A present: a cartridge Jay already owns. Mom kept the receipt. Jay got ${n}.',         // LINE NEEDED
+    dardIn: 'Sgt. Dard was at the door. He had a form.',                                             // LINE NEEDED
+    dard: 'Standard procedure. It is backdated four years.',                                         // 3.7
+    gift4: 'It is a driver\'s license. Mom had it framed. It is in the boxes.',                      // LINE NEEDED
+    gnomes: 'A whole year. I repainted the gnomes. All ten. The same colors.',                       // 3.7, Mrs. Pumpernickel
+    crack: 'Jay\'s voice cracked in the middle. It still worked.',                                   // 3.7
+    noRazor: 'This needs a razor. Buzz Cutter sells a Safety Razor at Hair Today.',                  // LINE NEEDED
+    shaveAll: 'Shave it all', keepSome: 'Keep some', leave: 'Leave it', keepAsk: 'Keep which?',      // keepAsk, shaveAll: LINE NEEDED
+    shaved: 'Jay shaved. Something came off this time.',                                             // LINE NEEDED
+    kept: 'Jay shaved around it. {name} stays.',                                                     // LINE NEEDED
+    legs: 'Legs', legsAsk: 'Legs:', legsWho: 'Whose legs?', legsShave: 'Shave', legsLeave: 'Leave',  // 3.7; legsWho: LINE NEEDED
+    legLines: {
+      jay: { shaved: [null, 'Jay shaved his legs. Cyclists do it. Jay owns a skateboard. Close enough.'],   // 3.7
+        left: [null, 'Jay left his legs alone. It changed nothing.'] },                              // LINE NEEDED
+      mia: { shaved: ['Mia', 'It takes two strokes off my swing. I measured.'],                      // 3.7
+        left: ['Mia', 'It changes nothing. I measured that too.'] },                                 // 3.7
+      sprocket: { shaved: ['Sprocket', 'Less drag, chief. That\'s just engineering.'],               // LINE NEEDED
+        left: ['Sprocket', 'They\'re MY legs, chief. They\'re load-bearing.'] }                      // 3.7
+    }
+  };
+
+  // ---- helpers ----------------------------------------------------------------------------------------------------------
+  function obj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+  function int(v, lo, hi, dflt) { var n = Math.floor(Number(v)); return isFinite(n) && n >= lo && n <= hi ? n : dflt; }
+  function num(name) { return G.state ? int(G.var(name, 0), 0, 1e9, 0) : 0; }
+  function fill(t, map) { return String(t).replace(/\{(\w+)\}/g, function (all, k) { return map[k] !== undefined ? map[k] : all; }); }
+  function fresh() { return { last: null, faceSince: 0, keep: null, gnomes: 0 }; }
+  function st() { if (!obj(G.state.birthday)) G.state.birthday = fresh(); return G.state.birthday; }
+  function inParty(id) { return !!(G.party && typeof G.party.ids === 'function' && G.party.ids().indexOf(id) >= 0); }
+  function stale(gen) { return !!(G.script && typeof G.script.stale === 'function' && G.script.stale(gen)); }
+  function dress(id) { var c = G.chargen; if (c && typeof c.dress === 'function') c.dress(id); }
+  function keepOf(id) { for (var i = 0; i < KEEPS.length; i++) if (KEEPS[i].id === id) return KEEPS[i]; return null; }
+  function philoHome() { return !(G.flag('dl_philo_taken') && !G.flag('dl_philo_walks')); }
+
+  BD.n = function () { return Math.min(RULES.MAX, num('birthdays')); };
+  BD.age = function (hero) { return RULES.AGES[hero] === undefined ? null : RULES.AGES[hero] + BD.n(); };
+  function teen(id) { return own.call(RULES.TEEN, id) && BD.n() >= RULES.TEEN[id]; }
+
+  // ---- what chargen asks ---------------------------------------------------------------------------------------------------
+  GR.bodyFor = function (id) { return G.state && teen(id) ? 'teen' : null; };
+  GR.facialFor = function (id) {
+    if (!G.state || id !== RULES.SHAVER || BD.n() < RULES.STUBBLE) return null;
+    var b = G.state.birthday;
+    if (obj(b) && b.keep) return b.keep;
+    return FACES[Math.min(face(), top())] || null;
+  };
+
+  // ---- the calendar ----------------------------------------------------------------------------------------------------------
+  function open() { var HL = G.homelife; return !!(HL && typeof HL.open === 'function' && HL.open(RULES.OPEN_ROW)); }
+  // due() -> true when the calendar would ask
+  BD.due = function () {
+    if (!G.state || !open() || BD.n() >= RULES.MAX) return false;
+    var last = st().last;
+    return last === null || num('day') - last >= RULES.EVERY;
+  };
+  async function calendar(S) {
+    if (!open()) return false;
+    if (BD.n() >= RULES.MAX) { await S.say(LINES.noPages); return true; }
+    if (!BD.due()) return false;
+    var i = await S.choice([LINES.yes, LINES.no], { prompt: LINES.ask, cancelable: true });
+    if (i === 0) await birthday(S);
+    return true;
+  }
+  async function birthday(S) {
+    var gen = G.script.gen, n = BD.n() + 1;
+    await S.fadeOut(12, G.PAL.black);
+    if (stale(gen)) return;
+    st().last = num('day');
+    G.setVar('birthdays', n);                                    // under the black: the post, the bodies and the clocks follow it
+    var p = G.scenes.push('dl_daycard', { id: 'birthday', big: LINES.card, small: LINES.cardSmall });   // the day cards' scene (js/story/dl_core.js)
+    await S.fadeIn(1);
+    await p;
+    if (stale(gen)) return;
+    var given = false, info = { n: n, lines: LINES, gift: async function (S2) { if (!given) { given = true; await gift(S2 || S, n); } } };
+    await (hook || supper)(S, info);
+    if (stale(gen)) return;
+    await info.gift(S);                                          // a scene that forgot the gift still gives it
+    G.emit('groom:birthday', { n: n });
+  }
+  // The supper with everybody where they stand. setSupper(fn(S, { n, lines, gift(S) })) puts a staged scene in its place (null: this one).
+  var hook = null;
+  BD.setSupper = function (fn) { hook = typeof fn === 'function' ? fn : null; };
+  async function supper(S, info) {
+    await S.fadeIn(12);
+    await S.say(fill(LINES.supper, { age: RULES.AGES.jay + info.n }));
+    await S.say(LINES.height);
+    if (philoHome()) {
+      await S.say(LINES.sticker);
+      await S.say('Philo', LINES.philo);
+    }
+    await info.gift(S);
+  }
+  function box(piece) { return G.furniture && typeof G.furniture.box === 'function' ? G.furniture.box(piece, 1) : false; }
+  async function gift(S, n) {
+    if (n === 1) { box(RULES.GIFTS[1]); S.sfx('got_item'); await S.say(LINES.gift1); return; }
+    if (n === 2) {
+      var had = BD.hasRazor();
+      await S.say('Pop-Pop', LINES.razor);
+      if (!had) { G.inv.add(RULES.RAZOR, 1); S.sfx('got_item'); }
+      await S.say(had ? LINES.razorHad : LINES.razorGot);
+      await S.say('Pop-Pop', LINES.razorHow);
+      return;
+    }
+    if (n === 3) {
+      var HH = G.hohum, all = HH && Array.isArray(HH.carts) ? HH.carts : [];
+      var can = all.filter(function (c) { return HH.canBuy(c.id); });
+      if (can.length) {
+        var c = can[(G.rng || G.fxrng).int(0, can.length - 1)];
+        G.inv.add(c.id, 1); S.sfx('got_item');
+        await S.say(fill(LINES.cart, { title: c.title }));
+        return;
+      }
+      var most = all.reduce(function (m, c) { return c.world === 1 && c.price > m ? c.price : m; }, 0);   // a Humdrum cartridge's worth
+      await S.money(most, { silent: true });
+      await S.say(fill(LINES.cartHad, { n: most }));
+      return;
+    }
+    await S.say(LINES.dardIn);
+    await S.say('Sgt. Dard', LINES.dard);
+    box(RULES.GIFTS[4]); S.sfx('got_item');
+    await S.say(LINES.gift4);
+  }
+
+  // ---- stubble ----------------------------------------------------------------------------------------------------------------
+  function face() { var c = typeof GR.clock === 'function' ? GR.clock(RULES.SHAVER) : null; return c ? c.face : 0; }
+  function top() { return BD.n() >= RULES.BEARD ? 4 : 3; }
+  function every() { return BD.n() >= RULES.KEEP ? RULES.FACE_DAYS_FAST : RULES.FACE_DAYS; }
+  function setFace(v) { if (typeof GR.reset === 'function') GR.reset(RULES.SHAVER, { face: v }); }
+  function grow() {
+    var b = st(), g = num('growth'), f = face(), was = f;
+    if (b.faceSince > g) b.faceSince = g;
+    if (BD.n() < RULES.STUBBLE || b.keep || f >= top()) { b.faceSince = g; return; }      // it waits: not started, kept, or at the top
+    while (f < top() && g - b.faceSince >= every()) { f++; b.faceSince += every(); }
+    if (f === was) return;
+    setFace(f);
+    dress(RULES.SHAVER);
+    G.emit('groom:stubble', { hero: RULES.SHAVER, face: f });
+  }
+  BD.toShave = function () { return !!G.state && inParty(RULES.SHAVER) && BD.n() >= RULES.STUBBLE && (face() > 0 || !!st().keep); };
+  BD.kept = function () { return G.state && obj(G.state.birthday) ? G.state.birthday.keep : null; };
+  BD.hasRazor = function () { return !!(G.inv && typeof G.inv.has === 'function' && G.inv.has(RULES.RAZOR)); };
+  // askShave(S) -> { all: true } | { keep: id } | null (backed out). A kept style is shaved off or left; it never becomes another.
+  BD.askShave = async function (S) {
+    if (st().keep) {
+      var k = await S.choice([LINES.shaveAll, LINES.leave], { prompt: keepOf(st().keep).name + '.', cancelable: true });
+      return k === 0 ? { all: true } : null;
+    }
+    if (BD.n() < RULES.KEEP) return { all: true };
+    var i = await S.choice([LINES.shaveAll, LINES.keepSome], { cancelable: true });
+    if (i === 0) return { all: true };
+    if (i !== 1) return null;
+    var j = await S.choice(KEEPS.map(function (x) { return x.name; }), { prompt: LINES.keepAsk, cancelable: true });
+    return j >= 0 && j < KEEPS.length ? { keep: KEEPS[j].id } : null;
+  };
+  BD.shaveLine = function (how) { return how && how.keep ? fill(LINES.kept, { name: keepOf(how.keep).name }) : LINES.shaved; };
+  BD.applyShave = function (how, by) {
+    if (!G.state || !obj(how)) return false;
+    var b = st();
+    if (how.keep) { if (!keepOf(how.keep)) return false; b.keep = how.keep; }
+    else { b.keep = null; setFace(0); }
+    b.faceSince = num('growth');
+    dress(RULES.SHAVER);
+    G.emit('groom:shave', { hero: RULES.SHAVER, kept: b.keep, by: by || 'sink' });
+    return true;
+  };
+
+  // ---- legs: one row, the same words for all three -----------------------------------------------------------------------------
+  BD.legHeroes = function () { return G.state ? Object.keys(RULES.LEGS).filter(function (id) { return inParty(id) && BD.n() >= RULES.LEGS[id]; }) : []; };
+  BD.legs = async function (S) {
+    var ids = BD.legHeroes(), i = 0, none = { act: 'none' };
+    if (!ids.length) return none;
+    if (ids.length > 1) {
+      i = await S.choice(ids.map(function (id) { return G.party.get(id).name; }), { prompt: LINES.legsWho, cancelable: true });
+      if (!(i >= 0 && i < ids.length)) return none;
+    }
+    var k = await S.choice([LINES.legsShave, LINES.legsLeave], { prompt: LINES.legsAsk, cancelable: true });
+    if (k !== 0 && k !== 1) return none;
+    if (k === 0 && !BD.hasRazor()) { await S.say(LINES.noRazor); return none; }
+    if (k === 0 && typeof GR.grant === 'function') GR.grant(ids[i], 'two_strokes_off');
+    var l = LINES.legLines[ids[i]][k === 0 ? 'shaved' : 'left'];
+    if (l[0]) await S.say(l[0], l[1]); else await S.say(l[1]);
+    return { act: 'legs', hero: ids[i], shaved: k === 0 };
+  };
+
+  // ---- Pep Talk (js/data/skills.js asks): from thirteen on, one time in twenty ---------------------------------------------------
+  BD.pepText = function (hero) {
+    if (!hero || hero.id !== 'jay' || BD.n() < 1 || !G.fxrng) return null;     // fxrng: words never move the battle's own dice
+    return G.fxrng.int(1, RULES.CRACK) === 1 ? LINES.crack : null;
+  };
+
+  // ---- the clocks and the state ----------------------------------------------------------------------------------------------------
+  G.on('var', function (e) {
+    if (!e || !G.state) return;
+    if (e.name === 'growth') grow();
+    else if (e.name === 'birthdays') { st().faceSince = num('growth'); if (G.chargen && G.chargen.syncLooks) G.chargen.syncLooks(); }
+  });
+  G.onNewGame(function birthdayState(state) { state.birthday = fresh(); });
+  BD.sanitize = function (state) {
+    state = state || G.state;
+    if (!state) return 0;
+    var fixed = 0, v = obj(state.vars) ? state.vars : {}, b, want;
+    if (v.birthdays !== undefined && int(v.birthdays, 0, RULES.MAX, null) !== v.birthdays) {
+      v.birthdays = Math.max(0, Math.min(RULES.MAX, Math.floor(Number(v.birthdays)) || 0)); fixed++;
+    }
+    var n = v.birthdays || 0, day = int(v.day, 0, 1e9, 0), g = int(v.growth, 0, 1e9, 0);
+    b = obj(state.birthday) ? state.birthday : {};
+    want = { last: b.last === null || b.last === undefined ? null : int(b.last, 0, day, day), faceSince: int(b.faceSince, 0, g, g),
+      keep: n >= RULES.KEEP && keepOf(b.keep) ? b.keep : null, gnomes: int(b.gnomes, 0, n, 0) };
+    if (JSON.stringify(state.birthday) !== JSON.stringify(want)) { state.birthday = want; fixed++; }
+    return fixed;
+  };
+  G.on('load', function () { BD.sanitize(); });
+
+  // ---- registration -----------------------------------------------------------------------------------------------------------------
+  G.services.register('groom.birthday', function () { return G.script.run(calendar); });
+  G.onInit(function birthdayInit() {
+    if (G.replay && typeof G.replay.carry === 'function') G.replay.carry('birthday', 'drop', 'New Game Plus starts the summer over: twelve again, no stubble (HOMELIFE 3.7)');
+    var GL = G.groomLook;
+    if (GL && typeof GL.addBedRow === 'function') {                            // the Wash Kit's Shave, at a bed
+      GL.addBedRow({ id: 'shave', label: 'Shave', when: function () { return BD.toShave() && BD.hasRazor(); }, run: function (S) { return GL.USES.shave(S, {}); } });
+    }
+    if (G.world && typeof G.world.addFirstWord === 'function') {
+      G.world.addFirstWord('birthday_gnomes', function (ent) {                   // once after each birthday, awake
+        if (!ent || ent.id !== 'mrs_pumpernickel' || ent.viewer || !G.state || BD.n() <= st().gnomes) return null;
+        return async function (S) { st().gnomes = BD.n(); await S.say('Mrs. Pumpernickel', LINES.gnomes); };
+      });
+    }
+  }, 63);
+})();
+//# sourceURL=js/systems/groom_birthday.js
+</script>
+<script>
 /* HUMDINGERS - the growth clock (HOMELIFE 3.1, 3.2 Length, 3.6, 3.8; section 10 row 8). Label h3_growth.
  * Card: docs/api/groom_clock.md. Test: node tools/test-groom-clock.js.
  *
@@ -73720,7 +74090,7 @@ html.touch #touch { display: block; }
  * G.state.groomClock = { arrived: [entry ids in line order] }: the arrivals already counted.
  *
  *   G.groom.clock(heroId) -> copy of the entry | null     G.groom.length(heroId) -> 0..5
- *   G.groom.reset(heroId, { len } | { dust }) -> copy | null    G.groom.sanitizeClock(state) -> fixes
+ *   G.groom.reset(heroId, { len } | { dust } | { face }) -> copy | null    G.groom.sanitizeClock(state) -> fixes
  *   G.groom.HAIR  G.groom.CLOCK  G.groom.arrived() -> [ids]
  *   events: groom:grow { hero, len, style } (after G.groom.setHair(hero, { grown: true }) when that exists),
  *           groom:dust { dust, by: 'growth' }
@@ -73858,6 +74228,7 @@ html.touch #touch { display: block; }
     if (!e || !obj(o)) return e ? copy(e) : null;
     if (o.len !== undefined) { var l = int(o.len, 0, CLOCK.LEN_MAX, null); if (l !== null) { e.len = l; e.since = growth(); } }
     if (o.dust !== undefined) { var d = int(o.dust, 0, CLOCK.DUST_MAX, null); if (d !== null) { e.dust = d; e.since = growth(); } }
+    if (o.face !== undefined) { var f = int(o.face, 0, CLOCK.SEAM_MAX, null); if (f !== null) e.face = f; }   // row 13 counts its own days
     return copy(e);
   };
   GR.arrived = function () { return G.state && obj(G.state.groomClock) && Array.isArray(G.state.groomClock.arrived) ? G.state.groomClock.arrived.slice() : []; };
@@ -74078,7 +74449,7 @@ html.touch #touch { display: block; }
     return apply(hero, outgrow(style, len, tex), len, tex, given, setLen !== null ? 'always' : null);
   };
   GR.styleFor = function (hero) {
-    var c = CG(), base = c && c.base ? c.base[hero] : null;
+    var c = CG(), base = c && c.base ? (typeof c.baseOf === 'function' ? c.baseOf(hero) : c.base[hero]) : null;
     if (!base || typeof c.withLook !== 'function') return null;
     var ch = chars(hero), spec = c.withLook(base, ch && obj(ch.look) ? ch.look : {});
     return spec.hair && typeof spec.hair.style === 'string' ? spec.hair.style : 'short';
@@ -74200,6 +74571,7 @@ html.touch #touch { display: block; }
       texture: { viewer: '...a perm... or the opposite... stay tuned...', awake: 'A texture change! A perm, or the opposite of one! Nobody saw it coming!' },   // LINE NEEDED
       shave: { viewer: '...a shave... nothing to shave... stay tuned...',                                         // viewer: LINE NEEDED
         awake: 'A shave for the young man! There is nothing to shave! He is going for it anyway, folks!' },        // 924
+      shaveSome: { viewer: null, awake: 'A shave for the young man! And there is something to shave! Mark the date, folks!' },   // LINE NEEDED
       works: { viewer: '...the works... the whole broadcast... stay tuned...', awake: 'The Works! Cut, wash and the whole broadcast! That is a full game, sport!' }   // LINE NEEDED
     },
     // one line a cut, in this order (3.3 lines 507-508): the first is the design's, the other eleven are LINE NEEDED
@@ -74228,7 +74600,9 @@ html.touch #touch { display: block; }
       after: { cut: 'There. Neat as a dock. The gulls will not know you.', same: 'Same as you came in. I took the lake out of it, at least.',
         tie: 'Tied off like a mooring line. It will hold through a squall.', color: 'New color. The lake will try to wash it out. The lake will lose.',
         texture: 'Different hair, same kid. Thirty summers, and that one still gets me.', shave: 'A shave. There was nothing there. I did it anyway.',
-        works: 'The Works. Cut, wash and a shave of nothing. You look like the first day of camp.' }
+        shaveSome: 'A shave. There was something there this time. The gulls saw it too.',                       // LINE NEEDED
+        works: 'The Works. Cut, wash and a shave of nothing. You look like the first day of camp.',
+        worksSome: 'The Works. Cut, wash and a shave of something. You look like the first day of camp.' }
     },
     other: {
       menu: 'What can I do for you?', again: 'Anything else?', declined: 'Another time, then.',
@@ -74449,22 +74823,29 @@ html.touch #touch { display: block; }
       if (st) st.pool = (n + 1) % BUZZ.pool.length;
       await S.say(b.def.name, BUZZ.pool[n]);
     }
-    var res = { changed: false };
+    async function refund() {                                               // backed out: nothing changed, nothing owed (505)
+      if (price > 0) {
+        await S.money(price, { silent: true });
+        await S.say(b.def.name, buzzCut ? builtLine('cancel') : say(b, 'cancel', null, { price: money(price) }));
+      } else await S.say(b.def.name, say(b, 'cancelFree'));                // a free The Works: nothing to hand back
+      return 'cancel';
+    }
+    var res = { changed: false }, B = G.birthday, how = null;               // how: what a real shave takes off (row 13; js/systems/groom_birthday.js)
+    if (B && who === NAMES.shaver && (s === 'shave' || s === 'works') && B.toShave()) {
+      if (s === 'shave') { how = await B.askShave(S); if (stale(gen)) return 'cancel'; if (!how) return refund(); }
+      else if (!B.kept()) how = { all: true };                              // The Works leaves a lip he keeps on purpose
+    }
     if (s !== 'shave') {
       var deep = deepFor(s, who, b), tip = LABEL[s] + ': ' + (price > 0 ? money(price) : 'free') + '.\nBack: no charge.';
       var pick = await screen(who, 'barber', deep, b.def.title, tip);
       if (stale(gen)) return 'cancel';
-      if (!pick) {                                                          // backed out: nothing changed, nothing owed (505)
-        if (price > 0) {
-          await S.money(price, { silent: true });
-          await S.say(b.def.name, buzzCut ? builtLine('cancel') : say(b, 'cancel', null, { price: money(price) }));
-        } else await S.say(b.def.name, say(b, 'cancelFree'));              // a free The Works: nothing to hand back
-        return 'cancel';
-      }
+      if (!pick) return refund();
       res = give(who, pick, { style: !!deep.rows && deep.rows.indexOf('hairStyle') >= 0, cut: !!deep.cut, color: s === 'color', texture: s === 'texture' });
     }
+    if (how) B.applyShave(how, b.id);
     S.sfx('cash_register');
     if (buzzCut) line = builtLine(res.changed ? 'after' : 'same');
+    else if (how && say(b, 'after', s + 'Some')) line = say(b, 'after', s + 'Some');
     else if (b.def.voiced) line = say(b, 'after', s);
     else line = say(b, 'after', s === 'cut' && !res.changed ? 'same' : s);
     if (line) await S.say(b.def.name, line);
@@ -74484,6 +74865,8 @@ html.touch #touch { display: block; }
     }
     var who = await sit(S, LINES.sitBarber);
     if (!who) { await S.say(b.def.name, b.def.voiced && viewer() ? builtLine('no') : say(b, 'declined')); return false; }
+    var longHair = G.groomKind && !(b.def.voiced && viewer()) ? G.groomKind.groomer(b.id, who) : null;   // 3.4, 15.13: once, to very long hair
+    if (longHair) await S.say(b.def.name, longHair);
     if (HERO_LINES[who]) await S.say(heroName(who), HERO_LINES[who]);
     var sold = 0;
     for (var round = 0; round < 12; round++) {
@@ -74552,6 +74935,11 @@ html.touch #touch { display: block; }
   var USES = {
     wash: async function (S, ctx) {
       if (!washOpen()) return looked(S, ctx);
+      if (G.birthday && G.birthday.legHeroes().length) {                     // 3.7: Legs, once somebody here is old enough
+        var i = await S.choice(['Wash', G.birthday.LINES.legs], { cancelable: true });
+        if (i === 1) return G.birthday.legs(S);
+        if (i !== 0) return { act: 'none' };
+      }
       scrub();
       await S.say(LINES.wash);
       return { act: 'wash', piece: ctx && ctx.piece };
@@ -74560,9 +74948,16 @@ html.touch #touch { display: block; }
       if (!washOpen() || !open(NAMES.open.shave)) return looked(S, ctx);
       var ids = G.party && G.party.ids ? G.party.ids() : ['jay'];
       if (ids.indexOf(NAMES.shaver) < 0) { await S.say(LINES.noShaver); return { act: 'none' }; }
+      var B = G.birthday, how = null;                                       // something to shave (row 13): the razor's own shave
+      if (B && B.toShave()) {
+        if (!B.hasRazor()) { await S.say(B.LINES.noRazor); return { act: 'none' }; }
+        how = await B.askShave(S);
+        if (!how) return { act: 'none' };
+      }
       var foam = facials() && G.chargen && typeof G.chargen.setLook === 'function' && lookOf(NAMES.shaver);
       if (foam) G.chargen.setLook(NAMES.shaver, Object.assign({}, lookOf(NAMES.shaver), { facial: 'foam' }));   // never saved
-      await S.say(LINES.shave);
+      await S.say(how ? B.shaveLine(how) : LINES.shave);
+      if (how) B.applyShave(how, 'sink');
       if (foam && typeof G.chargen.dress === 'function') G.chargen.dress(NAMES.shaver);
       scrub();
       return { act: 'shave', piece: ctx && ctx.piece };
@@ -76395,7 +76790,7 @@ html.touch #touch { display: block; }
     { id: 'town_stores', when: '<tag> 40', what: 'its stores join The Storefront once walked into', rule: function (tag) { return HL.woken(tag); }, by: 'store.towns' },
     { id: 'catalogue', when: 'w3_complete', what: 'the Honest Catalogue\'s page on The Storefront', rule: function () { return flag('w3_complete'); }, by: 'store.catalogueOpen' },
     { id: 'philo_groom', when: 'dl_philo_walks', what: 'Philo is groomed on the road; his laces', rule: function () { return flag('dl_philo_walks'); }, by: null },
-    { id: 'calendar', when: 'dl_game_complete', what: 'the kitchen calendar: birthdays; stubble and legs', rule: function () { return flag('dl_game_complete'); }, by: null }
+    { id: 'calendar', when: 'w1 5', what: 'the kitchen calendar: birthdays (stubble grows from New Game)', rule: function () { return stage(1, 5); }, by: 'groom.birthday' }
   ];
   var byId = {};
   OPEN.forEach(function (r) { byId[r.id] = r; });
@@ -79015,7 +79410,7 @@ html.touch #touch { display: block; }
     phone: function () { return has('store.phone') && fn(G.store, 'hasPhone'); },
     games: function () { return has('games.console'); },                         // row 17 (built: js/systems/hohum.js)
     keys: function () { return fn(G.homes, 'places'); },                         // row 19 (built: js/systems/homes_keys.js)
-    birthday: function () { return has('groom.birthday'); }                      // row 13 (not built)
+    birthday: function () { return has('groom.birthday'); }                      // row 13 (js/systems/groom_birthday.js)
   };
   function ownedHomes() {
     try { var o = G.homes && fn(G.homes, 'owned') ? G.homes.owned() : []; return Array.isArray(o) ? o : []; } catch (e) { return []; }
@@ -79051,7 +79446,6 @@ html.touch #touch { display: block; }
         try { var p = G.homes.places(id); return !!p && p.bays > 0; } catch (e) { return false; }
       });
     },
-    after_ending: function () { return !!G.flag('dl_game_complete'); },
     morning_after: function () {                                                 // the morning after Mom's birthday lesson
       return L.said('birthday', 'mom') && typeof rec().bday === 'number' && G.var('day', 0) > rec().bday;
     }
@@ -121043,7 +121437,7 @@ html.touch #touch { display: block; }
     { id: 'shave', thing: 'The foam shave', flag: 'groom_shave_taught', needs: 'shave_sink', teachers: [
       { who: 'poppop', where: 'the living room, w1 5', when: 'always',
         lines: ['Every man in this family learned to shave at the bathroom sink upstairs, kiddo. Stand at the sink, press [ok] and pick Shave.',
-          'You have nothing to shave. Neither did I, at your age. We shave anyway.'] },
+          'You do not have much to shave yet. It grows while you sleep. Mine still does.'] },
       { who: 'buzz', where: 'in his shop ("Shave" on his menu, from w1 5)', when: 'always', needs: 'shave_barber',
         lines: ['You can do this one at home, sport. Stand at the bathroom sink upstairs, press [ok] and pick Shave. Or pay me three dollars and hear it called live.'] }] },
 
@@ -121083,7 +121477,7 @@ html.touch #touch { display: block; }
         lines: ['Every car a peach! And a peach ought to sleep at home, kid. Got a place with a garage? Press [ok] on the key board inside it and pick this car. It will be parked right outside.'] }] },
 
     { id: 'birthday', thing: 'Birthdays', flag: 'groom_birthday_taught', needs: 'birthday', teachers: [
-      { who: 'mom', where: 'the first supper after the ending', when: 'after_ending',
+      { who: 'mom', where: 'the kitchen, w1 5', when: 'always',
         lines: ['The calendar in the kitchen. Press [ok] on it when you want a birthday. Not before. You can be twelve a while longer. Nobody is checking.'] },
       { who: 'poppop', where: 'the next morning', when: 'morning_after',
         lines: ['Your mother told you about the calendar on the kitchen wall? Press [ok] on it and you get a year older.', 'I have had more birthdays than I will say on the air. I recommend spacing them out.'] }] }
@@ -122725,6 +123119,7 @@ html.touch #touch { display: block; }
     name: 'Pep Talk', pp: 4, target: 'ally', heal: 35, cures: null, field: true,
     desc: '"You can do it. Probably." Gives Jay or his Tagalong 35 HP back.',
     text: '{e} gave {t} a pep talk.',
+    textFor: function (b, h) { return G.birthday && G.birthday.pepText ? G.birthday.pepText(h) : null; },   // HOMELIFE 3.7: from thirteen on
     run: null
   });
 
