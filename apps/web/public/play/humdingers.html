@@ -390,7 +390,7 @@ html.touch #touch { display: block; }
       var dbg = G && G.debug, top = (G && G.scenes && G.scenes.top) ? G.scenes.top() : null;
       if (dbg) for (var i = 0; i < dbg.errors.length; i++) errors.push(dbg.errors[i].where + ': ' + dbg.errors[i].name + ': ' + dbg.errors[i].message);
       publish({ frame: (G && typeof G.frame === 'number') ? G.frame : -1, errors: errors, ticks: done, scene: top ? top.name : null,
-        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 401, build: true });
+        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 405, build: true });
     }
     if (!G || !G.booted || typeof G.tick !== 'function' || typeof G.render !== 'function') { errors.push('boot: the game did not start'); finish(); return; }
     var channel = (typeof MessageChannel === 'function') ? new MessageChannel() : null;
@@ -437,7 +437,7 @@ html.touch #touch { display: block; }
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"0486cd2827a6","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"8e406fbed849","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/persp.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/title.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_data.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -50805,7 +50805,9 @@ html.touch #touch { display: block; }
     if (isLocked(w)) {
       var text = typeof w.lockedText === 'function' ? G.attempt('door.lockedText', w.lockedText, w) : w.lockedText;
       if (G.audio && G.audio.sfx) G.audio.sfx('ui_deny');
-      G.script.run(function (S) { return S.say(text || 'It\'s locked.'); }, w);
+      // after: what a locked door does once its text was read (a rented room's bathroom: js/systems/routines_home.js)
+      G.script.run(typeof w.after !== 'function' ? function (S) { return S.say(text || 'It\'s locked.'); }
+        : async function (S) { var g = G.script.gen; await S.say(text || 'It\'s locked.'); if (!G.script.stale(g)) await w.after(S); }, w);
       return;
     }
     if (G.audio && G.audio.sfx && (w.kind === 'door' || w.sfx) && w.sfx !== false) G.audio.sfx(w.sfx || 'door_open');
@@ -59530,7 +59532,8 @@ html.touch #touch { display: block; }
   P.skillCost = function (h, s) {
     if (s.action === 'dial' && this.rules.tuneAlways) return 0;
     var c = Math.max(0, num(s.pp, 0));
-    return BT.rmods.length ? Math.max(0, Math.round(num(this.rule('cost', c, h, s), c))) : c;
+    if (BT.rmods.length) c = Math.max(0, Math.round(num(this.rule('cost', c, h, s), c)));
+    return h && h.isHero && G.party && G.party.ppAfter ? G.party.ppAfter(c, h, s) : c;     // home life's percents (HOMELIFE 14.2), one ceiling
   };
   // b.actionCmd('dial' | 'mash' | 'timing', opts, target) -> {hit, quality}: the hero commands' own little
   // widget (G.actioncmd) after the last line waits for a fresh OK, as Tune-In's dial does. G.debug.autoAction
@@ -67502,12 +67505,16 @@ html.touch #touch { display: block; }
   }
   // the grooming states (js/systems/groom_states.js, HOMELIFE 3.5): one word each in lime, a dot between, then '+n' when
   // the rest do not fit
-  function groomWords(h) { return G.groom && typeof G.groom.words === 'function' ? G.groom.words(h.id) : []; }
+  // the grooming states first, then the words of the daily routines (js/systems/routines.js, HOMELIFE 14.2): four, then '+n'
+  function groomWords(h) {
+    return (G.groom && typeof G.groom.words === 'function' ? G.groom.words(h.id) : []).concat(G.routines && typeof G.routines.words === 'function' ? G.routines.words(h.id) : []);
+  }
+  var WORDS_MAX = 4;
   function drawGroomWords(s, h, x, y, maxX) {
     var ws = groomWords(h), o = fo('lime', 'small');
     for (var i = 0, cx = x; i < ws.length; i++) {
       var at = i ? cx + 9 : cx, more = i < ws.length - 1 ? G.font.measure('+' + (ws.length - i - 1), o) + 4 : 0;
-      if (at + G.font.measure(ws[i], o) + more > maxX) { txt(s, '+' + (ws.length - i), i ? cx + 4 : cx, y, fo('gray2', 'small')); break; }
+      if (i >= WORDS_MAX || at + G.font.measure(ws[i], o) + more > maxX) { txt(s, '+' + (ws.length - i), i ? cx + 4 : cx, y, fo('gray2', 'small')); break; }
       if (i) s.rect(cx + 3, y + 2, 2, 2, G.PAL.gray3);
       cx = at + txt(s, ws[i], at, y, o);
     }
@@ -67632,6 +67639,8 @@ html.touch #touch { display: block; }
       if (h.isOut()) gx += txt(s, 'Conked out', rx, sy, fo('coral', 'small')) + 6;
       else if (h.status && h.status.length) { statusIcons(s, h.status, rx, sy - 1); gx += Math.min(6, h.status.length) * 10 + 2; }
       else if (!groomWords(h).length) txt(s, 'Feeling fine', rx, sy, fo('gray3', 'small'));
+      if (full && wordsSel) { rowHi(s, rx - 10, sy - 4, x + w - 6 - (rx - 10), 13); G.ui.cursor(s, rx - 8, sy - 1); }   // Jay alone: the row Words is this line
+      if (full && !sel && groomWords(h).length) { txt(s, 'Words', gx, sy, fo(wordsSel ? 'cream' : 'gray2', 'small')); gx += 32; }
       drawGroomWords(s, h, gx, sy, gEnd);
       if (full) {
         var span = G.rules && G.rules.expToNext ? G.rules.expToNext(h.lv) : 0;
@@ -67761,31 +67770,33 @@ html.touch #touch { display: block; }
     items: function () {
       var hs = heroes(), out = [];
       if (hs.length > 1) { hs.forEach(function (h) { out.push(h.id); }); out.push(LEAD_ROW); }
+      if (wordRows().length) out.push(WORD_ROW);
       if (tag()) out.push('tagalong');
       return out;
     },
     count: function (ps) { return this.items(ps).length; },
     labels: function (ps) {
-      return this.items(ps).map(function (id) { var h = G.party.get(id); return id === 'tagalong' ? 'Let it go' : id === LEAD_ROW ? 'Change leader' : h ? h.name : id; });
+      return this.items(ps).map(function (id) { var h = G.party.get(id); return id === 'tagalong' ? 'Let it go' : id === LEAD_ROW ? 'Change leader' : id === WORD_ROW ? 'Words' : h ? h.name : id; });
     },
     back: function (ps) { if (ps.zoom) { ps.zoom = null; sfx('ui_back'); return true; } return false; },
     ok: function (ps, i) {
       var id = this.items(ps)[i];
       if (id === 'tagalong') return ps.run(letGo);
       if (id === LEAD_ROW) { ps.zoom = null; return ps.run(changeLeader); }
+      if (id === WORD_ROW) { ps.zoom = null; return ps.run(readWords); }
       ps.zoom = ps.zoom === id ? null : id;
       sfx('ui_ok');
     },
     hint: function (ps) {
       if (ps.focus !== 'body') return this.count(ps) ? 'Down: look closer' : '';
       var row = this.items(ps)[ps.cur.party || 0];
-      return row === 'tagalong' ? 'OK: let your Tagalong go    Back: channels' : row === LEAD_ROW ? 'OK: pick who leads    Back: channels' : 'OK: the whole card    Back: channels';
+      return row === 'tagalong' ? 'OK: let your Tagalong go    Back: channels' : row === LEAD_ROW ? 'OK: pick who leads    Back: channels' : row === WORD_ROW ? 'OK: read what each one does    Back: channels' : 'OK: the whole card    Back: channels';
     },
     draw: function (ps, s) {
       var hs = heroes(), n = hs.length, items = this.items(ps), cur = ps.focus === 'body' ? items[ps.cur.party || 0] : null;
       var x = 6, w = 216, total = BOT - TOP, t = tag(), i;
       if (ps.zoom && G.party.get(ps.zoom)) heroCard(s, G.party.get(ps.zoom), x, TOP + 6, w, total - 6, true, ps.t);
-      else if (n === 1) heroCard(s, hs[0], x, TOP + 6, w, total - 6, false, ps.t);
+      else if (n === 1) { wordsSel = cur === WORD_ROW; heroCard(s, hs[0], x, TOP + 6, w, total - 6, false, ps.t); wordsSel = false; }
       else {
         var gap = n === 2 ? 6 : 2, top = n === 2 ? TOP + 6 : TOP + 2, ch = Math.floor((BOT - 16 - top - gap * (n - 1)) / n);
         for (i = 0; i < n; i++) heroCard(s, hs[i], x, top + i * (ch + gap), w, ch, cur === hs[i].id, ps.t);
@@ -67794,12 +67805,35 @@ html.touch #touch { display: block; }
         var ly = BOT - 13, lsel = cur === LEAD_ROW, lead = G.party.leader();
         if (lsel) { rowHi(s, x, ly - 2, w, 13); G.ui.cursor(s, x + 4, ly + 1); }
         txt(s, 'Change leader', x + 16, ly + 1, fo(lsel ? 'cream' : 'gray2'));
-        txt(s, M.fit('Leader: ' + (lead ? lead.name : '-'), 110, 'small'), x + w - 4, ly + 2, fo('gray3', 'small', 'right'));
+        txt(s, M.fit('Leader: ' + (lead ? lead.name : '-'), 110, 'small'), x + w - (items.indexOf(WORD_ROW) >= 0 ? 68 : 4), ly + 2, fo('gray3', 'small', 'right'));
+      }
+      if (n > 1 && !ps.zoom && items.indexOf(WORD_ROW) >= 0) { // the Words row, beside Change leader (Jay alone: the line of words itself, heroCard)
+        var wy = BOT - 13, wsel = cur === WORD_ROW, wx = 226 - 6 - 46;
+        if (wsel) { s.rect(wx - 14, wy - 2, 60, 13, G.PAL.ink); rowHi(s, wx - 14, wy - 2, 60, 13); G.ui.cursor(s, wx - 10, wy + 1); }
+        txt(s, 'Words', wx + 2, wy + 1, fo(wsel ? 'cream' : 'gray2'));
       }
       tagCard(s, 226, TOP + 6, 152, total - 6, cur === 'tagalong', t, ps.t);
     }
   };
-  var LEAD_ROW = '@lead';
+  var LEAD_ROW = '@lead', WORD_ROW = '@words', wordsSel = false;
+  // the row "Words" (HOMELIFE 14.2): each good thing the party carries, whose it is, what it does and how long it lasts
+  function wordRows() {
+    var R = G.routines, out = [], by = {}, GS = G.groom, all = heroes();
+    function add(key, word, line, h) {
+      if (!by[key]) out.push(by[key] = { label: word, who: [], desc: line });
+      by[key].who.push(h.name);
+    }
+    all.forEach(function (h) {
+      if (GS && GS.states && GS.STATES) GS.states(h.id).forEach(function (id) {
+        var l = GS.left(h.id, id) || {}, left = l.sleep ? R && R.LEFT ? R.LEFT.sleep[0] : '' : l.fights ? 'Lasts for ' + l.fights + (l.fights === 1 ? ' more win.' : ' more wins.') : l.days ? 'Lasts ' + l.days + (l.days === 1 ? ' more day.' : ' more days.') : '';
+        add('g' + id, GS.STATES[id].word, cap(GS.STATES[id].gives) + '.' + (left ? ' ' + left : ''), h);
+      });
+      if (R && R.recs) R.recs(h.id).forEach(function (w) { add('r' + w.id, R.WORDS[w.id].word, R.WORDS[w.id].does + ' ' + R.leftLine(w), h); });
+    });
+    return out.map(function (r) { return { label: r.label, value: r.who.length === all.length && all.length > 1 ? 'Everybody' : r.who.join(', '), desc: r.desc }; });
+  }
+  G.pauseWords = wordRows;                                     // (tests)
+  async function readWords() { await G.ui.list({ title: 'Words', items: wordRows(), cancelable: true }); }
   // Change leader: a hero who is up takes the lead, through the service party.lead (js/systems/party.js).
   async function changeLeader(ps) {
     var lead = G.party.leader(), up = heroes().filter(function (h) { return h !== lead && !(h.isOut && h.isOut()); });
@@ -69533,8 +69567,13 @@ html.touch #touch { display: block; }
   var EAT = { sx: 0, sy: 0, sw: 16, sh: 18 };
   G.scenes.register('shop', scene);
 
-  // shop(id, { mode: 'buy' | 'sell' | 'eatIn' }) -> Promise<{ bought, sold, ate } | false>
+  // shop(id, { mode: 'buy' | 'sell' | 'eatIn' }) -> Promise<{ bought, sold, ate } | false>. Event shop:close { id, remote } when a visit ends
   M.shop = async function (id, opts) {
+    var seen = G.shops && G.shops.isOpen ? G.shops.isOpen(id) : true, r = await visit(id, opts);
+    if (r && seen) G.emit('shop:close', { id: id, remote: !!(opts && opts.order) });
+    return r;
+  };
+  async function visit(id, opts) {
     opts = opts || {};
     var def = shopDef(id), UI = G.ui;
     if (!def || !G.shops) {
@@ -83166,6 +83205,7 @@ html.touch #touch { display: block; }
     if (e.sheets) c.sheets = e.sheets;
     if (obj(e.plant)) c.plant = { size: e.plant.size, n: e.plant.n, day: e.plant.day };
     if (typeof e.since === 'number') c.since = e.since;
+    if (e.lit) c.lit = true;
     return c;
   }
   // ---- plants (HOMELIFE 1.3 Water, section 10 row 6): a plant that takes water has three sizes and grows one after every
@@ -83245,10 +83285,12 @@ html.touch #touch { display: block; }
         var pl = obj(hs.plants) ? cleanPlant(hs.plants[litKey(R.map, c)]) : null;   // a starter plant's waterings come along
         if (pl && waters(d)) c.plant = pl;
         if (bloomer(d)) c.since = day();                                       // a bloomer of a starter layout: counted from here
+        if (Array.isArray(hs.lamps) && hs.lamps.indexOf(litKey(R.map, c)) >= 0) c.lit = true;   // a lamp lit by a press
         r.layout.push(c);
       });
       if (lit) { hs.lit = lit.filter(function (k) { return k.indexOf(R.map + ':') !== 0; }); if (!hs.lit.length) delete hs.lit; }
       if (obj(hs.plants)) { Object.keys(hs.plants).forEach(function (k) { if (k.indexOf(R.map + ':') === 0) delete hs.plants[k]; }); if (!Object.keys(hs.plants).length) delete hs.plants; }
+      if (Array.isArray(hs.lamps)) { hs.lamps = hs.lamps.filter(function (k) { return k.indexOf(R.map + ':') !== 0; }); if (!hs.lamps.length) delete hs.lamps; }
       r.edited.push(R.map);
     }
     return r;
@@ -83802,9 +83844,10 @@ html.touch #touch { display: block; }
     if (d.cat === 'plant') { var ps = plantSize(room, e); if (ps > 1 && hasFrame(d, f + '_' + ps)) return f + '_' + ps; }   // a size not drawn: the piece's frame
     if (bloomed(d, e) && hasFrame(d, f + '_2')) return f + '_2';               // flowered, for good (not drawn: its own frame)
     if (d.start) return f;
+    if (d.cat === 'bed' && hasFrame(d, f + '_unmade') && G.routines && G.routines.unmadeBed && G.routines.unmadeBed(room, e)) return f + '_unmade';   // art row 26
     if (d.cat === 'computer') want = onWay() ? f + '_store' : e.on || isLit(room, e) ? f + '_on' : null;
     else if (e.on) want = onFrame(d, f);
-    else if (d.lit && (lamp && isNight() || lampsOn(room))) want = f + '_on';
+    else if (d.lit && (lamp && isNight() || lampsOn(room)) || lampOn(room, e)) want = f + '_on';
     return want && hasFrame(d, want) ? want : f;                                // a frame not drawn: the facing (as drawPiece falls back)
   }
   F.frameFor = function (mapId, index) {                                        // the frame a placed piece shows now (tests, tools)
@@ -83827,6 +83870,29 @@ html.touch #touch { display: block; }
     var s = homesBranch(), k = litKey(mapId, e);
     if (!Array.isArray(s.lit)) s.lit = [];
     if (s.lit.indexOf(k) < 0) s.lit.push(k);
+    return true;
+  };
+  // a lamp switched on by a press (HOMELIFE 14.1 lamp; js/systems/routines_home.js): it stays lit, by day too, until it is switched off.
+  // The mark is the entry's lit in the player's layout, or G.state.homes.lamps ['room:x,y'] while the room shows its starter layout
+  F.lampLit = function (mapId, index) { var e = active(mapId)[index]; return !!e && lampOn(mapId, e); };
+  function lampOn(mapId, e) {
+    var R = H.rooms[mapId], l = G.state && G.state.homes && G.state.homes.lamps;
+    if (!R || R.showroom) return false;
+    return !starterOnly(R) && edited(R) ? !!e.lit : Array.isArray(l) && l.indexOf(litKey(mapId, e)) >= 0;
+  }
+  F.setLamp = function (mapId, index, on) {
+    var R = H.rooms[mapId], e = active(mapId)[index];
+    if (!R || R.showroom || !e) return false;
+    if (!starterOnly(R) && edited(R)) {
+      var r = rec(roomHome(R)), gi = r ? globalIndex(r, mapId, index) : -1;
+      if (gi < 0) return false;
+      if (on) r.layout[gi].lit = true; else delete r.layout[gi].lit;
+    } else {
+      var s = homesBranch(), k = litKey(mapId, e), l = (Array.isArray(s.lamps) ? s.lamps : []).filter(function (x) { return x !== k; });
+      if (on) l.push(k);
+      if (l.length) s.lamps = l; else delete s.lamps;
+    }
+    refreshLive(mapId);
     return true;
   };
   // darken(): every screen dark, the lit marks and every computer's on in every layout -> anything changed
@@ -83962,10 +84028,15 @@ html.touch #touch { display: block; }
     }
     return true;
   };
+  var LAMP_GLOW = { blend: 'add', alpha: 0.5 };
   function drawEnt(e, s, sx, sy) {
     var p = e.furn, d = p && defs[p.entry.piece];
     if (!d) return;
     F.drawPiece(s, d.id, p.entry.dir, sx - p.fw * 8, sy + 3 - p.lift, { frame: frameFor(d, p.entry, p.lamp, p.room), sheets: p.entry.sheets });
+    if (p.lit && e.lampAt && G.daynight && G.daynight.glowSprite && !lampsOn(p.room)) {   // switched on by day: a small glow of its own (at night daynight.js draws it)
+      var g = G.daynight.glowSprite('lamp'), k, dx = sx - e.x, dy = sy - e.y;
+      for (k = 0; g && k < e.lampAt.length; k++) s.blit(g, Math.round(e.lampAt[k][0] + dx) - (g.w >> 1), Math.round(e.lampAt[k][1] + dy) - (g.h >> 1), LAMP_GLOW);
+    }
   }
   function surfaceLift(list, x, y, g) {
     for (var i = 0; i < list.length; i++) { var d = defs[list[i].piece]; if (d && d.surface && d.layer === 'floor' && covers(list[i], d, x, y)) return d.lift; }
@@ -83993,7 +84064,7 @@ html.touch #touch { display: block; }
       var lift = d.layer === 'top' ? surfaceLift(list, e.x, e.y, g) : 0;
       W.spawn({ id: 'furn_' + map.id + '_' + i, kind: 'furn', x: (e.x + fp.w / 2) * T, y: (e.y + fp.h) * T - 3, w: fp.w * T - 2, h: fp.h * T - 4,
         solid: false, shadow: false, name: d.name, onwall: d.layer === 'top' || d.layer === 'wall', slot: d.layer === 'top' ? 1 : 0,
-        furn: { room: map.id, index: i, entry: copy(e), fw: fp.w, lift: lift, lamp: lamp }, lampAt: d.lit ? lampPoints(d, e, fp, lift) : undefined,
+        furn: { room: map.id, index: i, entry: copy(e), fw: fp.w, lift: lift, lamp: lamp, lit: lampOn(map.id, e) }, lampAt: d.lit || lampOn(map.id, e) ? lampPoints(d, e, fp, lift) : undefined,
         talk: function (S, self) { return F.run(S, self.furn.room, self.furn.index); } });
     });
     if (map._furn) map._furn.rugs = rugs;
@@ -84101,6 +84172,9 @@ html.touch #touch { display: block; }
     useFns[name] = { fn: fn, label: opts && str(opts.label) ? opts.label : USE_LABELS[name] || name };
     return true;
   };
+  // extraUses: fn(def, names, ctx) -> names. A part that gives many pieces one more use without touching their defs (the daily
+  // routines: tables, sinks, lamps); it may set ctx.prompt, said over the choice. Called for a piece in a home, never in a showroom.
+  F.extraUses = F.extraUses || [];
   F.hasUse = function (name) { return !!useFns[name]; };
   F.useNames = function () { return Object.keys(useFns); };
   // card(room, piece) -> { shop, price, lines }: a showroom's card: its name and price at the first listed shop whose catalogue
@@ -84159,6 +84233,11 @@ html.touch #touch { display: block; }
     }
     var names = d.uses.filter(function (n) { return !!useFns[n]; });
     if (!names.length && d.can && useFns.can) names = ['can'];                  // the Double Sink (HOMELIFE 15.12): Plate has no press, the can has
+    var bare = !names.length;                                                   // its [ok] was its look line alone (a table, a lamp, a kitchen sink)
+    F.extraUses.forEach(function (f) {
+      var more = G.attempt('furniture.extraUses', f, null, d, names, ctx);
+      if (Array.isArray(more)) names = more.filter(function (n) { return !!useFns[n]; });
+    });
     if (!names.length) { await S.say(d.look || d.name); return { act: 'look', piece: d.id }; }
     // a starter's look line once (the design desk's rulings of 3 Dec): once the uses open, the first [ok] on a starter piece
     // with a use says its look line, then the use follows in the same press; the mark (per piece id) is saved. Before they
@@ -84166,7 +84245,8 @@ html.touch #touch { display: block; }
     // look line heard (Jay's bed by day: its daylight line is its one-time joke). Never the same line twice in one press: the
     // use after the once line drops one repeat of the look line (Jay's nightstand off (2,2); Water on a fake plant).
     var once = false, use = S;
-    if (d.start && str(d.look) && usesOpen() && !heard(d.id)) {
+    // The same for a bought piece whose only press was its look line, once the daily routines give it a use (HOMELIFE 14).
+    if ((d.start || bare) && str(d.look) && usesOpen() && !heard(d.id)) {
       hear(d.id);
       if (!spoke) {
         once = true;
@@ -84178,10 +84258,11 @@ html.touch #touch { display: block; }
     }
     var pick = 0;
     if (names.length > 1) {
-      pick = await S.choice(names.map(function (n) { return useFns[n].label; }), { cancelable: true });
+      pick = await S.choice(names.map(function (n) { return useFns[n].label; }), str(ctx.prompt) ? { cancelable: true, prompt: ctx.prompt } : { cancelable: true });
       if (!(pick >= 0 && pick < names.length)) return null;
     }
     var res = await useFns[names[pick]].fn(use, ctx);
+    G.emit('furn:used', { use: names[pick], home: ctx.home, room: mapId, piece: d.id, result: res });
     if (d.start && str(d.look) && obj(res) && res.act === 'look') hear(d.id);
     return res;
   };
@@ -84228,7 +84309,7 @@ html.touch #touch { display: block; }
   // ---- 9. the save: sanitize on load; New Game starts with empty boxes and no look line heard ------------------------
   G.onNewGame(function furnitureState(state) { var s = homesBranch(state); s.boxes = []; delete s.heard; }, 101);
   // sanitize(state?) -> repairs. A field an older save lacks (the boxes) is added without counting; bad data counts.
-  var TOP_KEYS = { lastBed: 1, rested: 1, warm: 1, boxes: 1, woke: 1, lit: 1, plants: 1, heard: 1, clock: 1 };
+  var TOP_KEYS = { lastBed: 1, rested: 1, warm: 1, boxes: 1, woke: 1, lit: 1, lamps: 1, plants: 1, heard: 1, clock: 1 };
   F.sanitize = function (state) {
     state = state || G.state;
     var s = state && state.homes, fixed = 0;
@@ -84237,6 +84318,11 @@ html.touch #touch { display: block; }
       var lit = Array.isArray(s.lit) ? s.lit.filter(function (k, i, a) { return str(k) && /^[a-z0-9_]+:\d+,\d+$/.test(k) && a.indexOf(k) === i; }) : [];
       if (!Array.isArray(s.lit) || lit.length !== s.lit.length) fixed++;
       if (lit.length) s.lit = lit; else delete s.lit;
+    }
+    if (s.lamps !== undefined) {                                                // the lamps switched on in a starter layout
+      var lm = Array.isArray(s.lamps) ? s.lamps.filter(function (k, i, a) { return str(k) && /^[a-z0-9_]+:\d+,\d+$/.test(k) && a.indexOf(k) === i; }) : [];
+      if (!Array.isArray(s.lamps) || lm.length !== s.lamps.length) fixed++;
+      if (lm.length) s.lamps = lm; else delete s.lamps;
     }
     if (s.plants !== undefined) {                                               // a starter layout's plants: 'room:x,y' -> record
       if (!obj(s.plants)) { delete s.plants; fixed++; }
@@ -84303,6 +84389,7 @@ html.touch #touch { display: block; }
           var dir = facingOf(d, e.dir);
           if (e.dir !== dir) { e.dir = dir; fixed++; }
           if (typeof e.on !== 'boolean') { e.on = !!e.on; fixed++; }
+          if (e.lit !== undefined && e.lit !== true) { delete e.lit; fixed++; }  // a lamp switched on
           if (e.sheets !== undefined && !(d.cat === 'bed' && defs[e.sheets] && defs[e.sheets].cat === 'bedding' && (e.sheets !== WHITE || d.start))) { delete e.sheets; fixed++; }
           if (e.plant !== undefined) {                                          // a plant's size and waterings (1.3 Water)
             var pc = waters(d) ? cleanPlant(e.plant) : null;
@@ -86357,6 +86444,7 @@ html.touch #touch { display: block; }
         await S.say('Philo', pl.text);
       }
       if (stale()) break;
+      if (!r.off && G.routines && fn(G.routines, 'played')) { await G.routines.played(S, hero); if (stale()) break; }   // Warmed Up (HOMELIFE 14)
       if (typeof G.debug.autoAction === 'number') break;        // the bot: one game, then back to the room
     }
     return last;
@@ -86630,8 +86718,9 @@ html.touch #touch { display: block; }
  * Every use opens with the lessons' stage (w1 5, or w1_complete), as the wash does; before it, the piece says its look line.
  * Events: homes:water { home, room, piece, all }, homes:watch { home, room, piece, humming }, homes:nap { home }, homes:sit { home, room, piece, first }.
  * State G.state.homeUses = { sat: { <home>: day }, napped: { <home>: day } } (dropped by New Game Plus).
- * Seams for HOMELIFE 14 (rows 24-33, on hold): homes:watch after the listings (the program, Tuned In), homes:sit, homes:nap,
- * homes:water and the Think lines (14.7's moment) are where the routines hook in; G.inv.restoreMods takes the food mods.
+ * The daily routines (HOMELIFE 14; js/systems/routines.js, routines_home.js) hook in here: Watch ends with R.program (the day's
+ * program), Think opens with R.moment and ends with R.momentDone, Nap shows its card, homes:sit, homes:nap and homes:water count; Plate
+ * adds the percents of G.party.addFoodMod (Clean Hands) to its own, 100 at most.
  */
 (function () {
   'use strict';
@@ -86819,6 +86908,7 @@ html.touch #touch { display: block; }
     var home = homeOf(ctx), s = st(), p = pron();
     if (s.napped[home] === day()) { await S.say(fill(LINES.napped, { who: leadName(), sub: p.sub })); return { act: 'nap', done: false }; }
     s.napped[home] = day();
+    if (G.routines && G.routines.show) await G.routines.show(S, 'nap');
     await S.fadeOut(16);
     members().forEach(function (h) { if (h.isOut && h.isOut()) { if (h.revive) h.revive(1); } if (h.heal) h.heal(h.hpMax); });
     S.sfx('heal');
@@ -86864,8 +86954,9 @@ html.touch #touch { display: block; }
         for (var j = 0; j < old.length; j++) await S.tv([old[j].hour + ': "' + old[j].title + '".', old[j].blurb]);
       }
     }
+    G.emit('homes:watch', ev);
+    if (G.routines && G.routines.program && home) await G.routines.program(S, { home: home, room: ctx.room });   // the day's program, then Tuned In (HOMELIFE 14)
     S.sfx('crt_off');
-    G.emit('homes:watch', ev);                                // HOMELIFE 14 row 30: the day's program and Tuned In follow from here
     var res = { act: 'watch', humming: false, listings: rows.map(function (l) { return l.id; }) };
     if (old.length) res.reruns = old.map(function (l) { return l.id; });
     return res;
@@ -86947,14 +87038,16 @@ html.touch #touch { display: block; }
   // ---- Think ------------------------------------------------------------------------------------------------------------
   async function think(S, ctx) {
     if (!HU.open()) return look(S, ctx);
-    var Q = G.quests, said = 0;
-    await S.say(leadIsJay() ? LINES.think : fill(LINES.thinkOther, { who: leadName() }));
+    var Q = G.quests, said = 0, RT = G.routines, m = RT && RT.moment ? await RT.moment(S, ctx) : null;   // the shut door, a clear head (HOMELIFE 14.7)
+    if (m && m.line) await S.say(m.line);
+    else await S.say(leadIsJay() ? LINES.think : fill(LINES.thinkOther, { who: leadName() }));
     var o = (Q && typeof Q.objective === 'function' ? Q.objective() : G.state.objective) || LINES.noObjective;
     await S.say(o);
     if (ctx.def && ctx.def.quests && Q && typeof Q.list === 'function') {   // The Throne: the first unfinished quest of the tab
       var q = (Q.list('active') || [])[0];
       if (q && q.text) { await S.say(q.name + '. ' + q.text); said = 1; }
     }
+    if (m) await RT.momentDone(S, m);
     return { act: 'think', objective: o, quest: said ? q.id : null };
   }
 
@@ -86971,10 +87064,11 @@ html.touch #touch { display: block; }
     var home = H.homeOf(m.id);
     return home && typeof H.owned === 'function' && H.owned(home) ? home : null;
   };
-  function plateMod(n, def, t, o) {
-    if (!def || def.type !== 'food' || o.battle || o.free || !(n > 0)) return n;
+  function plateMod(n, def, t, o) {                          // Plate and the percents of G.party.addFoodMod, added up, 100 at most (14.2 rule 5)
+    if (!def || def.type !== 'food' || (o.free && !o.meal && !o.battle) || !(n > 0)) return n;
     if (t && t.isTagalong) return n;                          // heroes only (h2_uses' choice 7, confirmed 3 Dec)
-    var home = HU.here(), p = home ? HU.plate(home) : 0;
+    var home = o.battle ? null : HU.here(), p = home ? HU.plate(home) : 0;
+    if (G.party && G.party.foodPct && !(o.battle && o.battle.sim)) p = Math.min(G.party.PCT.food / 100, p + G.party.foodPct(t, def, o) / 100);
     return p > 0 ? Math.floor(n * (1 + p) + 0.5) : n;
   }
 
@@ -87140,6 +87234,8 @@ html.touch #touch { display: block; }
   // ---- the uses --------------------------------------------------------------------------------------------------------
   async function shower(S, ctx) {
     if (!HW.open()) return closedLook(S, ctx);
+    var RT = G.routines, g0 = G.script ? G.script.gen : 0, card = RT && RT.washCard ? await RT.washCard(S, 'shower') : null;   // the curtain; [tune] sings (HOMELIFE 14)
+    if (G.script && G.script.stale && G.script.stale(g0)) return null;
     var hs = members(), cured = 0;
     hs.forEach(function (h) { if (h.status && h.status.length && h.cure('all')) cured++; });
     S.sfx('splash');
@@ -87148,6 +87244,7 @@ html.touch #touch { display: block; }
     grant('party', 'scrubbed');
     if (first) await S.say(LINES.scrubbed);
     G.emit('groom:wash', { kind: 'shower', home: ctx && ctx.home ? ctx.home : null });
+    if (RT && RT.washed) await RT.washed(S, 'shower', ctx, card);
     return { act: 'shower', cured: cured };
   }
 
@@ -87157,6 +87254,8 @@ html.touch #touch { display: block; }
     var hp = !!(ctx && ctx.def && ctx.def.hp);
     if (s.soaked[home] === day()) { await S.say(fill(LINES.soaked, leadName())); return { act: 'soak', done: false }; }
     s.soaked[home] = day();
+    var RT = G.routines, g0 = G.script ? G.script.gen : 0, card = RT && RT.washCard ? await RT.washCard(S, 'soak') : null;
+    if (G.script && G.script.stale && G.script.stale(g0)) return null;
     hs.forEach(function (h) {
       h.restorePP(h.ppMax);
       if (!hp) return;
@@ -87165,6 +87264,7 @@ html.touch #touch { display: block; }
     S.sfx('heal');
     await S.say(many ? (hp ? LINES.soakHpAll : LINES.soakAll) : fill(hp ? LINES.soakHp : LINES.soak, leadName()));
     G.emit('groom:wash', { kind: 'soak', home: ctx && ctx.home ? ctx.home : null });
+    if (RT && RT.washed) await RT.washed(S, 'soak', ctx, card);
     return { act: 'soak', done: true, hp: hp };
   }
 
@@ -87231,6 +87331,7 @@ html.touch #touch { display: block; }
   };
   G.on('load', function () { HW.sanitize(); });
 
+  HW.uses = { shower: shower, soak: soak, laundry: laundry };                   // a rented room's shower (js/systems/routines_home.js)
   if (G.furniture && typeof G.furniture.use === 'function') {
     G.furniture.use('shower', shower);
     G.furniture.use('soak', soak);
@@ -87574,7 +87675,7 @@ html.touch #touch { display: block; }
   var ORDER = ['treehouse', 'apartment', 'bungalow', 'mansion', 'w2_bunk7', 'w2_houseboat'];
   var WORLDS = { 1: ['treehouse', 'apartment', 'bungalow', 'mansion'], 2: ['w2_bunk7', 'w2_houseboat'] };   // a switch each
   var JAY = { fridge: 'the fridge', snacks: ['juice_box', 'butterscotch', 'glazed_donut'] };
-  var STASH_SLOTS = 20, RESTED_FIGHTS = 5, RESTED_BONUS = 1.25, RESTED_MAX = 10;   // the load clamp, as built: a bed's gift reaches 8 at most (the bungalow's 5 and the Four-Poster's 3 on top); HOMELIFE 10 row 31's 0..8 is on hold
+  var STASH_SLOTS = 20, RESTED_FIGHTS = 5, RESTED_BONUS = 1.25, RESTED_MAX = 8;   // 8 at most (HOMELIFE 14.3): the bungalow's 5 and the Four-Poster's 3 on top, or a named day's
   H.HOMES = HOMES; H.ORDER = ORDER; H.WORLDS = WORLDS; H.STASH_SLOTS = STASH_SLOTS; H.RESTED_FIGHTS = RESTED_FIGHTS; H.RESTED_MAX = RESTED_MAX;
 
   var BEDS = { jay_house: { map: 'int_jay_2f', spawn: 'bed', name: 'your bed' } };    // a bought home adds its row when its world's switch is on
@@ -87721,10 +87822,13 @@ html.touch #touch { display: block; }
       return false;
     }
     var asked = !!(ctx && ctx.asked), GL = G.groomLook;
-    if (!asked && !(ctx && ctx.def) && GL && typeof GL.bedRows === 'function' && typeof GL.atBed === 'function' && GL.bedRows().length) {
-      // a built-in bed (no piece): "Groom" with the Wash Kit, Sleep first (HOMELIFE 3.3 line 501; a bed piece: bedUse below)
-      var gi = await S.choice([(G.furniture && G.furniture.USE_LABELS && G.furniture.USE_LABELS.bed) || 'Sleep', GL.BED_LABEL || 'Groom'], { cancelable: true });
-      if (gi === 1) { await GL.atBed(S, { home: id, at: ctx && ctx.at }); return false; }   // he did not sleep
+    var groom = GL && typeof GL.bedRows === 'function' && typeof GL.atBed === 'function' && GL.bedRows().length > 0, make = canMake(id);
+    if (!asked && !(ctx && ctx.def) && (groom || make)) {
+      // a built-in bed (no piece): "Make the bed" (HOMELIFE 14.1) and "Groom" with the Wash Kit, Sleep first (3.3; a bed piece: bedUse below)
+      var rows = [(G.furniture && G.furniture.USE_LABELS && G.furniture.USE_LABELS.bed) || 'Sleep'].concat(make ? [G.routines.MENU.make] : [], groom ? [GL.BED_LABEL || 'Groom'] : []);
+      var gi = await S.choice(rows, { cancelable: true });
+      if (make && gi === 1) { await G.routines.do(S, 'bedmade', { home: id }); return false; }
+      if (gi > 0) { await GL.atBed(S, { home: id, at: ctx && ctx.at }); return false; }   // he did not sleep
       if (gi !== 0) return false;
       asked = true;                                        // Sleep: no yes/no after the menu, as on a bed piece
     }
@@ -87744,10 +87848,11 @@ html.touch #touch { display: block; }
     if (G.tagalong && G.tagalong.get && G.tagalong.get() && G.tagalong.healFull) G.tagalong.healFull();
     G.state.homes = G.state.homes || {};
     delete G.state.homes.woke;                             // every waking gift lasts until the next sleep
-    var FU = G.furniture, bedRoom = ctx && ctx.room ? ctx.room : null;
+    var FU = G.furniture, bedRoom = ctx && ctx.room ? ctx.room : null, fb = null;
     if (bedRoom && FU && FU.slept) { FU.slept(id, bedRoom, ctx.x, ctx.y); FU.refresh(bedRoom); }
     else if (FU && FU.slept && FU.room) {                  // a room's built-in bed (m.furnish fixed kind 'bed'): the bed slept in
-      var here = G.world && G.world.map ? G.world.map.id : null, fb = here ? fixedBed(here, id, ctx && ctx.at) : null;
+      var here = G.world && G.world.map ? G.world.map.id : null;
+      fb = here ? fixedBed(here, id, ctx && ctx.at) : null;
       if (fb) { FU.slept(id, here, fb.x, fb.y); if (FU.refresh) FU.refresh(here); bedRoom = here; }
     }
     G.state.homes.lastBed = { map: bedRoom || B.map, spawn: B.spawn };
@@ -87764,16 +87869,22 @@ html.touch #touch { display: block; }
     if (interest > 0) await S.say('The bank was busy while you were asleep! Junior Saver interest: $' + interest + '.');
     G.emit('homes:sleep', { home: id, day: G.var('day', 0), interest: interest, bed: ctx && ctx.piece ? ctx.piece : null });
     var gift = ctx && ctx.def && WAKE[ctx.def.wake] ? function () { return wakeGift(S, ctx.def.wake, id); } : null;
-    if (id !== 'jay_house') await morning(S, id, gift);
-    else if (gift) await gift();
+    var lay = ctx && ctx.def && FU && FU.footprint ? FU.footprint(ctx.def.id, ctx.dir) : null, RT = G.routines;
+    var rise = RT && RT.waking ? function () {             // the daily routines' waking (HOMELIFE 14.3): after the bed's gift, before the Auto page
+      return RT.waking(S, { home: id, room: bedRoom, bed: lay ? { x: ctx.x, y: ctx.y, w: lay.w, h: lay.h } : fb ? { x: fb.x, y: fb.y, w: fb.w || 1, h: fb.h || 1 } : null });
+    } : null;
+    if (id !== 'jay_house') await morning(S, id, gift, rise);
+    else { if (gift) await gift(); if (rise) await rise(); }
     return true;
   }
-  async function morning(S, id, gift) {                    // a bought home: Well Rested (the bungalow), the bed's gift, then the Auto page
+  function canMake(id) { var RT = G.routines; return !!(RT && RT.canMake && RT.canMake(id)); }   // a bed slept in since it was last made
+  async function morning(S, id, gift, rise) {              // a bought home: Well Rested (the bungalow), the bed's gift, the routines, then the Auto page
     if (id === 'bungalow') {
-      branch().rested = RESTED_FIGHTS;
+      branch().rested = Math.max(H.rested(), RESTED_FIGHTS);   // a higher count is never lowered (HOMELIFE 14.3)
       await S.say('Well Rested! The next ' + RESTED_FIGHTS + ' fights pay extra EXP.');
     }
     if (gift) await gift();
+    if (rise) await rise();
     if (G.world && G.world.autosave === false) return;
     if (G.worlds && G.worlds.testGame && G.worlds.testGame()) return;   // a title test game never writes a save by itself
     if (G.save && G.save.write && G.save.write('auto')) S.toast('{icon:check} Saved to the Auto page.');
@@ -87795,6 +87906,7 @@ html.touch #touch { display: block; }
     return best;
   }
   H.rested = function () { var r = G.state.homes && G.state.homes.rested; return r > 0 ? r : 0; };
+  H.addRested = function (n) { restedHooks(); return (branch().rested = Math.min(RESTED_MAX, H.rested() + Math.max(0, Math.floor(Number(n)) || 0))); };   // a named day's
   G.services.register('homes.bed', function (homeId) { return G.script.run(function (S) { return bed(S, homeId); }); });   // homeId or { home, x, y }
 
   // ---- the realtor ----------------------------------------------------------------------------------------------------
@@ -87923,6 +88035,16 @@ html.touch #touch { display: block; }
     G.emit('homes:stash', { home: id, item: item, n: -n });
     return n;
   };
+  // stashDrop(home, item, n): n leave the chest for good (a food eaten at the table, packed in a lunch); n below 0 puts them back
+  H.stashDrop = function (id, item, n) {
+    var list = HOMES[id] && rec(id) ? stashOf(id) : null, i;
+    if (!list || !n) return false;
+    if (n > 0 && stashCount(list, item) < n) return false;
+    for (i = list.length - 1; i >= 0; i--) if (list[i].id === item) { list[i].n -= n; if (list[i].n <= 0) list.splice(i, 1); n = 0; }
+    if (n < 0) list.push({ id: item, n: -n });
+    G.emit('homes:stash', { home: id, item: item, n: 0 });
+    return true;
+  };
   async function howMany(prompt, max, gen) {
     if (max <= 1) return max;
     var v = await G.ui.number({ prompt: prompt, min: 1, max: max, value: max });
@@ -87983,6 +88105,7 @@ html.touch #touch { display: block; }
   };
   // ---- the fridge -----------------------------------------------------------------------------------------------------
   H.fridgeReady = function (id) { var r = rec(id); return owned(id) && (!r || r.fridge !== day()); };
+  var coldHeard = null;
   async function fridge(S, homeId, ctx) {
     var id = homeId || H.homeOf(G.world && G.world.map ? G.world.map.id : null), h = id === 'jay_house' ? JAY : HOMES[id];
     if (!h || !owned(id) || (id !== 'jay_house' && !worldOn(worldOf(id)))) { await S.say('That isn\'t your fridge. It does look good in there, though.'); return null; }
@@ -87993,8 +88116,13 @@ html.touch #touch { display: block; }
     var many = FU && FU.homeSnacks ? FU.homeSnacks(id) : null, cone = FU && FU.homeCone && FU.homeCone(id) && G.reg.peek('item', 'snow_cone') ? 'snow_cone' : null;
     if (many === null) many = 1;                           // no furnished room with a cold piece: one snack, as before
     if (id === 'jay_house') many = Math.max(many, 1);      // Mom's built kitchen fridge is one of the house's cold pieces: one snack
-    if (r.fridge === day()) { await S.say('Nothing new in ' + name + ' until tomorrow.'); return null; }
-    if (many < 1 && !cone) { await S.say(fridgeCold(name)); return null; }
+    var RT = G.routines, more = RT && RT.fridge && RT.open();   // the second press of a day: Pack a lunch, Magnets (HOMELIFE 14.1)
+    if (r.fridge === day()) { if (more) return RT.fridge(S, id, name); await S.say('Nothing new in ' + name + ' until tomorrow.'); return null; }
+    if (many < 1 && !cone) {                               // a cold piece with no snacks: its line once a day, then the same menu
+      if (more && coldHeard === id + ':' + day()) return RT.fridge(S, id, name);
+      coldHeard = id + ':' + day();
+      await S.say(fridgeCold(name)); return null;
+    }
     var pool = h.snacks.filter(function (x) { return !!G.reg.peek('item', x); });
     if (!pool.length && !cone) { await S.say('Inside ' + name + ': half a lemon. Nobody\'s that hungry.'); return null; }
     var lunch = id === 'jay_house' && G.dl && G.dl.fridgeLunch ? G.dl.fridgeLunch() : null;   // all seven cards home: Mom's lunch daily
@@ -88176,9 +88304,7 @@ html.touch #touch { display: block; }
     if (wakeOn) return;
     wakeOn = true;
     if (G.party && G.party.addStatMod) G.party.addStatMod(function (c, key, v) { return key === 'spd' && wokeIs('top_bunk') ? v + 2 : v; });
-    if (G.battle && G.battle.addRule) G.battle.addRule({ cost: function (b, v, h) {   // a tenth less, at least 1 off a power of 2 PP or more
-      return wokeIs('tide') && h && h.isHero && v >= 2 ? v - Math.max(1, Math.round(v / 10)) : v;
-    } });
+    if (G.party && G.party.addPpCostMod) G.party.addPpCostMod(function () { return wokeIs('tide') ? 10 : 0; });   // a tenth less, at least 1 off a power of 2 PP or more
     G.on('battle:end', function () {
       var s = G.state.homes, w = s && s.woke;
       if (!w || w.bonus !== 'tide') return;
@@ -88258,11 +88384,13 @@ html.touch #touch { display: block; }
     if (sheets && sheetsWorth(ctx)) acts.push('sheets');
     if (d.fold && !d.start) acts.push('fold');
     var GL = G.groomLook;                                     // "Groom" with the Wash Kit (js/systems/groom_look.js, label h3_look)
+    if (canMake(ctx.home)) acts.splice(1, 0, 'make');         // "Make the bed" (HOMELIFE 14.1, js/systems/routines_home.js)
     if (GL && typeof GL.bedRows === 'function' && GL.bedRows().length) acts.push('groom');
     if (acts.length === 1) return bed(S, ctx.home, ctx);
-    var i = await S.choice(acts.map(function (a) { return a === 'sleep' ? FU.USE_LABELS.bed : a === 'groom' ? GL.BED_LABEL : BED_LINES[a]; }), { cancelable: true });
+    var i = await S.choice(acts.map(function (a) { return a === 'sleep' ? FU.USE_LABELS.bed : a === 'groom' ? GL.BED_LABEL : a === 'make' ? G.routines.MENU.make : BED_LINES[a]; }), { cancelable: true });
     if (!(i >= 0 && i < acts.length)) return null;
     if (acts[i] === 'groom') return GL.atBed(S, ctx);
+    if (acts[i] === 'make') return G.routines.do(S, 'bedmade', { home: ctx.home });
     if (acts[i] === 'sheets') return changeSheets(S, ctx);
     if (acts[i] === 'fold') {
       var r = FU.stow(ctx.room, ctx.index);
@@ -89691,7 +89819,7 @@ html.touch #touch { display: block; }
         res.messages.push(name + ' feels much better.');
       }
     }
-    if (did && def.risk && def.risk.status && G.rng.chance(num(def.risk.chance, 0.25))) {
+    if (did && !o.meal && def.risk && def.risk.status && G.rng.chance(num(def.risk.chance, 0.25))) {
       if (call(t, 'addStatus', def.risk.status, def.risk.turns)) {
         res.effects.push({ target: t, type: 'status', id: def.risk.status });
         res.messages.push(def.risk.text ? def.risk.text.replace(/\{name\}/g, name) : G.status.line(def.risk.status, 'on', t));
@@ -89815,7 +89943,9 @@ html.touch #touch { display: block; }
     if (!did) return res;
     res.ok = true;
     if (!opts.free && !def.keep) I.remove(id, 1);
-    G.emit('item:use', { id: id, user: user ? user.id : null });
+    // targets: the heroes it was used on; say(text): one more line after its own (the daily routines, js/systems/routines.js)
+    G.emit('item:use', { id: id, user: user ? user.id : null, targets: targets.filter(function (t) { return t && t.id && !t.isTagalong && t.hp !== undefined && !hostile; }).map(function (t) { return t.id; }),
+      battle: inBattle, sim: !!(opts.battle && opts.battle.sim), free: !!opts.free, meal: !!opts.meal, say: say });
     return res;
   };
   // Can this be picked in the Stuff menu right now?  where: 'field' | 'battle'
@@ -89923,7 +90053,9 @@ html.touch #touch { display: block; }
         G.debug.warn('shop:price:' + shopId + ':' + e.item, 'shop "' + shopId + '": "' + e.item + '" has no price (give the row price: n, 0 or more, or the item a price above 0); it is not on the shelf');
         return;
       }
-      out.push({ item: e.item, def: d, price: Math.round(p),
+      p = Math.round(p);
+      if (G.party && G.party.priceAfter && SH.currency(shopId) === 'money') p = G.party.priceAfter(p);     // G.party.addPriceMod (HOMELIFE 14.2)
+      out.push({ item: e.item, def: d, price: p,
         owned: I.owns(e.item), room: e.once ? Math.min(1, I.room(e.item)) : I.room(e.item), once: !!e.once });
     });
     return out;
@@ -89968,7 +90100,13 @@ html.touch #touch { display: block; }
     W.add(each * n);
     return { ok: true, cash: each * n, reason: null };
   };
-  SH.dishes = function (shopId) { var s = sdef(shopId); return s && Array.isArray(s.eatIn) ? s.eatIn.slice() : []; };
+  SH.dishes = function (shopId) {
+    var s = sdef(shopId), off = G.party && G.party.priceAfter;
+    return (s && Array.isArray(s.eatIn) ? s.eatIn : []).map(function (d) {
+      var p = off && d && typeof d.price === 'number' ? off(d.price) : null;
+      return p === null || p === d.price ? d : Object.assign({}, d, { price: p });
+    });
+  };
   // Eat here: pay, and the dish's HP and PP go to every hero at once; the Tagalong gets half.
   // -> {ok, dish, reason, hp, pp}   reason: 'closed' | 'dish' | 'funds'
   SH.eat = function (shopId, index) {
@@ -90237,7 +90375,8 @@ html.touch #touch { display: block; }
     phone: function () { return has('store.phone') && fn(G.store, 'hasPhone'); },
     games: function () { return has('games.console'); },                         // row 17 (built: js/systems/hohum.js)
     keys: function () { return fn(G.homes, 'places'); },                         // row 19 (built: js/systems/homes_keys.js)
-    birthday: function () { return has('groom.birthday'); }                      // row 13 (js/systems/groom_birthday.js)
+    birthday: function () { return has('groom.birthday'); },                     // row 13 (js/systems/groom_birthday.js)
+    routines: function () { return has('routines.do') && has('homes.table'); }   // rows 24 to 33 (js/systems/routines.js, routines_home.js)
   };
   function ownedHomes() {
     try { var o = G.homes && fn(G.homes, 'owned') ? G.homes.owned() : []; return Array.isArray(o) ? o : []; } catch (e) { return []; }
@@ -92135,6 +92274,32 @@ html.touch #touch { display: block; }
   P.addStatMod = function (fn) {                // fn(char, key, value) -> value (perks, stickers, Frequencies)
     if (typeof fn === 'function') statMods.push(fn);
     return function () { var i = statMods.indexOf(fn); if (i >= 0) statMods.splice(i, 1); };
+  };
+  // Three more hooks, made and removed as the two above (HOMELIFE 14.2, 10 row 24). A percent is a number or a function that answers one.
+  //   addFoodMod(hero | null, pct | fn(char, def, useOpts))   a food's HP and PP restore; percents add up, 100 at most   P.foodPct(...)
+  //   addPriceMod(pct | fn())                                 off a shop's buying price; the best one counts            P.priceAfter(price)
+  //   addPpCostMod(pct | fn(char, skill))                     off a power's PP in a fight; percents add up, 15 at most  P.ppAfter(cost, ...)
+  var foodMods = [], priceMods = [], ppMods = [], PCT = P.PCT = { food: 100, pp: 15 };
+  function hook(list, row) { list.push(row); return function () { var i = list.indexOf(row); if (i >= 0) list.splice(i, 1); }; }
+  function pct(f, a, b, c) { var v = typeof f === 'function' ? G.attempt('party:pctMod', f, null, a, b, c) : f; return typeof v === 'number' && v > 0 && isFinite(v) ? v : 0; }
+  P.addFoodMod = function (who, f) { return hook(foodMods, { who: who && who.id ? who.id : who || null, f: f }); };
+  P.addPriceMod = function (f) { return hook(priceMods, { f: f }); };
+  P.addPpCostMod = function (f) { return hook(ppMods, { f: f }); };
+  P.foodPct = function (c, def, o) {
+    var v = 0;
+    foodMods.forEach(function (m) { if (!m.who || (c && c.id === m.who)) v += pct(m.f, c, def, o); });
+    return Math.min(PCT.food, v);
+  };
+  P.priceAfter = function (price) {                 // rounded up, at least $1; a price of nothing stays nothing
+    var best = 0;
+    priceMods.forEach(function (m) { best = Math.max(best, pct(m.f)); });
+    return best > 0 && price > 0 ? Math.max(1, Math.ceil(price * (100 - Math.min(100, best)) / 100 - 1e-9)) : price;
+  };
+  P.ppAfter = function (cost, c, skill) {           // at least 1 PP off a power of 2 PP or more, never below 1 PP
+    var v = 0;
+    ppMods.forEach(function (m) { v += pct(m.f, c, skill); });
+    v = Math.min(PCT.pp, v);
+    return v > 0 && cost >= 2 ? Math.max(1, cost - Math.max(1, Math.round(cost * v / 100))) : cost;
   };
   P.giveExp = function (n) {
     n = Math.max(0, num(n, 0));
@@ -94103,6 +94268,1168 @@ html.touch #touch { display: block; }
 //# sourceURL=js/systems/replay.js
 </script>
 <script>
+/* js/systems/routines.js -- the daily routines of a home: the log, the words, the named days (docs/design/HOMELIFE.md section 14,
+ * section 10 rows 24 and 31). Card: docs/api/routines.md. Test: node tools/test-routines.js.
+ * Every line and table: js/data/routines.js. The card on screen: routines_card.js. Table, sinks, fridge, bed, lamp, screens and
+ * rented rooms: routines_home.js.
+ *
+ *   G.routines.define(id, { who, ask, give })        what a routine does; do() runs it
+ *   G.routines.do(S, id, ref)  service routines.do   the card, the gift, the lines, the word, the mark, a named day's line
+ *   G.routines.mark(id, ref) -> first?               a use that shows itself (sit, nap, water ...) only counts here
+ *   G.routines.did(id, home) / didToday(id)          today's log of that home / of any home
+ *   G.routines.give(wordId, { heroes, more }) -> recs | null    .holds(wordId, hero?)   .words(hero) -> ['Square Meal', ...]
+ *   G.routines.named(dayId) -> found?                .waking(S, { home, room, x, y })  after a bed's own gift (js/systems/homes.js)
+ *   G.routines.later(fn(S))                          a line said as soon as nobody else is talking     .flush(S)
+ *   G.routines.sanitize(state)
+ * ref: { home, hero } or a home id; none: the home Jay stands in and the hero in the lead.
+ * State G.state.routines = { day, log: { <home>: [ids] }, done: [named days today], extra, words: [{ id, hero, left, n? }], screens,
+ *   named: [ids], late: [ids], plates: { <home>: 0..3 }, unmade: { <home>: true }, lunch: { food, note } | null, supper, scrub, turbo: [heroes],
+ *   favs: [heroes], heard: [keys] }. New Game Plus keeps named and favs.
+ * Events: routines:done { id, home, hero, first }, routines:word { id, hero }, routines:named { id, home, first, extra }.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var R = G.routines = G.routines || {};
+
+  // the ceilings of 14.2 (rule 5). Food, PP and price are cut where they are summed (G.party); no sum of the built stat and EXP
+  // gifts can pass theirs (the test adds them all up), but the words' own sum is cut here as well
+  var CAPS = R.CAPS = { stat: 5, exp: 1.5, pp: 15, food: 100, plates: 3 };
+  R.FLAGS = { word: 'routine_word_seen', magnet: 'routine_magnet_seen' };
+  var KEEP = ['named', 'favs'];
+
+  // ---- small helpers --------------------------------------------------------------------------------------------------------
+  function obj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+  function int(v, lo, hi, dflt) { v = Math.floor(Number(v)); return v >= lo && v <= hi ? v : dflt; }
+  function day() { return Math.floor(Number(G.var('day', 0))) || 0; }
+  function warn(key, msg) { if (G.debug && G.debug.warn) G.debug.warn(key, msg); }
+  function members() { return G.party && typeof G.party.members === 'function' ? G.party.members() : []; }
+  function ids() { return G.party && typeof G.party.ids === 'function' ? G.party.ids().slice() : ['jay']; }
+  function leader() { return G.party && typeof G.party.leader === 'function' ? G.party.leader() : null; }
+  function leadId() { var l = leader(); return l && l.id ? l.id : 'jay'; }
+  function heroName(id) { var h = G.party && G.party.get ? G.party.get(id) : null; return h && h.name ? h.name : id.charAt(0).toUpperCase() + id.slice(1); }
+  function pos() { var l = leader(); return l && l.def && l.def.self === 'herself' ? 'her' : 'his'; }
+  function fill(t, o) { return String(t).replace(/\{(\w+)\}/g, function (m, k) { return o && o[k] !== undefined ? String(o[k]) : m; }); }
+  function stale(gen) { return !!(G.script && typeof G.script.stale === 'function' && G.script.stale(gen)); }
+  R.leadId = leadId; R.heroName = heroName;
+  // text(line, extra): a line with the hero in the lead, {pos} and the Tagalong filled in
+  R.text = function (t, o) {
+    var tg = G.tagalong && typeof G.tagalong.get === 'function' ? G.tagalong.get() : null;
+    return fill(t, Object.assign({ who: heroName(leadId()), pos: pos(), tag: tg && tg.name ? tg.name : 'Tagalong' }, o || {}));
+  };
+  // the stage: the lessons' row of the opening table (w1 5, or World 1 done), as every use of a home
+  R.open = function () { var HL = G.homelife; return !!(HL && typeof HL.open === 'function' && HL.open('lessons')); };
+  // the home Jay stands in: Jay's house or one he owns, else null
+  R.here = function () {
+    var m = G.world && G.world.map, H = G.homes, home = m && H && typeof H.homeOf === 'function' ? H.homeOf(m.id) : null;
+    return home && H.owned(home) ? home : null;
+  };
+  // a named day counts only in Jay's house or a home of his own (14.4)
+  R.counts = function (home) { var H = G.homes; return !!home && (home === 'jay_house' || !!(H && H.HOMES && H.HOMES[home] && H.owned(home))); };
+  function homeKey(ref) {
+    var h = typeof ref === 'string' ? ref : ref && typeof ref.home === 'string' ? ref.home : null;
+    return h || R.here() || 'away';
+  }
+
+  // ---- state ------------------------------------------------------------------------------------------------------------------
+  function fresh() {
+    return { day: 0, log: {}, done: [], extra: null, words: [], screens: 1, named: [], late: [], plates: {}, unmade: {}, lunch: null, supper: -1,
+      scrub: 0, turbo: [], favs: [], heard: [] };
+  }
+  function newDay(s) { s.day = day(); s.log = {}; s.done = []; s.extra = null; }
+  function st() {
+    var S = G.state;
+    if (!obj(S.routines)) { S.routines = fresh(); S.routines.day = day(); }
+    if (S.routines.day !== day()) newDay(S.routines);
+    return S.routines;
+  }
+  R.st = st;
+  G.onNewGame(function routinesState(state) { state.routines = fresh(); });
+  function idList(v, ok) { return Array.isArray(v) ? v.filter(function (x, i, a) { return typeof x === 'string' && ok(x) && a.indexOf(x) === i; }) : []; }
+  function dayDef(id) { for (var i = 0; i < R.DAYS.length; i++) if (R.DAYS[i].id === id) return R.DAYS[i]; return null; }
+  R.dayDef = dayDef;
+  R.sanitize = function (state) {
+    state = state || G.state;
+    var s = state.routines, was, f = fresh(), out = {}, key = /^[a-z0-9_]+$/;
+    if (s === undefined) { state.routines = f; f.day = int(state.vars && state.vars.day, 0, 9999999, 0); return 0; }
+    if (!obj(s)) { state.routines = f; return 1; }
+    was = JSON.stringify(s);
+    function named(x) { return !!dayDef(x); }
+    out.day = int(s.day, 0, 9999999, 0);
+    out.log = {};
+    if (obj(s.log)) Object.keys(s.log).forEach(function (h) { var l = idList(s.log[h], function (x) { return !!R.IDS[x]; }); if (key.test(h) && l.length) out.log[h] = l; });
+    out.done = idList(s.done, named);
+    out.extra = typeof s.extra === 'string' && named(s.extra) ? s.extra : null;
+    out.words = [];
+    (Array.isArray(s.words) ? s.words : []).forEach(function (w) {
+      var d = obj(w) && R.WORDS[w.id], left = obj(w) ? int(w.left, 1, 9, null) : null;
+      if (!d || left === null || typeof w.hero !== 'string' || !key.test(w.hero)) return;
+      if (out.words.some(function (o) { return o.id === w.id && o.hero === w.hero; })) return;
+      var r = { id: w.id, hero: w.hero, left: left };
+      if (d.max) { r.n = int(w.n, 1, 999, null); if (r.n === null) return; }
+      out.words.push(r);
+    });
+    out.screens = s.screens === 2 ? 2 : 1;
+    out.named = idList(s.named, named);
+    out.late = idList(s.late, function (x) { return named(x) && out.named.indexOf(x) >= 0; });
+    out.plates = {};
+    if (obj(s.plates)) Object.keys(s.plates).forEach(function (h) { var n = int(s.plates[h], 1, 9999, 0); if (key.test(h) && n) out.plates[h] = Math.min(CAPS.plates, n); });
+    out.unmade = {};
+    if (obj(s.unmade)) Object.keys(s.unmade).forEach(function (h) { if (key.test(h) && s.unmade[h]) out.unmade[h] = true; });
+    out.lunch = obj(s.lunch) && typeof s.lunch.food === 'string' && G.reg.peek('item', s.lunch.food) && typeof s.lunch.note === 'string' && R.NOTES[s.lunch.note]
+      ? { food: s.lunch.food, note: s.lunch.note } : null;
+    out.supper = int(s.supper, -1, 9999999, -1);
+    out.scrub = int(s.scrub, 0, 1, 0);
+    out.turbo = idList(s.turbo, function (x) { return key.test(x); });
+    out.favs = idList(s.favs, function (x) { return !!R.FAVORITE[x]; });
+    out.heard = idList(s.heard, function (x) { return /^[a-z0-9_.]+$/.test(x); });
+    state.routines = out;
+    return JSON.stringify(out) === was ? 0 : 1;
+  };
+  // the bag and the state agree about the one Packed Lunch (a save edited by hand, an item given by a tool)
+  function lunchFits() {
+    var s = st(), n = G.inv && G.inv.count ? G.inv.count('packed_lunch') : 0;
+    if (n > 0 && !s.lunch) G.inv.remove('packed_lunch', n);
+    if (!n && s.lunch) s.lunch = null;
+  }
+  var night = null, queue = [], dropped = null, slept = false;
+  function forget() { night = null; queue = []; dropped = null; slept = false; }
+  G.on('load', function () { forget(); R.sanitize(); st(); lunchFits(); clampAll(); });
+  G.on('newgame', forget);
+
+  // ---- the words (14.2) --------------------------------------------------------------------------------------------------------
+  function recs(hero) { var s = G.state && G.state.routines; return obj(s) && Array.isArray(s.words) ? (hero ? s.words.filter(function (w) { return w.hero === hero; }) : s.words) : []; }
+  R.holds = function (id, hero) {
+    var here = hero ? [hero] : ids();
+    return recs().some(function (w) { return w.id === id && here.indexOf(w.hero) >= 0; });
+  };
+  R.words = function (hero) { return recs(hero).map(function (w) { return R.WORDS[w.id].word; }); };
+  R.recs = function (hero) { return recs(hero).map(function (w) { return { id: w.id, hero: w.hero, left: w.left, n: w.n }; }); };
+  // left(rec) -> "Lasts until you sleep." in words
+  R.leftLine = function (w) {
+    var d = R.WORDS[w.id], L = R.LEFT;
+    if (d.lasts === 'sleep') return L.sleep[Math.min(w.left, L.sleep.length) - 1];
+    if (d.lasts === 'wins') return w.left === 1 ? L.win : fill(L.wins, { n: w.left });
+    if (d.lasts === 'fights') return w.left === 1 ? L.fight : fill(L.fights, { n: w.left });
+    return L[d.lasts];
+  };
+  function clampAll() { members().forEach(function (h) { if (h.hp > h.hpMax) h.hp = h.hpMax; if (h.pp > h.ppMax) h.pp = h.ppMax; }); }
+  // end(wordId, hero?) -> how many records went (a word ends without a line)
+  R.end = function (id, hero) {
+    var s = st(), n = s.words.length;
+    s.words = s.words.filter(function (w) { return !(w.id === id && (!hero || w.hero === hero)); });
+    if (n !== s.words.length) clampAll();
+    return n - s.words.length;
+  };
+  // give(wordId, { heroes: [ids], more: extra sleeps }) -> its records, or null while anybody here holds it already
+  R.give = function (id, o) {
+    var d = R.WORDS[id], s = st(), who = o && Array.isArray(o.heroes) ? o.heroes : ids(), more = o && o.more > 0 ? Math.floor(o.more) : 0, out = [];
+    if (!d) { warn('routines:word:' + id, 'G.routines.give: no word "' + id + '"'); return null; }
+    if (R.holds(id) || !who.length) return null;
+    if (d.group) {                                                              // one screen counts (two on a Square Eyes day)
+      var held = [];
+      s.words.forEach(function (w) { if (R.WORDS[w.id].group === d.group && held.indexOf(w.id) < 0) held.push(w.id); });
+      dropped = null;
+      while (held.length >= s.screens) {
+        var old = held.shift();
+        dropped = s.words.filter(function (w) { return w.id === old; });
+        s.words = s.words.filter(function (w) { return w.id !== old; });
+      }
+    }
+    who.forEach(function (h) {
+      s.words = s.words.filter(function (w) { return !(w.id === id && w.hero === h); });
+      var r = { id: id, hero: h, left: d.lasts === 'sleep' ? 1 + more : d.n || 1 };
+      if (d.max) { var c = G.party.get(h), m = c ? (d.max.key === 'hp' ? c.hpMax : c.ppMax) : 0; r.n = Math.max(d.max.min, Math.round(m * d.max.part)); }
+      s.words.push(r); out.push(r);
+    });
+    clampAll();
+    G.emit('routines:word', { id: id, hero: who.length === 1 && ids().length > 1 ? who[0] : null });
+    return out;
+  };
+  // tell(S, wordId, recs): the line that names a word just given, and, once ever, where the words are read
+  R.tell = async function (S, id, given) {
+    if (!given || !given.length) return;
+    S.sfx('ui_ok');
+    await S.say(R.text(R.WORDS[id].line, { name: heroName(given[0].hero), until: R.UNTIL[Math.min(given[0].left, R.UNTIL.length) - 1] }));
+    if (!G.flag(R.FLAGS.word)) { G.setFlag(R.FLAGS.word); await S.say(R.LINES.firstWord); }
+  };
+  function sum(hero, key) {
+    var v = 0, max = 0;
+    recs().forEach(function (w) {
+      if (w.hero !== hero) return;
+      var d = R.WORDS[w.id];
+      if (d.stat && d.stat[key]) v += d.stat[key];
+      if (d.max && d.max.key === key) max += w.n || 0;
+    });
+    return Math.min(CAPS.stat, v) + max;
+  }
+
+  // ---- the log and the named days -----------------------------------------------------------------------------------------------
+  R.did = function (id, home) { var l = st().log[homeKey(home)]; return !!l && l.indexOf(id) >= 0; };
+  R.didToday = function (id) { var g = st().log; return Object.keys(g).some(function (h) { return g[h].indexOf(id) >= 0; }); };
+  R.named = function (id) { return st().named.indexOf(id) >= 0; };
+  function complete(d, list) {
+    function has(x) { return list.indexOf(x) >= 0; }
+    if (d.night && !has('sleep')) return false;
+    if (d.count) return list.length >= d.count;
+    return d.set.every(has) && (!d.any || d.any.some(has));
+  }
+  R.completes = complete;
+  function extra(d, quiet) {
+    var g = d.gives, s = st(), H = G.homes;
+    if (g.word) R.give(g.word);
+    if (g.rested && H && typeof H.addRested === 'function') H.addRested(g.rested);
+    if (g.screens) {
+      s.screens = g.screens;
+      if (dropped && dropped.length && !R.holds(dropped[0].id)) s.words = dropped.concat(s.words);      // the word the last screen took the place of
+      dropped = null;
+    }
+    if (g.scrubbed && G.groom && typeof G.groom.grant === 'function') { G.groom.grant('party', 'scrubbed'); s.scrub = 1; }
+    if (!quiet && G.ui && typeof G.ui.toast === 'function') G.ui.toast(d.name + '! ' + d.does);
+  }
+  // check(home, list, day): every named day the list completes, once a day each; the first one of the day gives its extra (rule 4)
+  function check(home, list, today, quiet) {
+    if (!R.counts(home)) return;
+    R.DAYS.forEach(function (d) {
+      if (today.done.indexOf(d.id) >= 0 || !complete(d, list)) return;
+      today.done.push(d.id);
+      var s = st(), first = s.named.indexOf(d.id) < 0, gives = !today.extra;
+      if (first) s.named.push(d.id);
+      if (gives) { today.extra = d.id; extra(d, quiet); }
+      G.emit('routines:named', { id: d.id, home: home, first: first, extra: gives });
+      if (!first) return;
+      if (quiet) s.late.push(d.id); else queue.push(function (S) { return found(S, d.id, home); });
+    });
+  }
+  async function found(S, id, home) {
+    var d = dayDef(id), gen = G.script ? G.script.gen : 0;
+    await S.jingle(['got_key', 'fanfare'], 'got_item');
+    if (stale(gen)) return;
+    await S.say(d.found);
+    if (!G.flag(R.FLAGS.magnet)) { G.setFlag(R.FLAGS.magnet); await S.say(R.LINES.magnetFirst); }
+    if (id === 'good_manners' && home === 'jay_house' && !stale(gen)) await S.say('Mom', R.LINES.mannersMom);
+  }
+  R.mark = function (id, ref) {
+    if (!R.IDS[id]) { warn('routines:id:' + id, 'G.routines.mark: no routine "' + id + '" (HOMELIFE 14.1)'); return false; }
+    if (!R.open()) return false;
+    var s = st(), home = homeKey(ref), list = s.log[home] || (s.log[home] = []), first = list.indexOf(id) < 0;
+    if (first) list.push(id);
+    G.emit('routines:done', { id: id, home: home, hero: (ref && ref.hero) || leadId(), first: first });
+    if (first) check(home, list, s, false);
+    return first;
+  };
+
+  // ---- lines that wait for their turn ---------------------------------------------------------------------------------------------
+  R.later = function (fn) { if (typeof fn === 'function') queue.push(fn); };
+  R.pending = function () { return queue.length; };
+  R.flush = async function (S) {
+    var gen = G.script ? G.script.gen : 0;
+    while (queue.length) { var f = queue.shift(); await f(S); if (stale(gen)) return; }
+  };
+  G.on('world:update', function (e) {
+    if (!queue.length || (e && e.locked) || !G.script || G.script.running) return;
+    G.script.run(function (S) { return R.flush(S); });
+  });
+
+  // ---- a routine, from the press to its last line ------------------------------------------------------------------------------------
+  var defs = R.defs = R.defs || Object.create(null);
+  R.define = function (id, d) {
+    if (typeof id !== 'string' || !obj(d)) return false;
+    defs[id] = { who: d.who === 'leader' ? 'leader' : 'party', ask: typeof d.ask === 'function' ? d.ask : null, give: typeof d.give === 'function' ? d.give : null };
+    return true;
+  };
+  function heard(k) { return st().heard.indexOf(k) >= 0; }
+  function hear(k) { if (heard(k)) return false; st().heard.push(k); return true; }
+  R.heard = heard; R.hear = hear;
+  // each hero's own line the first time he or she is there for it (14.3)
+  R.heroLines = async function (S, key) {
+    var t = R.HERO[key], here = ids(), gen = G.script ? G.script.gen : 0;
+    for (var i = 0; t && i < here.length; i++) {
+      if (!t[here[i]] || !hear(here[i] + '.' + key)) continue;
+      await S.say(heroName(here[i]), t[here[i]]);
+      if (stale(gen)) return;
+    }
+  };
+  R.favorite = function (id, hero) { var h = hero || leadId(); return R.FAVORITE[h] === id ? h : null; };
+  R.favoriteLine = async function (S, hero) {
+    var s = st();
+    if (!hero || s.favs.indexOf(hero) >= 0) return;
+    s.favs.push(hero);
+    if (hero === 'jay') await S.say(R.LINES.tableFav); else if (R.FAVORITE_LINE[hero]) await S.say(heroName(hero), R.FAVORITE_LINE[hero]);
+  };
+  // do(S, id, ref): give() answers { line, hero, word, heroes, more, after } or null (nothing was done: no mark)
+  //   line: a line, or a list of lines and [speaker, line] pairs   hero: the key of R.HERO   word: given once a day, only while not held
+  //   ask(S, info), before the card: what it needs (a food picked, plates that wait); a falsy answer ends the press there, info.data else
+  //   given: a word already given by give() (a meal raises the maximum before it fills)   mark: false (a lamp switched off counts for nothing)
+  R.do = async function (S, id, ref) {
+    var d = defs[id], o = obj(ref) ? ref : { home: ref }, home = homeKey(o), gen = G.script ? G.script.gen : 0, given = null, i;
+    if (!R.IDS[id] || !d) { warn('routines:do:' + id, 'routines.do: no routine "' + id + '"'); return null; }
+    if (!R.open()) return null;
+    var info = Object.assign({}, o, { id: id, home: home, hero: o.player || leadId(), first: !R.did(id, home), firstToday: !R.didToday(id), data: null });
+    if (d.ask) { info.data = await d.ask(S, info); if (stale(gen) || !info.data) return null; }
+    if (o.card !== false && R.card && R.CARDS[id] && !R.NO_CARD[id]) { await R.card(id, info.hero); if (stale(gen)) return null; }
+    var out = d.give ? await d.give(S, info) : {};
+    if (stale(gen) || !out) return null;
+    var lines = out.line === undefined || out.line === null ? [] : Array.isArray(out.line) ? out.line : [out.line];
+    for (i = 0; i < lines.length; i++) { if (Array.isArray(lines[i])) await S.say(lines[i][0], lines[i][1]); else await S.say(lines[i]); if (stale(gen)) return null; }
+    if (out.hero !== false) await R.heroLines(S, out.hero || id);
+    if (stale(gen)) return null;
+    if (out.word && info.firstToday) {
+      var fav = R.favorite(id, info.hero);
+      given = out.given !== undefined ? out.given : R.give(out.word, { heroes: out.heroes, more: fav ? 1 : 0 });
+      await R.tell(S, out.word, given);
+      if (stale(gen)) return null;
+      if (given && typeof out.told === 'function') await out.told(S);
+      if (given && fav) await R.favoriteLine(S, fav);
+      if (stale(gen)) return null;
+    }
+    if (typeof out.after === 'function') await out.after(S, given);
+    if (stale(gen)) return null;
+    if (out.mark !== false) R.mark(id, { home: home, hero: info.hero });
+    await R.flush(S);
+    return { act: id, home: home, first: info.first, word: given ? out.word : null };
+  };
+  G.services.register('routines.do', function (id, ref) { return G.script.run(function (S) { return R.do(S, id, ref); }); });
+
+  // ---- the night ------------------------------------------------------------------------------------------------------------------------
+  // every rise of the day counter ends the day's log and the words "until you sleep". What the night brings (a named day that ends
+  // with going to bed, the loud dishwasher, a bed to make) is settled once: by the waking of a home's bed, with its lines
+  // (R.waking); by an inn's; or, at a story's own waking, when its script ends, without a word (14.6 rule 1)
+  function endWords() {
+    var s = st(), out = [];
+    s.words.forEach(function (w) {
+      var l = R.WORDS[w.id].lasts;
+      if (l === 'use' || l === 'visit') return;
+      if (l === 'sleep' && --w.left < 1) return;
+      out.push(w);
+    });
+    s.words = out; s.screens = 1; dropped = null;
+    clampAll();
+  }
+  G.on('var', function (e) {
+    if (!e || e.name !== 'day' || !G.state || !obj(G.state.routines)) return;
+    if (!(Number(e.value) > Number(e.prev))) return;
+    var s = G.state.routines;
+    night = { log: s.log || {}, done: s.done || [], extra: s.extra || null, home: R.here() };
+    newDay(s);
+    endWords();
+    slept = true;
+    if (!G.script || !G.script.running) settle(null, true);
+  });
+  function settle(home, quiet) {
+    var n = night, s = st(), loud = null;
+    night = null;
+    if (!n) return { loud: null };
+    if (home && R.open()) {
+      var list = (n.log[home] || []).concat(['sleep']);
+      if (R.counts(home)) s.unmade[home] = true;
+      G.emit('routines:done', { id: 'sleep', home: home, hero: leadId(), first: true });
+      check(home, list, n, quiet);
+    }
+    if (typeof R.loudNight === 'function') loud = R.loudNight(home);
+    if (s.scrub) { s.scrub = 0; if (G.groom && G.groom.grant) G.groom.grant('party', 'scrubbed'); }          // Squeaky Clean: one night more
+    if (s.turbo.length) { s.turbo.forEach(function (h) { if (G.groom && G.groom.grant) G.groom.grant(h, 'clean_clothes', { days: 4 }); }); s.turbo = []; }
+    return { loud: loud };
+  }
+  // called by a home's bed after its own gift, before the Auto page (js/systems/homes.js bed)
+  R.waking = async function (S, info) {
+    var home = info && info.home, gen = G.script ? G.script.gen : 0, r = settle(home, false), s = st();
+    if (!R.open()) return;
+    if (r.loud) { await S.say(R.LINES.loud); if (stale(gen)) return; await R.tell(S, 'character_built', r.loud.given); if (stale(gen)) return; }
+    var late = s.late.splice(0);
+    for (var i = 0; i < late.length; i++) { await found(S, late[i], home); if (stale(gen)) return; }
+    await R.flush(S);
+    if (stale(gen)) return;
+    var dream = typeof R.dream === 'function' ? R.dream(info) : null;
+    if (dream) await S.think(R.text(dream));
+  };
+  G.on('lodging:sleep', function () {
+    if (!slept) endWords();                                                        // an inn that holds the day still ends the words
+    settle(null, true); slept = false;
+  });
+  G.on('script:end', function () { if (night) settle(night.home, true); slept = false; });
+
+  // ---- the hooks: stats, EXP, food, prices, PP -------------------------------------------------------------------------------------------
+  G.on('battle:end', function (e) {
+    var s = G.state && G.state.routines;
+    if (!obj(s) || !Array.isArray(s.words) || !s.words.length) return;
+    var win = !!e && e.result === 'win';
+    s.words = s.words.filter(function (w) {
+      var l = R.WORDS[w.id].lasts;
+      if (l === 'fights' || (l === 'wins' && win)) return --w.left > 0;
+      return true;
+    });
+  });
+  G.on('item:use', function (e) {
+    var d = e && e.id ? G.reg.peek('item', e.id) : null;
+    if (!d || d.type !== 'food' || e.sim || (e.free && !e.meal && !e.battle)) return;
+    if (e.id !== 'packed_lunch') (e.targets || []).forEach(function (h) { R.end('clean_hands', h); });                // the next food each hero eats
+    if (e.battle || e.meal || !R.open()) return;
+    var home = R.here();
+    if (!home) return;
+    if (hear('eat') && typeof e.say === 'function') e.say(R.LINES.eat);
+    R.mark('eat', { home: home, hero: e.user || undefined });
+  });
+  G.on('shop:close', function (e) { if (e && !e.remote) R.end('window_shopped'); });
+  G.onInit(function routinesHooks() {
+    var P = G.party;
+    if (G.replay && typeof G.replay.carry === 'function') {
+      G.replay.carry('routines', 'keep', 'the magnets found and the favorites stay (HOMELIFE 10 row 33); the day itself starts over',
+        { fresh: Object.keys(fresh()).filter(function (k) { return KEEP.indexOf(k) < 0; }) });
+    }
+    if (!P) return;
+    P.addStatMod(function (c, key, v) {
+      if (typeof v !== 'number' || !c || !c.id || !recs().length) return v;
+      return v + sum(c.id, key);
+    });
+    P.addExpMod(function (n) { return R.holds('character_built') ? n * R.WORDS.character_built.exp : n; });
+    P.addFoodMod(null, function (c) { return c && c.id && R.holds('clean_hands', c.id) ? R.WORDS.clean_hands.food : 0; });
+    P.addPriceMod(function () { return R.holds('window_shopped') && !(G.store && G.store.isOpen) ? R.WORDS.window_shopped.price : 0; });
+    P.addPpCostMod(function () { return R.holds('day_off') ? R.WORDS.day_off.ppCost : 0; });
+  }, 2);
+
+  // ---- the built uses that only count (14.1 "built"): each already tells the world what it did ------------------------------------------------
+  G.on('homes:fridge', function (e) { R.mark('snack', e); });
+  G.on('homes:sit', function (e) { R.mark('sit', e); });
+  G.on('homes:nap', function (e) { R.mark('nap', e); });
+  G.on('homes:water', function (e) { R.mark('water', e); });
+  G.on('homes:laundry', function (e) {
+    R.mark('laundry', e);
+    if (R.favorite('laundry') !== 'sprocket' || !R.open()) return;                      // Sprocket's favorite: Clean Clothes for four days
+    if (G.groom && G.groom.has && G.groom.has('sprocket', 'clean_clothes')) G.groom.grant('party', 'clean_clothes', { days: 4 });
+    else st().turbo = ids();
+    queue.push(function (S) { return R.favoriteLine(S, 'sprocket'); });
+  });
+  G.on('furn:used', function (e) {
+    if (!e || ['wash', 'shave', 'color', 'style'].indexOf(e.use) < 0 || !obj(e.result) || e.result.act !== e.use) return;
+    R.mark('groom', e);
+  });
+})();
+//# sourceURL=js/systems/routines.js
+</script>
+<script>
+/* js/systems/routines_card.js -- the routine card (docs/design/HOMELIFE.md 14.3 "On screen", 14.7; section 10 row 25).
+ * Card: docs/api/routines.md. Test: node tools/test-routines.js. The frames: G.routines.CARDS (js/data/routines.js).
+ *
+ *   G.routines.card(id, hero, { sing }) -> Promise<{ sang, skipped }>
+ * The room dims and a 96 x 72 window shows two to five frames of 12 ticks: an act cell of the hero (G.chargen.drawAct) with a prop.
+ * [ok] held runs it four times as fast, [back] ends it, and it always ends by itself within 60 ticks. With acting switched off in the
+ * settings nothing is drawn and the promise answers at once. sing: true while the leader may sing: [tune] while the water runs.
+ * It is no scene: a hook drawn over the picture (G.gfx.post), taken away when the card ends or its script is cut off.
+ *
+ * Art rows 24 and 25 are not drawn yet. A frame names its poses and props by wish: the first pose the act sheets have (sit_eat, scrub,
+ * lounge, thumbs once they are drawn) and the first prop there is; none: nothing in the hand. What stands around the hero (SETS) is
+ * drawn here in code until its actprop exists (curtain_steam, tub_rim, bath_door, 48 x 56).
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var R = G.routines = G.routines || {};
+  var W = 96, H = 72, TICKS = R.CARD_TICKS = 12, MAX = 60, FAST = 4;
+  var FLOOR = 50, FEET = 62;                                    // the floor line and the hero's feet inside the window
+
+  function hex(c) { return G.hex(c); }
+  function ellipse(s, x, y, a, b, c) { s.ellipse(x, y, a, b, hex(c)); }
+  function propDraw(s, name, frame, x, y) {                     // centred, whatever its size (up to 48 x 56)
+    var id = 'actprop:' + name;
+    if (!G.sprites.has(id)) return false;
+    var sh = G.sprites.sheet(id);
+    G.sprites.frame(s, id, frame || 0, Math.round(x - sh.fw / 2), Math.round(y - sh.fh / 2));
+    return true;
+  }
+
+  // ---- what stands around the hero: back(s, x, y, f, t) behind, front(...) before; (x, y) the window's corner, f the frame's data -----
+  function wall(s, x, y, a, b) {
+    s.rect(x, y, W, FLOOR, hex(a));
+    for (var i = 6; i < W; i += 12) s.vline(x + i, y, FLOOR, hex(b));
+    s.rect(x, y + FLOOR - 3, W, 3, hex('#f3e6c8'));
+  }
+  function floor(s, x, y, a, b) {
+    s.rect(x, y + FLOOR, W, H - FLOOR, hex(a));
+    s.hline(x, y + FLOOR + 7, W, hex(b)); s.hline(x, y + FLOOR + 15, W, hex(b));
+  }
+  function tiles(s, x, y) {
+    s.rect(x, y, W, FLOOR, hex('#cfeae6'));
+    var i;
+    for (i = 8; i < W; i += 8) s.vline(x + i, y, FLOOR, hex('#b3d8d4'));
+    for (i = 8; i < FLOOR; i += 8) s.hline(x, y + i, W, hex('#b3d8d4'));
+    s.rect(x, y + FLOOR, W, H - FLOOR, hex('#8fb9c4'));
+    for (i = 0; i < W; i += 16) s.rect(x + i, y + FLOOR, 8, 11, hex('#a9cdd5'));
+    for (i = 8; i < W; i += 16) s.rect(x + i, y + FLOOR + 11, 8, 11, hex('#a9cdd5'));
+  }
+  function room(s, x, y) { wall(s, x, y, '#e8c28a', '#dfb478'); floor(s, x, y, '#a8693c', '#8f5630'); }
+  function plate(s, x, y) { ellipse(s, x, y, 5, 2, '#b9c6d6'); ellipse(s, x, y - 1, 5, 2, '#ffffff'); ellipse(s, x, y - 1, 3, 1, '#dfe8f2'); }
+  function suds(s, x, y, n, t) {
+    var at = [[-6, 0, 2], [-2, -3, 3], [3, -1, 2], [7, -4, 2], [-9, -5, 1], [1, -8, 1], [6, -9, 1]];
+    for (var i = 0; i < (n > 1 ? at.length : 4); i++) {
+      var p = at[i], b = ((t >> 3) + i) & 1;
+      s.circle(x + p[0], y + p[1] - b, p[2], hex('#ffffff')); s.pset(x + p[0], y + p[1] - b, hex('#bfe4f5'));
+    }
+  }
+  function sofa(s, x, y) {
+    s.rect(x + 14, y + 26, 68, 24, hex('#b8453f')); s.rect(x + 14, y + 26, 68, 3, hex('#d4605a'));
+    s.rect(x + 8, y + 32, 10, 26, hex('#a03a35')); s.rect(x + 78, y + 32, 10, 26, hex('#a03a35'));
+    s.vline(x + 47, y + 29, 21, hex('#8f332f'));
+  }
+  var SETS = R.CARD_SETS = {
+    table: {
+      back: function (s, x, y) { room(s, x, y); s.rect(x + 36, y + 30, 24, 28, hex('#8a5a30')); s.rect(x + 39, y + 33, 18, 22, hex('#a8713f')); },
+      front: function (s, x, y) {
+        s.rect(x + 12, y + 56, 72, 6, hex('#d9954f')); s.rect(x + 12, y + 56, 72, 2, hex('#f0b56c')); s.rect(x + 12, y + 62, 72, 10, hex('#9c6531'));
+        plate(s, x + 48, y + 56); s.rect(x + 66, y + 49, 5, 7, hex('#d8f0fa')); s.rect(x + 66, y + 52, 5, 4, hex('#ffffff'));
+      } },
+    sink: {
+      back: function (s, x, y) {
+        tiles(s, x, y); s.rect(x + 30, y + 8, 36, 20, hex('#7ab8dc')); s.frame(x + 29, y + 7, 38, 22, hex('#ffffff')); s.vline(x + 48, y + 8, 20, hex('#ffffff'));
+      },
+      front: function (s, x, y, f, t) {
+        s.rect(x + 8, y + 54, 80, 18, hex('#e9eef4')); s.rect(x + 8, y + 52, 80, 4, hex('#c9d3df')); s.rect(x + 28, y + 52, 40, 3, hex('#8fa3b8'));
+        s.rect(x + 71, y + 40, 3, 12, hex('#a9b6c6')); s.rect(x + 62, y + 40, 11, 3, hex('#a9b6c6'));
+        s.vline(x + 63, y + 43, 9, hex('#8fd0f0')); s.vline(x + 64, y + 43 + (t & 1), 8, hex('#d6f1ff'));
+        for (var i = 0; i < (f.plates || 0); i++) plate(s, x + 20, y + 52 - i * 2);
+        if (f.suds) suds(s, x + 46, y + 51, f.suds, t);
+        if (f.shine) { var k = 2 + ((t >> 2) & 1); s.hline(x + 24 - k, y + 45, k * 2 + 1, hex('#fff6b0')); s.vline(x + 24, y + 45 - k, k * 2 + 1, hex('#fff6b0')); }
+      } },
+    bed: {
+      back: function (s, x, y) { wall(s, x, y, '#9fb4dc', '#93a8d2'); floor(s, x, y, '#a8693c', '#8f5630'); },
+      front: function (s, x, y, f) {
+        s.rect(x + 4, y + 46, 5, 24, hex('#8a5a30')); s.rect(x + 9, y + 54, 82, 14, hex('#e05a5a')); s.rect(x + 9, y + 54, 82, 3, hex('#f28a80'));
+        s.rect(x + 11, y + 48, 18, 7, hex('#ffffff')); s.rect(x + 11, y + 53, 18, 2, hex('#d9e2ee'));
+        if (!f.flat) { ellipse(s, x + 62, y + 53, 12, 3, '#f28a80'); ellipse(s, x + 80, y + 54, 7, 3, '#c94b4b'); }
+      } },
+    curtain: {
+      back: function (s, x, y, f, t) {
+        tiles(s, x, y); s.rect(x + 14, y + 6, 68, 2, hex('#a9b6c6'));
+        for (var i = 0; i < 8; i++) { s.rect(x + 16 + i * 8, y + 8, 8, 52, hex(i & 1 ? '#f2a35e' : '#ffd089')); s.vline(x + 16 + i * 8, y + 8, 52, hex('#d98544')); }
+        s.rect(x + 14, y + 60, 68, 6, hex('#ffffff')); s.rect(x + 14, y + 64, 68, 2, hex('#c9d3df'));
+        var up = (t >> 2) % 6;
+        for (i = 0; i < 5; i++) s.circle(x + 22 + i * 13, y + 7 - ((up + i * 2 + (f.steam ? 3 : 0)) % 7), 3 + (i & 1), hex(i & 1 ? '#ffffff' : '#e6f4f4'));
+      } },
+    tub: { lift: 14,
+      back: function (s, x, y) { tiles(s, x, y); },
+      front: function (s, x, y, f, t) {
+        var bob = f.duck ? 1 : 0;
+        ellipse(s, x + 48, y + 48, 38, 4, '#bfe4f5'); suds(s, x + 26, y + 47, 2, t); suds(s, x + 68, y + 48, 1, t);
+        s.circle(x + 76, y + 42 + bob, 4, hex('#ffd23e')); s.circle(x + 79, y + 38 + bob, 3, hex('#ffd23e')); s.rect(x + 82, y + 38 + bob, 3, 2, hex('#f08a30')); s.pset(x + 80, y + 37 + bob, hex('#2a2440'));
+        s.rect(x + 8, y + 49, 80, 4, hex('#ffffff')); s.rect(x + 10, y + 53, 76, 14, hex('#eef3f8')); s.rect(x + 12, y + 64, 72, 3, hex('#c9d3df'));
+        s.rect(x + 14, y + 67, 6, 4, hex('#d9a441')); s.rect(x + 76, y + 67, 6, 4, hex('#d9a441'));
+      } },
+    door: {
+      back: function (s, x, y, f) {
+        wall(s, x, y, '#b9a7d6', '#ad9acb'); floor(s, x, y, '#6f5a8c', '#61507c');
+        s.rect(x + 30, y + 4, 36, 47, hex('#f3e6c8')); s.rect(x + 33, y + 7, 30, 44, hex('#c98a4b'));
+        s.frame(x + 37, y + 11, 22, 14, hex('#a86f38')); s.frame(x + 37, y + 29, 22, 17, hex('#a86f38'));
+        s.circle(x + 58, y + 28, 2, hex('#ffd23e'));
+        if (f.light) { s.rect(x + 33, y + 50, 30, 1, hex('#fff6b0')); s.rectA(x + 30, y + 51, 36, 5, hex('#fff6b0'), 0.45); }
+      } },
+    couch: { back: function (s, x, y) { room(s, x, y); sofa(s, x, y); },
+      front: function (s, x, y, f, t) {
+        s.rect(x + 16, y + 56, 64, 10, hex('#c9524b')); s.rect(x + 16, y + 56, 64, 2, hex('#e0716a'));
+        if (f.glow) s.rectA(x, y, W, H, hex('#8fd0ff'), 0.12 + ((t >> 2) & 1) * 0.05);
+        if (f.zed && G.font) G.font.draw(s, 'Z', x + 62, y + 14 - ((t >> 2) % 4), { font: 'small', color: hex('#ffffff'), shadow: hex('#5a3a2a') });
+      } },
+    counter: { back: function (s, x, y) { room(s, x, y); s.rect(x + 68, y + 6, 24, 48, hex('#e6edf5')); s.frame(x + 68, y + 6, 24, 48, hex('#a9b6c6')); s.hline(x + 68, y + 24, 24, hex('#a9b6c6')); s.vline(x + 72, y + 28, 10, hex('#8fa3b8')); },
+      front: function (s, x, y, f) {
+        s.rect(x + 6, y + 56, 62, 16, hex('#e9eef4')); s.rect(x + 6, y + 54, 62, 4, hex('#d9954f'));
+        if (propDraw(s, 'lunch_bag', f.bag, x + 24, y + 46)) return;
+        s.rect(x + 18, y + 41 + (f.bag ? 4 : 0), 13, f.bag ? 10 : 14, hex('#c89a62')); s.rect(x + 18, y + 41 + (f.bag ? 4 : 0), 13, 2, hex(f.bag ? '#8f6a3c' : '#e2b980'));
+        if (!f.bag) { s.circle(x + 24, y + 40, 3, hex('#e05a5a')); s.vline(x + 24, y + 35, 2, hex('#5a9a4a')); }
+      } },
+    desk: { back: function (s, x, y) { wall(s, x, y, '#a9c8b8', '#9dbcac'); floor(s, x, y, '#a8693c', '#8f5630'); },
+      front: function (s, x, y, f, t) {
+        s.rect(x + 10, y + 56, 76, 5, hex('#d9954f')); s.rect(x + 10, y + 61, 76, 11, hex('#9c6531'));
+        s.rect(x + 62, y + 34, 24, 20, hex('#d8cdb4')); s.rect(x + 65, y + 37, 18, 13, hex(f.glow ? '#5ad0a0' : '#48b890')); s.rect(x + 66, y + 54, 16, 2, hex('#b8ad94'));
+        s.hline(x + 67, y + 40 + ((t >> 3) & 1), 10, hex('#c8ffe6')); s.hline(x + 67, y + 44, 7, hex('#c8ffe6'));
+        s.rect(x + 38, y + 53, 20, 3, hex('#e8dfc8'));
+      } }
+  };
+
+  // the hero: the first pose of the list the act sheets have; no act art (Philo): his own sprite, standing
+  function figure(s, hero, list, x, y, lift) {
+    var CG = G.chargen, h = G.party && G.party.get ? G.party.get(hero) : null, sp = h && h.def && h.def.sprite;
+    var id = typeof sp === 'string' && sp.indexOf('char:') === 0 ? sp.slice(5) : hero, i, P = CG && CG.ACT_POSES;
+    if (CG && typeof CG.drawAct === 'function' && CG.canAct(id) && P) {
+      for (i = 0; i < list.length; i++) if (P[list[i][0]]) { CG.drawAct(s, id, list[i][0], Math.min(list[i][1], P[list[i][0]] - 1), x, y); return true; }
+    }
+    if (typeof sp === 'string' && G.sprites.has(sp)) { var sh = G.sprites.sheet(sp); G.sprites.frame(s, sp, 0, Math.round(x - sh.fw / 2), y - sh.fh + 1 - (lift || 0)); return true; }
+    return false;
+  }
+  function note(s, x, y, c) { s.ellipse(x, y, 2, 1, hex(c)); s.vline(x + 2, y - 6, 6, hex(c)); s.hline(x + 2, y - 6, 3, hex(c)); }
+
+  function draw(s, c) {
+    var def = c.def, f = def.frames[Math.min(def.frames.length - 1, Math.floor(c.t / TICKS))], set = SETS[def.set] || SETS.table;
+    var x = (G.W - W) >> 1, y = ((G.H - H) >> 1) - 18, t = Math.floor(c.t), i;
+    s.rectA(0, 0, G.W, G.H, hex('#120c28'), 0.55 * Math.min(1, c.t / 6));
+    s.rect(x - 4, y - 4, W + 8, H + 8, hex('#2a2150')); s.frame(x - 3, y - 3, W + 6, H + 6, hex('#ffd23e')); s.frame(x - 1, y - 1, W + 2, H + 2, hex('#120c28'));
+    s.pushClip(x, y, W, H);
+    if (set.back) set.back(s, x, y, f, t);
+    if (!def.none && f.act) figure(s, c.hero, f.act, x + 48, y + FEET, set.lift);
+    if (set.front) set.front(s, x, y, f, t);
+    for (i = 0; f.prop && i < f.prop.length; i++) if (propDraw(s, f.prop[i][0], f.prop[i][1], x + 48 + (f.prop[i][2] || 8), y + (f.prop[i][3] || 46))) break;
+    if (c.sang) for (i = 0; i < 3; i++) note(s, x + 26 + i * 20, y + 34 - ((t + i * 7) % 24), ['#ff6f91', '#ffd23e', '#5ad0a0'][i]);
+    s.popClip();
+    if (c.sing && !c.sang && G.font && G.input && G.input.fmt) {                 // the button is named while it counts (the lesson names it too)
+      G.font.draw(s, G.input.fmt('[tune] Sing'), G.W >> 1, y + H + 8, { font: 'small', align: 'center', color: hex('#ffffff'), shadow: hex('#120c28') });
+    }
+  }
+
+  var live = null;                                                               // the card on screen (tests: R.cardNow())
+  R.cardNow = function () { return live ? { id: live.id, t: live.t, sang: live.sang } : null; };
+  function drop(c) { if (c.off) { c.off(); c.off = null; } if (live === c) live = null; }
+  R.cardLength = function (id) { var d = R.CARDS[id]; return d ? Math.min(MAX, d.frames.length * TICKS) : 0; };
+  R.card = async function (id, hero, o) {
+    var def = R.CARDS[id], res = { id: id, sang: false, skipped: false }, set = G.ui && G.ui.settings, I = G.input;
+    if (!def) return res;
+    if (set && set.acting === 'off') { res.skipped = true; res.sang = !!(o && o.sing && I && I.down('tune')); return res; }
+    var c = live = { id: id, def: def, hero: hero || R.leadId(), t: 0, sing: !!(o && o.sing && def.water), sang: false, off: null };
+    var gen = G.script ? G.script.gen : 0, end = R.cardLength(id);
+    c.off = G.gfx.post.add(function (s) { draw(s, c); }, 0);
+    try {
+      if (def.water && G.audio && G.audio.sfx) G.audio.sfx('splash');
+      while (c.t < end) {
+        await G.wait(1);
+        if (G.script && G.script.stale && G.script.stale(gen)) return res;
+        if (I.pressed('back')) { if (I.consume) I.consume('back'); break; }
+        if (c.sing && !c.sang && I.pressed('tune')) { c.sang = res.sang = true; if (G.audio && G.audio.sfx) G.audio.sfx('heal'); }
+        c.t += I.down('ok') ? FAST : 1;
+      }
+    } finally { drop(c); }
+    return res;
+  };
+  G.on('script:end', function (e) { if (e && e.reset && live) drop(live); });
+})();
+//# sourceURL=js/systems/routines_card.js
+</script>
+<script>
+/* js/systems/routines_home.js -- the daily routines at a home's pieces, and in a rented room (docs/design/HOMELIFE.md section 14,
+ * section 10 rows 26 to 30 and 32). Card: docs/api/routines.md. Test: node tools/test-routines.js. Lines: js/data/routines.js.
+ *
+ *   table    homes.table(home?)   a table with a seat on a touching tile: one food from the bag or the cold shelves for everybody; at
+ *            Jay's house the first press of a day is Mom's supper (while Mom is home and herself)
+ *   sinks    "Dishes / Hands"; plates wait in the home's sink, three at most; a dishwasher does them with no press
+ *   fridge   the second press of a day: "Pack a lunch / Magnets / Shut the fridge" (js/systems/homes.js fridge calls R.fridge)
+ *   bath     the wash uses call washCard / washed (home_wash.js), the toilet moment / momentDone, the nap show (home_uses.js)
+ *   bed      "Make the bed" on the bed's menu; lamp: [ok] lights it for good; a dream at a waking beside a lit lamp
+ *   screens  watch() of home_uses.js ends with program(); hohum.js calls played(); store.js calls browsed()
+ *   rented   services lodging.bath(hotelId), lodging.watch(hotelId), behind the room's own door and set (R.RENTED)
+ * The pieces get their new uses through G.furniture.extraUses. What a map built into a wall (a kitchen sink, Mom's table) answers through
+ * R.BUILT: the map's check says its built line once, then the routine; no map file knows about it.
+ * Events: homes:meal { home, food, mom }, homes:dishes { home, by }, homes:hands { home }, homes:lunch { home, food }, homes:bedmade { home },
+ *   homes:lamp { home, lit }.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var R = G.routines = G.routines || {};
+
+  function obj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+  function day() { return Math.floor(Number(G.var('day', 0))) || 0; }
+  function members() { return G.party && typeof G.party.members === 'function' ? G.party.members() : []; }
+  function many() { return members().length > 1; }
+  function leader() { return G.party && typeof G.party.leader === 'function' ? G.party.leader() : null; }
+  function tag() { return G.tagalong && typeof G.tagalong.get === 'function' ? G.tagalong.get() : null; }
+  function stale(gen) { return !!(G.script && typeof G.script.stale === 'function' && G.script.stale(gen)); }
+  function gen() { return G.script ? G.script.gen : 0; }
+  function idef(id) { return G.reg.peek('item', id); }
+  function built(home, kind) { var b = R.BUILT[home]; return b ? b[kind] || null : null; }
+  function momHome() { return !G.var('mom_away', ''); }
+
+  // ---- what stands in a home --------------------------------------------------------------------------------------------------
+  function pieces(home) {
+    var F = G.furniture, out = [];
+    if (!F || !home || typeof F.rooms !== 'function') return out;
+    try { F.rooms(home).forEach(function (r) { F.layout(r).forEach(function (e, i) { var d = F.peek(e.piece); if (d) out.push({ room: r, index: i, e: e, d: d }); }); }); } catch (err) { return []; }
+    return out;
+  }
+  function uses(d, n) { return !!d && Array.isArray(d.uses) && d.uses.indexOf(n) >= 0; }
+  R.isTable = function (d) { return !!d && (!!R.TABLES[d.id] || d.meal === true); };
+  R.isLamp = function (d) { return !!d && (d.lit === true || !!R.LAMPS[d.id]); };
+  R.washer = function (d) { return d ? R.DISHWASHERS[d.id] || (d.washer === 'quiet' || d.washer === 'loud' ? d.washer : null) : null; };
+  // 'kitchen' | 'bath' | 'basin' (hands and nothing else: The Bulb Mirror, a def with basin: true) | null
+  R.sinkKind = function (d) {
+    if (!d || R.washer(d)) return null;
+    if (d.basin === true) return 'basin';
+    if (d.cat === 'kitchen' && uses(d, 'plate')) return 'kitchen';
+    return d.cat === 'bath' && uses(d, 'wash') ? 'bath' : null;
+  };
+  R.hasSink = function (home) { return !!built(home, 'sink') || pieces(home).some(function (p) { var k = R.sinkKind(p.d); return k === 'kitchen' || k === 'bath'; }); };
+  R.dishwasher = function (home) {
+    var w = null;
+    pieces(home).forEach(function (p) { var k = R.washer(p.d); if (k === 'quiet' || (k && !w)) w = k; });
+    return w;
+  };
+  // gap(a, b): tiles between two boxes { x, y, w, h } ([dx, dy], 0: they touch or overlap on that axis)
+  function gap(a, b) { return [Math.max(b.x - (a.x + a.w - 1), a.x - (b.x + b.w - 1), 0), Math.max(b.y - (a.y + a.h - 1), a.y - (b.y + b.h - 1), 0)]; }
+  function box(p) { var fp = G.furniture.footprint(p.d.id, p.e.dir); return { x: p.e.x, y: p.e.y, w: fp.w, h: fp.h }; }
+  R.seatAt = function (home, room, index) {                       // a seat on a tile touching that table (corners do not count)
+    var list = pieces(home).filter(function (p) { return p.room === room; }), t = list.filter(function (p) { return p.index === index; })[0];
+    if (!t) return false;
+    var tb = box(t);
+    return list.some(function (p) { if (p.index === index || !uses(p.d, 'sit')) return false; var g = gap(tb, box(p)); return g[0] + g[1] === 1; });
+  };
+
+  // ---- the food: from the bag, then from the home's cold shelves -------------------------------------------------------------------
+  // single: only a food for one hero that restores HP or PP or cures (a lunch; 14.1's rule of kinds)
+  function foodOk(id, single) {
+    var d = idef(id);
+    if (!d || d.type !== 'food' || typeof d.use === 'function' || !(d.heal || d.pp || d.cures) || d.revive) return false;
+    if (d.target === 'enemy' || d.target === 'enemies') return false;
+    return !single || (!d.party && d.target !== 'allies');
+  }
+  R.foods = function (home, single) {
+    var bag = G.inv.list().filter(function (e) { return foodOk(e.id, single); }).map(function (e) { return { id: e.id, n: e.n, cold: false }; });
+    var cold = G.homes && G.homes.stash ? G.homes.stash(home).filter(function (e) { return foodOk(e.id, single); }).map(function (e) { return { id: e.id, n: e.n, cold: true }; }) : [];
+    return bag.concat(cold);
+  };
+  async function pickFood(title, list) {
+    var g = gen(), i = await G.ui.list({ title: title, cancelable: true, items: list.map(function (f) {
+      var d = idef(f.id); return { label: d.name, value: 'x' + f.n, desc: (f.cold ? R.LINES.fromCold : '') + (d.desc || '') };
+    }) });
+    return !stale(g) && i >= 0 && list[i] ? list[i] : null;
+  }
+  function takeFood(home, f) { return f.cold ? G.homes.stashDrop(home, f.id, 1) : G.inv.remove(f.id, 1); }
+  function backFood(home, f) { if (f.cold) G.homes.stashDrop(home, f.id, -1); else G.inv.add(f.id, 1, { silent: true }); }
+
+  // ---- the table (row 26) -------------------------------------------------------------------------------------------------------------
+  // who the word is for, and how long: a stove makes it a hot meal (one sleep more), Jay's favorite one more
+  function squareMeal(info) {
+    if (!info.firstToday) return null;
+    return R.give('square_meal', { more: (built(info.home, 'stove') ? 1 : 0) + (R.favorite('table') ? 1 : 0) });
+  }
+  function supperDue(home) { return home === 'jay_house' && R.st().supper !== day() && momHome(); }
+  R.supperDue = function () { return supperDue('jay_house'); };
+  async function hotLine(S, home) { if (built(home, 'stove') && R.hear('hot')) await S.say(R.LINES.hot); }
+  // the plates of a meal: into the sink, or into The Quiet One at once
+  async function plates(S, info) {
+    var s = R.st(), home = info.home;
+    if (!R.hasSink(home)) return;
+    s.plates[home] = Math.min(R.CAPS.plates, (s.plates[home] || 0) + 1);
+    if (R.dishwasher(home) !== 'quiet') return;
+    delete s.plates[home];
+    await S.say(R.LINES.quiet);
+    var first = !R.didToday('dishes');
+    G.emit('homes:dishes', { home: home, by: 'machine' });
+    if (first) await R.tell(S, 'character_built', R.give('character_built'));
+    R.mark('dishes', { home: home });
+  }
+  R.define('table', { who: 'party',
+    ask: async function (S, info) {
+      if (supperDue(info.home)) return { mom: true };
+      if (info.room !== undefined && !R.seatAt(info.home, info.room, info.index)) {
+        if (info.def && info.def.look) await S.say(info.def.look);
+        await S.say(R.LINES.tableNoSeat); return null;
+      }
+      var list = R.foods(info.home);
+      if (!list.length) { await S.say(R.LINES.tableNoFood); return null; }
+      var f = await pickFood(R.LINES.tableTitle, list);
+      return f ? { food: f } : null;
+    },
+    give: async function (S, info) {
+      var g = gen(), f = info.data.food, home = info.home, given, i, t = tag();
+      function after(S2) { return plates(S2, info).then(function () { G.emit('homes:meal', { home: home, food: f ? f.id : null, mom: !f }); }); }
+      function told(S2) { return hotLine(S2, home); }
+      if (!f) {                                                                    // Mom's supper: no list, no food used
+        var first = R.hear('supper'), later = R.SUPPER.later, said = first ? R.SUPPER.first : [later[day() % later.length]];
+        R.st().supper = day();
+        if (R.did('hands', home)) { await S.say(R.text(R.LINES.handsMom)); if (stale(g)) return null; }
+        for (i = 0; i < said.length; i++) { await S.say(said[i][0], said[i][1]); if (stale(g)) return null; }
+        if (first) { await S.think(R.SUPPER.thought); if (stale(g)) return null; }
+        given = squareMeal(info);
+        members().forEach(function (h) { if (h.isOut && h.isOut()) h.revive(1); h.heal(h.hpMax); h.restorePP(h.ppMax); });
+        if (t && G.tagalong.healFull) G.tagalong.healFull();
+        S.sfx('heal');
+        return { line: ['HP and PP are full.'].concat(t ? [R.text(R.LINES.tableTag)] : []), given: given, word: 'square_meal', told: told, after: after };
+      }
+      if (!takeFood(home, f)) return null;
+      given = squareMeal(info);
+      var res = G.inv.use(f.id, { free: true, meal: true, user: leader(), targets: members().concat(t ? ['tagalong'] : []) });
+      if (!res.ok && !info.firstToday) { backFood(home, f); await S.say(res.messages[0]); return null; }
+      if (res.ok) S.sfx('heal');
+      return { line: [R.text(many() ? R.LINES.tableAll : R.LINES.table)].concat(res.ok ? [res.messages.slice(many() || t ? 1 : 0).join(' ')] : [], t ? [R.text(R.LINES.tableTag)] : []),
+        given: given, word: 'square_meal', told: told, after: after };
+    } });
+  G.services.register('homes.table', function (home) {
+    return G.script.run(function (S) { return R.do(S, 'table', obj(home) ? home : { home: home || R.here() }); });
+  });
+
+  // ---- the sinks (row 27) ----------------------------------------------------------------------------------------------------------------
+  R.plates = function (home) { return R.st().plates[home] || 0; };
+  R.define('dishes', { who: 'party',
+    ask: async function (S, info) { if (R.plates(info.home)) return {}; await S.say(R.LINES.dishesNone); return null; },
+    give: function (S, info) {
+      var home = info.home, pay = home === 'jay_house' && info.first && momHome();
+      delete R.st().plates[home];
+      return { line: R.text(info.bath ? R.LINES.dishesBath : R.LINES.dishes), word: 'character_built', after: async function (S2) {
+        G.emit('homes:dishes', { home: home, by: 'hand' });
+        if (!pay) return;
+        await S2.say('Mom', R.LINES.dollar);
+        if (typeof S2.money === 'function') await S2.money(1); else G.wallet.add(1);
+      } };
+    } });
+  R.define('hands', { who: 'party',
+    ask: async function (S, info) { if (!R.holds('clean_hands') || !R.didToday('hands')) return {}; await S.say(R.LINES.handsDone); return null; },
+    give: function (S, info) {
+      return { line: R.text(many() ? R.LINES.handsAll : R.LINES.hands), word: 'clean_hands', after: function () { G.emit('homes:hands', { home: info.home }); } };
+    } });
+  // a sink built into the wall: the same menu
+  R.sink = async function (S, home) {
+    var n = R.plates(home), g = gen();
+    var i = await S.choice([R.MENU.dishes, R.MENU.hands], { cancelable: true, prompt: n ? R.LINES[n > 1 ? 'plates' : 'plate'] : undefined });
+    if (stale(g) || (i !== 0 && i !== 1)) return null;
+    return R.do(S, i === 0 ? 'dishes' : 'hands', { home: home });
+  };
+  // the night: The Loud One empties what waits. -> { given } when it ran in the home Jay wakes up in, else null
+  R.loudNight = function (home) {
+    var s = R.st(), out = null;
+    Object.keys(s.plates).forEach(function (h) {
+      if (R.dishwasher(h) !== 'loud') return;
+      delete s.plates[h];
+      var given = R.didToday('dishes') ? null : R.give('character_built');
+      G.emit('homes:dishes', { home: h, by: 'machine' });
+      R.mark('dishes', { home: h });
+      if (h === home) out = { given: given };
+    });
+    return out;
+  };
+
+  // ---- the fridge's second press and the Packed Lunch (row 28) -----------------------------------------------------------------------------
+  R.define('lunch', { who: 'party',
+    ask: async function (S, info) {
+      var L = R.LINES;
+      if (G.inv.count('packed_lunch') > 0) { await S.say(L.lunchCarried); return null; }
+      if (R.didToday('lunch')) { await S.say(L.lunchDone); return null; }
+      var list = R.foods(info.home, true);
+      if (!list.length) { await S.say(L.lunchNoFood); return null; }
+      var f = await pickFood(L.lunchTitle, list);
+      return f ? { food: f } : null;
+    },
+    give: function (S, info) {
+      var f = info.data.food;
+      if (!takeFood(info.home, f)) return null;
+      R.st().lunch = { food: f.id, note: R.noteFor(info.home) };
+      G.inv.add('packed_lunch', 1, { silent: true });
+      S.sfx('pickup');
+      return { line: R.text(R.LINES.lunch), after: function () { G.emit('homes:lunch', { home: info.home, food: f.id }); } };
+    } });
+  // whose note: Mom's three by day at Jay's house; else the next hero after the leader; alone, nobody's
+  R.noteFor = function (home) {
+    if (home === 'jay_house' && momHome()) return 'mom_' + (day() % 3 + 1);
+    var ids = G.party.ids(), n = ids.length, at = ids.indexOf(R.leadId());
+    for (var i = 1; i < n; i++) { var h = ids[(at + i) % n]; if (R.NOTES[h]) return h; }
+    return 'alone';
+  };
+  // eatLunch: the item's use (js/data/items_home.js). Half of the food inside for every hero, rounded up: a range is rolled once, then
+  // halved; "full" is half of each hero's own; a cure cures everybody; no risk; no Plate, no Clean Hands
+  R.eatLunch = function (o) {
+    var s = R.st(), L = s.lunch || { food: 'glazed_donut', note: 'alone' }, d = idef(L.food), did = false, sim = !!(o.battle && o.battle.sim), at = o.result.messages.length;
+    if (!d) return false;
+    var who = (o.targets && o.targets.length ? o.targets : members()).filter(function (t) { return t && !t.isTagalong && t.kind !== 'tag'; }).filter(function (t) { return !(t.out || (typeof t.isOut === 'function' && t.isOut())); });
+    function half(v, max) { return v === 'full' ? Math.ceil(max / 2) : Math.ceil(v / 2); }
+    var hp = Array.isArray(d.heal) ? G.rng.int(d.heal[0], d.heal[1]) : d.heal;
+    function name(t) { return t.name || (t.def && t.def.name) || 'Somebody'; }
+    who.forEach(function (t) {
+      var b, n;
+      if (hp) { b = t.hp; t.heal(half(hp, t.hpMax)); n = t.hp - b; if (n > 0) { did = true; o.result.effects.push({ target: t, type: 'heal', n: n }); o.say(name(t) + ' got ' + n + ' HP back.'); } }
+      if (d.pp) { b = t.pp; t.restorePP(half(d.pp, t.ppMax)); n = t.pp - b; if (n > 0) { did = true; o.result.effects.push({ target: t, type: 'pp', n: n }); o.say(name(t) + ' got ' + n + ' PP back.'); } }
+      if (d.cures && t.cure(d.cures)) { did = true; o.result.effects.push({ target: t, type: 'cure', cures: d.cures }); o.say(name(t) + ' feels much better.'); }
+    });
+    if (!did) { o.say('That wouldn\'t do anything right now.'); return false; }
+    var u = o.user && o.user.name ? o.user.name : R.heroName(R.leadId());
+    o.result.messages.splice(at, 0, R.text(who.length > 1 ? R.LINES.lunchShare : R.LINES.lunchEat, { who: u }));
+    o.say(R.text(R.NOTES[L.note], { who: u }));
+    if (!sim) s.lunch = null;
+    return true;
+  };
+  function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  // recipe(day def) -> "Wash your hands, eat at the table, do the dishes." as the Magnets page says a found day
+  R.recipe = function (d) {
+    var parts = (d.set || []).map(function (id) { return R.IDS[id].name; });
+    if (d.any) parts.push(d.any.map(function (id) { return R.IDS[id].name; }).join(' or '));
+    if (d.night) parts.push(R.IDS.sleep.name);
+    if (d.count) parts.push('do ' + (d.count === 10 ? 'ten' : d.count) + ' different things at home');
+    return cap(parts.join(', ')) + '.';
+  };
+  R.magnets = async function (S) {
+    var got = R.DAYS.filter(function (d) { return R.named(d.id); });
+    if (!got.length) { await S.say(R.LINES.magnetsNone); return null; }
+    await G.ui.list({ title: R.LINES.magnetsTitle, cancelable: true, items: got.map(function (d) {
+      return { label: d.name, value: d.gold ? 'GOLD' : '', desc: R.recipe(d) + ' ' + d.does };
+    }) });
+    return got.length;
+  };
+  R.fridge = async function (S, home, name) {
+    var g = gen();
+    for (var again = false; ; again = true) {
+      if (again) { await S.wait(2); if (stale(g)) return null; }
+      var i = await S.choice([R.MENU.pack, R.MENU.magnets, R.MENU.shut], { cancelable: true,
+        prompt: again ? R.text(R.LINES.magnetsLeft, { n: R.st().named.length }) : R.text(R.LINES.fridgeAsk, { fridge: name }) });
+      if (stale(g)) return null;
+      if (i === 0) return R.do(S, 'lunch', { home: home });
+      if (i !== 1) return null;
+      if (!(await R.magnets(S)) || stale(g)) return null;
+    }
+  };
+
+  // ---- the bathroom (row 29) --------------------------------------------------------------------------------------------------------------------
+  // the built uses keep their gifts and their lines; these add the card, the song, the Tagalong and the count
+  R.show = function (S, id, o) { return R.open() && R.card ? R.card(id, R.leadId(), o) : Promise.resolve(null); };
+  R.washCard = function (S, kind) { return R.show(S, kind, { sing: !R.didToday('sing') }); };
+  R.washed = async function (S, kind, ctx, card) {
+    if (!R.open()) return;
+    var g = gen(), home = ctx && (ctx.rent || ctx.home) || 'away', l = leader(), t = tag();
+    if (kind === 'soak' && t) {
+      if (G.tagalong.healFull) G.tagalong.healFull();
+      await S.say(R.text(R.LINES.tagSoak)); if (stale(g)) return;
+    }
+    if (card && card.sang && l) {
+      l.restorePP(l.ppMax);
+      await S.say(R.text(kind === 'soak' ? R.LINES.singSoak : R.LINES.singShower)); if (stale(g)) return;
+      R.mark('sing', { home: home });
+    }
+    await R.heroLines(S, 'wash'); if (stale(g)) return;
+    R.mark(kind, { home: home });
+    await R.flush(S);
+  };
+  // a moment: the shut door, then a clear head without a word (14.7)
+  R.moment = async function (S, ctx) {
+    var g = gen(), home = ctx && (ctx.rent || ctx.home) || 'away', l = leader();
+    if (!R.open()) return null;
+    await R.show(S, 'moment');
+    if (stale(g)) return null;
+    if (l && !R.did('moment', home)) l.restorePP(Math.max(3, Math.ceil(l.ppMax / 10)));
+    return { home: home, line: l && l.id === 'philo' ? R.LINES.momentPhilo : null };
+  };
+  R.momentDone = async function (S, m) { if (m) { R.mark('moment', { home: m.home }); await R.flush(S); } };
+
+  // ---- the bed, the lamp and the dream (row 29) ------------------------------------------------------------------------------------------------------
+  // the bed drawn rumpled (its _unmade frame, art row 26): the one slept in last, until it is made
+  R.unmadeBed = function (room, e) {
+    var F = G.furniture, home = F && F.roomHome ? F.roomHome(room) : null, s = G.state && G.state.routines, r = home && G.state.homes ? G.state.homes[home] : null;
+    return !!(s && s.unmade && s.unmade[home] && e && (!r || !r.bed || (r.bed.room === room && r.bed.x === e.x && r.bed.y === e.y)));
+  };
+  R.canMake = function (home) { return R.open() && !!R.st().unmade[home]; };
+  R.define('bedmade', { who: 'party',
+    ask: function (S, info) { return R.canMake(info.home) ? {} : null; },
+    give: function (S, info) {
+      var home = info.home, m = G.world && G.world.map;
+      delete R.st().unmade[home];
+      if (m && G.furniture && G.furniture.refresh) G.furniture.refresh(m.id);
+      return { line: R.text(R.LINES.bedmade), word: 'character_built', after: function () { G.emit('homes:bedmade', { home: home }); } };
+    } });
+  R.define('lamp', { who: 'party',
+    give: function (S, info) {
+      var F = G.furniture, on = !F.lampLit(info.room, info.index);
+      if (!F.setLamp(info.room, info.index, on)) return null;
+      S.sfx('ui_ok');
+      return { line: R.text(on ? R.LINES.lampOn : R.LINES.lampOff), mark: on, after: function () { G.emit('homes:lamp', { home: info.home, lit: on }); } };
+    } });
+  R.lampBy = function (room, b) {                                 // a lamp lit by a press within two tiles of the bed { x, y, w, h }
+    var F = G.furniture, home = F && F.roomHome ? F.roomHome(room) : null;
+    return !!b && !!home && pieces(home).some(function (p) {
+      if (p.room !== room || !R.isLamp(p.d) || !F.lampLit(room, p.index)) return false;
+      var g = gap(b, box(p)); return Math.max(g[0], g[1]) <= 2;
+    });
+  };
+  // can(id, home): does this home have what the routine needs? (the dream hints only at a day that can be had here)
+  R.can = function (id, home) {
+    var list = pieces(home), jay = home === 'jay_house', has = function (n) { return list.some(function (p) { return uses(p.d, n); }); };
+    switch (id) {
+      case 'table': return !!built(home, 'table') || list.some(function (p) { return R.isTable(p.d) && R.seatAt(home, p.room, p.index); });
+      case 'hands': return R.hasSink(home) || list.some(function (p) { return R.sinkKind(p.d) === 'basin'; });
+      case 'dishes': return R.hasSink(home) && R.can('table', home);
+      case 'sing': return has('shower') || has('soak');
+      case 'moment': return has('think');
+      case 'watch': return list.some(function (p) { return p.d.cat === 'tv'; }) || (jay && !!G.flag('philo_tamed'));
+      case 'play': return has('play') || (jay && !!(G.hohum && G.hohum.philoCanPlay && G.services.has('games.console') && G.hohum.philoCanPlay()));
+      case 'pc': return has('storefront');
+      case 'groom': return has('wash');
+      case 'water': return list.some(function (p) { return G.furniture.waters(p.d.id); });
+      case 'lamp': return list.some(function (p) { return R.isLamp(p.d); });
+      case 'sit': case 'nap': case 'laundry': case 'shower': case 'soak': return has(id);
+      default: return true;                                        // eat, snack, lunch, sleep, bedmade
+    }
+  };
+  R.dayPossible = function (d, home) {
+    var ok = function (id) { return R.can(id, home); };
+    if (d.count) return Object.keys(R.IDS).filter(ok).length >= d.count;
+    return d.set.every(ok) && (!d.any || d.any.some(ok));
+  };
+  R.dream = function (info) {
+    if (!info || !info.room || !R.lampBy(info.room, info.bed)) return null;
+    var left = R.DAYS.filter(function (d) { return !R.named(d.id) && R.dayPossible(d, info.home); });
+    return left.length ? left[day() % left.length].dream : null;
+  };
+
+  // ---- the screens (row 30) --------------------------------------------------------------------------------------------------------------------------
+  // the program of a home's world by day, Humdrum's six where a world has none of its own
+  R.programFor = function (home) {
+    var w = G.homes && G.homes.worldOf ? G.homes.worldOf(home) : 1, own = R.PROGRAMS['w' + (w || 1)], list = Array.isArray(own) && own.length ? own : R.PROGRAMS.w1;
+    return { line: list[day() % list.length], away: list !== own };
+  };
+  R.define('watch', { who: 'party',
+    give: async function (S, info) {
+      var g = gen(), p = info.program ? { line: info.program[day() % info.program.length] } : R.programFor(info.home);
+      if (info.philo) await S.say('Philo', p.line);
+      else {
+        await S.tv(p.line); if (stale(g)) return null;
+        if (p.away && R.hear('away')) await S.say(R.LINES.away);
+      }
+      return { word: 'tuned_in', hero: info.philo ? false : 'watch' };
+    } });
+  // called by Watch after its listings, never in a humming town: one program a day
+  R.program = function (S, ctx) {
+    if (!R.open()) return Promise.resolve(null);
+    var home = ctx.rent || ctx.home;
+    if (R.didToday('watch')) { R.mark('watch', { home: home }); return Promise.resolve(null); }
+    return R.do(S, 'watch', { home: home, program: ctx.program });
+  };
+  R.philo = async function (S) {
+    var L = R.LINES;
+    if (R.didToday('watch')) { await S.say('Philo', L.philoDone); return null; }
+    await S.say('Philo', L.philoAsk);
+    return R.do(S, 'watch', { home: 'jay_house', philo: true, card: false });
+  };
+  G.services.register('routines.philo', function () { return G.script.run(function (S) { return R.philo(S); }); });
+  R.define('play', { who: 'leader', give: function (S, info) { return { line: R.text(R.LINES.play, { who: R.heroName(info.player) }), word: 'warmed_up', heroes: [info.player] }; } });
+  R.played = function (S, hero) { return R.didToday('play') ? Promise.resolve(R.mark('play', { hero: hero })) : R.do(S, 'play', { home: R.here(), player: hero }); };
+  R.define('pc', { who: 'party', give: function () { return { line: R.text(R.LINES.pc), word: 'window_shopped' }; } });
+  R.browsed = function (S, ctx) { return R.didToday('pc') ? Promise.resolve(R.mark('pc', ctx)) : R.do(S, 'pc', { home: ctx && ctx.home, card: false }); };
+  R.phoned = async function (S) { if (R.open() && R.here() && R.hear('phone')) await S.say(R.LINES.phone); };
+
+  // the uses that show themselves only count
+  ['snack', 'sleep', 'sit', 'nap', 'water', 'laundry', 'groom', 'shower', 'soak'].forEach(function (id) { R.define(id, { who: 'party' }); });
+  ['eat', 'sing', 'moment'].forEach(function (id) { R.define(id, { who: 'leader' }); });
+
+  // ---- the pieces: their new uses ----------------------------------------------------------------------------------------------------------------------
+  function pieceDo(id, more) { return function (S, ctx) { return R.do(S, id, Object.assign({ home: ctx.home, room: ctx.room, index: ctx.index, def: ctx.def }, more ? more(ctx) : null)); }; }
+  function extra(d, names, ctx) {
+    if (!R.open() || !ctx.home || !R.counts(ctx.home)) return names;
+    var k = R.sinkKind(d), out = names.slice(), n = R.plates(ctx.home);
+    if (R.isTable(d)) out.unshift('table');
+    if (k === 'kitchen') {                                          // the Double Sink's can comes first while a plant is thirsty (15.12)
+      out = out.filter(function (u) { return u !== 'can' || thirsty(ctx.home); }).concat(['dishes', 'hands']);
+      if (n) ctx.prompt = R.LINES[n > 1 ? 'plates' : 'plate'];
+    } else if (k) {
+      out.push('hands');
+      if (k === 'bath' && n) { out.push('dishes'); ctx.prompt = R.LINES[n > 1 ? 'plates' : 'plate']; }
+    }
+    if (R.isLamp(d)) out.push('lamp');
+    return out;
+  }
+  function thirsty(home) {
+    return pieces(home).some(function (p) { if (!G.furniture.waters(p.d.id)) return false; var w = G.furniture.plant(p.room, p.index); return !!w && w.day !== day(); });
+  }
+
+  // ---- what a map built: its check, then the routine; a rented room's door and set ----------------------------------------------------------------------
+  function findCheck(m, at) {
+    for (var i = m.checks.length - 1; i >= 0; i--) {
+      var c = m.checks[i];
+      if (at.id ? c.id === at.id : at.at && at.at[0] >= c.x && at.at[1] >= c.y && at.at[0] < c.x + c.w && at.at[1] < c.y + c.h) return c;
+    }
+    return null;
+  }
+  R.findCheck = findCheck;
+  function wrap(c, then) {                                        // then(S, orig) runs in place of the check's own lines
+    if (!c || c.routine) return;
+    var orig = c.run;
+    c.routine = true;
+    c.run = function (S) { var self = this, a = arguments; return then(S, function () { return orig.apply(self, a); }); };
+  }
+  // the chairs drawn around a built table answer as the table does (whoever stands at a chair faces it, not the table); any check of
+  // the map's own on that tile comes first
+  function chairs(m, home) {
+    var b = built(home, 'table'), c = b && b.map === m.id ? findCheck(m, b) : null, x, y;
+    if (!c || c.chairs) return;
+    c.chairs = true;
+    for (y = c.y - 1; y <= c.y + c.h; y++) for (x = c.x - 1; x <= c.x + c.w; x++) {
+      if (x < 0 || y < 0 || x >= m.w || y >= m.h || !m.solid[y * m.w + x] || findCheck(m, { at: [x, y] })) continue;
+      m.checks.unshift({ x: x, y: y, w: 1, h: 1, id: 'routine_' + home + '_chair_' + x + '_' + y, routine: true, when: function () { return R.open() && R.counts(home); }, run: c.run });
+    }
+  }
+  // a check two tiles wide (the studio's sink and stove): the routine is the sink's tile's alone. The tile Jay faces, nearest the middle
+  function faces(at) {
+    var p = G.world && G.world.player;
+    if (!p) return true;
+    var side = p.dir === 'left' || p.dir === 'right', at2 = side ? (p.y - 1) / 16 : p.x / 16;
+    return Math.floor(at2) === (side ? at[1] : at[0]);
+  }
+  function wrapBuilt(m, home, kind, run) {
+    var b = built(home, kind), c;
+    if (!b || !b.map || b.map !== m.id) return;
+    c = findCheck(m, b);
+    if (!c && b.at) {                                              // nothing was written on that tile (the mansion's kitchen): the routine alone
+      m.checks.push({ x: b.at[0], y: b.at[1], w: 1, h: 1, id: 'routine_' + home + '_' + kind, routine: true, when: function () { return R.open() && R.counts(home); }, run: function (S) { return run(S, home); } });
+      return;
+    }
+    wrap(c, async function (S, line) {
+      if (!R.open() || !R.counts(home) || (kind === 'sink' && b.at && c.w > 1 && !faces(b.at))) return line();
+      var g = gen();
+      if (R.hear('built.' + home + '.' + kind)) { await line(); if (stale(g)) return null; }
+      return run(S, home);
+    });
+  }
+  G.on('map:enter', function () {
+    var m = G.world && G.world.map;
+    if (!m || !Array.isArray(m.checks)) return;
+    Object.keys(R.BUILT).forEach(function (home) {
+      wrapBuilt(m, home, 'sink', R.sink);
+      wrapBuilt(m, home, 'table', function (S, h) { return R.do(S, 'table', { home: h }); });
+      chairs(m, home);
+    });
+    Object.keys(R.RENTED).forEach(function (hotel) {
+      var r = R.RENTED[hotel];
+      if (r.map !== m.id) return;
+      m.warps.forEach(function (w) { if (w.kind === 'door' && w.x === r.door[0] && w.y === r.door[1]) w.after = function (S) { return R.rentBath(S, hotel); }; });
+      wrap(findCheck(m, { at: r.tv }), async function (S, line) {
+        var g = gen();
+        await line();
+        return stale(g) || !R.open() || !r.on() ? null : R.rentWatch(S, hotel);
+      });
+    });
+  });
+  // a rented room (row 32): the same gifts, no table, no plates, no lunch, no magnets
+  R.rentBath = async function (S, hotel) {
+    if (!R.RENTED[hotel] || !R.open()) return null;
+    var M = R.MENU, g = gen(), rent = 'rent_' + hotel;
+    var i = await S.choice([M.shower, M.hands, M.moment, M.leave], { prompt: R.LINES.rentAsk, cancelable: true });
+    if (stale(g)) return null;
+    if (i === 0) return G.homeWash.uses.shower(S, { rent: rent });
+    if (i === 1) return R.do(S, 'hands', { home: rent });
+    return i === 2 ? G.homeUses.uses.think(S, { rent: rent }) : null;
+  };
+  R.rentWatch = function (S, hotel) { return R.program(S, { rent: 'rent_' + hotel, program: R.PROGRAMS[hotel] }); };
+  G.services.register('lodging.bath', function (hotel) { return G.script.run(function (S) { return R.rentBath(S, hotel); }); });
+  G.services.register('lodging.watch', function (hotel) { return G.script.run(function (S) { return R.rentWatch(S, hotel); }); });
+
+  // ---- drawn until art row 26 is: plates in a sink, a lamp that is on ------------------------------------------------------------------------------------
+  function plateAt(s, x, y) { s.ellipse(x, y, 4, 1, G.hex('#b9c6d6')); s.ellipse(x, y - 1, 4, 1, G.hex('#ffffff')); }
+  function drawPlates(s, ox, oy) {
+    var m = G.world && G.world.map, st = G.state && G.state.routines, home, n, b, i;
+    if (!m || !st || !obj(st.plates) || !G.homes || !(home = G.homes.homeOf(m.id)) || !(n = st.plates[home])) return;
+    b = built(home, 'sink');
+    if (b && b.map === m.id) { var c = findCheck(m, b), at = b.at || (c ? [c.x, c.y] : null); if (at) for (i = 0; i < n; i++) plateAt(s, at[0] * 16 + 8 - ox, at[1] * 16 + 6 - i * 2 - oy); }
+    if (!G.furniture || !G.furniture.room(m.id)) return;
+    pieces(home).forEach(function (p) {
+      if (p.room !== m.id || R.sinkKind(p.d) !== 'kitchen') return;
+      var q = box(p); for (i = 0; i < n; i++) plateAt(s, (q.x + q.w / 2) * 16 - ox, q.y * 16 + 4 - i * 2 - oy);
+    });
+  }
+
+  G.onInit(function routinesHome() {
+    var F = G.furniture;
+    if (F && typeof F.use === 'function') {
+      F.use('table', pieceDo('table'), { label: R.MENU.table });
+      F.use('dishes', pieceDo('dishes', function (ctx) { return { bath: R.sinkKind(ctx.def) === 'bath' }; }), { label: R.MENU.dishes });
+      F.use('hands', pieceDo('hands'), { label: R.MENU.hands });
+      F.use('lamp', pieceDo('lamp'), { label: R.MENU.lamp });
+      F.extraUses.push(extra);
+    }
+    if (G.world && G.world.onDraw) G.world.onDraw(drawPlates, 'over');
+  }, 62);
+})();
+//# sourceURL=js/systems/routines_home.js
+</script>
+<script>
 /* HUMDINGERS -- the side-story ledger (label: ledger). Card: docs/api/s_side.md. Test: node tools/test-sides.js
  *
  *   G.sides.define(world, [questIds], opts?) -> list     the side stories of a world ('w1'); defining it again replaces it
@@ -95004,7 +96331,9 @@ html.touch #touch { display: block; }
     var gen = G.script.gen;
     G.emit('store:open', { via: via });
     if (!G.scenes.has('storefront')) { await S.say(LINES.closed); return null; }
-    var r = await G.scenes.push('storefront', { via: via });
+    ST.isOpen = true;                                         // an order is no visit: Window Shopped waits for a real shop (HOMELIFE 14.2)
+    var r;
+    try { r = await G.scenes.push('storefront', { via: via }); } finally { ST.isOpen = false; }
     if (G.script.stale(gen)) return null;
     return r || null;
   }
@@ -95022,14 +96351,21 @@ html.touch #touch { display: block; }
       return null;
     }
     light(ctx);
-    return open(S, 'pc', ctx);
+    var RT = G.routines, gen = G.script.gen;
+    if (RT && RT.show && !RT.didToday('pc')) { await RT.show(S, 'pc'); if (G.script.stale(gen)) return null; }
+    var r = await open(S, 'pc', ctx);
+    if (RT && RT.browsed && !G.script.stale(gen)) await RT.browsed(S, ctx);   // the routine pc: Window Shopped (HOMELIFE 14.1)
+    return r;
   }
   async function phone(S) {
     if (!ST.hasPhone()) { await S.say(LINES.noPhone); return null; }
     if (!ST.signal()) { await S.say(LINES.noSignal); return null; }
-    return open(S, 'phone');
+    var gen = G.script.gen, r = await open(S, 'phone');
+    if (G.routines && G.routines.phoned && !G.script.stale(gen)) await G.routines.phoned(S);
+    return r;
   }
-  ST.pc = pc; ST.phone = phone;
+  ST.pc = pc; ST.phone = phone; ST.isOpen = false;
+  G.on('script:end', function (e) { if (e && e.reset) ST.isOpen = false; });
   G.services.register('store.pc', function (ctx) { return G.script.run(function (S) { return pc(S, ctx); }); });
   G.services.register('store.phone', function () { return G.script.run(function (S) { return phone(S); }); });
 
@@ -118889,6 +120225,9 @@ html.touch #touch { display: block; }
   // the Tomato from a home's Tomato Plant (HOMELIFE 1.2, row 23; js/data/items_home.js): eaten like World 1's food
   if (!A.PROP_FOR.tomato) A.PROP_FOR.tomato = 'candy';
   A.define('item:tomato', selfItem(function (ctx) { return food(ctx); }));
+  // the Packed Lunch (HOMELIFE 14.1, row 28): the bag is opened and shared; its own bag (actprop lunch_bag) is art row 25's
+  if (!A.PROP_FOR.packed_lunch) A.PROP_FOR.packed_lunch = 'sandwich';
+  A.define('item:packed_lunch', function (ctx) { return shared(withProp(ctx, 'sandwich')); });
   A.define('item:w2_reveille_roll', selfItem(function (ctx) { return food(withProp(ctx, 'muffin')); }));
   A.define('item:w2_lemonade', selfItem(function (ctx) { return drink(withProp(ctx, 'can'), 'w2_lemonade'); }));
   A.define('item:w2_canned_laugh', function () { return balloon('can', 12, [['text', 'targetTop8', { text: 'HA', color: 'yellow', frames: 26 }, 'end', [0, -8]]]); });
@@ -132844,7 +134183,7 @@ html.touch #touch { display: block; }
 //# sourceURL=js/data/items.js
 </script>
 <script>
-/* HUMDINGERS - data: Home Life's seven items (label hl_shop). docs/design/HOMELIFE.md section 10 row 23, 3.3, 4.3, 1.2.
+/* HUMDINGERS - data: Home Life's eight items (label hl_shop). docs/design/HOMELIFE.md section 10 row 23, 3.3, 4.3, 1.2.
  * Card: docs/api/home_shops.md. Test: node tools/test-home-shops.js. Shops: js/data/shops_home.js.
  *
  *   phone          The Mobile-ish, a key item, bought once ($150 x F). Its Walkie-tab row and The Storefront are hl_store's.
@@ -132854,6 +134193,7 @@ html.touch #touch { display: block; }
  *   hair_dye       used up (one box, one color)
  *   lemon_oil      used up (one bottle, one polish)
  *   tomato         food, HP 15 (the Tomato Plant gives it; no shop sells it)
+ *   packed_lunch   food, one carried, made at a fridge (HOMELIFE 14.1; js/systems/routines_home.js: what is inside, the note)
  *
  * Bought once: G.homeItems.ONCE; a shop row asks G.homeItems.canBuy(id) (false while the party has one, or one is on
  * order: G.homeItems.onOrder(id) -> n, a hook The Storefront may set). Their grooming uses are a later wave (rows 10,
@@ -132879,11 +134219,12 @@ html.touch #touch { display: block; }
       use: 'The lady on the box looks very happy. The instructions are four pages long.' },
     lemon_oil: { name: 'Lemon Oil', desc: 'For wood, or anything that looks like wood. One bottle, one polish.',
       use: 'It smelled like somebody\'s nice living room. Jay put the cap back on.' },
-    tomato: { name: 'Tomato', desc: 'You grew it yourself, so it tastes better.' }
+    tomato: { name: 'Tomato', desc: 'You grew it yourself, so it tastes better.' },
+    packed_lunch: { name: 'Packed Lunch', desc: 'Everybody gets half of what\'s inside. It never goes bad, and there might be a note.' }
   };
 
   var ONCE = H.ONCE = ['phone', 'wash_kit', 'hair_clippers', 'safety_razor'];
-  H.IDS = ['phone', 'wash_kit', 'hair_clippers', 'safety_razor', 'hair_dye', 'lemon_oil', 'tomato'];
+  H.IDS = ['phone', 'wash_kit', 'hair_clippers', 'safety_razor', 'hair_dye', 'lemon_oil', 'tomato', 'packed_lunch'];
   H.onOrder = null;                                     // function (id) -> how many are on their way (The Storefront's)
 
   // canBuy(id): a bought-once item is sold only while the party has none and none is on order; the rest always
@@ -132913,7 +134254,10 @@ html.touch #touch { display: block; }
   item('safety_razor', 'junk', 4, Object.assign({ icon: 'it_junk' }, KEPT));
   item('hair_dye', 'junk', 6, { sell: 3, icon: 'it_cure', article: 'a box of', plural: 'boxes of Hair Dye' });
   item('lemon_oil', 'junk', 9, { sell: 4, icon: 'it_drink', article: 'a bottle of', plural: 'bottles of Lemon Oil' });
-  item('tomato', 'food', 0, { sell: 3, heal: 15, field: true, battle: true, target: 'ally', icon: 'it_food', noSteal: true });   // none of the seven can be stolen (row 23); its acting row: js/data/act_recipes.js
+  item('tomato', 'food', 0, { sell: 3, heal: 15, field: true, battle: true, target: 'ally', icon: 'it_food', noSteal: true });   // none of the eight can be stolen (row 23); its acting row: js/data/act_recipes.js
+  // made at a fridge, never sold: one carried, never tossed, stashed, stolen or lost; what it does: G.routines.eatLunch
+  item('packed_lunch', 'food', 0, { sell: 0, max: 1, precious: true, noSteal: true, party: true, target: 'allies', field: true, battle: true, icon: 'it_food', verb: 'shared',
+    use: function (o) { return !!(G.routines && G.routines.eatLunch) && G.routines.eatLunch(o); } });
 })();
 //# sourceURL=js/data/items_home.js
 </script>
@@ -134762,6 +136106,312 @@ html.touch #touch { display: block; }
 //# sourceURL=js/data/replay_data.js
 </script>
 <script>
+/* js/data/routines.js -- the daily routines of a home: every line, word, named day, program, note and card, in one place
+ * (docs/design/HOMELIFE.md section 14, section 10 rows 24 to 33). The engine: js/systems/routines.js and js/systems/routines_home.js.
+ * Card: docs/api/routines.md. Test: node tools/test-routines.js.
+ *
+ * The lines are section 14's, said again in the owner's voice (docs/VOICE.md, 23 Dec 2026, outranks the design's wording of 2 Dec).
+ * Effects, numbers, names in CAPS and button names are the design's. Rewrite a line here and nowhere else.
+ * {who} the hero in the lead   {name} the hero the word belongs to   {pos} his / her   {tag} the Tagalong   {until} how long a word lasts
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  var R = G.routines = G.routines || {};
+
+  // ---- the 21 routine ids of 14.1, in its order. who: whom the gift is for. name: how the Magnets page says it -------------
+  R.IDS = {
+    eat: { who: 'leader', name: 'eat a snack at home' }, table: { who: 'party', name: 'eat at the table' }, snack: { who: 'party', name: 'open the fridge' },
+    lunch: { who: 'party', name: 'pack a lunch' }, dishes: { who: 'party', name: 'do the dishes' }, hands: { who: 'party', name: 'wash your hands' },
+    shower: { who: 'party', name: 'take a shower' }, sing: { who: 'leader', name: 'sing in the water' }, soak: { who: 'party', name: 'take a bath' },
+    moment: { who: 'leader', name: 'take a moment' }, sleep: { who: 'party', name: 'go to bed' }, bedmade: { who: 'party', name: 'make the bed' },
+    nap: { who: 'party', name: 'take a nap' }, sit: { who: 'party', name: 'sit down' }, water: { who: 'party', name: 'water a plant' },
+    laundry: { who: 'party', name: 'do the laundry' }, groom: { who: 'party', name: 'freshen up' }, watch: { who: 'party', name: 'watch TV' },
+    play: { who: 'leader', name: 'play a video game' }, pc: { who: 'party', name: 'use the computer' }, lamp: { who: 'party', name: 'turn on a lamp' }
+  };
+
+  // ---- the words of 14.2. lasts: sleep (n sleeps), wins (n won fights), use (until used, or the next sleep), visit ------------
+  // group 'screen': one held at a time (two on a Square Eyes day). max: a share of that hero's maximum, at least min.
+  R.WORDS = {
+    square_meal: { word: 'Square Meal', lasts: 'sleep', max: { key: 'hp', part: 0.05, min: 2 },
+      line: 'SQUARE MEAL! Max HP is up a little {until}.', does: 'Max HP is up a little.' },
+    clean_hands: { word: 'Clean Hands', lasts: 'use', food: 25,
+      line: 'CLEAN HANDS! The next food each of you eats gives back a quarter more.', does: 'Your next food gives back a quarter more.' },
+    character_built: { word: 'Character Built', lasts: 'wins', n: 3, exp: 1.1,
+      line: 'CHARACTER BUILT! Your next three wins give a tenth more EXP.', does: 'Wins give a tenth more EXP.' },
+    tuned_in: { word: 'Tuned In', lasts: 'sleep', group: 'screen', max: { key: 'pp', part: 0.05, min: 1 },
+      line: 'TUNED IN! Max PP is up a little {until}.', does: 'Max PP is up a little.' },
+    warmed_up: { word: 'Warmed Up', lasts: 'sleep', group: 'screen', stat: { spd: 1 },
+      line: 'WARMED UP! {name}\'s Speed is up 1 {until}.', does: 'Speed is up 1.' },
+    window_shopped: { word: 'Window Shopped', lasts: 'visit', group: 'screen', price: 5,
+      line: 'WINDOW SHOPPED! The next shop you visit takes 5% off.', does: 'The next shop you visit takes 5% off.' },
+    // a named day's extra, kept as a word of its own
+    good_manners: { word: 'Good Manners', lasts: 'sleep', extra: true, stat: { guts: 1 }, does: 'Guts is up 1.' },
+    proper_morning: { word: 'Proper Morning', lasts: 'sleep', extra: true, stat: { spd: 1 }, does: 'Speed is up 1.' },
+    day_off: { word: 'A Day Off', lasts: 'fights', n: 3, extra: true, ppCost: 5, does: 'Powers cost a little less PP.' }
+  };
+  R.UNTIL = ['until you sleep', 'until you\'ve slept twice', 'until you\'ve slept three times'];
+  R.LEFT = { sleep: ['Lasts until you sleep.', 'Lasts two more nights.', 'Lasts three more nights.'], win: 'Lasts for one more win.', wins: 'Lasts for {n} more wins.',
+    fight: 'Lasts for one more fight.', fights: 'Lasts for {n} more fights.', use: 'Lasts until you eat, or until you sleep.', visit: 'Lasts until you leave a shop, or until you sleep.' };
+
+  // ---- the lines ------------------------------------------------------------------------------------------------------------
+  R.LINES = {
+    firstWord: 'That\'s a good thing from home, and it comes along with you. To see what you\'ve got, press [menu], look at the first tab, and pick Words.',
+    // eating
+    eat: 'That was extra filling! Food works better when you eat it in a home with a sink.',
+    table: '{who} ate at the table, with a real fork and everything.',
+    tableAll: 'Everybody ate at the table, with real forks and everything.',
+    tableTag: 'The {tag} got the last bite. It had been staring at it the whole time.',
+    tableNoFood: 'There\'s nothing to eat. Come back to the table when you\'ve got some food.',
+    tableNoSeat: 'It needs a chair next to it before anybody can eat here.',
+    tableTitle: 'What\'s for dinner?',
+    tableFav: 'Eating at the table is Jay\'s favorite, so this meal lasts an extra night.',
+    hot: 'That was a hot meal, too! Food cooked on a stove stays with you one night longer.',
+    // the sinks
+    dishes: '{who} washed the dishes and only splashed a little.',
+    dishesBath: '{who} washed a plate in the bathroom sink. Don\'t tell anybody.',
+    dishesNone: 'There aren\'t any dirty plates. Enjoy it while it lasts.',
+    plate: 'There\'s a dirty plate in the sink.',
+    plates: 'There are dirty plates in the sink.',
+    quiet: 'The dishwasher took the plates. You couldn\'t even hear it.',
+    loud: 'The dishwasher did the dishes last night. Everybody heard it.',
+    dollar: 'Thank you, honey. Here\'s a dollar. That\'s what I got when I was twelve, too.',
+    hands: '{who} washed {pos} hands, even between the fingers.',
+    handsAll: 'Everybody washed their hands, even between the fingers.',
+    handsDone: 'Your hands are still clean.',
+    // the bathroom
+    singShower: '{who} sang in the shower and sounded AMAZING. {who}\'s PP is full!',
+    singSoak: '{who} sang in the tub and sounded AMAZING. {who}\'s PP is full!',
+    tagSoak: 'The {tag} got in the tub, too. It floats! Its HP is full.',
+    momentPhilo: 'Philo took a moment. He just stood in the hall, but it still counts.',
+    // the bed and the lamp
+    bedmade: '{who} made the bed. Nobody even asked!',
+    lampOn: '{who} turned the lamp on.',
+    lampOff: '{who} turned the lamp off.',
+    // the fridge
+    fridgeAsk: 'There\'s nothing new in {fridge} until tomorrow.',
+    lunch: '{who} packed a lunch and folded the top of the bag over twice.',
+    lunchTitle: 'What goes in the bag?',
+    lunchCarried: 'There\'s already a lunch in your bag. Eat that one first!',
+    lunchDone: 'That\'s one lunch for today. You can pack another one tomorrow.',
+    lunchNoFood: 'There\'s nothing here to pack. You need some food for one person.',
+    lunchEat: '{who} ate the packed lunch.',
+    lunchShare: '{who} opened the packed lunch, and everybody got some.',
+    fromCold: 'It\'s in the fridge. ',
+    magnetsTitle: 'Magnets',
+    magnetsNone: 'There aren\'t any magnets yet. A really good day at home puts one here.',
+    magnetsLeft: 'You\'ve found {n} of 7.',
+    magnetFirst: 'Hey, there\'s a new magnet on the fridge! Press [ok] on the fridge a second time and pick Magnets to read it.',
+    // the screens
+    play: '{who} put the controller down. Those thumbs are all warmed up!',
+    pc: '{who} looked at every single couch in the store.',
+    phone: 'This phone can order a couch from a bus stop. That\'s all it does, but still!',
+    away: 'Humdrum\'s channel comes in on this TV, too. Nobody knows how it gets this far.',
+    philoAsk: 'Ooh, okay! I don\'t get any channels anymore, but I know this one by heart.',
+    philoDone: 'That was my one program for today. I\'ll do another one tomorrow, I promise!',
+    // rented rooms
+    rentAsk: 'It\'s a small bathroom, but it has everything.',
+    // Mom's table
+    handsMom: 'Mom looked at {who}\'s hands and didn\'t say a word. But she was smiling.',
+    mannersMom: 'You washed your hands, ate your supper AND did the dishes? Who are you? Never mind. Keep going, honey.'
+  };
+  R.MENU = { dishes: 'Dishes', hands: 'Hands', make: 'Make the bed', pack: 'Pack a lunch', magnets: 'Magnets', shut: 'Shut the fridge',
+    table: 'Eat', lamp: 'Lamp', shower: 'Shower', moment: 'A moment', leave: 'Leave it', watch: 'Watch something', words: 'Words' };
+
+  // what each hero says the first time he or she is there for it (14.3). Mia's line for a game is her built one (js/systems/hohum.js).
+  R.HERO = {
+    table: { mia: 'Elbows off the table, Jay. I need the room.',
+      sprocket: 'Yes! A table! Four legs, nice and flat, holds soup. Whoever built this really knew what they were doing!',
+      philo: 'I don\'t eat, but I\'d love to sit with you. I can show a picture of a roast!' },
+    hands: { mia: 'You\'re supposed to wash for twenty seconds. That was twelve. I counted.',
+      sprocket: 'That\'s not dirt, it\'s grease! That\'s totally different. ...Okay, okay, I\'m washing.',
+      philo: 'I don\'t have hands, so I held my antennas under the tap. It was really nice!' },
+    dishes: { mia: 'You wash and I\'ll dry. It\'s not a race. But I\'m winning.',
+      sprocket: 'I could build a machine that does this! I\'d need forty parts. Or, you know what, just hand me the sponge.',
+      philo: 'I\'ve seen this in nine hundred commercials! You\'re using too much soap. Sorry.' },
+    wash: { mia: 'Four minutes, tops. That\'s the rule at camp, and I can do it in three.',
+      sprocket: 'So it\'s rain, but you get to aim it? That\'s so smart!',
+      philo: 'Water and I don\'t really get along. I\'ll wait in the hall and do a soap commercial.' },
+    watch: { mia: 'I only watch sports.{p} ...Wait, is he winning?',
+      sprocket: 'The picture\'s kind of fuzzy. I could fix that! I\'d just need to go on the roof.',
+      philo: 'It feels funny to watch another TV work. It\'s like seeing your cousin in the school play.' },
+    play: { sprocket: 'I opened up the controller, and it works way better now! Just don\'t press the top button.' }
+  };
+  // each hero's favorite (nobody says so): done with that hero in the lead, its word lasts one sleep longer
+  R.FAVORITE = { jay: 'table', mia: 'play', sprocket: 'laundry', philo: 'watch' };
+  R.FAVORITE_LINE = {
+    mia: 'I play better when I keep score, and I ALWAYS keep score. This one\'s gonna last me two days!',
+    sprocket: 'I gave the washer a turbo setting! These clothes are gonna stay clean a whole extra day.',
+    philo: 'Oh, I loved that! I\'m going to be thinking about it all day tomorrow.'
+  };
+
+  // ---- Mom's table ------------------------------------------------------------------------------------------------------------
+  R.SUPPER = {
+    first: [['Mom', 'Supper\'s ready! Sit down, honey. It\'s meatloaf. I know, I know, it\'s always meatloaf.'],
+      ['Pop-Pop', 'Pass the peas, kiddo! On the radio I always ate standing up, between records. A table\'s a real treat.']],
+    thought: 'He\'s eating at the table! I\'m not going to say a word. I\'m just going to remember it.',
+    later: [['Mom', 'Eat up, honey. Nobody ever fought a TV on an empty stomach.'],
+      ['Pop-Pop', 'I\'ve had this meatloaf more times than I\'ve played any record, kiddo. And I still want seconds!']]
+  };
+
+  // ---- the day's program (14.3): a world's own six by its tag; Humdrum's where it has none --------------------------------------
+  R.PROGRAMS = {
+    w1: ['On TV: "The Weather for Yesterday." It was mild. The weatherman got it right again!',
+      'On TV: "Town Council Highlights." There weren\'t any, so they showed the empty chairs for an hour.',
+      'On TV: "Cooking With One Pot." She boiled water. Next week she\'s adding salt!',
+      'On TV: "Lost and Found, Live!" They found a glove. Nobody called in.',
+      'On TV: "Paint Drying, With Commentary." The second coat went on, and both announcers cried.',
+      'On TV: "The Late Movie." It starts at eight. In Humdrum, that IS late.'],
+    arms: ['On TV: the hotel lobby. A man checked in, got his key, and waved at the camera.'],
+    winks: ['On TV: the test pattern. It didn\'t move for a whole hour.']
+  };
+
+  // ---- the note in a Packed Lunch ------------------------------------------------------------------------------------------------
+  R.NOTES = {
+    mom_1: 'There was a note in the bag: "Eat the fruit first. Love, Mom." There wasn\'t any fruit. There was a second note: "I know."',
+    mom_2: 'There was a note in the bag: "There\'s enough in here for everybody, so SHARE. Love, Mom."',
+    mom_3: 'There was a note in the bag: "Come home when you\'re done. And not one minute after. Love, Mom."',
+    mia: 'There was a note in the bag, from Mia: "I can finish this in twelve bites. Beat that!"',
+    sprocket: 'There was a note in the bag, in grease pencil: "I made the sandwich better! Chew slowly."',
+    philo: 'There was a TV schedule in the bag: "12:00, Lunch. 12:30, More Lunch."',
+    alone: 'There wasn\'t a note in the bag. That\'s what happens when you pack your own.'
+  };
+
+  // ---- the seven named days (14.3): set (all of them), any (one of them), night: it ends with going to bed, count: any n ids ------
+  // gives: a word of R.WORDS ('word'), won fights of Well Rested ('rested'), two screen words ('screens'), Scrubbed ('scrubbed')
+  R.DAYS = [
+    { id: 'good_manners', name: 'Good Manners', set: ['hands', 'table', 'dishes'], gives: { word: 'good_manners' }, does: 'Guts +1 for everybody until you sleep.',
+      found: 'Clean hands, a meal at the table, and somebody did the dishes. That\'s GOOD MANNERS!',
+      dream: '{who} dreamed about soap, then supper, then a sink full of plates. In that order.' },
+    { id: 'proper_morning', name: 'A Proper Morning', set: ['bedmade', 'shower', 'table', 'lunch'], gives: { word: 'proper_morning' }, does: 'Speed +1 for everybody until you sleep.',
+      found: 'The bed\'s made, and you\'re washed, fed and packed. That\'s A PROPER MORNING!',
+      dream: '{who} dreamed about making the bed, taking a shower, eating at the table and packing a lunch. What a busy dream.' },
+    { id: 'night_in', name: 'A Night In', set: ['table'], any: ['watch', 'play', 'pc'], night: true, gives: { rested: 1 }, does: 'You\'re Well Rested for one more win.',
+      found: 'You had supper, looked at a screen, and went to bed. That\'s A NIGHT IN! Nothing happened. It was great.',
+      dream: '{who} dreamed about supper, then a screen, then going to bed. But {who} was already IN bed.' },
+    { id: 'square_eyes', name: 'Square Eyes', set: ['watch', 'play', 'pc'], gives: { screens: 2 }, does: 'You can keep two screen words at once until you sleep.',
+      found: 'TV, a video game AND the computer, all in one day. You\'ve got SQUARE EYES!',
+      dream: '{who} dreamed about a TV, a video game and a computer. They were all looking at {who}.' },
+    { id: 'squeaky_clean', name: 'Squeaky Clean', set: ['hands', 'laundry'], any: ['shower', 'soak'], gives: { scrubbed: 2 }, does: 'Scrubbed lasts one night longer.',
+      found: 'Clean kid, clean hands, clean clothes. You\'re SQUEAKY CLEAN!',
+      dream: '{who} dreamed about a bath, a sink and a washing machine. The whole dream smelled like lemons.' },
+    { id: 'day_off', name: 'A Day Off', set: ['sit', 'nap', 'soak'], gives: { word: 'day_off' }, does: 'Powers cost a little less PP for the next three fights.',
+      found: 'You sat, you napped, and you took a long bath. That\'s A DAY OFF!',
+      dream: '{who} dreamed about sitting on a couch, taking a nap and soaking in a tub. Even the dream was tired.' },
+    { id: 'humdinger', name: 'A Humdinger of a Day', count: 10, gold: true, gives: { rested: 3 }, does: 'You\'re Well Rested for three more wins.',
+      found: 'Ten good things at home, all in one day! That\'s A HUMDINGER OF A DAY! This magnet is GOLD.',
+      dream: '{who} dreamed about using everything in the whole house in one day. But the alarm went off before the good part.' }
+  ];
+
+  // ---- which piece is what, where the piece's own def does not say so ---------------------------------------------------------------
+  R.TABLES = { furn_table_dining: 1, furn_table_coffee: 1, furn_start_bung_table: 1, furn_start_w1st_coffee: 1, furn_start_w1st_table: 1,
+    furn_start_mans_table: 1, furn_start_w2hb_table: 1 };                          // or a def with meal: true (a later world's)
+  R.LAMPS = { furn_lamp_floor: 1, furn_lamp_table: 1 };                           // or a def with lit: true (nightstands, starter lamps, lanterns)
+  R.DISHWASHERS = { furn_dishwasher: 'quiet', furn_dishwasher_loud: 'loud' };      // or a def with washer: 'quiet' | 'loud'
+  // what the maps built into the walls of a home (rows 13 to 16 of section 12): the check on that tile (or of that id) answers
+  // with its built line once, then with the routine. stove: a meal at a table in this home is a hot meal.
+  R.BUILT = {
+    jay_house: { stove: true, sink: { map: 'int_jay_1f', at: [13, 2] }, table: { map: 'int_jay_1f', at: [13, 6] }, philo: true },
+    apartment: { stove: true, sink: { map: 'int_apartment', at: [10, 2] } },
+    bungalow: { sink: { map: 'int_bungalow', id: 'bung_c_sink' } },
+    mansion: { sink: { map: 'int_mansion', at: [3, 9] } },
+    w2_houseboat: { stove: true, sink: { map: 'int_w2_houseboat', at: [6, 3] } }
+  };
+  // rented rooms (row 32): the bathroom door and the set of each. on(): the set has its own program now (map row 15)
+  R.RENTED = {
+    arms: { map: 'int_hotel_room', door: [25, 1], tv: [19, 6], on: function () { return !!G.flag('w1_complete'); } },                      // its done line: the lobby
+    winks: { map: 'int_motel_room', door: [9, 1], tv: [8, 2], on: function () { return (G.var('w1', 0) || 0) >= 9 || !!G.flag('w1_complete'); } }
+  };
+
+  // ---- the cards (14.3, row 25): two or three frames of 12 ticks. act: [pose, frame] by wish, the first pose the game draws is
+  // used (sit_eat, scrub, lounge, thumbs are art row 24's and take over by themselves once drawn). prop: [name, frame, x, y] from
+  // the hero's feet, by wish too (art row 25). set: what stands behind or in front, drawn here in code. none: no figure.
+  R.CARDS = {
+    table: { set: 'table', frames: [{ act: [['sit_eat', 0], ['show', 0]], prop: [['fork_plate', 0], ['burger', 0]] }, { act: [['sit_eat', 1], ['eat', 0]], prop: [['fork_plate', 1], ['burger', 1]] }, { act: [['sit_eat', 0], ['eat', 1]], prop: [['fork_plate', 0]] }] },
+    hands: { set: 'sink', frames: [{ act: [['scrub', 0], ['tune', 0]], prop: [['soap_suds', 0]], suds: 1 }, { act: [['scrub', 1], ['tune', 1]], prop: [['soap_suds', 1]], suds: 2 }] },
+    dishes: { set: 'sink', frames: [{ act: [['scrub', 0], ['tune', 0]], prop: [['plate_stack', 0]], plates: 2 }, { act: [['scrub', 1], ['tune', 1]], prop: [['soap_suds', 0]], suds: 2 }, { act: [['scrub', 0], ['show', 0]], prop: [['plate_shine', 0]], plates: 1, shine: true }] },
+    bedmade: { set: 'bed', frames: [{ act: [['scrub', 0], ['tune', 0]], prop: [['pillow', 0]] }, { act: [['scrub', 1], ['tune', 1]], prop: [['pillow', 1]], flat: true }] },
+    shower: { none: true, set: 'curtain', water: true, frames: [{ steam: 0 }, { steam: 1 }, { steam: 0 }, { steam: 1 }, { steam: 0 }] },
+    soak: { set: 'tub', water: true, frames: [{ act: [['lounge', 0]], duck: 0 }, { act: [['lounge', 0]], duck: 1 }, { act: [['lounge', 0]], duck: 0 }, { act: [['lounge', 0]], duck: 1 }, { act: [['lounge', 0]], duck: 0 }] },
+    moment: { none: true, set: 'door', frames: [{ light: 0 }, { light: 1 }] },
+    nap: { set: 'couch', frames: [{ act: [['lounge', 1]] }, { act: [['lounge', 1]], zed: true }] },
+    lunch: { set: 'counter', frames: [{ act: [['ready', 0]], bag: 0 }, { act: [['ready', 1]], bag: 1 }] },
+    watch: { set: 'couch', frames: [{ act: [['lounge', 0]], prop: [['remote', 0]] }, { act: [['lounge', 0]], glow: true }] },
+    play: { set: 'couch', frames: [{ act: [['thumbs', 0]], prop: [['pad', 0]], glow: true }, { act: [['thumbs', 1]], prop: [['pad', 0]] }] },
+    pc: { set: 'desk', frames: [{ act: [['thumbs', 0], ['tune', 0]], prop: [['keyboard', 0]], glow: true }, { act: [['thumbs', 1], ['tune', 1]], prop: [['keyboard', 0]], glow: true }] }
+  };
+  R.CARDS.sing = R.CARDS.shower;                                                   // the notes rise over whichever water card runs
+  // a card for every id that has one of its own; the built uses keep their built look (14.1: "Built" adds nothing)
+  R.NO_CARD = { eat: 1, snack: 1, sleep: 1, sit: 1, water: 1, laundry: 1, groom: 1, lamp: 1 };
+
+  // ---- who teaches it (14.5, row 33): seven lessons after section 7's fourteen ----------------------------------------------------------
+  var L = G.lessons;
+  if (L && Array.isArray(L.ROWS)) L.ROWS.push(
+    { id: 'round', thing: 'The daily round and its words', flag: 'routine_round_taught', needs: 'routines', teachers: [
+      { who: 'mom', where: 'at the stove, w1 5', when: 'always', thought: 'He\'s saving the whole town. He can still wash a plate.',
+        lines: ['While you\'re home, use the house, honey! The table, the sink, the tub, your bed. Stand at one and press [ok].',
+          'Each one does you a little good, once a day. To see what you\'ve got, press [menu], look at the first tab, and pick Words.'] },
+      { who: 'poppop', where: 'the living room', when: 'always',
+        lines: ['A house is full of little favors, kiddo! The table, the sink, the tub, the bed. Stand at one and press [ok].',
+          'You get one favor from each, once a day. To see them all, press [menu], look at the first tab, and pick Words.'] }] },
+
+    { id: 'supper', thing: 'A sit-down meal, and hands first', flag: 'routine_table_taught', needs: 'routines', teachers: [
+      { who: 'poppop', where: 'the living room', when: 'always',
+        lines: ['Your mother has supper on, kiddo! Go to the kitchen table and press [ok] to sit down and eat.',
+          'But wash your hands first. Stand at the kitchen sink, press [ok] and pick Hands. She can always tell.'] },
+      { who: 'mom', where: 'at the stove', when: 'always',
+        lines: ['That plate was only a snack, honey. Supper\'s at the table. Stand at it and press [ok] to sit down and eat.',
+          'If you get a place of your own, any table with a chair next to it works, too.',
+          'And wash your hands first. Stand at the kitchen sink, press [ok] and pick Hands. I can tell.'] }] },
+
+    { id: 'dishes', thing: 'The dishes', flag: 'routine_dishes_taught', needs: 'routines', teachers: [
+      { who: 'aggie', where: 'her counter', when: 'always',
+        lines: ['When you eat at a table, the plates end up in your sink. Stand at the sink, press [ok] and pick Dishes. It builds character!',
+          'Or buy a dishwasher, and it\'ll do them for you. It\'s my best seller, and I don\'t even own one.'],
+        viewerLines: ['...when you eat at a table... the plates wait in your sink... press [ok] on the sink and pick Dishes... stay tuned...'] },
+      { who: 'mom', where: 'at the stove', when: 'always',
+        lines: ['When you eat at the table, the plates go in the sink. Stand at the sink, press [ok] and pick Dishes.',
+          'It builds character, honey. Also, I\'ll give you a dollar.'] }] },
+
+    { id: 'lunch', thing: 'A packed lunch', flag: 'routine_lunch_taught', needs: 'routines', teachers: [
+      { who: 'poppop', where: 'the living room', when: 'always',
+        lines: ['Take a lunch with you, kiddo! Press [ok] on the kitchen fridge for today\'s snack. Then press [ok] on it again and pick Pack a lunch.',
+          'One bag feeds your whole crew!'] },
+      { who: 'mom', where: 'at the stove', when: 'always',
+        lines: ['Take a lunch, honey. Press [ok] on the fridge for today\'s snack. Then press [ok] on it again and pick Pack a lunch.',
+          'One lunch feeds everybody who\'s with you. I put a note in there, so read the note.'] }] },
+
+    { id: 'bath', thing: 'The bathroom', flag: 'routine_bath_taught', needs: 'routines', teachers: [
+      { who: 'poppop', where: 'the living room', when: 'always',
+        lines: ['The bathroom\'s upstairs, kiddo. Stand at the tub, press [ok] and pick Shower or Soak. A shower fixes whatever\'s wrong with you. A soak fills your PP.',
+          'Or press [ok] at the toilet and take a quiet minute. You\'ll get a little PP back, too.',
+          'Oh, and press [tune] while the water\'s running, and you\'ll sing! That fills your PP. That\'s how I got into radio.'] },
+      { who: 'aggie', where: 'her counter', when: 'always',
+        lines: ['A shower fixes whatever a fight did to you, and a bath fills your PP. Stand at either one and press [ok].',
+          'A toilet\'s good for thinking. Press [ok] at it, and you get a little PP back.',
+          'And if you press [tune] while the water\'s running, you\'ll sing. Singing fills your PP. Everybody sounds good in a bathroom!'],
+        viewerLines: ['...a shower fixes you up... a bath fills your PP... press [ok] at either one... press [tune] to sing... stay tuned...'] }] },
+
+    { id: 'watch', thing: 'The program, and one screen', flag: 'routine_watch_taught', needs: 'routines', teachers: [
+      { who: 'chester', where: 'in the store', when: 'always',
+        lines: ['A TV shows you one program a day. Press [ok] on the TV, or sit on a couch that faces it.',
+          'TV, a video game and a computer all do you a little good, but only one at a time. The last one you used is the one that counts.'],
+        viewerLines: ['...one program a day... press [ok] on your TV... the last screen you used is the one that counts... stay tuned...'] },
+      { who: 'philo_npc', where: 'at home', when: 'always',
+        lines: ['I don\'t get any channels anymore, but I remember some really good programs! Press [ok] on me and pick Watch something.',
+          'I can do one a day. And only the last screen you used counts, so please don\'t tell me if it\'s the computer.'] }] },
+
+    { id: 'magnets', thing: 'Magnets, and the lamp\'s dream', flag: 'routine_magnet_taught', needs: 'routines', teachers: [
+      { who: 'mom', where: 'at the stove', when: 'always',
+        lines: ['When you have a really good day at home, a magnet goes on the fridge. Press [ok] on the fridge a second time and pick Magnets to read them.',
+          'There are seven, and I\'m not telling you how to get them! But press [ok] on the lamp by your bed and sleep with it on. You might dream about one.'] },
+      { who: 'poppop', where: 'the living room', when: 'always',
+        lines: ['Have you looked at the fridge door, kiddo? A good day at home puts a magnet on it. Press [ok] on the fridge a second time and pick Magnets.',
+          'Want a hint? Press [ok] on the lamp by your bed and leave it on when you go to sleep. You\'ll dream about a day you haven\'t had yet.'] }] });
+})();
+//# sourceURL=js/data/routines.js
+</script>
+<script>
 /* HUMDINGERS - data: every shop of World 1 (registry kind 'shop'). Ids are binding (WORLD.md 6 and 10).
  *
  * Def: { name, keeper, greeting, bye, lines: {thanks, broke, full, sold, refuse}, closed,
@@ -135212,7 +136862,8 @@ html.touch #touch { display: block; }
   // price(shopId, piece): the base price x F of the store's world, halves down (4.4). Section 14's price mods plug in here.
   H.price = function (shopId, piece) {
     var s = sdef(shopId), FU = F();
-    return s && FU ? FU.price(piece, s.world || 1) : 0;
+    var p = s && FU ? FU.price(piece, s.world || 1) : 0;
+    return G.party && G.party.priceAfter ? G.party.priceAfter(p) : p;
   };
   // room: the boxes' limit (G.furniture.BOX_MAX), less what is boxed, less what is on order at The Storefront (G.store.onOrder),
   // so neither an order nor a purchase in person ever pays for a piece the boxes cannot hold (review h1s-2)
@@ -159394,6 +161045,7 @@ html.touch #touch { display: block; }
               a.push(['Dust', function () { return S.service('groom.dust', 'dust'); }]);
               a.push(['Polish', function () { return S.service('groom.dust', 'polish'); }]);
             }
+            if (has('routines.philo') && G.flag('philo_tamed')) a.push(['Watch something', function () { return S.service('routines.philo'); }]);   // HOMELIFE 14.3
             return a;
           }
           var stage = w1(), tube = !!G.flag('philo_fixed');
