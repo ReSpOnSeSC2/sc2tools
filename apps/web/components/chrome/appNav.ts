@@ -7,6 +7,7 @@ import {
   Compass,
   Cpu,
   Crosshair,
+  Gamepad2,
   Library,
   MessageSquareText,
   MonitorPlay,
@@ -18,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { TABS, hrefForTab, type TabId } from "@/components/analyzer/tabs";
+import { HUMDINGERS_NAV_LINK } from "@/lib/humdingers";
 import { STREAMS_NAV_LINK, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
 
 /* ------------------------------------------------------------------
@@ -48,8 +50,8 @@ export type NavEntry = {
   shortLabel?: string;
   description?: string;
   icon: NavIcon;
-  /** Analyzer sections sit in the rail's top group. */
-  group: "section" | "utility" | "explore";
+  /** Analyzer sections sit in the rail's top group; "play" is the game, above them. */
+  group: "section" | "utility" | "explore" | "play";
   /** Only rendered when /v1/me reports an admin. */
   adminOnly?: boolean;
   /** Only rendered for a real admin, linked coach, or linked student. */
@@ -95,6 +97,10 @@ const EXPLORE_ENTRY: NavEntry = {
   description: TOOLS_SEARCH_DESCRIPTION,
   icon: Compass, group: "explore", publicRoute: true, ownChrome: true,
 };
+
+// The game has a tab of its own, not only a card inside Arcade. Its page is a
+// full page load behind sign-in with no site chrome, so links go through NavAnchor.
+const HUMDINGERS_ENTRY: NavEntry = { ...HUMDINGERS_NAV_LINK, icon: Gamepad2, group: "play", ownChrome: true };
 
 const UTILITY_ENTRIES: NavEntry[] = [
   { key: "builds-library", href: "/builds", label: "Build library", description: "Your saved build orders and rules", icon: Library, group: "utility" },
@@ -142,6 +148,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { key: "sessions", href: "/app/sessions", label: "Sessions", description: "Review complete sessions and recorded ratings", icon: History, group: "section" },
   { key: "goals", href: "/app/goals", label: "Goals", description: "Targets that track themselves from your replays", icon: Target, group: "section" },
   EXPLORE_ENTRY,
+  HUMDINGERS_ENTRY,
   ...UTILITY_ENTRIES,
 ];
 
@@ -174,6 +181,7 @@ export const MOBILE_TAB_KEYS: readonly string[] = [
   "trends",
   "builds",
   STREAMS_NAV_LINK.key,
+  HUMDINGERS_NAV_LINK.key,
 ];
 
 /**

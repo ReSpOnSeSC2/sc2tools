@@ -3,6 +3,10 @@
 Status: Accepted, November 26, 2026. Amended by ADR 0102
 (`docs/adr/0102-humdingers-account-saves-and-play-stats.md`): the game now needs
 sign-in, and `/play/humdingers` is a host page that keeps saves in the account.
+Since December 26, 2026 it also has its own tab for signed-in players (the app's
+rail, the phone's tab bar, the site header, quick search). Those links render
+through `components/chrome/NavAnchor.tsx`, which keeps them plain anchors
+(point 3); the Arcade card stays as a second way in.
 
 ## Context
 

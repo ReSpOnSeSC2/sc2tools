@@ -1,5 +1,6 @@
 import type { MobileNavLink } from "./MobileNav";
 import type { CommandNavigation } from "./CommandSearchContext";
+import { HUMDINGERS_NAV_LINK } from "@/lib/humdingers";
 import { PUBLIC_TOOL_SHORTCUTS, STREAMS_NAV_LINK, TOOLS_PATH, TOOLS_SEARCH_DESCRIPTION } from "@/lib/tools/navigation";
 
 /**
@@ -10,8 +11,8 @@ import { PUBLIC_TOOL_SHORTCUTS, STREAMS_NAV_LINK, TOOLS_PATH, TOOLS_SEARCH_DESCR
  * Signed out, the list leads with what a visitor can use without an
  * account: Analyze replays (/try, only while Instant Analysis is open to
  * everyone), Tools, Stream Studio, Streams, Guides, Community, Reviews,
- * Help and Download. Signed in, it is Tools, Build library, Streams, Guides,
- * Community, Reviews and Help. Account links live in the avatar menu.
+ * Help and Download. Signed in, it is Tools, Build library, Streams,
+ * Humdingers, Guides, Community, Reviews and Help. Account links live in the avatar menu.
  * The header's "Open app" pill opens /app, labeled "Today" inside the app.
  */
 
@@ -21,6 +22,9 @@ const TOOLS_NAV_LINK: HeaderNavLink = { href: TOOLS_PATH, label: "Tools", auth: 
 const STREAM_STUDIO_NAV_LINK: MobileNavLink = { href: "/stream-studio", label: "Stream Studio", auth: "out" };
 const BUILDS_NAV_LINK: MobileNavLink = { href: "/builds", label: "Build library", auth: "in" };
 const STREAMS_LINK: HeaderNavLink = { ...STREAMS_NAV_LINK, auth: "any" };
+// Signed in only, like the game. Visitors meet it on the home page, and their
+// row (Sign in, Get started) has no room for another link.
+const HUMDINGERS_LINK: HeaderNavLink = { ...HUMDINGERS_NAV_LINK, auth: "in" };
 export const GUIDES_NAV_LINK: MobileNavLink = { href: "/guides", label: "Guides", auth: "any" };
 const COMMUNITY_LINK: MobileNavLink = { href: "/community", label: "Community", auth: "any" };
 const REVIEWS_NAV_LINK: MobileNavLink = { href: "/reviews", label: "Reviews", auth: "any" };
@@ -44,7 +48,7 @@ export interface HeaderNavOptions {
  * the matching Clerk gate.
  *
  * Example: `headerNavLinks({ guides: true, reviews: false })`
- * → Tools, Stream Studio, Build library, Streams, Guides, Community, Help, Download.
+ * → Tools, Stream Studio, Build library, Streams, Humdingers, Guides, Community, Help, Download.
  */
 export function headerNavLinks(options: HeaderNavOptions): readonly HeaderNavLink[] {
   return [
@@ -53,6 +57,7 @@ export function headerNavLinks(options: HeaderNavOptions): readonly HeaderNavLin
     STREAM_STUDIO_NAV_LINK,
     BUILDS_NAV_LINK,
     STREAMS_LINK,
+    HUMDINGERS_LINK,
     ...(options.guides ? [GUIDES_NAV_LINK] : []),
     COMMUNITY_LINK,
     ...(options.reviews ? [REVIEWS_NAV_LINK] : []),

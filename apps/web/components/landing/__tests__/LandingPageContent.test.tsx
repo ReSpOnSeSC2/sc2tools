@@ -167,9 +167,9 @@ it("features What's new, then Humdingers, after Everything included with a full-
   expect(play.getAttribute("href")).toBe("/play/humdingers");
   expect(play.hasAttribute("target")).toBe(false);
   for (const icon of play.querySelectorAll("svg")) expect(icon.getAttribute("aria-hidden")).toBe("true");
-  expect(within(card).getByRole("img", { name: "Humdingers title screen" })).toBeTruthy();
-  expect(within(card).getByRole("img", { name: /^A Humdingers battle/ }).getAttribute("src")).toBe("/landing/humdingers-gameplay-1.png");
-  expect(within(card).getByRole("img", { name: /^Humdrum's main street/ }).getAttribute("src")).toBe("/landing/humdingers-gameplay-2.png");
+  expect(within(card).getByRole("img", { name: "Humdingers title screen" }).getAttribute("src")).toContain(encodeURIComponent("/landing/humdingers-hd-title.png"));
+  expect(within(card).getByRole("img", { name: /^A Humdingers battle/ }).getAttribute("src")).toContain(encodeURIComponent("/landing/humdingers-hd-battle.png"));
+  expect(within(card).getByRole("img", { name: /^Humdrum's main street/ }).getAttribute("src")).toContain(encodeURIComponent("/landing/humdingers-hd-street.png"));
   expect(card.textContent).toContain("Besides StarCraft: Brood War and StarCraft II,");
   expect(card.textContent).toContain("Sign in with a free SC2 Tools account to play. Your saves, play time and a replay of each visit are kept with your account.");
   expect(card.textContent).toContain("Not affiliated with Nintendo.");

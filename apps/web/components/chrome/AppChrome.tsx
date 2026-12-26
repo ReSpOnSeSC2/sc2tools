@@ -10,6 +10,7 @@ import { usePathname } from "next/navigation";
 import { ClerkLoading, useAuth, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import { Bug, ChevronLeft, Cpu, LifeBuoy, LogIn, Monitor, MoreHorizontal, PanelLeftOpen, PanelLeftClose, Settings } from "lucide-react";
 import { RailGroup, RailLabel, RailLink } from "./ChromeRail";
+import { NavAnchor } from "./NavAnchor";
 import { MoreSheet } from "./MoreSheet";
 import { RAIL_KEY, readRailPinned } from "./railPreference";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -178,6 +179,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   }), [isAdmin, hasCoachingAccess]);
   const sections = entries.filter((e) => e.group === "section");
   const explore = entries.find((e) => e.group === "explore");
+  const play = entries.find((e) => e.group === "play");
   const utilities = entries.filter((e) => e.group === "utility");
   const publicEntries = useMemo(() => entries.filter((e) => e.publicRoute), [entries]);
   const commandSearch = useCommandSearch(), commandOwner = commandSearch?.ownerKey ?? null;
@@ -227,6 +229,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
           <ClerkLoading><div aria-hidden className="space-y-1">{Array.from({ length: 8 }, (_, index) => <div key={index} className="flex h-10 items-center px-2.5"><span className="h-[18px] w-[18px] rounded bg-bg-elevated motion-safe:animate-pulse" /></div>)}</div></ClerkLoading>
           <SignedIn>
             {explore && <RailLink entry={explore} active={false} pinned={pinned} onNavigate={() => beginNavigation(explore.href)} />}
+            {play && <RailLink entry={play} active={false} pinned={pinned} onNavigate={() => beginNavigation(play.href)} />}
             <RailGroup label="Analysis">{sections.map((entry) => (
               <RailLink
                 key={entry.key}
@@ -480,8 +483,8 @@ function TitleTag({
   );
 }
 
-const TAB_BASE = "relative flex min-h-11 min-w-11 flex-auto flex-col items-center gap-0.5 rounded-xl pb-1 pt-1.5 text-micro font-semibold tracking-tight motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-[400px]:px-1";
-const TAB_PILL = "grid h-7 w-12 place-items-center rounded-full motion-safe:transition-colors";
+const TAB_BASE = "relative flex min-h-11 min-w-11 flex-auto flex-col items-center gap-0.5 rounded-xl pb-1 pt-1.5 text-micro font-semibold tracking-tight motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-[374px]:tracking-tighter min-[400px]:px-1";
+const TAB_PILL = "grid h-7 w-full max-w-12 place-items-center rounded-full motion-safe:transition-colors";
 
 function TabBeam() {
   return <span aria-hidden className="aurora-beam pointer-events-none absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-full" />;
@@ -490,7 +493,7 @@ function TabBeam() {
 function TabBarLink({ entry, active }: { entry: NavEntry; active: boolean }) {
   const Icon: NavIcon = entry.icon;
   return (
-    <Link
+    <NavAnchor
       href={entry.href}
       onNavigate={() => beginNavigation(entry.href)}
       aria-current={active ? "page" : undefined}
@@ -499,6 +502,6 @@ function TabBarLink({ entry, active }: { entry: NavEntry; active: boolean }) {
       {active ? <TabBeam /> : null}
       <span className={[TAB_PILL, active ? "bg-accent-cyan/15" : ""].join(" ")}><Icon className="h-5 w-5" aria-hidden /></span>
       <span className="w-full truncate text-center">{entry.shortLabel ?? entry.label}</span>
-    </Link>
+    </NavAnchor>
   );
 }

@@ -96,8 +96,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 #b-ok { border-color: var(--btn-ok) !important; }
 #b-tune { border-color: var(--btn-tune) !important; }
 #b-ride { border-color: var(--btn-ride) !important; }
-#touch #b-menu, #touch #b-fit { border-radius: 14px; }
-#touch #b-fit[hidden] { display: none; }
+#touch #b-menu { border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -105,7 +104,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 <div id="touch" aria-hidden="true">
   <div id="dpad" class="ctl"><i></i></div>
   <button id="b-menu" class="ctl" data-btn="menu" tabindex="-1">MENU</button>
-  <button id="b-fit" class="ctl" tabindex="-1" hidden>FULL SCREEN</button>
   <button id="b-map" class="ctl" data-btn="map" tabindex="-1">MAP</button>
   <button id="b-more" class="ctl" tabindex="-1">MENU</button>
   <button id="b-tune" class="ctl" data-btn="tune" tabindex="-1">TUNE</button>
@@ -122,7 +120,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var W = 384, H = 216, STRIP = 30, NOTICE = "This window cannot keep saves. Snapshots last until you close it.", HOSTED = false;
   var canvas = document.getElementById('screen');
   var statusEl = document.getElementById('status');
-  var fitBtn = document.getElementById('b-fit');
   var root = document.documentElement;
   var params = null;
   try { params = new URLSearchParams(window.location.search); } catch (e) { params = null; }
@@ -138,7 +135,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function showStatus(text) { statusEl.textContent = text; statusEl.hidden = false; }
 
   // The room the page has, held upright: the window, or (hosted) the host's frame less its safe-area padding.
-  function box() {
+  // (a finger's TURN button lays the page on its side: G.touch.page)
+  function box() { var b = room(); return window.G && G.touch && G.touch.page ? G.touch.page(b[0], b[1]) : b; }
+  function room() {
     if (HOSTED) {
       try {
         var cs = getComputedStyle(root);
@@ -149,7 +148,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     return [window.innerWidth || W, window.innerHeight || H];
   }
-  function portraitBox() { var b = box(); return b[1] > b[0]; }
   // Whole device pixels per game pixel, centred, the rest letterboxed. On a phone-sized window where whole pixels
   // would waste more than 15% of the room (a 375 px phone at dpr 3: 2 where 2.93 fits) the game fills the room
   // instead, as index.html does; a window smaller than the game itself always gets a fractional size.
@@ -173,18 +171,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     canvas.style.left = Math.max(0, left) + 'px';
     canvas.style.top = Math.max(0, top) + 'px';
     shell.scale = scale;
-    fitLabel();
   }
-  // The fit button is full screen on and off, on a landscape screen whose browser allows it. How the picture lies is never asked:
-  // it follows the phone (the owner, 25 December: "just automatically switch between horizontal and vertical").
-  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
-  function fsOK() { try { return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); } catch (e) { return false; } }
-  function fitLabel() {
-    if (!fitBtn) return;
-    var text = portraitBox() ? '' : fsEl() ? 'EXIT FULL' : fsOK() ? 'FULL SCREEN' : '';
-    if (text && fitBtn.textContent !== text) fitBtn.textContent = text;
-    if (fitBtn.hidden !== !text) fitBtn.hidden = !text;
-  }
+  // How the picture lies is never asked: it follows the phone (the owner, 25 December: "just automatically switch between horizontal and vertical");
+  // a phone that does not tell has TURN (js/core/touch.js). There is no full screen button (the owner, 26 December: "we just need the turn button").
   window.__humFit = fit;
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', function () { fit(); setTimeout(fit, 350); });      // (some phones tell the new size a moment later)
@@ -273,27 +262,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   });
   // (the round stick, #dpad: js/core/touch.js)
 
-  // ---- the fit button: full screen on and off ----
-  function fsEnter() {
-    var f = root.requestFullscreen || root.webkitRequestFullscreen;
-    if (!f || !fsOK()) return Promise.reject(new Error('no full screen here'));
-    try { var p = f.call(root); return (p && typeof p.then === 'function') ? p : Promise.resolve(); } catch (e) { return Promise.reject(e); }
-  }
-  function fsExit() {
-    var f = document.exitFullscreen || document.webkitExitFullscreen;
-    if (!fsEl() || !f) return;
-    try { var p = f.call(document); if (p && typeof p.catch === 'function') p.catch(function () {}); } catch (e) { /* already out */ }
-  }
-  if (fitBtn) {
-    fitBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); unlockAudio(); });
-    fitBtn.addEventListener('click', function (e) {
-      e.preventDefault();
-      if (fsEl()) fsExit(); else fsEnter().then(fit, fitLabel);
-    });
-  }
-  document.addEventListener('fullscreenchange', fit);
-  document.addEventListener('webkitfullscreenchange', fit);
-
   // ---- selftest (?selftest=N): N ticks as fast as possible, the result in document.title and <pre id="selftest"> ----
   function publish(result) {
     var json = JSON.stringify(result);
@@ -354,7 +322,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"59b51145444e","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"3e04301e174c","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -3760,7 +3728,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // d-pad stays for a layout with 'pad') and these appear, labelled with the game's actions. Each one feeds what
   // the general layer feeds: G.input.feed(its action's Game button), held while a finger that went down on it is down.
   var SPORT_CSS =
-    'html.hum-sport #touch .ctl{display:none!important}' +
+    'html.hum-sport #touch .ctl:not(#b-turn){display:none!important}' +      // (TURN stays: a sport is where a locked phone needs it)
     'html.hum-sport.hum-sport-pad #touch #dpad{display:block!important}' +
     '#hum-sport{position:absolute;left:0;top:0;right:0;bottom:0;display:none;pointer-events:none}' +
     'html.hum-sport #hum-sport{display:block}' +
@@ -6440,7 +6408,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     SAY.w = Math.min(344, G.W - 12, sayRoom > 0 ? Math.max(180, sayRoom) : 344); SAY.x = G.W - SAY.w >> 1;
     SAY.rows = SAY.w < 330 ? 4 : 3; SAY.h = 14 + 12 * SAY.rows; SAY.bottom = sayRoom < 0 && G.H > 384 ? 6 - sayRoom : 6;
   }
-  ui.sayRoom = function (n) { if (n !== sayRoom) { sayRoom = n; fitSay(); } };
+  ui.sayRoom = function (n) { if (n !== undefined && n !== sayRoom) { sayRoom = n; fitSay(); } return sayRoom; };
   G.onSize(fitSay);
 
   function snd(id) {
@@ -6823,6 +6791,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.auto = o.auto > 0 ? Math.floor(o.auto) : 0;
     this.instant = !!o.instant;
     this.hold = !!hold;            // true: never finishes by itself (a prompt under a menu)
+    this.src = text;
     this.pages = paginate(G.font.layout(text, SAY.w - 2 * SAY.padX).lines, SAY.rows);
     this.page = 0;
     this.finished = false;
@@ -6835,6 +6804,28 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.autoT = 0; this.chars = 0;
     if (this.instant || ui.settings.textSpeed >= 4) this.finishPage();
     else this.settle();
+  };
+
+  // The picture has another size (the phone was turned): the same text in new lines and pages. It goes on at the letter it had come to;
+  // a page that was read to its end is there whole again.
+  function glyphs(lines, li, ii) {
+    var n = 0;
+    for (var l = 0; l < lines.length && l <= li; l++) for (var i = 0, items = lines[l].items, k = l < li ? items.length : ii; i < k; i++) if (items[i].ctl === null && items[i].ch !== 32) n++;
+    return n;
+  }
+  Dialog.prototype.relay = function () {
+    if (this.finished) return;
+    var n = glyphs(this.pages[this.page], this.li, this.ii), typing = this.state === TYPING, autoT = this.autoT, p, k, guard = 100000;
+    for (p = 0; p < this.page; p++) n += glyphs(this.pages[p], 1e9, 0);
+    this.box = sayRect(this.pos);
+    this.pages = paginate(G.font.layout(this.src, SAY.w - 2 * SAY.padX).lines, SAY.rows);
+    for (p = 0; p < this.pages.length - 1 && n >= (k = glyphs(this.pages[p], 1e9, 0)) + (typing ? 0 : 1); p++) n -= k;
+    this.page = p; this.li = this.ii = 0; this.state = TYPING; this.acc = 1; this.pauseT = 0; this.mult = 1; this.chars = 0;
+    while (this.chars < n && this.state !== DONE && guard-- > 0) { this.state = TYPING; if (this.reveal(true)) this.settle(); }
+    if (this.state === WAIT) this.state = TYPING;
+    this.settle();
+    if (!typing) this.finishPage();
+    this.pauseT = 0; this.autoT = autoT;
   };
 
   Dialog.prototype.lastPage = function () { return this.page >= this.pages.length - 1; };
@@ -7053,6 +7044,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
           style: d.style, page: d.page, pages: d.pages.length, done: d.state === DONE, waiting: d.state !== TYPING
         };
       },
+      relay: function () { this.dlg.relay(); },
       cancel: function () { return undefined; }
     };
     try {
@@ -7215,6 +7207,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.scroll();
     if (this.items.length && typeof this.o.onMove === 'function') G.attempt('ui.onMove', this.o.onMove, null, this.index);
   };
+
+  Menu.prototype.relay = function () { if (this.dlg) this.dlg.relay(); this.descKey = null; this.layout(); this.scroll(); };
 
   Menu.prototype.layout = function () {
     var F = G.font, o = this.o, items = this.items, n = items.length, i, it;
@@ -7564,7 +7558,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.o = o;
     this.numW = Math.max(F.measure(String(this.max), BIG), F.measure(String(this.min), BIG));
     var unitW = this.unit ? F.measure(this.unit) + 5 : 0;
-    var maxInner = G.W - 4 - 22, pw = 0;
+    this.unitW = unitW;
+    this.relay();
+  }
+  NumberPick.prototype.relay = function () {
+    var F = G.font, o = this.o, unitW = this.unitW, maxInner = G.W - 4 - 22, pw = 0;
     this.promptLines = this.prompt ? F.wrap(this.prompt, maxInner) : [];
     if (this.promptLines.length > 2) { this.promptLines.length = 2; this.promptLines[1] = ui.fit(this.promptLines[1] + ' ...', maxInner); }
     for (var pl = 0; pl < this.promptLines.length; pl++) pw = Math.max(pw, F.measure(this.promptLines[pl]));
@@ -7579,7 +7577,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       y: G.clamp(isFinite(o.y) ? Math.floor(o.y) : ((G.H - h) >> 1) - 8, 2, Math.max(2, G.H - h - 2)),
       w: w, h: h
     };
-  }
+  };
   var BIG = { font: 'big' };
 
   NumberPick.prototype.tick = function (active) {
@@ -7788,6 +7786,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   ui.topModal = function () { return modals[modals.length - 1] || null; };
   // true while any modal window (say, choice, list, number) is open. Toasts do not count.
   ui.busy = function () { return modals.length > 0 || sayQueue.length > 0; };
+
+  // The picture has another size, or the controller leaves another room for the text: every open window lays itself out anew (js/core/touch.js, T.resize)
+  ui.relay = function () {
+    function anew(m) { if (m.under) m.under.forEach(anew); if (typeof m.relay === 'function') G.attempt('ui.relay', m.relay, m); }
+    ghosts.forEach(anew); modals.forEach(anew);
+  };
 
   // What is on screen right now, for bots and tests:
   //   { mode: 'say'|'choice'|'list'|'number'|'none', text, options, index, toast, ...extras per mode }
@@ -14904,6 +14908,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
  * ROOM         G.touch.plan(): where the picture and every on-screen button go. The picture is always as large as the page allows.
  *              Controller: see-through buttons over it, a round stick at the left (#dpad): it holds the four directions and G.touch.aim()
  *              knows its very angle (G.input.way). Touch: one MENU button at the top right; the rest drops down from it.
+ *              TURN: a phone whose screen is locked never tells that it was turned: the button turns the page itself (T.turn, T.page).
  */
 (function () {
   'use strict';
@@ -15093,17 +15098,41 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
 
   // ================================================================ in the tick
-  var aim = null;
+  // The stick in a list (a menu, a window, a fight): one way at a time, and up and down come first: sideways only when it points there clearly.
+  // The way it took stays until the thumb was back in the middle, or has rested a good while on the other one: a thumb that rolls from up to
+  // down over the side moves nothing sideways (the owner, 26 December: "easy to click over when trying to just click down or up").
+  var aim = null, line = 0, rest = 0, stale = false, lists = false;      // line: 1 across, 2 up and down. stale: the list came up under a resting thumb
+  var ACROSS = 1.7, SIDE = 0.36, REST = 14;
+  function listy() { var sc = top(); return !!uiTop() || !!sc && (!!sc.menuScene || sc.name === 'battle' && !G.input.touchLayout()); }
+  T.listy = listy;
+  function other() { var ax = Math.abs(aim.x), ay = Math.abs(aim.y); return line === 2 ? ay < ax * SIDE : ax < ay * SIDE; }
+  function lean() {
+    if (stale || !aim) { T.steerOff(); return; }
+    var ax = Math.abs(aim.x), ay = Math.abs(aim.y);
+    if (!line) line = ax > ay * ACROSS ? 1 : 2;
+    if (other()) { T.steerOff(); return; }
+    T.steer({ x: line === 1 ? aim.x * 40 : 0, y: line === 2 ? aim.y * 40 : 0 }, 0, 0, 1);
+  }
+  function stickTick() {                                     // once a tick
+    var now = listy();
+    if (now !== lists) {
+      lists = now; line = rest = 0; stale = now && !!aim;
+      if (aim) { if (now) T.steerOff(); else T.steer({ x: aim.x * 40, y: aim.y * 40 }, 0, 0, 1); }
+    }
+    if (!now || !aim || stale || !line) return;
+    rest = other() ? rest + 1 : 0;
+    if (rest >= REST) { line = 3 - line; rest = 0; lean(); }
+  }
   function onAim(x, y) {
     G.input.lastDevice = 'touch';
-    if (!x && !y) { aim = null; T.steerOff(); return; }
+    if (!x && !y) { aim = null; line = rest = 0; stale = false; T.steerOff(); return; }
     x /= 1000; y /= 1000;
-    var sc = top(), ax = Math.abs(x), ay = Math.abs(y);
+    var ax = Math.abs(x), ay = Math.abs(y);
     if (ax < 0.09) x = 0; else if (ay < 0.09) y = 0;         // five degrees beside straight is straight
     var d = Math.sqrt(x * x + y * y);
     aim = { x: x / d, y: y / d };
-    if (uiTop() || sc && sc.menuScene) { if (ax >= ay) y = 0; else x = 0; }      // a list knows no slants
-    T.steer({ x: x * 40, y: y * 40 }, 0, 0, 1);
+    if (listy()) { if (lists) lean(); return; }              // (it has just come up: stickTick)
+    T.steer({ x: aim.x * 40, y: aim.y * 40 }, 0, 0, 1);
   }
   var DIRS = ['up', 'down', 'left', 'right'], held = [false, false, false, false];
   function hold(d, on) { if (held[d] === on) return; held[d] = on; G.input.hold(DIRS[d], on); }
@@ -15161,7 +15190,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (f.to) { call(f, act ? 'up' : 'cancel'); f.to = null; }
     f.sc = null;
   }
-  function release() { glide = null; aim = null; for (var i = 0; i < SLOTS; i++) end(fingers[i], false); T.steerOff(); }
+  function release() { glide = null; aim = null; line = rest = 0; stale = false; for (var i = 0; i < SLOTS; i++) end(fingers[i], false); T.steerOff(); }
 
   // A quick second tap on the same spot (a double tap, a mashed button) is meant for what was there, not for what has just come up:
   // no place of the next screen or window takes it. A place that is the whole picture (the next page) always does.
@@ -15263,6 +15292,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       queue.splice(0, k);
     }
     if (glide) swing();
+    stickTick();
     for (var i = 0; i < SLOTS; i++) {
       var g = fingers[i];
       if (!g.on) continue;
@@ -15319,12 +15349,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     n = h > w * 1.6 ? 272 : 320;
     return [n, Math.ceil(h * n / w / 8) * 8];
   }
-  var kept = null;                                           // the phone is turned while a window is open: what it was laid out for stays until it closes
+  // The phone is turned while somebody talks: the open window lays itself out anew and goes on at the same letter (G.ui.relay).
   T.resize = function () {                                   // at the end of a tick (js/core/scene.js)
-    var q = wanted(top()) || [384, 216], w, h;
-    if (G.ui && G.ui.busy && G.ui.busy()) { if (kept && top() && top().wide) q = kept; } else { kept = q; if (G.ui && G.ui.sayRoom) G.ui.sayRoom(clear); }
-    w = q[0]; h = q[1];
-    if ((w !== G.W || h !== G.H) && G.setSize(w, h)) for (var i = 0; i < SLOTS; i++) if (fingers[i] && fingers[i].on) T.cancel(i);
+    var q = wanted(top()) || [384, 216], w = q[0], h = q[1], ui = G.ui, was = ui && ui.sayRoom ? ui.sayRoom() : 0, anew = false;
+    if (ui && ui.sayRoom && was !== clear) { ui.sayRoom(clear); anew = true; }
+    if ((w !== G.W || h !== G.H) && G.setSize(w, h)) { anew = true; for (var i = 0; i < SLOTS; i++) if (fingers[i] && fingers[i].on) T.cancel(i); }
+    if (anew && ui && ui.relay && ui.busy()) ui.relay();
     footed();
   };
   // The controller on an upright phone: how much of the picture's foot it takes, in its pixels (0 otherwise). Part of the tape, so the game may lay itself out by it;
@@ -15362,16 +15392,22 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var s2 = scaleOf(W0, h - ins.t - need2 - BT, o), beside = s >= s2;
       if (!beside) s = s2;
       pw = W * s / dpr; ph = H * s / dpr; B = clamp(Math.round(Math.min(w, h) * 0.125), 46, 58);
-      if (beside) {                               // all of them in one column; what is left over goes to the other thumb. The picture stands at the top: the free room is under it
+      if (beside) {
+        // TURN has its own place under the topmost one, clear of the sport's four, also of those that only show now and then: they are a little
+        // smaller for it on a phone. tight: a very short page has no room for that, so TURN waits for a card (show)
+        var free4 = h - TP - BT - B - 46, tight = (free4 - 13) / 3.32 < 68;
+        if (!tight) A = Math.min(A, Math.floor((free4 - 13) / 3.32));
+        //                                           all of them in one column; what is left over goes to the other thumb. The picture stands at the top: the free room is under it
         var rg = Math.max(col, (W0 - pw) / 2);
         p = pic(s, ins.l + W0 - pw - rg, ins.t);
         x = p.x + pw + (w - ins.r - p.x - pw) / 2; b1 = Math.round(A * 0.84); d1 = Math.max(46, Math.round(A * 0.64));
-        gp2 = clamp((h - TP - BT - A - 2 * b1 - d1 - 38) / 4, 4, 14); y = h - BT - A;
+        gp2 = tight ? clamp((h - TP - BT - A - 2 * b1 - d1 - 38) / 4, 4, 14) : clamp((free4 - A - 2 * b1 - d1) / 3, 4, 14); y = h - BT - A;
         put('hs-a', x - A / 2, y, A); y -= gp2 + b1; put('hs-b', x - b1 / 2, y, b1); y -= gp2 + b1; put('hs-c', x - b1 / 2, y, b1); y -= gp2 + d1; put('hs-d', x - d1 / 2, y, d1);
         put('hs-p', x - A / 2, TP, A, 38);
         var g3 = Math.min(10, (h - TP - BT - 6 * B) / 5); y = h - BT - B;
-        put('ok', x - B / 2, y, B); put('tune', x - B / 2, y - B - g3, B); put('ride', x - B / 2, y - 2 * (B + g3), B); put('back', x - B / 2, y - 3 * (B + g3), B); put('menu', x - B / 2, TP, B); put('fit', x - A / 2, TP + B + g3, A, 40);
-        return { pic: p, side: true, el: el, stick: { x: Math.round(ins.l + Math.max(62, (p.x - ins.l) / 2)), y: Math.round(h - BT - 58), r: 50 } };
+        put('ok', x - B / 2, y, B); put('tune', x - B / 2, y - B - g3, B); put('ride', x - B / 2, y - 2 * (B + g3), B); put('back', x - B / 2, y - 3 * (B + g3), B); put('menu', x - B / 2, TP, B);
+        put('turn', x - A / 2, tight ? TP + B + g3 : Math.min(TP + B + g3, el['hs-d'].y - 44), A, 40);
+        return { pic: p, side: true, tight: tight, el: el, stick: { x: Math.round(ins.l + Math.max(62, (p.x - ins.l) / 2)), y: Math.round(h - BT - 58), r: 50 } };
       }
       p = pic(s, (w - pw) / 2, up ? Math.max(ins.t, Math.min(Math.round(h * 0.06), h - ph)) : ins.t);
       L = Math.max(L, 14); R = Math.max(R, 14); y = p.y + ph + 10;
@@ -15381,7 +15417,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       put('hs-a', x, yb - A * 1.45, A); put('hs-b', x - 8 - b1, yb - b1, b1); put('hs-c', x + (A - b1) * 0.6, yb - A * 1.45 - 8 - b1, b1); put('hs-d', x - 12 - d1, yb - b1 - 12 - d1, d1);
       if (av - 2.31 * A - 8 >= 52) put('hs-p', w - R - 96, y, 96, 40); else put('hs-p', x - 8 - b1 - 24 - 96, y, 96, 40);
       ['menu', 'tune', 'ride', 'ok', 'back'].forEach(function (id, n) { put(id, w - R - B - n * (B + 8), y, B); });
-      put('fit', L, w - L - R - 5 * (B + 8) >= 94 ? y + (B - 40) / 2 : y + B + 14, 88, 40);
+      put('turn', L, w - L - R - 5 * (B + 8) >= 94 ? y + (B - 40) / 2 : y + B + 14, 88, 40);
       return { pic: p, side: false, el: el, stick: { x: Math.round(L + 66), y: Math.round(yb - Math.max(60, A * 0.95)), r: 50 } };
     }
     s = scaleOf(w, h, { w: w, h: h, dpr: dpr }); pw = W * s / dpr; ph = H * s / dpr;
@@ -15401,6 +15437,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       x = side ? w - (bar + tw) / 2 : w - Math.max(ins.r, 10) - tw;
       y = up && !cover ? Math.min(p.y + ph + 10, h - BT - th) : TP;
       put('more', x, y, tw, th);
+      if (up) put('turn', Math.max(ins.l, 10), y, tw, th); else put('turn', x, y + th + 8, tw, th);
       var dy = up && !cover && p.y + ph + 10 + th < h - 200 ? y + th + 20 : 0;      // upright they stand under the picture, in the thumb's reach
       x = side ? w - Math.max(bar / 2 + B / 2, ins.r ? B + 8 : B + 4) : w - Math.max(ins.r, 14) - B;
       y = dy ? Math.min(dy + 2 * B + 60, h - BT - B - 10) : h - BT - B;
@@ -15418,7 +15455,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     function right(id, a, b) { put(id, w - R - B - a * B, h - BT - B - b * B, B); }
     right('ok', 0, 0.55); right('back', 1.12, 0); right('tune', 0.35, 1.7); right('ride', 1.47, 1.15);
     put('menu', w - R - B * 1.3, TP, B * 1.3, mh);
-    put('fit', L, TP, Math.max(B * 1.3, 104), mh);
+    put('turn', L, TP, Math.max(B * 1.3, 78), mh);
     right('hs-a', 0, 0.55); right('hs-b', 1.12, 0); right('hs-c', 0.35, 1.7); right('hs-d', 1.47, 1.15); right('hs-e', 1.42, 2.3);
     put('hs-p', w - R - B * 1.45, TP, B * 1.45, B * 0.6);
     y = h - BT - (sp && sp.pad ? P + 8 : B * 0.2) - B;
@@ -15437,9 +15474,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
 
   // ================================================================ the page: the round buttons, the finger's events
-  var IDS = { dpad: 'dpad', ok: 'b-ok', back: 'b-back', tune: 'b-tune', ride: 'b-ride', menu: 'b-menu', fit: 'b-fit', map: 'b-map', more: 'b-more' };
-  var ALL = ['dpad', 'ok', 'back', 'tune', 'ride', 'menu', 'fit', 'map', 'more'], NAMES = { ok: 'OK', back: 'BACK', tune: 'TUNE', ride: 'RIDE', menu: 'MENU', map: 'MAP' };
-  var UNDER = ['menu', 'map', 'tune', 'ride', 'fit'], open = false;      // what drops down from MENU, and whether it is down
+  var IDS = { dpad: 'dpad', ok: 'b-ok', back: 'b-back', tune: 'b-tune', ride: 'b-ride', menu: 'b-menu', map: 'b-map', more: 'b-more', turn: 'b-turn' };
+  var ALL = ['dpad', 'ok', 'back', 'tune', 'ride', 'menu', 'map', 'more', 'turn'], NAMES = { ok: 'OK', back: 'BACK', tune: 'TUNE', ride: 'RIDE', menu: 'MENU', map: 'MAP' };
+  var UNDER = ['menu', 'map', 'tune', 'ride', 'turn'], open = false;      // what drops down from MENU, and whether it is down
   var root = null, els = {}, probe = null, now = '', shown = '', last = null, two = false, room = false, canvas = null, hosted = false;
   var CSS = 'html.touch-over #dpad{background:rgba(42,35,80,.45);border:2px solid rgba(255,243,214,.35);box-shadow:none}' +
     '#dpad i{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;pointer-events:none;background:rgba(255,243,214,.45);border:2px solid rgba(255,243,214,.6);box-sizing:border-box}' +
@@ -15447,7 +15484,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     'html.touch-over #touch button{background:rgba(42,35,80,.5);border-color:rgba(255,243,214,.5);color:rgba(255,243,214,.95);box-shadow:none}' +
     'html.touch-over #touch button.on{background:rgba(255,107,87,.85);color:#fff;transform:none}' +
     'html.touch-over #b-ok{border-color:rgba(255,107,87,.8)!important}html.touch-over #b-tune{border-color:rgba(46,230,200,.8)!important}html.touch-over #b-ride{border-color:rgba(255,194,71,.8)!important}' +
-    'html.touch-over #touch #b-menu,html.touch-over #touch #b-fit,#touch #b-more{border-radius:999px}' +
+    'html.touch-over #touch #b-menu,#touch #b-turn,#touch #b-more{border-radius:999px}' +
     'html.touch-over #touch button.drop{border-radius:12px!important;background:rgba(42,35,80,.94);z-index:2}html.touch-over #touch button.drop.on{background:#ff6b57}' +
     '#touch #b-more.open{background:rgba(42,35,80,.94);border-color:#fff3d6}';
 
@@ -15472,13 +15509,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function insets() {
     if (hosted || !probe) return { l: 0, t: 0, r: 0, b: 0 };
     var cs = getComputedStyle(probe), f = function (k) { return parseFloat(cs[k]) || 0; };
+    if (T.turned) return { l: f('paddingTop'), t: f('paddingRight'), r: f('paddingBottom'), b: f('paddingLeft') };
     return { l: f('paddingLeft'), t: f('paddingTop'), r: f('paddingRight'), b: f('paddingBottom') };
   }
   function sport() {
     var Y = G.input.touchLayout ? G.input.touchLayout() : null;
     return Y ? { pad: Y.pad, at: Y.buttons.map(function (b) { return b.at; }) } : null;
   }
-  function letters(e, r) {                                   // as large as the button has room for, with air on both sides: a word a line on a small one (FULL SCREEN)
+  function letters(e, r) {                                   // as large as the button has room for, with air on both sides: a word a line on a small one (TURN SCREEN)
     var list = (e.textContent.trim() || '?').split(r.w < 80 && r.h > 34 ? /\s+/ : /\n/), long = 1;
     list.forEach(function (t) { long = Math.max(long, t.length); });
     e.style.fontSize = clamp(Math.min(r.h * (list.length > 2 ? 0.22 : 0.32), (r.w - 16) / long / 0.72), 10, 15).toFixed(1) + 'px';
@@ -15489,6 +15527,28 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     st.left = r.x + 'px'; st.top = r.y + 'px'; st.width = r.w + 'px'; st.height = r.h + 'px'; st.right = 'auto'; st.bottom = 'auto';
   }
   var broad = false;                                         // the picture goes from edge to edge
+  // TURN: the page lies a quarter to the right, for a phone that is held sideways and whose screen stays upright (or the other way round).
+  // The shell's box() gives the room it has (w, h) and gets the room the game has. When the phone does tell that it was turned, that is over.
+  var TURN = 'touch.turn', here = null;
+  T.turned = false;
+  T.page = function (w, h) {
+    if (!root) return [w, h];
+    var up = h > w, st = document.body.style, was = here;
+    if (T.turned && was && up !== was.up) { T.turned = false; if (G.storage && G.storage.remove) G.storage.remove(TURN); }
+    here = { w: T.turned ? h : w, h: T.turned ? w : h, up: up };
+    var t = T.turned ? 'translate(' + w + 'px,0px) rotate(90deg)' : '';
+    if (st.transform !== t || T.turned && (st.width !== h + 'px' || st.height !== w + 'px')) {
+      st.transformOrigin = t ? '0 0' : ''; st.transform = t; st.width = t ? h + 'px' : ''; st.height = t ? w + 'px' : '';
+    }
+    return [here.w, here.h];
+  };
+  T.turn = function () {
+    if (!root || !here) return;
+    T.turned = !T.turned;
+    if (G.storage && G.storage.set) { if (T.turned) G.storage.set(TURN, here.up ? 'up' : 'wide'); else if (G.storage.remove) G.storage.remove(TURN); }
+    ALL.forEach(function (id) { if (els[id] && els[id].__let) els[id].__let(); });
+    release(); T.fit();
+  };
   // The page shell's fit() asks where the picture goes (w, h: the room, upright or turned; hosted: the notch is outside of it).
   T.place = function (w, h, dpr, host) {
     if (!root) return null;
@@ -15529,11 +15589,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     taken = NONE; lying.length = 0;
     if (!last || !els.ok || now !== 'tap' && now !== 'pads' || two) return;
     var p = last.pic, k = p.w / W, up = H > W, q = { t: 0, tr: 0, r: 0, b: 0 }, low = 0, left = 1e9;
-    ['dpad', 'fit', 'more', 'menu', 'map', 'back', 'ok', 'tune', 'ride'].forEach(function (id) {
+    ['dpad', 'turn', 'more', 'menu', 'map', 'back', 'ok', 'tune', 'ride'].forEach(function (id) {
       var e = els[id], r, st = e && e.style; if (!e || st.display === 'none') return;
       r = { x: parseFloat(st.left), y: parseFloat(st.top), w: parseFloat(st.width), h: parseFloat(st.height) }; if (!isFinite(r.x + r.y + r.w + r.h)) return;
       lying.push([Math.floor((r.x - p.x) / k) - 2, Math.floor((r.y - p.y) / k) - 2, Math.ceil((r.x + r.w - p.x) / k) + 2, Math.ceil((r.y + r.h - p.y) / k) + 2]);
-      if (id === 'dpad' || id === 'fit' || id === 'map' || e.classList.contains('drop')) return;
+      if (id === 'dpad' || id === 'turn' || id === 'map' || e.classList.contains('drop')) return;
       if (r.y < p.y + p.h * 0.3) q.tr = Math.max(q.tr, Math.ceil((r.y + r.h - p.y) / k) + 3);
       else if (now === 'pads' && up) low = Math.max(low, Math.ceil((p.y + p.h - r.y) / k) + 3);
       else if (r.y + r.h > p.y + p.h - 24 * k) left = Math.min(left, r.x);
@@ -15554,13 +15614,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var list = now === 'pads' ? null : now === 'full' ? [] : T.buttons(), over = now === 'pads' || now === 'tap' && !two;
     var drop = now === 'tap' && !two && list.indexOf('menu') >= 0, sc = top();
     if (!drop) open = false;
-    var key = now + two + open + '|' + (list ? list.join() : '*') + '|' + (sc && /^(title|touchplay|overworld)$/.test(sc.name) && sc.name) + (pads(sc) || '') + (els.fit ? els.fit.hidden + els.fit.textContent : '');
+    var tall = !!here && here.h > here.w, playing = two && !!G.input.touchLayout(), key = now + two + playing + open + broad + tall + '|' + (list ? list.join() : '*') + '|' + (sc && /^(title|touchplay|overworld)$/.test(sc.name) && sc.name) + (pads(sc) || '');
     if (key === shown) return;
     shown = key;
     root.classList.toggle('touch-tap', now === 'tap');
     root.classList.toggle('touch-over', over);
     var at = drop && last && last.drop ? { y: last.drop.y } : null;
-    if (over && els.fit && last && last.el.fit) style(els.fit, last.el.fit);
     function put(id, on, word, r) {
       var e = els[id];
       if (!e) return;
@@ -15575,18 +15634,17 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     put('dpad', now === 'pads', null, null);
     put('more', drop, open ? 'CLOSE' : 'MENU', last && last.el.more);
     if (els.more) els.more.classList.toggle('open', open);
-    ['ok', 'back', 'tune', 'ride', 'menu', 'map', 'fit'].forEach(function (id) {
+    ['ok', 'back', 'tune', 'ride', 'menu', 'map', 'turn'].forEach(function (id) {
       var on = now === 'pads' ? id !== 'map' && (!pads(sc) || pads(sc).indexOf(id) >= 0) : !!names[id], r = last && last.el[id], word = names[id] || NAMES[id];
       if (id === 'map') on = drop;
-      if (id === 'fit') {                                    // full screen: on the controller, on the title, and under MENU
-        on = now === 'pads' ? !!els.fit && els.fit.textContent !== 'EXIT FULL' && !!sc && /^(title|touchplay|overworld)$/.test(sc.name) :      // (in a fight it would lie on the words)
-          now === 'tap' && (two || drop || !!sc && (sc.name === 'title' || sc.name === 'touchplay' && !names.back));
-        if (now === 'tap' && !two && last) r = last.el.more;
-        word = null;
+      if (id === 'turn') {                                   // on the title and the map, under MENU, in a sport for two thumbs; and upright under or over a picture that leaves room for it
+        on = !!sc && (now === 'pads' ? /^(title|touchplay|overworld)$/.test(sc.name) || tall && !broad :
+          now === 'tap' && (two || drop || sc.name === 'title' || sc.name === 'touchplay' && !names.back || tall && !broad));
+        if (playing && last && last.tight) on = false; word = at ? 'TURN SCREEN' : 'TURN';
       }
       var land = id === 'ride' && word === 'LAND';           // coming down is a matter of the moment: it stands by itself
       if (at && UNDER.indexOf(id) >= 0 && !land) {
-        on = on && open && !(els[id] && els[id].hidden);
+        on = on && open;
         if (id === 'menu') word = 'OPEN MENU';
         if (on) { r = { x: last.drop.x - last.drop.w, y: at.y, w: last.drop.w, h: last.drop.h }; at.y += last.drop.h + last.drop.gap; }
       } else if ((id === 'back' && !names.menu || id === 'menu') && now === 'tap' && !two && !drop && last) {      // the only button there is, or a game's PAUSE: at the top right
@@ -15609,16 +15667,18 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // The round stick: one finger, any angle. Its middle stays where it is; the knob goes with the thumb as far as the rim.
   function stickOn(pad) {
     if (!pad) return;
-    var knob = pad.querySelector('i'), id = null;
+    var knob = pad.querySelector('i'), id = null, on = false;      // on: it points somewhere. In a list the middle is larger, so a thumb that lands near it picks nothing by chance
     function point(e) {
-      var r = pad.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.sqrt(dx * dx + dy * dy);
-      var go = d > r.width * 0.11, k = Math.min(1, r.width * 0.3 / (d || 1));
+      var r = pad.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.sqrt(dx * dx + dy * dy), z;
+      if (T.turned) { z = dx; dx = dy; dy = -z; }
+      var go = d > r.width * (T.listy() ? on ? 0.14 : 0.2 : 0.11), k = Math.min(1, r.width * 0.3 / (d || 1));
       if (knob) knob.style.transform = 'translate(' + (dx * k).toFixed(1) + 'px,' + (dy * k).toFixed(1) + 'px)';
+      on = go;
       if (go) T.stick(dx, dy); else T.stick(0, 0);
     }
     function off(e) {
       if (id === null || e && e.pointerId !== id) return;
-      id = null; pad.classList.remove('on');
+      id = null; on = false; pad.classList.remove('on');
       if (knob) knob.style.transform = '';
       T.stick(0, 0);
     }
@@ -15639,7 +15699,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (!els.more) return;
     els.more.addEventListener('pointerdown', function (e) { e.preventDefault(); T.found(); fold(!open); });
     UNDER.forEach(function (id) {
-      if (els[id]) els[id].addEventListener(id === 'fit' ? 'click' : 'pointerup', function () { if (open) setTimeout(function () { fold(false); }, 60); });
+      if (els[id]) els[id].addEventListener(id === 'turn' ? 'click' : 'pointerup', function () { if (open) setTimeout(function () { fold(false); }, 60); });
     });
   }
 
@@ -15647,7 +15707,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var behind = null, bx = null, tiny = null, tx = null, turn = 0;
   function backing() {
     if (!canvas || !last || (turn++ & 3)) return;
-    var p = last.pic, w = window.innerWidth, h = window.innerHeight, gone = p.x <= 0 && p.y <= 0 && p.x + p.w >= w - 1 && p.y + p.h >= h - 1;
+    var p = last.pic, w = T.turned ? here.w : window.innerWidth, h = T.turned ? here.h : window.innerHeight, gone = p.x <= 0 && p.y <= 0 && p.x + p.w >= w - 1 && p.y + p.h >= h - 1;
     if (gone) { if (behind && behind.style.display !== 'none') behind.style.display = 'none'; return; }
     if (!behind) {
       behind = document.createElement('canvas'); behind.id = 'behind'; behind.setAttribute('aria-hidden', 'true'); bx = behind.getContext('2d', { alpha: false });
@@ -15677,6 +15737,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     canvas = document.getElementById('screen');
     if (!canvas || !document.getElementById('touch') || !window.addEventListener) return;
     root = document.documentElement;
+    if (!document.getElementById('b-turn')) {
+      var tb = document.createElement('button'); tb.id = 'b-turn'; tb.className = 'ctl'; tb.tabIndex = -1; tb.textContent = 'TURN'; tb.style.display = 'none';
+      document.getElementById('touch').appendChild(tb);
+      tb.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+      tb.addEventListener('click', function (e) { e.preventDefault(); all(); T.turn(); });
+    }
+    var kept = G.storage && G.storage.get ? G.storage.get(TURN) : null;      // a phone with a locked screen stays that way
+    T.turned = kept === (window.innerHeight > window.innerWidth ? 'up' : 'wide');
     ALL.forEach(function (id) { els[id] = document.getElementById(IDS[id]); });
     var css = document.createElement('style');
     css.textContent = CSS; (document.head || root).appendChild(css);
@@ -15689,6 +15757,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     function slotOf(id) { return ids.indexOf(id); }
     function xy(e) {
       var fx = (e.clientX - box.left) / box.width, fy = (e.clientY - box.top) / box.height;
+      if (T.turned) return [fy * W, (1 - fx) * H];
       return [fx * W, fy * H];
     }
     function mine(e) { var t = e.target; return !(t && t.closest && t.closest('.ctl, .hs, #gate, #watchbar, #status, a, input, select, textarea')); }
@@ -15702,7 +15771,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       while (s < SLOTS && ids[s] !== undefined && ids[s] !== null) s++;
       if (s >= SLOTS) return;
       ids[s] = e.pointerId; p = xy(e);
-      T.down(s, p[0], p[1], T.REACH / 2 * W / box.width);
+      T.down(s, p[0], p[1], T.REACH / 2 * W / (T.turned ? box.height : box.width));
     }, true);
     window.addEventListener('pointermove', function (e) { var s = slotOf(e.pointerId), p; if (s < 0) return; p = xy(e); T.move(s, p[0], p[1]); }, true);
     window.addEventListener('pointerup', function (e) { var s = slotOf(e.pointerId), p; if (s < 0) return; ids[s] = null; p = xy(e); T.up(s, p[0], p[1]); }, true);

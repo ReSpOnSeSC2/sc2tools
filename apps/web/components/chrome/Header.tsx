@@ -11,6 +11,7 @@ import { LinkButton, buttonClasses } from "@/components/ui/Button";
 import { ThemeDialog } from "@/components/ui/ThemeChoice";
 import { useApi } from "@/lib/clientApi";
 import { MobileNav } from "./MobileNav";
+import { NavAnchor } from "./NavAnchor";
 import { NavAuthGate } from "./NavAuthGate";
 import { CoachingBookingAlert } from "./CoachingBookingAlert";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -216,7 +217,7 @@ interface NavLinkProps {
 
 function NavLink({ href, label, active, wideOnly = false }: NavLinkProps) {
   return (
-    <Link
+    <NavAnchor
       href={href}
       aria-current={active ? "page" : undefined}
       className={[
@@ -230,6 +231,6 @@ function NavLink({ href, label, active, wideOnly = false }: NavLinkProps) {
       ].join(" ")}
     >
       {label}
-    </Link>
+    </NavAnchor>
   );
 }

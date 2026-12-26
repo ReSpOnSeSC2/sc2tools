@@ -1,16 +1,19 @@
 import Image from "next/image";
 import { Gamepad2 } from "lucide-react";
 import { buttonClassName } from "@/components/ui/buttonStyles";
-import { HUMDINGERS_GAMEPLAY_SHOTS, HUMDINGERS_PATH, HUMDINGERS_SIZE } from "@/lib/humdingers";
+import { HUMDINGERS_GAMEPLAY_SHOTS, HUMDINGERS_PATH, HUMDINGERS_SHOT_SIZE, HUMDINGERS_SIZE, HUMDINGERS_TITLE_SHOT } from "@/lib/humdingers";
 
 /**
  * Features Humdingers, the site owner's browser RPG, after the "Everything
  * included" chapter near the bottom of the page.
  * Play is a plain anchor, not Next's Link: the game page switches the site
  * shell off and loads a large static file (see isStaticPlayPath). The title
- * screen and two gameplay shots are at the game's exact 2x scale, so they
- * stay crisp with pixelated scaling.
+ * screen and two gameplay shots show the game's HD art; next/image serves each
+ * at the size it is shown.
  */
+const TITLE_SIZES = "(min-width: 1280px) 600px, (min-width: 1024px) 48vw, calc(100vw - 72px)";
+const SHOT_SIZES = "(min-width: 1280px) 300px, (min-width: 1024px) 24vw, 48vw";
+
 export function HumdingersShowcase() {
   return (
     <section id="humdingers" aria-labelledby="humdingers-heading" className="mt-20 scroll-mt-24 md:mt-28">
@@ -39,9 +42,9 @@ export function HumdingersShowcase() {
           </p>
         </div>
         <div className="grid min-w-0 gap-3">
-          <Shot src="/landing/humdingers-title.png" alt="Humdingers title screen" />
+          <Shot {...HUMDINGERS_TITLE_SHOT} sizes={TITLE_SIZES} />
           <div className="grid grid-cols-2 gap-3">
-            {HUMDINGERS_GAMEPLAY_SHOTS.map((shot) => <Shot key={shot.src} src={shot.src} alt={shot.alt} />)}
+            {HUMDINGERS_GAMEPLAY_SHOTS.map((shot) => <Shot key={shot.src} src={shot.src} alt={shot.alt} sizes={SHOT_SIZES} />)}
           </div>
         </div>
       </div>
@@ -49,10 +52,10 @@ export function HumdingersShowcase() {
   );
 }
 
-function Shot({ src, alt }: { src: string; alt: string }) {
+function Shot({ src, alt, sizes }: { src: string; alt: string; sizes: string }) {
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border border-line bg-bg-elevated/40 shadow-card">
-      <Image src={src} alt={alt} width={768} height={432} unoptimized className="block h-auto w-full [image-rendering:pixelated]" />
+      <Image src={src} alt={alt} {...HUMDINGERS_SHOT_SIZE} sizes={sizes} className="block h-auto w-full" />
     </div>
   );
 }
