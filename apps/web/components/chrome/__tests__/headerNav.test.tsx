@@ -61,6 +61,7 @@ describe("headerNavLinks", () => {
       "/tools",
       "/builds",
       "/live",
+      "/play/humdingers",
       "/guides",
       "/community",
       "/help",
@@ -103,6 +104,7 @@ describe("headerNavLinks", () => {
       "/tools",
       "/builds",
       "/live",
+      "/play/humdingers",
       "/guides",
       "/community",
       "/reviews",
@@ -156,6 +158,17 @@ describe("Header", () => {
     expect(guides.getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "Community" }).getAttribute("aria-current")).toBeNull();
     expect(within(nav).queryByRole("link", { name: "Meta" })).toBeNull();
+  });
+
+  it("gives Humdingers its own link to signed-in players, a plain page load", () => {
+    harness.signedIn = true;
+    const { unmount } = render(<Header />);
+    const primary = () => within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(primary().getByRole("link", { name: "Humdingers" }).getAttribute("href")).toBe("/play/humdingers");
+    unmount();
+    harness.signedIn = false;
+    render(<Header />);
+    expect(primary().queryByRole("link", { name: "Humdingers" })).toBeNull();
   });
 
   it("hides the Guides link when the flag is off", () => {
@@ -226,7 +239,7 @@ describe("headerLinkCommands", () => {
     const signedIn = headerLinkCommands(headerNavLinks(options), { signedIn: true });
     expect(signedIn.map((row) => [row.key, row.href])).toEqual([
       ["tools", "/tools"], ["unit-tier-lists", "/unit-tier-lists"],
-      ["clip-wall", "/clip-wall"], ["builds-library", "/builds"], ["live", "/live"],
+      ["clip-wall", "/clip-wall"], ["builds-library", "/builds"], ["live", "/live"], ["humdingers", "/play/humdingers"],
       ["guides", "/guides"], ["community", "/community"], ["reviews", "/reviews"],
       ["help", "/help"],
     ]);

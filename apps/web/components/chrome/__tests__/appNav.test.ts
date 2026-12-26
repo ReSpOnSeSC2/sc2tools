@@ -150,6 +150,15 @@ describe("app surface matching", () => {
     expect(MOBILE_TAB_KEYS).not.toContain("tools");
   });
 
+  it("gives Humdingers a tab on desktop and phone without claiming its page for the app chrome", () => {
+    expect(NAV_ENTRIES.find((entry) => entry.key === "humdingers"))
+      .toMatchObject({ href: "/play/humdingers", label: "Humdingers", group: "play", ownChrome: true });
+    expect(NAV_ENTRIES.find((entry) => entry.key === "humdingers")?.publicRoute).toBeUndefined();
+    expect(MOBILE_TAB_KEYS).toContain("humdingers");
+    expect(isAppSurfacePath("/play/humdingers")).toBe(false);
+    expect(matchSurface("/play/humdingers")).toBeNull();
+  });
+
   it("links Stream Studio as a shortcut that never claims a route", () => {
     const studio = NAV_ENTRIES.find((entry) => entry.key === "stream-studio");
     expect(studio).toMatchObject({

@@ -44,6 +44,7 @@ import { OverlayManagerNav } from "./OverlayManagerNav";
 import { SettingsSearch } from "./SettingsSearch";
 import { useCommandSettings, type CommandAdmission } from "@/components/chrome/CommandSearchContext";
 import { isCommandSearchHref } from "@/lib/commandSearchTarget";
+import { openPage } from "@/lib/humdingers";
 
 // Preserve existing imports while non-UI consumers can use the pure leaf.
 export {
@@ -250,7 +251,7 @@ function SettingsShellInner({
     } else {
       const attempt = {}; action.current = attempt;
       if (ctx.hasAnyDirty()) setPending({ kind: "route", href, action: attempt, owner, admission });
-      else if (!admission || admission()) { router.push(href); admission?.retire?.(); }
+      else if (!admission || admission()) { openPage(router, href); admission?.retire?.(); }
     }
   };
   useCommandSettings({ ownerKey: owner.key ?? null, tabs: tabs.map(tab => tab.id), navigate: requestCommand });
@@ -263,7 +264,7 @@ function SettingsShellInner({
       if (pendingAdmission.current === admission) pendingAdmission.current = null;
       if (admission && !admission()) { admission.retire?.(); return; }
       if (pending.kind === "devices") router.push("/devices");
-      else if (pending.kind === "route") router.push(pending.href);
+      else if (pending.kind === "route") openPage(router, pending.href);
       else activate(pending.destination);
       admission?.retire?.();
     }

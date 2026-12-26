@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { ArrowRight, Gamepad2 } from "lucide-react";
-import { HUMDINGERS_GAMEPLAY_SHOTS, HUMDINGERS_PATH, HUMDINGERS_SIZE } from "@/lib/humdingers";
+import { HUMDINGERS_GAMEPLAY_SHOTS, HUMDINGERS_PATH, HUMDINGERS_SHOT_SIZE, HUMDINGERS_SIZE } from "@/lib/humdingers";
 
 /**
  * Links Humdingers, the site owner's browser RPG, above the Arcade tabs. It
@@ -26,8 +26,8 @@ export function HumdingersCard() {
       <ArrowRight className="h-4 w-4 shrink-0 text-text-dim motion-safe:transition-transform group-hover:translate-x-0.5 sm:order-last" aria-hidden />
       <span className="flex w-full gap-2 sm:w-auto">
         {HUMDINGERS_GAMEPLAY_SHOTS.map((shot) => (
-          <Image key={shot.src} src={shot.src} alt="" width={768} height={432} unoptimized
-            className="block h-auto min-w-0 flex-1 rounded-md border border-line [image-rendering:pixelated] sm:w-28 sm:flex-none" />
+          <Image key={shot.src} src={shot.src} alt="" {...HUMDINGERS_SHOT_SIZE} sizes="(min-width: 640px) 112px, 45vw"
+            className="block h-auto min-w-0 flex-1 rounded-md border border-line sm:w-28 sm:flex-none" />
         ))}
       </span>
     </a>

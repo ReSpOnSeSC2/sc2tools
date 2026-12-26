@@ -9,6 +9,7 @@ import { isCommandSearchHref, type CommandPrivateTarget } from "@/lib/commandSea
 import type { CommandActivationPolicy } from "@/lib/commandSearchActivation";
 import type { PrivateCommandSelectionDraft } from "@/lib/usePrivateCommandSearch";
 import { hasActiveFocusScope } from "@/lib/a11y/focusScopes";
+import { openPage } from "@/lib/humdingers";
 import { useCommandSearchShortcuts } from "@/lib/useCommandSearchShortcuts";
 import type { CommandSearchItem } from "@/lib/commandSearch";
 import {
@@ -149,7 +150,7 @@ function useCommandController() {
         admission?.retire?.(); setNotice("Settings are still opening. Try search again."); return;
       }
       guard.navigate(href, admission);
-    } else { router.push(href); admission?.retire?.(); }
+    } else { openPage(router, href); admission?.retire?.(); }
   }, [owner, route, path, router, settingsRef]);
   useVisitedCommands(owner, path, chrome.value);
   useCommandSearchShortcuts({ owner, route, path, navigation: chrome.value?.ownerKey === key ? chrome.value.navigation : [],

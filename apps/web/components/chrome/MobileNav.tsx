@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { ThemeChoice } from "@/components/ui/ThemeChoice";
 import { LogoMark } from "./LogoMark";
 import { Wordmark } from "./Wordmark";
+import { NavAnchor } from "./NavAnchor";
 import { NavAuthGate } from "./NavAuthGate";
 import { ToolShortcutList } from "./ToolShortcutMenu";
 import { TOOLS_PATH } from "@/lib/tools/navigation";
@@ -140,7 +141,7 @@ interface DrawerLinkProps {
 function DrawerLink({ href, label, active, onSelect, children }: DrawerLinkProps) {
   return (
     <li>
-      <Link
+      <NavAnchor
         href={href}
         aria-current={active ? "page" : undefined}
         onClick={onSelect}
@@ -154,7 +155,7 @@ function DrawerLink({ href, label, active, onSelect, children }: DrawerLinkProps
         ].join(" ")}
       >
         {label}
-      </Link>
+      </NavAnchor>
       {children}
     </li>
   );

@@ -145,7 +145,7 @@ describe("AppChrome navigation", () => {
     expect(rail.querySelectorAll("a")).toHaveLength(1);
     expect(rail.querySelector("div[aria-hidden]")?.children).toHaveLength(8);
     const mobile = screen.getByRole("navigation", { name: "Quick sections" });
-    expect(mobile.querySelectorAll("div[aria-hidden]")).toHaveLength(6);
+    expect(mobile.querySelectorAll("div[aria-hidden]")).toHaveLength(7);
     expect(screen.queryByTestId("user-button")).toBeNull();
   });
   it.each(["/app/opponents/123", "/app/game/abc"])("leaves the page's heading as the only h1 on %s", (pathname) => {
@@ -196,6 +196,15 @@ describe("AppChrome navigation", () => {
     expect(railHrefs()).not.toContain("/meta");
     expect(railHrefs()).not.toContain("/admin");
     expect(railHrefs()).not.toContain("/coaching");
+  });
+
+  it("gives Humdingers its own tab under Explore tools, outside the Arcade section", () => {
+    harness.pathname = "/app";
+    render(<AppChrome>content</AppChrome>);
+    const hrefs = railHrefs();
+    expect(hrefs[hrefs.indexOf("/tools") + 1]).toBe("/play/humdingers");
+    const game = within(screen.getByRole("navigation", { name: "App navigation" })).getByRole("link", { name: "Humdingers" });
+    expect(game.closest('[role="group"]')).toBeNull();
   });
 
   it("puts Streams after Build library and keeps Guides after Streams when enabled", () => {
@@ -331,7 +340,8 @@ describe("AppChrome mobile navigation", () => {
     const bar = screen.getByRole("navigation", { name: "Quick sections" });
     expect(
       Array.from(bar.querySelectorAll("a")).map((a) => a.getAttribute("href")),
-    ).toEqual(["/app", "/app/opponents", "/app/trends", "/app/builds", "/live"]);
+    ).toEqual(["/app", "/app/opponents", "/app/trends", "/app/builds", "/play/humdingers", "/live"]);
+    expect(within(bar).getByRole("link", { name: "Humdingers" })).toBeTruthy();
     expect(within(bar).getByRole("link", { name: "Streams" }).getAttribute("href")).toBe("/live");
 
     // Settings isn't in the bar, so More carries the active treatment.
