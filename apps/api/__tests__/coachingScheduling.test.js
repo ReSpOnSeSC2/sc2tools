@@ -124,6 +124,15 @@ describe("coaching scheduling", () => {
     const studentOneRole = { role: "student", studentId: "student-1" };
     const studentTwoRole = { role: "student", studentId: "student-2" };
 
+    // The first opening can be milliseconds away. Leave time to book,
+    // render alerts and cancel even when the clock crosses a half hour.
+    function futureSlots(calendar, durationMinutes = 30) {
+      const cutoff = Date.now() + 60 * 60 * 1000;
+      return calendar.slots.filter((slot) =>
+        slot.durationMinutes === durationMinutes && Date.parse(slot.startAt) >= cutoff,
+      );
+    }
+
     beforeAll(async () => {
       mongo = await MongoMemoryServer.create();
       client = new MongoClient(mongo.getUri());
@@ -278,7 +287,7 @@ describe("coaching scheduling", () => {
         studentOneRole,
         "UTC",
       );
-      const slot = calendar.slots.find((item) => item.durationMinutes === 60);
+      const [slot] = futureSlots(calendar, 60);
 
       const settled = await Promise.allSettled([
         service.bookSession("student-user-1", studentOneRole, slot),
@@ -301,7 +310,7 @@ describe("coaching scheduling", () => {
         studentOneRole,
         "UTC",
       );
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       await service.bookSession("student-user-1", studentOneRole, slot);
 
       const unread = await service.alertSummary("coach-user", coachRole);
@@ -321,7 +330,7 @@ describe("coaching scheduling", () => {
 
     test("does not clear a cancellation that occurs after the rendered alert snapshot", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       const created = await service.bookSession("student-user-1", studentOneRole, slot);
       const rendered = await service.calendarFor("coach-user", coachRole, "UTC");
 
@@ -339,7 +348,8 @@ describe("coaching scheduling", () => {
     test("shares read receipts between the notification inbox and exact visible calendar alerts", async () => {
       const notifications = new NotificationsService(db);
       service.notifications = notifications;
-      const slots = (await service.calendarFor("student-user-1", studentOneRole, "UTC")).slots.filter(slot => slot.durationMinutes === 30);
+      const studentCalendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
+      const slots = futureSlots(studentCalendar);
       await service.bookSession("student-user-1", studentOneRole, slots[0]);
       const [firstNotice] = (await notifications.list("coach-user", { unread: true })).items;
       const second = await service.bookSession("student-user-2", studentTwoRole, slots[1]);
@@ -371,7 +381,8 @@ describe("coaching scheduling", () => {
         await new Promise(resolve => { release = resolve; entered(); });
         return notify(...args);
       });
-      const slot = (await service.calendarFor("student-user-1", studentOneRole, "UTC")).slots.find(row => row.durationMinutes === 30);
+      const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
+      const [slot] = futureSlots(calendar);
       const booking = service.bookSession("student-user-1", studentOneRole, slot);
       await called;
       try {
@@ -388,7 +399,7 @@ describe("coaching scheduling", () => {
 
     test("a student can mark only their own cancellation alert read", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slots = calendar.slots.filter((item) => item.durationMinutes === 30);
+      const slots = futureSlots(calendar);
       const first = await service.bookSession("student-user-1", studentOneRole, slots[0]);
       const second = await service.bookSession("student-user-2", studentTwoRole, slots[1]);
       await service.cancelSession("coach-user", coachRole, first.booking.id);
@@ -405,7 +416,7 @@ describe("coaching scheduling", () => {
 
     test("returns the committed booking when the same request is retried", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 60);
+      const [slot] = futureSlots(calendar, 60);
       const first = await service.bookSession("student-user-1", studentOneRole, slot);
       const retry = await service.bookSession("student-user-1", studentOneRole, slot);
       expect(retry.booking.id).toBe(first.booking.id);
@@ -415,7 +426,7 @@ describe("coaching scheduling", () => {
 
     test("fences a stale booking while a student is removed from the roster", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       const current = await service.getDoc();
       const next = structuredClone(current.state);
       next.students = next.students.filter((student) => student.id !== "student-1");
@@ -438,7 +449,7 @@ describe("coaching scheduling", () => {
 
     test("revalidates the attached coach when roster removal finishes between reads", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       const current = await service.getDoc();
       const next = structuredClone(current.state);
       next.students = next.students.filter((student) => student.id !== "student-1");
@@ -461,7 +472,7 @@ describe("coaching scheduling", () => {
 
     test("blocks roster removal while the student has an active booking", async () => {
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       await service.bookSession("student-user-1", studentOneRole, slot);
       const current = await service.getDoc();
       const next = structuredClone(current.state);
@@ -531,7 +542,7 @@ describe("coaching scheduling", () => {
         })),
       });
       const calendar = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = calendar.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(calendar);
       await db.users.updateOne(
         { userId: "student-user-1" },
         { $set: { _gdprMutation: {
@@ -550,7 +561,7 @@ describe("coaching scheduling", () => {
 
     test("students can see only their own bookings", async () => {
       const first = await service.calendarFor("student-user-1", studentOneRole, "UTC");
-      const slot = first.slots.find((item) => item.durationMinutes === 30);
+      const [slot] = futureSlots(first);
       await service.bookSession("student-user-1", studentOneRole, slot);
 
       const mine = await service.calendarFor("student-user-1", studentOneRole, "UTC");
