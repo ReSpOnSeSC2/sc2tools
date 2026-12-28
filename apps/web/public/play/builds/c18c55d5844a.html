@@ -131,6 +131,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   if (has('seed') && get('seed') !== '' && isFinite(Number(get('seed')))) boot.seed = Number(get('seed'));
   if (has('watch')) boot.watch = { order: get('watch'), seed: boot.seed, speed: get('speed') };
   var shell = window.__humShell = { notices: 0, scale: 0, hosted: HOSTED, gate: false };
+  if (/^https?:$/.test(location.protocol)) shell.paintWorker = function (code) {
+    var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    try { return new Worker(url); } finally { URL.revokeObjectURL(url); }
+  };
 
   function showStatus(text) { statusEl.textContent = text; statusEl.hidden = false; }
 
@@ -322,7 +326,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"32983981b4f0","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"c18c55d5844a","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -8435,17 +8439,16 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ticks - exactly as in the headless harness - even when one display frame has to catch up several.
   function runTicks() {
     if (!running) { pending = 0; return; }
-    // Show the opening motion immediately. A slow scene switch and first
-    // upload can reach the browser clock a callback late. Don't catch up
-    // that setup time by skipping the first few camera positions.
-    var first = topScene();
-    if (first && first.openingFrames > 0) {
-      first.openingFrames--;
-      pending = 1;
-      deferredTicks = 0;
+    // A new scene may need its opening frame on screen while the GPU prepares it.
+    // Only the live browser driver honours this deadline. A replay still steps every tick.
+    var first = topScene(), priming = first && first.primeUntil > tickStart;
+    if (priming) {
+      pending = deferredTicks = 0;
+      if (G.touch && G.touch.resize) G.touch.resize();
+    } else {
+      try { G.tick(); } catch (e) { G.debug.error(e, 'run:tick'); }
+      pending--;
     }
-    try { G.tick(); } catch (e) { G.debug.error(e, 'run:tick'); }
-    pending--;
     if (pending > 0) {
       if (channel) { channel.port2.postMessage(0); return; }
       while (pending > 0) {
@@ -8457,6 +8460,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     presenting = true;
     try { G.render(); } catch (e3) { G.debug.error(e3, 'run:render'); }
     finally { presenting = false; }
+    // Start the movement clock after the upload. The timestamp of the next
+    // browser callback can still include the entire cost of that first draw.
+    if (priming && !first.primeUntil) { lastTime = -1; acc = 0; }
     // After a catch-up tick the browser may have delivered our spare
     // message before the last simulation task. Reuse the same deadline.
     if (spareCh && !sparePosted && !deferredTicks && G.hd && G.hd.on && G.hd.spare && tickStart &&
@@ -8467,6 +8473,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
 
   // The time that is left when a frame is done, until the next one is due: for what can wait (G.hd.spare). In a task of its own, so that the frame goes out first.
+  var recovering = false;
   var beat = STEP, spareCh = null, spareTo = 0, tickTo = 0, spareBad = 0, sparePosted = false;
   function runSpare() {
     sparePosted = false;
@@ -8475,7 +8482,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // A light recovery frame still has room for one worker request.
     // Keep this allowance below a tick and never extend busy work.
     var budget = tickTo;
-    if (tickStart && G.hd.streetPlaying && G.hd.streetPlaying() && G.hd.waiting && G.hd.waiting() > 0)
+    if (!recovering && tickStart && G.hd.streetPlaying && G.hd.streetPlaying() && G.hd.waiting && G.hd.waiting() > 0)
       budget = Math.max(budget, tickStart + STEP * 0.62);
     try { G.hd.spare(spareTo, budget); }
     catch (e) { if (++spareBad > 5) G.hd.spare = null; G.debug.error(e, 'run:spare'); }
@@ -8524,6 +8531,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // three ticks across frames, separate from the fractional interpolation
     // clock. Sustained slow displays still run up to MAX_TICKS each frame.
     n += deferredTicks;
+    // After missed ticks respect the real deadline. Extending the spare
+    // window now can make the next tick late even on a light draw.
+    recovering = n > 1;
     var limit = n > 2 && (G.puppet && G.puppet.active() || G.hd && G.hd.greyWalk && G.hd.greyWalk()) ? 2 : MAX_TICKS;
     deferredTicks = Math.min(MAX_TICKS - 2, Math.max(0, n - limit));
     if (!deferredTicks) spare(now);
@@ -9547,6 +9557,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function drop() {
     var old = cells.keys().next().value, c = cells.get(old);
     cells.delete(old); forget(c);
+    // An exhausted pose scan is only valid while all its cells survive.
+    var parts = typeof old === 'string' && old.split('|');
+    plans.delete(parts ? cellId(+parts[0], 0, 0, +parts[1]) : old - old % 32768 + old % 32);
   }
   function hit(id, c) {                                     // the cells in use move to the end of the line: the first ones are dropped first
     if (held > KEEP * 0.4 && turn - c.promoted > 60) { cells.delete(id); cells.set(id, c); c.promoted = turn; }
@@ -9633,17 +9646,21 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     return null;
   }
 
+  function sheetId(key) {
+    if (!names.has(key)) names.set(key, names.size + 1);
+    return names.get(key);
+  }
+  function cellId(n, col, row, k) {
+    if (n < 32768 && col >>> 0 === col && col < 64 && row >>> 0 === row && row < 16 && k >>> 0 === k && k < 32)
+      return n * 32768 + row * 2048 + col * 32 + k;
+    return n + '|' + k + '|' + row + ',' + col;
+  }
   function sheet(def) {
-    if (!names.has(def.key)) names.set(def.key, names.size + 1);
-    var n = names.get(def.key), nearK = 0, near = [], hd = { fw: def.fw, fh: def.fh, cols: def.cols, rows: def.rows, m: def.m, paint: def.paint, of: def.of || null,
+    var n = sheetId(def.key), nearK = 0, near = [], hd = { fw: def.fw, fh: def.fh, cols: def.cols, rows: def.rows, m: def.m, paint: def.paint, of: def.of || null,
       key: def.key, shape: def.shape ? 's' + def.shape : null, who: def.who ? 'w' + def.who : null, walk: !!def.walk, seen: 0, got: false,
       // A cache miss may probe every size. Pack the common integer coordinates
       // without allocating text, retaining distinct keys for larger sheets.
-      id: function (col, row, k) {
-        if (n < 32768 && col >>> 0 === col && col < 64 && row >>> 0 === row && row < 16 && k >>> 0 === k && k < 32)
-          return n * 32768 + row * 2048 + col * 32 + k;
-        return n + '|' + k + '|' + row + ',' + col;
-      },
+      id: function (col, row, k) { return cellId(n, col, row, k); },
       has: function (col, row, k) { return cells.has(hd.id(col, row, k)); },
       cell: function (col, row, k) { var id = hd.id(col, row, k); return cells.get(id) || keep(id, def.paint(col, row, k)); },
       // what can be shown right now: the cell, or while it is being painted another size of it, or a quick rough one. A crowd
@@ -9654,6 +9671,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         if (nearK !== k) { nearK = k; near = []; }
         if ((c = near[at]) && (c = c.cell)) { if (held <= KEEP * 0.4 || turn - c.promoted <= 60) { c.used = turn; return c; } }      // the common way: no text is made
         id = hd.id(col, row, k); c = cells.get(id);
+        if (c && c.restored) { reused++; c.restored = false; }
         if (c) { near[at] = c.slot || (c.slot = { cell: c }); if (k > ROUGH) hd.got = true; return hit(id, c); }
         if ((k > ROUGH || defer) && !def.whole) {
           ask(hd, col, row, k);
@@ -9677,28 +9695,40 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var ROUGH = 3, SLICE = 3, QUICK = 2.5, HASTE = 4, DARK = 7, late = 0, rest = 0, dim = false, wants = false, quick = QUICK, urgent = [], soon = [], folk = [], job = null, plans = new Map();
   function stale(q) { return q.hd.seen < turn - 2; }          // nobody shows this sheet any more: he has another look by now
   var pace = 0;                                             // how long a drawing took of late, from its first line to the last, in milliseconds for each k * k
+  var pendingIds = new Set();
+  function take(n) {
+    var q = urgent.splice(n, 1)[0];
+    pendingIds.delete(q.id);
+    return q;
+  }
   function ask(hd, col, row, k, party) {
     if (typeof hd.paint !== 'function') return;             // drawn anew in every frame and never kept (the wave of a place's card, js/menu/hd_title.js): nothing to paint ahead
     hd.seen = turn;
     var id = hd.id(col, row, k);
-    if (job && job.id === id || painting.has(id)) return;
+    if (pendingIds.has(id) || job && job.id === id || painting.has(id)) return;
     var bare = !!hd.walk;                                   // none of his steps this way round is there or on its way: he comes before the second and third step of the others
-    for (var i = 0; i < urgent.length; i++) { if (urgent[i].id === id) return; if (urgent[i].hd === hd && urgent[i].row === row && urgent[i].k === k) bare = false; }
+    for (var i = 0; bare && i < urgent.length; i++) { if (urgent[i].hd === hd && urgent[i].row === row && urgent[i].k === k) bare = false; }
     if (bare) { if (job && job.hd === hd && job.row === row && job.k === k) bare = false; for (i = 0; i < 3 && bare; i++) if (hd.has(i, row, k)) bare = false; }
     if (bare && k > 6 && pace * k * k > 350 && !sharpKin(hd, hd.shape, col, row, k)) {      // another figure altogether (new hair), and that takes long here: first one half as fine
-      var k2 = level(k / 2); if (k2 > ROUGH && !hd.has(col, row, k2)) { k = k2; id = hd.id(col, row, k); if (job && job.id === id) return; for (i = 0; i < urgent.length; i++) if (urgent[i].id === id) return; }
+      var k2 = level(k / 2); if (k2 > ROUGH && !hd.has(col, row, k2)) { k = k2; id = hd.id(col, row, k); if (pendingIds.has(id) || job && job.id === id || painting.has(id)) return; }
     }
     // A new step of the visible party gets a turn even while a street keeps adding scenery to the queue.
     var request = { hd: hd, col: col, row: row, k: k, id: id, bare: bare || !!party,
       figure: street && hd.key && hd.key.indexOf('tile:') !== 0 && !hd.has(col, row, ROUGH) };
+    pendingIds.add(id);
     if (party) urgent.unshift(request); else urgent.push(request);
     // Keep the oldest visible requests progressing through a crowd. Otherwise
     // asking for the same pavement every turn can keep evicting it forever.
     var limit = street ? 80 : 12;
     while (urgent.length > limit) {
-      if (street) { for (i = urgent.length - 1; i > 0 && urgent[i].bare; i--); }
+      if (street) {
+        for (i = urgent.length - 1; i > 0 && urgent[i].bare; i--);
+        if (urgent[i].figure) {
+          for (var tile = i - 1; tile >= 0; tile--) if (!urgent[tile].bare && !urgent[tile].figure) { i = tile; break; }
+        }
+      }
       else { for (i = 0; i < limit - 1 && urgent[i].bare; i++); }
-      urgent.splice(i, 1);
+      take(i);
     }
   }
   // ahead(name, fn): fn() -> a surface, fetched on a frame of its own; the same name again replaces the older one
@@ -9734,14 +9764,54 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function calm() { var S = G.scenes && G.scenes.top && G.scenes.top(); return !!S && S.menuScene === true; }
   // wish([{ hd, col, row, u }]): cells that may be wanted next, u times as large as in the town. Painted when nothing else is left to do.
   var wishes = [], upcoming = [];
+  // Approaching street actors already have a sheet in the draw margin.
+  // Only request its exact current scale, with no extra paint on the tick.
+  var approaches = [], approachIds = new Set(), actorNext = true;
+  function anticipate(hd, col, row) {
+    if (!idle || !street || !K || !G.hd.on || !G.platform.browser || noWorker || hd.local || !hd.paint ||
+        held >= KEEP * 0.7 || approaches.length >= 16 || col >>> 0 !== col || row >>> 0 !== row ||
+        col >= hd.cols || row >= hd.rows) return false;
+    var id = hd.id(col, row, K);
+    if (cells.has(id) || pendingIds.has(id) || painting.has(id) || approachIds.has(id) || job && job.id === id) return false;
+    approachIds.add(id);
+    approaches.push({ hd:hd, col:col, row:row, k:K, id:id, tick:G.frame });
+    return true;
+  }
+  function predict() {
+    while (approaches.length) {
+      var q = approaches.shift();
+      approachIds.delete(q.id);
+      if (q.k !== K || G.frame - q.tick > 12 || cells.has(q.id) || painting.has(q.id) || pendingIds.has(q.id)) continue;
+      if (sendCell(q)) { predicted++; return true; }
+      break;
+    }
+    return false;
+  }
+  // Use idle time on the title screen to paint common street surfaces.
+  // The tiles get exactly the same sheet and variants as an in-game draw.
+  var basics = ['asphalt','sidewalk','grass','lane_h','lane_v','crosswalk_h','crosswalk_v',
+    'curb_n','curb_s','curb_w','curb_e','manhole','driveway','curb_ne','curb_nw','curb_se','curb_sw'];
+  var basicAt = 0, basicCol = 0, basicK = 0;
+  function warmStreet() {
+    if (basicK !== K) { basicK = K; basicAt = basicCol = 0; }
+    while (basicAt < basics.length) {
+      var name = basics[basicAt], hd = G.tiles.has(name) && G.hdScene.tileSheet(G.tiles.byId(G.tiles.id(name)));
+      if (!hd || basicCol >= hd.cols) { basicCol = 0; basicAt++; continue; }
+      var col = basicCol++, id = hd.id(col, 0, K);
+      if (cells.has(id) || painting.has(id) || pendingIds.has(id)) continue;
+      if (sendCell({ hd:hd, col:col, row:0, k:K, id:id, warm:true })) { warmedTiles++; return true; }
+      break;
+    }
+    return false;
+  }
   function wish(list) { wishes = G.hd.on && list || []; }
   // A cold turnaround would otherwise draw a new pair of legs and a bicycle
   // synchronously. Prepare their HD cells in slices, alternating with
   // requests from the street. Keep the regular full-size queue intact.
-  var leadArt = null, rideArt = null, prepaint = [], nextPose = true;
+  var poseK = 0, leadArt = null, rideArt = null, prepaint = [], nextPose = true;
   function poses(actor, ride, facing) {
-    if (actor === leadArt && ride === rideArt) return;
-    leadArt = actor; rideArt = ride; prepaint.length = 0;
+    if (actor === leadArt && ride === rideArt && K === poseK) return;
+    poseK = K; leadArt = actor; rideArt = ride; prepaint.length = 0;
     if (!actor || !actor.walk || actor.rows !== 4 || actor.cols < 3) return;
     var rows = [facing, 2, 1, 0, 3];
     for (var i = 0; i < rows.length; i++) {
@@ -9754,7 +9824,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       }
     }
     function queue(hd, c, r) {
-      if (!hd.has(c, r, K) && !hd.has(c, r, ROUGH)) prepaint.push({ hd: hd, col: c, row: r, k: K, id: hd.id(c, r, K) });
+      if (!hd.has(c, r, K)) prepaint.push({ hd: hd, col: c, row: r, k: K, id: hd.id(c, r, K) });
     }
   }
   // Only independent vector cells are sent to the worker. Keep a bounded
@@ -9781,9 +9851,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
   }
   function stopPainter() {
-    noWorker = true;
+    noWorker = !archiving;
+    archiving = false;
     if (painter) painter.terminate();
     painter = null;
+    if (painting.size) { plans.clear(); folkK = 0; }
     painting.clear();   // missing poses will be requested again by the next draw
   }
   var folkAt = [0, 0], folkK = 0;
@@ -9795,27 +9867,47 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     r.commands = null;
     return part;
   }
+  var archiving = false, restored = 0, reused = 0, predicted = 0, warmedTiles = 0;
+  var durable = /^(tile:|veh|folk[{]|jay[{]|jaydeck|foemap|sprite |thing )/;
+  function startPainter(build) {
+    archiving = !!build;
+    try {
+      painter = G.HdRaster.worker(trim, build);
+      painter.onerror = painter.onmessageerror = stopPainter;
+      painter.onmessage = function (event) {
+        var data = event.data, a = data.restored;
+        if (a) {
+          if (held >= KEEP * 0.35 || !durable.test(a.key)) return;
+          var id = cellId(sheetId(a.key), a.col, a.row, a.k);
+          if (!cells.has(id) && !painting.has(id) && (!job || job.id !== id)) {
+            data.cell.restored = true;
+            cacheCell(id, data.cell); restored++;
+          }
+          return;
+        }
+        var r = painting.get(data.id);
+        if (!r) return;
+        painting.delete(data.id);
+        if (cells.has(data.id)) return;  // e.g. the rider turned before delivery
+        try {
+          if (data.layers) { keep(data.id, r.finish(data.layers)); return; }
+          if (data.cell) { cacheCell(data.id, data.cell); return; }
+          r.output.set(data.px);
+          keep(data.id, r.last(), r.output);
+        } catch (err) { stopPainter(); }
+      };
+      return true;
+    } catch (err) { stopPainter(); return false; }
+  }
+  G.on('boot', function () {
+    var meta = globalThis.HUM_BUILD;
+    if (!painter && G.hd.on && G.platform.browser && meta && meta.build && globalThis.__humShell && globalThis.__humShell.paintWorker)
+      startPainter(meta.build);
+  });
   function sendCell(q) {
-    if (noWorker || !G.platform.browser || !street && !q.tuning && !now0 || !idle || !q.hd.key ||
+    if (noWorker || !G.platform.browser || !street && !q.tuning && !now0 && !q.warm || !idle || !q.hd.key ||
         !(q.hd.walk || q.hd.pulse || /^(tile:|veh|occ|sprite |jaydeck|foemap|thing |board|flight1$)/.test(q.hd.key)) || q.hd.local) return false;
-    if (!painter) {
-      try {
-        painter = G.HdRaster.worker(trim);
-        painter.onerror = painter.onmessageerror = stopPainter;
-        painter.onmessage = function (event) {
-          var data = event.data, r = painting.get(data.id);
-          if (!r) return;
-          painting.delete(data.id);
-          if (cells.has(data.id)) return;  // e.g. the rider turned before delivery
-          try {
-            if (data.layers) { keep(data.id, r.finish(data.layers)); return; }
-            if (data.cell) { cacheCell(data.id, data.cell); return; }
-            r.output.set(data.px);
-            keep(data.id, r.last(), r.output);
-          } catch (err) { stopPainter(); }
-        };
-      } catch (err) { stopPainter(); return false; }
-    }
+    if (!painter && !startPainter()) return false;
     var r;
     try {
       var sent = clock.now();
@@ -9826,6 +9918,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       else if (recordable(r)) data = commands(r);
       else { q.hd.local = true; return false; }
       data.id = q.id;
+      if (archiving && data.margin != null && q.k === K && q.hd.key.length <= 2048 && durable.test(q.hd.key))
+        data.art = { key: q.hd.key, k: q.k, col: q.col, row: q.row };
       painter.postMessage(data);
       r.sent = sent;
       painting.set(q.id, r);
@@ -9840,7 +9934,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var q = urgent[n];
       if (pass === 0 ? !q.bare && !q.figure : q.bare || q.figure) continue;
       if (!stale(q) && !cells.has(q.id) && !painting.has(q.id) && sendCell(q)) {
-        urgent.splice(n, 1);
+        take(n);
         return true;
       }
     }
@@ -9858,6 +9952,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       for (n = 0; n < urgent.length; n++) {
         q = urgent[n];
         if (!stale(q) && !cells.has(q.id) && !painting.has(q.id)) urgent[keepN++] = q;
+        else pendingIds.delete(q.id);
       }
       urgent.length = keepN;
       if (job && job.hot && stale(job) && urgent.length) job = null;      // half painted, and nobody waits for it: the one on the screen goes first
@@ -9896,7 +9991,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         n = figureTurn && fig >= 0 ? fig : 0;
         figureTurn = !urgent[n].figure;
       }
-      job = urgent.splice(n, 1)[0]; job.hot = nextPose = true;
+      job = take(n); job.hot = nextPose = true;
     }
     // While standing after a load or a turn, prepare just the party's current facing before the rest of the map.
     if (!job && town && held < KEEP * 0.7 && !pressing()) for (n = 0; n < last.length && !job; n++) {
@@ -9907,8 +10002,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         break;
       }
     }
+    // On a staged street there may be only one spare dispatch per tick.
+    // Split it fairly between new ground and the next actor pose.
+    if (!job && street && !away && approaches.length && (actorNext || !upcoming.length) &&
+        painting.size < 3 && !pressing() && predict()) { actorNext = false; return; }
     while (!job && upcoming.length && !away && !pressing()) {
-      q = upcoming.shift();
+      actorNext = true; q = upcoming.shift();
       if (!cells.has(q.id) && !painting.has(q.id) && q.k === K) job = q;
     }
     if (!job) for (n = 0; n < town; n++) if (folk[n].fn) { q = folk[n].fn(); folk[n].fn = null; folk[n].hd = q && q.hd || null; if (folk[n].hd) return; }
@@ -11793,7 +11892,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // A retained map can have several light stages between uploads.
     // Use a bounded slice to feed the worker on each of those stages.
     if (preparedAt) {
-      if (retained && idle && spareTick !== G.frame && (job || urgent.length || prepaint.length || upcoming.length) && clock.now() + (job && job.run ? 0.9 : 1.5) < until) {
+      if (retained && idle && spareTick !== G.frame && (job || urgent.length || prepaint.length || approaches.length || upcoming.length) && clock.now() + (job && job.run ? 0.9 : 1.5) < until) {
         spareTick = G.frame;
         var deadline = Math.min(clock.now() + 1.2, until - 1);
         // The second slot is only for cheap dispatches. Never start a
@@ -11805,6 +11904,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var t = clock.now(), menu = calm(), least = !owed ? 0 : menu ? Math.max(4, Math.min(40, took * 0.5)) : waited() ? Math.min(3, 0.6 + took * 0.08) : 0.6;
     var end = menu ? Math.max(until, t + least) : Math.min(until, t + 4), ui = G.hdUi, left = STEPS;
     if (!idle || !G.platform.browser || !owed && end - t < 0.5) return;
+    // A fast display can already be waiting for the next interpolation.
+    // Keep the request owed and use the next light slice on this tick.
+    if (!busy && street && tickTo && !menu) {
+      if (tickTo - t < 1.5) return;
+      if (end - t < 0.8 && owed) end = Math.min(tickTo, t + 1.1);
+      else end = Math.min(tickTo, end, t + 2);
+      least = Math.min(least, 0.55);
+    }
     if (busy) {
       // A late frame isn't free time. Leave the work owed until a lighter
       // stage, rather than starting another sprite or glyph after the deadline.
@@ -11814,6 +11921,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     if (ui && owed) { ui.spare(Math.max(0, Math.min(menu ? 5 : 2, end - t))); }
     owed = false;
+    if (!busy && street && !menu && clock.now() + 0.5 >= end) return;
     if (busy && (clock.now() - t > 0.8 || clock.now() + (job && job.run ? 0.7 : 1.5) > until)) return;
     if (!K) return;
     if (!menu && !urgent.length && !(job && job.hot)) {
@@ -11824,6 +11932,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         backgroundTurn = turn;
         end = Math.min(end, t + 1.5);
       }
+    }
+    if (!street && !job && !urgent.length && !noWorker && painting.size < 2 && held < KEEP * 0.35 &&
+        (basicK !== K || basicAt < basics.length) && clock.now() + 2 < until) {
+      var scene = G.scenes.top();
+      if (scene && (scene.name === 'title' || scene.name === 'bootcard') && warmStreet()) return;
     }
     if (!warmed && top && top.parentNode && G.hdFx && G.hdFx.warm) { warmed = true; G.hdFx.warm(top, K); return; }
     if (snowPre < 30 && top && top.parentNode) {            // the snow of a weak signal: made, shown for half a second so faintly that nobody sees it, and from then on it is ready
@@ -11925,7 +12038,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // How many pixels to one of the game's. A picture that fills a phone is larger (js/core/touch.js, "size") and its pixels are tiny: a little less than whole is as good, and much faster.
   function keen(scale) { return Math.ceil(scale - (G.touch && G.touch.filling && G.touch.filling() ? 0.5 : 0.02)); }
   G.hd = { keen: keen, glide: glide, at: at, gap: gap, aside: function (axis) { return axis ? SY : SX; }, whose: function () { return who; }, between: between, spare: spare, part: 0, on: !!G.platform.browser, lit: false, beneath: beneath, sheet: sheet, blit: blit, pools: pools, cover: cover, tint: tint, veil: veil, pane: pane, lid: lid, lap: lap, finish: finish, inside: inside, fit: fit, compose: compose, ahead: ahead, wish: wish, snow: snow, people: people,
-    motionFrame: motionFrame, overBudget: overBudget, busyBlock: busyBlock, prepared: prepared, warmNudge: warmNudge, paint: paint, work: work, size: function (k) { if (k) K = k; return K; }, held: function () { return held; }, late: function () { return late; }, waiting: function () { return urgent.length + (job ? 1 : 0); },
+    paintStats: function () { return { restored: restored, reused: reused, predicted: predicted, warmedTiles: warmedTiles, painted: painted, worker: !!painter }; },
+    anticipate: anticipate, motionFrame: motionFrame, overBudget: overBudget, busyBlock: busyBlock, prepared: prepared, warmNudge: warmNudge, paint: paint, work: work, size: function (k) { if (k) K = k; return K; }, held: function () { return held; }, late: function () { return late; }, waiting: function () { return urgent.length + (job ? 1 : 0); },
     greyWalk: greyWalk,
     streetPlaying: function () { return !!street && K > 0 && !G.transition.active; },
     billboards: billboards, markBillboard: markBillboard, endBillboards: endBillboards,
@@ -11947,7 +12061,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   G.on('map:enter', function () {                           // who is on this map: painted ahead, the nearest first
     var W = G.world, P = W && W.player, seenId = {}, list = [];
-    upcoming.length = 0;
+    upcoming.length = approaches.length = 0; approachIds.clear(); actorNext = true;
     buffers.clear(); freeBytes = 0;
     lag = wait = 0;
     if (preparedAt) {
@@ -12023,16 +12137,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // A ground of js/core/hd_floor.js: what is on G.screen now is its small picture. draw: { ready(gl, done) -> can it be painted, paint(gl, k) -> its texture, W * k across, off(e) }
   function done(P) { return P.ok || !aside || !!gl.getProgramParameter(P.p, aside.COMPLETION_STATUS_KHR); }
   function ground(draw) {
-    // A warm-up only submits shader and texture work on the detached
-    // backdrop. It can run before gfx.attach, but never over a live scene.
-    if (draw.paint) { cur = null; live = false; }
-    else if (live) return false;
-    if (dead || !G.hd || !G.hd.on || (draw.paint && (!G.gfx.canvas || !G.gfx.canvas()))) return false;
-    if (!cv && (typeof document === 'undefined' || !document.createElement)) return false;
+    cur = null; live = false;
+    if (dead || !G.hd || !G.hd.on || !G.gfx.canvas || !G.gfx.canvas()) return false;
     try {
       if (!cv) start(); if (dead) return false;
       var M = progs[' mask'] || program(' mask'), P = progs[' scene'] || link(' scene', HEAD + SCENE);
-      if (!draw.ready(gl, done) || !draw.paint || !done(M) || !done(P)) return false;
+      if (!draw.ready(gl, done) || !done(M) || !done(P)) return false;
     } catch (e) { draw.off(e); return false; } finally { if (gl) back(); }
     cur = { id: ' scene', scene: draw }; live = true; snap.set(G.screen.px); cov.fill(0); lid.fill(0); cut.fill(0); if (draw.keep) draw.keep(lid);      // it does not fill the screen: 1 where it is not
     return true;
@@ -12697,9 +12807,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   // ================================================================ the links
   var lk = { cam: null, H: null, field: null, sky: null, tick: 0, cup: null, live: false, n: 0 }, hole = null, colors = null, CUP = [0, 0, 0, 0];
-  function yards(h, f) {                                     // the hole's grid and its green, as pictures the chip can read
-    if (hole && hole.H === h && hole.f === f) return;
-    var w = h.w, g = h.grid, d = new Uint8Array(w * h.h * 4), x, y, k, n;
+  function yards() {                                        // the hole's grid and its green, as pictures the chip can read
+    var h = lk.H, w = h.w, g = h.grid, d = new Uint8Array(w * h.h * 4), f = lk.field, x, y, k, n;
     for (y = 0; y < h.h; y++) for (x = 0; x < w; x++) {
       k = y * w + x; var c = g[k], e = (x > 0 ? g[k - 1] : 0) !== c || (x < w - 1 ? g[k + 1] : 0) !== c || (y > 0 ? g[k - w] : 0) !== c || (y < h.h - 1 ? g[k + w] : 0) !== c;
       d[k * 4] = c * 2 + (e && (c === 2 || c === 4 || c === 5 || c === 6) ? 1 : 0);      // only these have a border of their own
@@ -12732,7 +12841,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var LINKSDRAW = {
     off: off,
     ready: function (g, done) {
-      begin(g); if (slow && !forced) return false; if (!colors) palette(); yards(lk.H, lk.field);
+      begin(g); if (slow && !forced) return false; if (!colors) palette(); if (!hole || hole.H !== lk.H || hole.f !== lk.field) yards();
       return programs('links', done);
     },
     paint: function (g, k) {
@@ -12793,35 +12902,16 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
   // Return true only when a usable context actually started this floor.
   // Ask the caller for another idle slice until the grass is uploaded.
-  function warm(kind, more, tee) {
+  function warm(kind, more) {
     var started = false;
     if (able(G.screen)) G.hdBack.ground({ off: off, ready: function (g, done) {
       begin(g);
-      if (!slow || forced) {
-        programs(kind, done);
-        if (kind === 'links' && tee) yards(tee.H, tee.field);
-        started = true;
-      }
+      if (!slow || forced) { programs(kind, done); started = true; }
       return false;
     }, paint: null });
     if (started && !noise && more) more();
     return started;
   }
-
-  // Submit the long terrain compile while the rest of the game loads.
-  // The shared grass texture takes nine small slices. Never ask the GPU
-  // to finish synchronously or wait for a frame at the tee.
-  function prepareTurf() {
-    if (dead || noise || !G.hdBack || G.hdBack.live()) return;
-    var first = !prog.links;
-    if (warm('links', scheduleTurf) && first) gl.flush();
-  }
-  function scheduleTurf() {
-    if (document.readyState === 'loading') window.setTimeout(prepareTurf, 0);
-    else if (window.requestIdleCallback) window.requestIdleCallback(prepareTurf, { timeout: 50 });
-    else window.setTimeout(prepareTurf, 16);
-  }
-  if (G.platform.browser && window.setTimeout && !(window.G_BOOT && window.G_BOOT.selftest)) scheduleTurf();
 
   // The sums of LENS, for the test: the ground under the middle of a game pixel.
   function spot(cam, gx, gy) {
@@ -13040,14 +13130,88 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // Only a cell with no pixel postprocessing can go straight to the cache.
     if (e.data.margin != null && globalThis.trimCell) {
       var cell = globalThis.trimCell({ w: e.data.w, h: e.data.h, m: e.data.margin, px: px }, px);
+      if (globalThis.savePaint && e.data.art) globalThis.savePaint(e.data.art, cell);
       globalThis.postMessage({ id: e.data.id, cell: cell }, [cell.px.buffer, cell.run.buffer]);
       return;
     }
     globalThis.postMessage({ id: e.data.id, px: px }, [px.buffer]);
   }
-  R.worker = function (trim) {
+  // This worker owns a small, disposable store, separate from saves. Slots
+  // bound the disk footprint across builds. Collisions discard a drawing,
+  // never its identity: only the complete sheet key, pose and scale are used
+  // for lookup in the renderer. No drawing ever waits for storage.
+  function archive(build) {
+    // Up to 128 tiles (including 10x) and 128 actors, 29 MiB of pixel data.
+    var db, opening, writes = 0, used = new Map();
+    function close() {
+      globalThis.savePaint = null;
+      if (db) db.close();
+    }
+    function slot(a) {
+      var h = (a.k * 17 + a.row) * 67 + a.col;
+      for (var i = 0; i < a.key.length; i++) h = Math.imul(h ^ a.key.charCodeAt(i), 16777619);
+      return (a.key.indexOf('tile:') === 0 ? 0 : 128) + ((h ^ h >>> 16) & 127);
+    }
+    function fits(id, c) {
+      return c.px.byteLength + c.run.byteLength <= (id < 128 ? 104 : 128) * 1024;
+    }
+    function valid(id, a, c) {
+      function whole(n) { return n >>> 0 === n && n <= 1024; }
+      if (!a || typeof a.key !== 'string' || a.key.length > 2048 ||
+          !whole(a.k) || !a.k || a.k > 24 || !whole(a.col) || !whole(a.row) || slot(a) !== id ||
+          !c || !whole(c.w) || !whole(c.h) || !whole(c.m) || !whole(c.x) || !whole(c.y) ||
+          !whole(c.cw) || !whole(c.ch) || !c.cw || !c.ch || c.x + c.cw > c.w || c.y + c.ch > c.h ||
+          !(c.px instanceof Uint8ClampedArray) || c.px.byteLength !== c.cw * c.ch * 4 ||
+          c.px.byteOffset || c.px.buffer.byteLength !== c.px.byteLength ||
+          !(c.run instanceof Int32Array) || c.run.length !== 2 * c.ch || !fits(id, c)) return false;
+      for (var j = 0; j < c.run.length; j += 2)
+        if (c.run[j] < 0 || c.run[j] > c.run[j + 1] || c.run[j + 1] > c.cw) return false;
+      return true;
+    }
+    try { opening = indexedDB.open('humdingers-paint-v1', 1); } catch (err) { return; }
+    opening.onupgradeneeded = function () { opening.result.createObjectStore('cells'); };
+    opening.onsuccess = function () {
+      db = opening.result;
+      db.onversionchange = close;
+      try {
+        var read = db.transaction('cells'), scan = read.objectStore('cells').openCursor();
+        scan.onsuccess = function () {
+          var row = scan.result;
+          if (!row) return;
+          var item = row.value, c = item && item.cell;
+          if (item && item.build === build && valid(row.key, item.art, c)) {
+            // Reconstruct just the fields produced by trim, never cached
+            // canvas objects, session ids or recency from a previous run.
+            var px = c.px, run = c.run;
+            globalThis.postMessage({ restored: item.art, cell: { w:c.w, h:c.h, m:c.m, x:c.x, y:c.y,
+              cw:c.cw, ch:c.ch, px:px, px32:new Uint32Array(px.buffer), run:run } }, [px.buffer, run.buffer]);
+            used.set(row.key, item.art.k);
+          }
+          row.continue();
+        };
+        read.oncomplete = function () {
+          globalThis.savePaint = function (art, cell) {
+            var id = slot(art);
+            if (writes >= 3 || used.get(id) === art.k || used.get(id) === 0 || !fits(id, cell)) return;
+            try {
+              // put clones the pixels before receive transfers ownership.
+              var tx = db.transaction('cells', 'readwrite');
+              tx.onabort = close;
+              tx.oncomplete = function () { writes--; };
+              tx.objectStore('cells').put({ build:build, art:art, cell:cell }, id);
+              used.set(id, 0); writes++;
+            } catch (err) { close(); }
+          };
+        };
+      } catch (err) { close(); }
+    };
+  }
+  R.worker = function (trim, build) {
     var code = '(' + installRaster.toString() + ')(); self.onmessage = ' + receive.toString();
     if (trim) code += ';self.trimCell = ' + trim.toString();
+    var shell = globalThis.__humShell;
+    if (build && /^[a-f0-9]{12}$/.test(build) && shell && shell.paintWorker)
+      return shell.paintWorker(code + ';(' + archive.toString() + ')(' + JSON.stringify(build) + ');');
     return new Worker('data:text/javascript;charset=utf-8,' + encodeURIComponent(code));
   };
   // A big thing is painted tile by tile, and each tile sees only a little of it: what lies off the picture is left out before it is
@@ -13507,7 +13671,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function begin(s, map, ox, oy, tick) {
     // This origin can differ from both the current camera and the next
     // drawing being prepared while this one is still on screen.
-    streetView = map ? { map: map, x: ox, y: oy, tick: tick } : null;
+    streetView = map ? { map: map, x: ox, y: oy, tick: tick, opaqueK: 0 } : null;
     records = pinned === tilesA ? tilesB : tilesA;
     litWindows = null;
     special.fill(0);
@@ -13521,12 +13685,36 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     list = []; live = softs = loose = hid = false; wash = null; darks = []; stage = 1; if (filmy) { film.fill(0); filmy = false; }
     for (var n = 0; n < 2; n++) if (lamps[n].on) { lamps[n].on = lamps[n].early = false; lamps[n].px.fill(0); lamps[n].soft.fill(0); }
   }
+  // Only a complete grid of opaque, native-size cells can hide the entire
+  // small picture. Check the actual artwork, not the small tile's opacity.
+  // trim() records the longest opaque run on each row of an immutable cell.
+  var opaqueTiles = new WeakMap();
+  function coversStreet(street, k) {
+    if (!k || darks.length || street.x < 0 || street.y < 0) return false;
+    var left = -(street.x % T), top = -(street.y % T), unit = T * k;
+    if (list.length !== Math.ceil((W - left) / T) * Math.ceil((H - top) / T)) return false;
+    for (var y = top, n = 0; y < H; y += T) for (var x = left; x < W; x += T) {
+      var r = list[n++], c = r.c;
+      if (r.x !== x || r.y !== y || r.t.w || !c) return false;
+      if (opaqueTiles.get(c) === unit) continue;
+      if (c.w !== unit || c.h !== unit || c.x || c.y || c.cw !== unit || c.ch !== unit || !c.run) return false;
+      for (var i = 0; i < unit * 2; i += 2) if (c.run[i] !== 0 || c.run[i + 1] !== unit) return false;
+      opaqueTiles.set(c, unit);
+    }
+    return true;
+  }
   // Ground tiles never overlap. Save their three identical copies in bulk before
   // shadows, lettering and people start changing each one independently.
   function groundDone(s) {
     if (!ground) return;
     ground = false;
-    if (live) { bare.set(s.px); raw.set(s.px); want.set(s.px); }
+    if (live) {
+      bare.set(s.px); raw.set(s.px); want.set(s.px);
+      if (streetView) {
+        var k = G.hd.size();
+        if (coversStreet(streetView, k)) streetView.opaqueK = k;
+      }
+    }
   }
   function tile(d, surf, x, y, tx, ty, screen) { return tile_(d, surf, x, y, tx, ty, screen, W, H, own, cov, mild, film, bare, raw, want, grid); }      // (what a loop over all pixels reads is handed in: a name of the file that can change, G.onSize, makes it several times slower)
   function tile_(d, surf, x, y, tx, ty, screen, W, H, own, cov, mild, film, bare, raw, want, grid) {
@@ -14647,7 +14835,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     ctx.clearRect(0, 0, cv.width, cv.height);
     var extended = view.street && (ax || ay) && !sx && !sy;
     ctx.setTransform(1, 0, 0, 1, ax, ay);
-    if (wash || darks.length || view.loose) stamp(3, 'source-over', k, view);   // a tree with a loose outline: the small picture lies under it, or the hour's color or a shadow would fill what it leaves open
+    if (wash || darks.length || view.loose) {
+      // Skip a full-screen upload and blit only where the ground replaces
+      // it pixel for pixel. A pan's exposed strips are cleared below.
+      if (view.street && view.street.opaqueK === k && !sx && !sy && Number.isInteger(ax) && Number.isInteger(ay)) ctx.imageSmoothingEnabled = false;
+      else stamp(3, 'source-over', k, view);
+    }
     n = reuse ? groundLayer(view, k) : 0;
     for (; n <= list.length; n++) {
       // A crowd casts its shadows at the same point in the tile list. Keep
@@ -14798,20 +14991,24 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function soft() { if (live) for (var n = 0, k = G.hd.size(); n < list.length; n++) if (list[n].c && list[n].c.w !== (list[n].t.w || T) * k) return true; return false; }      // a tile on the screen waits for its painting
 
   // the sheets a map will want, for painting ahead (js/core/hd.js)
+  function tileSheet(d) {
+    var t = d && (d._hd === undefined ? twin(d) : d._hd);
+    return t ? t.hd : null;
+  }
   function sheets(m) {
     var got = {}, out = [];
     [m.ground, m.deco, m.deco2, m.over, m.over2].forEach(function (a) {
       if (a) for (var i = 0; i < a.length; i++) if (a[i] && !got[a[i]]) {
         got[a[i]] = 1;
-        var d = G.tiles.byId(a[i]), t = d && (d._hd === undefined ? twin(d) : d._hd);
-        if (t) out.push(t.hd);
+        var hd = tileSheet(G.tiles.byId(a[i]));
+        if (hd) out.push(hd);
       }
     });
     return out;
   }
 
   G.hdScene = { light: light, glow: glow, thin: function () { return thin; }, begin: begin, tile: tile, mark: mark, ahead: ahead, before: before, after: after, tone: tone, pools: pools, dark: dark, drawing: function () { return stage === 1; }, person: person, veil: veil, cover: cover, tint: tint, settle: settle, lift: lift, show: show, compose: compose, sheets: sheets, soft: soft,
-    groundDone: groundDone, lookAhead: lookAhead, support: support, retain: retain, between: between, wished: function () { return wished; }, live: function () { return live; }, canvas: function () { return cv; }, state: function () { return { list: list, darks: darks, lamps: lamps, wash: wash, vis: vis, cov: cov, own: own }; } };
+    tileSheet: tileSheet, groundDone: groundDone, lookAhead: lookAhead, support: support, retain: retain, between: between, wished: function () { return wished; }, live: function () { return live; }, canvas: function () { return cv; }, state: function () { return { list: list, darks: darks, lamps: lamps, wash: wash, vis: vis, cov: cov, own: own }; } };
 })();
 //# sourceURL=js/core/hd_scene.js
 </script>
@@ -23721,7 +23918,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ---- sheets ----------------------------------------------------------------------------------------------------------------------------
   F.add = function (id, a) { art[id] = a; };
   F.can = function (id) { return !!art[id]; };
-  function finish(r, line) { r.outline(line, INK); var px = r.bytes(); return r.done(function () { return { w: r.W, h: r.H, m: M, px: px }; }); }
+  function finish(r, line) { r.outline(line, INK); return r.cell(M); }
   F.Brush = Q;                                              // js/art/hd_props_act.js paints with it too
   F.paint = function (id, k, f, h, view, look) {
     var a = art[id], map = !!view, cell = a.cell || [16, 16], w = map ? cell[0] : a.w, hh = map ? cell[1] : a.h, r = new R(w + M * 2, hh + M * 2, k, M, M), q = new Q(r, f, h || 0, view || 'front', map, look);
@@ -36416,7 +36613,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   if (dress) S0.dress = function (id, surf, fw, fh, cols, rows) {
     var G = globalThis.G, a = /^obj:photo_friends/.test(id) && G.hd && G.HdRaster && !surf.hd ? S0.find(id, { fw: fw, fh: fh, cols: cols, rows: rows }) : null; if (!a) return dress.apply(S0, arguments);
     var j = (G.chargen && G.chargen.get && G.chargen.get('jay')) || {};
-    surf.hd = G.hd.sheet({ fw: fw, fh: fh, cols: cols, rows: rows, m: 1, key: 'sprite ' + id + JSON.stringify(j), paint: function (col, row, k) { var r = new G.HdRaster(fw + 2, fh + 2, k, 1, 1); a.draw(r, 0, 0, 0); var px = r.bytes(); return r.done(function () { return { w: r.W, h: r.H, m: 1, px: px }; }); } });
+    surf.hd = G.hd.sheet({ fw: fw, fh: fh, cols: cols, rows: rows, m: 1, key: 'sprite ' + id + JSON.stringify(j), paint: function (col, row, k) { var r = new G.HdRaster(fw + 2, fh + 2, k, 1, 1); a.draw(r, 0, 0, 0); return r.cell(1); } });
   };
 })();
 //# sourceURL=js/art/hd_sprites_life_2.js
@@ -39027,7 +39224,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var box = B.box, seg = B.seg, round = B.round, down = B.down, over = B.over, tn = B.tn, INK = B.INK, WHITE = 0xffffffff, out = W.out, poly = W.poly, ball = W.ball;
   var pole = S.pole, plate = S.plate, disc = S.disc, rivets = S.rivets, fit = S.fit, cyl = S.cyl, WD = S.WD, MT = S.MT, MD = S.MD, O = G.hdObj = Object.create(null);
   Object.defineProperty(O, 'on', { value: function (id, s, fw, fh, n) {
-    if (O[id] && G.hd) s.hd = G.hd.sheet({ fw: fw, fh: fh, cols: n, rows: 1, m: 1, key: 'thing ' + id, paint: function (col, row, k) { var r = new R(fw + 2, fh + 2, k, 1, 1); O[id](r, col); var px = r.bytes(); return r.done(function () { return { w: r.W, h: r.H, m: 1, px: px }; }); } });
+    if (O[id] && G.hd) s.hd = G.hd.sheet({ fw: fw, fh: fh, cols: n, rows: 1, m: 1, key: 'thing ' + id, paint: function (col, row, k) { var r = new R(fw + 2, fh + 2, k, 1, 1); O[id](r, col); return r.cell(1); } });
   } });
   function foot(r, y) { r.fill(R.ell(8, y + 0.5, 3.2, 1.1), INK); r.fill(R.ell(8, y + 0.2, 2.5, 0.7), MT.m); }
   function cabinet(r, c, y, h) { plate(r, 1, y, 14, h, c, 1); r.fill(box(1.5, y + 1, 0.8, h - 4), c.ll, 0.7); r.fill(box(1.2, y + h - 3, 13.6, 2.8), c.d); r.fill(box(1.2, y + h - 3, 13.6, 0.4), c.dd); }
@@ -87755,6 +87952,62 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     return drawStreet(s, m, ox, oy, opts, split, x0, y0, x1, y1, tick);
   };
+  // Use the normal sprite margin as a head start. Only visit actors we
+  // already drew, so looking up a sheet never builds distant art here.
+  // Rotate through a busy street, even when several presentations share a tick.
+  var scoutAt = 0, scoutTick = -1, arriving = true, pose = {};
+  G.on('map:enter', function () { scoutAt = 0; scoutTick = -1; arriving = true; });
+  function approach(s, m, ox, oy, tick, ask) {
+    if (tick === scoutTick) return;
+    scoutTick = tick;
+    for (var n = Math.min(vis.length, 6), left = 2; n && left; n--) {
+      if (scoutAt >= vis.length) { scoutAt = 0; arriving = false; }
+      var e = vis[scoutAt++], c = e.cl, hd, col, row, next;
+      // Include the initial facing on arrival, then let visible poses go
+      // through the usual foreground queue. The margin is not in that queue.
+      var edge = arriving || e.x < ox || e.x >= ox + s.w || e.y < oy || e.y >= oy + s.h;
+      if (e.kind === 'traffic' && c && c.car && G.vehicleArt) {
+        var driving = c.v > 0.05;
+        if (!edge && !driving) continue;
+        hd = G.sprites.sheet(G.vehicleArt.sprite(c.kind, c.color)).surf.hd;
+        if (!hd || hd.cols !== 8 || hd.rows !== 1) continue;
+        row = G.DIRS.indexOf(e.dir);
+        if (row < 0) continue;
+        col = row * 2 + (driving ? Math.floor(c.walk / 5) & 1 : 0);
+        if (edge && ask(hd, col, 0)) { left--; continue; }
+        if (!driving) continue;
+        // The two suspension frames alternate. A turn needs a new pair.
+        var rt = c.rt, ahead = c.v * 12;
+        next = rt && rt.dirs && rt.dirs[Math.floor((c.dist + ahead) % rt.len)];
+        col = next == null || next === row ? col ^ 1 : next * 2 + (Math.floor((c.walk + ahead) / 5) & 1);
+        if (ask(hd, col, 0)) left--;
+      } else if (e.kind === 'npc' && e.sprite && e.frameIndex == null && (edge || e.moving)) {
+        var id = e.sprite;
+        if (id.indexOf('tile:') === 0) continue;
+        if (e.viewer && G.sprites.has(id + ':viewer')) id += ':viewer';
+        var sh = G.sprites.sheet(id);
+        hd = sh.surf.hd;
+        if (!hd || sh.rows !== 4 || hd.rows !== sh.rows || hd.cols !== sh.cols) continue;
+        // Use the existing walk cycle on a scratch pose. Never advance a
+        // walker, call its AI or ask the Hum to choose a new direction.
+        pose.dir = e.viewer && e._humDir || e.dir;
+        pose.moving = e.moving; pose.walkT = e.walkT;
+        if (edge) {
+          col = W.frameOf(pose, sh);
+          if (ask(hd, col % sh.cols, Math.floor(col / sh.cols))) { left--; continue; }
+        }
+        if (!e.moving) continue;
+        if (c && c.path && c.pi + 1 < c.path.length) {
+          next = c.path[c.pi + 1] - c.path[c.pi];
+          if (Math.abs(next) === 1) pose.dir = next > 0 ? 'right' : 'left';
+          else if (Math.abs(next) === m.w) pose.dir = next > 0 ? 'down' : 'up';
+        }
+        pose.walkT += 8;
+        col = W.frameOf(pose, sh);
+        if (ask(hd, col % sh.cols, Math.floor(col / sh.cols))) left--;
+      }
+    }
+  }
   // The Hum needs the visible subset in original entity order. Its view
   // lies wholly inside the sprite margin. Save that order before sorting.
   var nearbyLights = [];
@@ -87796,6 +88049,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     while (ei < vis.length) { e = vis[ei++]; one(e, s, ox, oy, exact); }
     if (exact) exact(null);
+    if (exact && ents === W.entities && m === W.map && G.hd.anticipate) approach(s, m, ox, oy, tick, G.hd.anticipate);
     layer(s, m, m.over, x0, y0, x1, y1, ox, oy, tick, 0);
     layer(s, m, m.over2, x0, y0, x1, y1, ox, oy, tick, 0);
     decals(s, m, ox, oy, true);
@@ -113730,6 +113984,35 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var x = o.x, hw = o.w / 2;
     return x - hw < x1 && x + hw > x0 && o.y - o.h < y1 && o.y > y0;
   }
+  // One row per query keeps candidates in original order, with no sorting or
+  // duplicates. Pad each indexed body by half the maximum query height so
+  // even a sweep straddling a row boundary finds it from its midpoint.
+  var ROW = 128, PAD = ROW / 2;
+  function makeRows(height) {
+    var rows = [];
+    for (var i = 0; i <= Math.floor(height / ROW); i++) rows.push([]);
+    return rows;
+  }
+  function firstRow(top) { return Math.floor((top - PAD) / ROW); }
+  function lastRow(bottom) { return Math.floor((bottom + PAD) / ROW); }
+  function putRows(rows, top, bottom, body) {
+    var end = Math.min(lastRow(bottom), rows.length - 1);
+    for (var i = Math.max(0, firstRow(top)); i <= end; i++) rows[i].push(body);
+  }
+  function nearby(rows, top, bottom, all) {
+    if (!rows || bottom - top > ROW) return all;
+    return rows[Math.floor((top + bottom) / (2 * ROW))] || all;
+  }
+  function indexCars(s) {
+    if (s.cars.length < 10) return null;
+    var rows = s.carRows || (s.carRows = makeRows(s.H * T)), i;
+    for (i = 0; i < rows.length; i++) rows[i].length = 0;
+    for (i = 0; i < s.cars.length; i++) {
+      var e = s.cars[i];
+      putRows(rows, e.y - e.h, e.y, e);
+    }
+    return rows;
+  }
   function idxOf(e) { return Math.floor((e.y - 4) / T) * sim.W + Math.floor(e.x / T); }
   function camRect(pad) {
     var c = G.world.camera, p = pad || 0;
@@ -113801,7 +114084,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var m = s.map, W = m.w, H = m.h, n = W * H, C = s.town, g = new Uint8Array(n), cross = new Int16Array(n), box = new Int16Array(n), gut = new Uint8Array(n);
     var roads = s.roads = new Uint8Array(n);
     var i, x, y, k; cross.fill(-1); box.fill(-1);
-    C.CROSSWALKS.forEach(function (c, ci) { for (y = c.y0; y <= c.y1; y++) for (x = c.x0; x <= c.x1; x++) if (x >= 0 && y >= 0 && x < W && y < H) cross[y * W + x] = ci; });
+    s.crossRows = makeRows(H * T); s.crossBoxes = [];
+    C.CROSSWALKS.forEach(function (c, ci) {
+      for (y = c.y0; y <= c.y1; y++) for (x = c.x0; x <= c.x1; x++) if (x >= 0 && y >= 0 && x < W && y < H) cross[y * W + x] = ci;
+      var ex = c.walk === 'ns' ? 0 : 6, ey = c.walk === 'ns' ? 6 : 0;
+      var b = [c.x0 * T - ex, c.y0 * T - ey, (c.x1 + 1) * T + ex, (c.y1 + 1) * T + ey, ci];
+      s.crossBoxes.push(b); putRows(s.crossRows, b[1], b[3], b);
+    });
     (C.INTERSECTIONS || []).forEach(function (b, bi) { for (y = b.y0; y <= b.y1; y++) for (x = b.x0; x <= b.x1; x++) if (x < W && y < H) box[y * W + x] = bi; });
     var strips = {}; (C.SIDEWALKS || []).forEach(function (sw) { strips[sw.id] = sw; });
     (C.FURNITURE || []).forEach(function (f) {
@@ -114123,7 +114412,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     return e; }
   function placeCar(e) {
     var c = e.cl, b = boxAt(c, c.dist, c.lat), di = c.rt.dirs[Math.floor(wrapD(c.rt, c.dist))], horiz = di === 1 || di === 2;
+    var oldTop = e.y - e.h, oldBottom = e.y;
     e.dir = DIRN[di]; e.w = b[2] - b[0]; e.h = b[3] - b[1]; e.x = (b[0] + b[2]) / 2; e.y = b[3];
+    // A turn or move may enter a new row during this tick. In that case
+    // later drivers use the complete live list until the next rebuild.
+    if (sim.activeRows && (firstRow(e.y - e.h) < firstRow(oldTop) || lastRow(e.y) > lastRow(oldBottom))) sim.activeRows = null;
     c.hl = (horiz ? c.dims.L : c.dims.Lv) / 2; c.half = (horiz ? c.dims.D : c.dims.Wv) / 2; }
   // The box car c would have at route distance d and lateral lat, exactly as placeCar puts it.
   function boxAt(c, d, lat) {
@@ -114133,9 +114426,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var w = horiz ? c.dims.L : c.dims.Wv, h = horiz ? c.dims.D : c.dims.Lv;
     return [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]; }
   function bodyBlocked(e, nb) {
-    var me = box(e), i;
-    for (i = 0; i < sim.cars.length; i++) {
-      var o = sim.cars[i];
+    var me = box(e), cars = nearby(sim.activeRows, nb[1], nb[3], sim.cars), i;
+    for (i = 0; i < cars.length; i++) {
+      var o = cars[i];
       if (o === e || o.dead) continue;
       if (carHits(o, nb[0], nb[1], nb[2], nb[3]) && !carHits(o, me[0], me[1], me[2], me[3])) return o; }
     for (i = 0; i < sim.obs.length; i++) {
@@ -114159,7 +114452,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // changes. Test the whole sweep once before checking any individual box.
   var probeSteps = [];
   function probe(e, reach, lat) {
-    var c = e.cl, rt = c.rt, f = c.dist + c.hl, cars = sim.cars, obs = sim.obs, la = lat === undefined ? c.lat : lat;
+    var c = e.cl, rt = c.rt, f = c.dist + c.hl, obs = sim.obs, la = lat === undefined ? c.lat : lat;
     var steps = probeSteps, n = 0, left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (var k = 2; k <= reach; k += 5) {
       var i = Math.floor(wrapD(rt, f + k)), di = rt.dirs[i], horiz = di === 1 || di === 2;
@@ -114171,7 +114464,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     // Only a strictly earlier sample can replace a hit. Ties still go to
     // cars first, then to obstacles in the order the town supplied them.
-    var first = n, j;
+    var cars = nearby(sim.activeRows, top, bottom, sim.cars), first = n, j;
     for (i = 0; first && i < cars.length; i++) {
       var o = cars[i];
       if (o === e || o.dead || !carHits(o, left, top, right, bottom)) continue;
@@ -115001,11 +115294,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (w.dead) return; if (w.cl.waitCross >= 0) cb[w.cl.waitCross] = 1;
       var ci = s.crossIdx[idxOf(w)];
       if (ci >= 0) cb[ci] = 1; });
-    out.forEach(function (b) {
-      if (b[4] !== 'player' && b[4] !== 'follower' && b[4] !== 'npc') return;
-      for (var j = 0; j < CW.length; j++) {
-        var cw = CW[j], ex = cw.walk === 'ns' ? 0 : 6, ey = cw.walk === 'ns' ? 6 : 0;
-        if (hit(b, cw.x0 * T - ex, cw.y0 * T - ey, (cw.x1 + 1) * T + ex, (cw.y1 + 1) * T + ey)) cb[j] = 1; } }); }
+    for (i = 0; i < out.length; i++) {
+      var b = out[i];
+      if (b[4] !== 'player' && b[4] !== 'follower' && b[4] !== 'npc') continue;
+      var crossings = nearby(s.crossRows, b[1], b[3], s.crossBoxes);
+      for (var j = 0; j < crossings.length; j++) {
+        var cw = crossings[j];
+        if (hit(b, cw[0], cw[1], cw[2], cw[3])) cb[cw[4]] = 1; } } }
   function tick(info) {
     if (!sim) return;
     if (!active() || sim.map !== G.world.map) { if (!CL.enabled) clearAll(); return; }
@@ -115017,6 +115312,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (sim.life && sim.tick % 60 === 0) sim.target = targetCount(); if (ph !== sim.phase) { sim.phase = ph; sim.target = targetCount(); sim.cars.forEach(function (o) { o.glow = (ph === 'night' || ph === 'dusk') && o.cl.state !== 'parked' ? 'warm' : null; }); }
     if (info.frozen) { sim.walkers.forEach(function (w) { w.moving = false; }); CL.perf.upd = now() - t0; return; }
     sim.tick++; sim.pathBudget = 3; buildObstacles(); var i;
+    sim.activeRows = indexCars(sim);
     // Parked timers still expire on the same tick, including offscreen.
     for (i = 0; i < sim.cars.length; i++) {
       var o = sim.cars[i], parked = o.cl;
@@ -115025,6 +115321,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         if (parked.ptimer > 1) parked.ptimer--;
       } else G.attempt('citylife.car', carTick, null, o);
     }
+    sim.activeRows = null;
     for (i = sim.cars.length - 1; i >= 0; i--) if (sim.cars[i].dead) { var sl = sim.cars[i].cl.slot; if (sl && sl.occ === sim.cars[i]) sl.occ = null; sim.cars.splice(i, 1); }
     for (i = 0; i < sim.walkers.length; i++) {
       var w = sim.walkers[i];
@@ -161761,39 +162058,19 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var FAST = { wide: true, hold: true, quiet: true }, SWING = { main: true, hold: true };
   G.scenes.register('links', SC);
 
-  // Prepare just the local opening hole while the player chooses a round.
-  // Never start a round, choose a pin or advance the game's dice here.
-  var visit = 0, preparedTee = null;
-  function mapsFor(v, H) {
-    v.mapBig = G.linksArt.mapImage(H, Math.max(H.h / 360, H.w / 176, 0.6), true);
-    v.mapSmall = G.linksArt.mapImage(H, Math.max(H.h / 96, H.w / 46), false);
-  }
+  // Compile the turf while the player is still choosing a round. Make the
+  // shared grass texture one slice at a time, away from the camera move.
+  var visit = 0;
   G.on('map:enter', function (e) {
     var here = ++visit;
-    preparedTee = null;
     if (!G.platform.browser || !G.hdFloor || !e ||
         (e.id !== 'int_countryclub' && e.id !== 'venues_tee' && e.id !== 'int_w2_links')) return;
-    var course = e.id === 'int_w2_links' ? 'w2_links_course' : 'links_fairway';
-    var tee = {}, stage = 0;
     function prepare() {
       if (here !== visit || !G.isRunning() || !G.hdBack || G.hdBack.live()) return;
-      if (!stage) {
-        G.hdFloor.warm('links');
-        if (!Lk() || !Lk().course(course) || !(tee.H = Lk().hole(course, 1))) return;
-      } else if (stage === 1) tee.field = Lk().greenField(tee.H, 0.5);
-      else if (stage === 2) tee.ground = G.linksArt.ground(tee.H, tee.field);
-      else if (stage === 3) mapsFor(tee, tee.H);
-      else if (stage === 4) G.linksArt.golfer('char:jay');
-      else {
-        preparedTee = tee;
-        G.hdFloor.warm('links', schedule, tee);
-        return;
-      }
-      stage++;
-      schedule();
+      G.hdFloor.warm('links', schedule);
     }
     function schedule() {
-      if (window.requestIdleCallback) window.requestIdleCallback(prepare, { timeout: 50 });
+      if (window.requestIdleCallback) window.requestIdleCallback(prepare);
       else window.requestAnimationFrame(prepare);
     }
     schedule();
@@ -161817,8 +162094,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.clouds = []; for (var i = 0; i < 9; i++) this.clouds.push({ u: G.fxrng.range(0, 2 * PI), v: G.fxrng.range(10, 60), k: i % 4, sp: G.fxrng.range(0.6, 1.2) });
     this.hdSky = { clouds: this.clouds, shade: this.floorOpts.shade, focal: FOCAL };
     visit++;
-    if (G.hdFloor) G.hdFloor.warm('links');
-    this.openingFrames = 3;   // scene entry, the first HD upload and its presentation
+    // Direct starts can bypass the clubhouse. Present the opening pose while
+    // the shader links, bounded even if the driver never signals completion.
+    this.waitGround = G.hdFloor && G.hdFloor.warm('links');
+    this.primed = false;
+    this.primeUntil = G.platform.browser && G.isRunning() && G.hd && G.hd.on ? performance.now() + 850 : 0;
     this.dots = { x: new Float32Array(NDOTS), y: new Float32Array(NDOTS), life: new Int16Array(NDOTS), n: 0 };
     this.trail = new Float32Array(36); this.trailN = 0;
     this.track = new Float32Array(1200); this.trackN = 0; this.trackT = 0;
@@ -161826,7 +162106,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.standIds = this.round ? this.round.players.map(function (pl) { return pl.sprite && G.sprites.has(pl.sprite) ? pl.sprite : 'char:jay'; }) : [];
     this.look = false; this.word = null; this.wordT = 0; this.msg = null; this.f = null; this.ev = null; this.tip = null; this.over = false; this.rev = false;
     this.flagSide = 1; this.addr = null; this.hurry = false; this.turned = false; this.miaHole = -1; this.miaTee = {};
-    if (!this.round) { this.openingFrames = 0; this.phase = 'end'; this.res = shape(null); return; }
+    if (!this.round) { this.primeUntil = 0; this.phase = 'end'; this.res = shape(null); return; }
     beginHole(this, true);
   };
   SC.exit = function () { this.cam = null; this.ground = null; this.floorOpts.rowCache = null; };
@@ -161837,30 +162117,20 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     sc.H = H; sc.phase = 'hole'; sc.t = 0; sc.f = null; sc.addr = null; sc.trackN = 0; sc.trackT = 0; sc.word = null; sc.msg = null;
     sc.teePlan = null;
     applyGolfer(sc);
-    if (!H) { sc.openingFrames = 0; sc.phase = 'card'; return; }
-    var teeView = preparedTee;
-    preparedTee = null;
-    if (teeView && teeView.H === H) {
-      sc.field = teeView.field; sc.ground = teeView.ground;
-      sc.mapBig = teeView.mapBig; sc.mapSmall = teeView.mapSmall;
-    } else {
-      sc.field = L.greenField(H, 0.5);
-      sc.ground = G.linksArt.ground(H, sc.field);
-      mapsFor(sc, H);
-    }
-    sc.dots.n = 0;
+    if (!H) { sc.primeUntil = 0; sc.phase = 'card'; return; }
+    sc.field = L.greenField(H, 0.5); sc.dots.n = 0;
+    sc.ground = G.linksArt.ground(H, sc.field);
     sc.floorOpts.rowCache = sc.ground.rowCache;
+    var yppBig = Math.max(H.h / 360, H.w / 176, 0.6), yppSmall = Math.max(H.h / 96, H.w / 46);
+    sc.mapBig = G.linksArt.mapImage(H, yppBig, true); sc.mapSmall = G.linksArt.mapImage(H, yppSmall, false);
     sc.decor = buildDecor(H, r.hole);
     var tee = r.hole.tee, pin = r.hole.pin, aim = L.aimAt(tee, (H.route[1] || pin).x, (H.route[1] || pin).y);
     if (H.route.length > 1) { var rp = H.route[0]; if (hyp(rp.x - tee.x, rp.y - tee.y) > 30 || rp.y > tee.y + 5) aim = L.aimAt(tee, rp.x, rp.y); }
     sc.cam.stop();
     sc.cam.set(sc.cam.behind(tee.x, tee.y, aim, 60, 40, 0.55, POSE));
-    sc.cam.to(addressPose(sc, tee, aim, false), first ? 110 : 90, flyIn);
+    sc.cam.to(addressPose(sc, tee, aim, false), first ? 110 : 90);
     sfx('whistle', { vol: 0.4 });
   }
-  // Enter already moving. Meet the original curve at the halfway point
-  // with the same position and speed, then settle gently at address.
-  function flyIn(p) { return p < 0.5 ? p * (0.5 + 2 * p * p) : 1 - 2 * (1 - p) * (1 - p); }
   // trees round the hole (decoration: outside the playing area), bushes deep in the rough, stakes on the line
   // who swings for Jay's side: Jay, or Mia once she is in the party ([book] on the hole card swaps them). Her golfer is drawn
   // from her own look, so it wears what she wears, as Jay's does.
@@ -162256,6 +162526,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   // ---- update -------------------------------------------------------------------------------------------
   SC.update = function () {
+    this.primeUntil = 0;
     if (G.ui.busy() || this.paused) return;
     this.clock++; this.t++; this.wordT++;
     if (this.trackT > 0 && this.phase !== 'flight' && this.phase !== 'strike') this.trackT--;
@@ -162372,7 +162643,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var cam = this.cam, r = this.round;
     if (this.over && this.phase === 'aim') { drawOverhead(this, s); drawTip(this, s); places(this, s); return; }
     cam.floor(s, this.ground.fn, this.floorOpts);
-    if (G.hdFloor) G.hdFloor.links(s, cam, this.H, this.field, this.hdSky, this.clock);
+    var sharp = G.hdFloor && G.hdFloor.links(s, cam, this.H, this.field, this.hdSky, this.clock);
+    if (this.primeUntil) {
+      // Allow the first full-size upload to reach the display before moving.
+      if (this.primed) this.primeUntil = 0;
+      this.primed = sharp || !this.waitGround || !G.hdFloor.live() || G.hdBack.gl().isContextLost();
+    }
     drawGroundMarks(this, s);
     // billboards
     var d = this.decor;
@@ -162517,7 +162793,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       // Prepare the map and the two translucent panels on separate frames.
       if (G.platform.browser && sc.t === 8) G.hdMgSport.linksShade(null, 0, 0, 128, 31, 0.55);
       if (G.platform.browser && sc.t === 10) G.hdMgSport.linksShade(null, 0, 0, 100, 38, 0.55);
-      if (G.platform.browser && sc.t > 3) {
+      if (G.platform.browser && (sc.t > 3 || sc.primeUntil)) {
         if (!sc.mapSmall.hdDone) sc.mapSmall.sharp();
         else if (!sc.mapBig.hdDone) sc.mapBig.sharp();
       }
