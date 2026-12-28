@@ -278,7 +278,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var dbg = G && G.debug, top = (G && G.scenes && G.scenes.top) ? G.scenes.top() : null;
       if (dbg) for (var i = 0; i < dbg.errors.length; i++) errors.push(dbg.errors[i].where + ': ' + dbg.errors[i].name + ': ' + dbg.errors[i].message);
       publish({ frame: (G && typeof G.frame === 'number') ? G.frame : -1, errors: errors, ticks: done, scene: top ? top.name : null,
-        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 533, build: true });
+        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 535, build: true });
     }
     if (!G || !G.booted || typeof G.tick !== 'function' || typeof G.render !== 'function') { errors.push('boot: the game did not start'); finish(); return; }
     var channel = (typeof MessageChannel === 'function') ? new MessageChannel() : null;
@@ -326,7 +326,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"5389adb8e9ca","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"ba0b0ad0a25f","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/battle_log.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/battle_report.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -407,6 +407,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // Warn once per key. Returns true the first time, false when the key was already used.
     warn: function (key, msg) {
       key = safeString(key);
+      if (G.battleLog && /^(?:hdback|gfx:(?:contextlost|pixels|upload)|battle:(?:covered|music:(?:push|pop)))$/.test(key)) G.battleLog.fault(key);
       if (warnedKeys[key]) return false;
       warnedKeys[key] = true;
       var text = (msg === undefined || msg === null) ? key : safeString(msg);
@@ -437,6 +438,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         message = safeString(err);
       }
       var frame = G.frame | 0;
+      if (G.battleLog) G.battleLog.error(where, name, message, stack);
       debug.errorCount++;
       debug.lastErrorFrame = frame;
       var list = debug.errors;
@@ -2421,6 +2423,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // Some mobile canvases accept a write while still showing the black frame
   // from the scene change. Check one lit pixel once the new picture is due.
   function checkNextPicture() { checkPicture = true; }
+  G.on('battle:soon', checkNextPicture);  // also fires on Try Again
   G.on('battle:start', checkNextPicture);
   G.on('battle:end', checkNextPicture);
   function pictureArrived() {
@@ -2470,19 +2473,26 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
           if (arrived === false) throw new Error('The game canvas stayed black after the scene changed');
           // Keep the working canvas through any deliberately black frames.
           if (arrived || !backup) {
-            if (backup) removeBackup();
-            return;
+            if (backup) {
+              removeBackup();
+              if (G.battleLog) G.battleLog.fault('primary canvas restored');
+            }
+            return arrived;
           }
-        } else checkPicture = true;
+        } else {
+          if (!backup && G.battleLog) G.battleLog.fault('2D context unavailable');
+          checkPicture = true;
+        }
       } catch (err) {
         // The driver can fail before reporting context loss. Keep playing on
         // a software canvas while giving the original context time to recover.
         retryUpload = 30;
         checkPicture = true;
+        if (G.battleLog) G.battleLog.fault(arrived === false ? 'silent black upload' : 'canvas upload threw', err);
         G.debug.warn('gfx:present', 'Using a temporary game canvas: ' + err);
       }
     }
-    if (!canvas.parentNode) return;
+    if (!canvas.parentNode) return false;
     if (backupCtx && backupCtx.isContextLost && backupCtx.isContextLost()) removeBackup();
     if (!backup) {
       backup = document.createElement('canvas');
@@ -2496,6 +2506,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     try { uploadTo(backupCtx); }
     catch (err) { removeBackup(); throw err; }
     if (!backup.parentNode) canvas.parentNode.insertBefore(backup, canvas.nextSibling);
+    return true;
   }
 
   // An encounter can switch from the near map to a much taller phone picture.
@@ -2642,7 +2653,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (!ctx) return;
       var px = G.screen.px;
       for (var i = 0, n = px.length; i < n; i++) px[i] |= 0xff000000;   // the canvas must be opaque
-      upload();
+      var presented = upload();
       if (failed !== baseOnly) {
         var box = rule();
         if (box) {
@@ -2652,6 +2663,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         }
       }
       if (!failed && far && G.hdScene) G.hdScene.support(backup || canvas);
+      if (presented && G.battleLog) G.battleLog.presented(!!backup);
     },
 
     // Shake the picture for `frames` frames. magnitude is the largest offset in pixels (default 2) and
@@ -8634,6 +8646,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       // A delayed catch-up task must not hold every subsequent RAF at the
       // black frame. Drop excess catch-up time and finish on this callback.
       if (now - pendingSince >= 100) {
+        if (G.battleLog) G.battleLog.fault('delayed catch-up tick');
         pending = 1;
         acc = deferredTicks = 0;
         runTicks();
@@ -9585,6 +9598,245 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   G.onInit(script.installFallbacks, 990);
 })();
 //# sourceURL=js/core/script.js
+</script>
+<script>
+/* HUMDINGERS - on-device battle diagnostics. Keep the latest attempt and up
+ * to four recent incidents. Checkpoints are synchronous so they survive a
+ * tab being killed when neither an error nor pagehide can run. No game RNG,
+ * save clock, save slots or tape storage calls. No network requests here.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G;
+  if (!G.platform.browser) return;
+
+  var api, current, records, key, local, mode, watch, notice;
+  var since, lastFrame, lastPaint, lastProgress, serial = 0;
+  var PREFIX = 'humdingers.battleLog.v1.';
+  function host() { return G.host && G.host.battleReports && G.host.battleReports(); }
+  function scope() {
+    var h = host();
+    return PREFIX + (h && h.battleScope ? 'player.' + h.battleScope : h ? 'guest' : 'local');
+  }
+  function safe(fn) {
+    return function () {
+      try { return fn.apply(null, arguments); }
+      catch (e) { /* Logging must never interrupt a battle or its recovery. */ }
+    };
+  }
+  function id(s) { return typeof s === 'string' && /^[\w.-]{1,64}$/.test(s) ? s : '-'; }
+  function screen() {
+    return G.W + 'x' + G.H + (G.touch && G.touch.turned ? ' turned' : '') +
+      (G.hd && G.hd.on ? ' HD' : ' base');
+  }
+  function stop() {
+    current = mode = null;
+    if (watch) window.clearInterval(watch);
+    watch = null;
+  }
+  function dismiss() {
+    if (notice && notice.parentNode) notice.parentNode.removeChild(notice);
+    notice = null;
+  }
+  // This button is independent of both the drawing canvas and the tick loop.
+  function offer(label) {
+    if (notice || !document.body || !api.open) return;
+    var bar = document.createElement('div');
+    bar.className = 'ctl';
+    bar.id = 'battle-log-notice';
+    bar.style.cssText = 'position:fixed;z-index:20;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;background:#201944;border:2px solid #fff4ce;border-radius:10px;max-width:94%';
+    function button(text, title, action) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', title);
+      b.style.cssText = 'min-height:44px;min-width:44px;border:0;background:none;color:#fff4ce;font:bold 14px system-ui;padding:6px 12px;cursor:pointer';
+      b.onclick = action;
+      bar.appendChild(b);
+    }
+    button(label, label, function () { dismiss(); api.open(); });
+    button('\u00d7', 'Dismiss battle log notice', dismiss);
+    document.body.appendChild(bar);
+    notice = bar;
+  }
+  function load() {
+    var next = scope();
+    if (next === key) return;
+    stop(); dismiss(); key = next; records = []; local = false;
+    // G.storage reads are part of the account replay. These reports must
+    // stay off that channel, including on the next launch.
+    try {
+      var raw = window.localStorage.getItem(key);
+      local = true;
+      if (!raw || raw.length > 60000) return;
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      parsed.slice(0, 5).forEach(function (r) {
+        if (!r || !Array.isArray(r.events) || !Array.isArray(r.enemies) ||
+            typeof r.started !== 'string' || typeof r.id !== 'string' ||
+            !r.events.every(function (e) { return typeof e === 'string'; })) return;
+        if (r.status === 'active' || (r.pending && r.status === 'recovered')) r.status = 'interrupted';
+        records.push(r);
+      });
+    } catch (e) { /* Blocked storage or a malformed old report. */ }
+  }
+  function persist() {
+    if (scope() !== key) { load(); return; }
+    try {
+      if (records.length) window.localStorage.setItem(key, JSON.stringify(records));
+      else window.localStorage.removeItem(key);
+      local = true;
+    } catch (e) { local = false; }
+  }
+  function checkpoint(label, status) {
+    if (!current) return;
+    var r = current, s = G.scenes.top(), t = G.transition;
+    if (status === 'error' || status === 'stalled' || (status && r.status === 'active')) r.status = status;
+    r.scene = id(s && s.name);
+    r.screen = screen();
+    r.phase = label;
+    var line = '+' + Math.max(0, Date.now() - since) + 'ms f' + G.frame + ' ' + label +
+      ' | ' + r.scene + ' ' + (t.active || t.covered ? t.type + (t.covered ? ' covered' : '') : 'clear');
+    if (r.events.length >= 22) r.events.splice(1, 1);
+    r.events.push(line);
+    persist();
+  }
+  function timer() {
+    if (!current || document.hidden) return;
+    if (key !== scope()) { load(); return; }
+    var now = Date.now();
+    if (mode === 'playing' && lastFrame !== lastPaint) lastProgress = now;
+    lastFrame = lastPaint;
+    if (now - lastProgress < 6000 || current.status === 'stalled') return;
+    current.stuckAt = current.phase;
+    checkpoint('no progress for 6s', 'stalled');
+    offer('Battle stalled \u00b7 View log');
+  }
+  function start(enemies, stage) {
+    load();
+    stop(); dismiss();
+    since = lastProgress = Date.now();
+    lastPaint = lastFrame = G.frame;
+    var w = G.world, map = w && w.map;
+    current = {
+      id: since.toString(36) + '-' + (++serial).toString(36), started: new Date(since).toISOString(),
+      build: id(window.HUM_BUILD && window.HUM_BUILD.build), map: id(map && map.id),
+      enemies: enemies.slice(0, 6).map(id), status: 'active', pending: true, events: [],
+      viewport: window.innerWidth + 'x' + window.innerHeight + ' @' + window.devicePixelRatio,
+      input: G.platform.touch ? 'touch' : 'desktop', initial: screen()
+    };
+    records = [current].concat(records.slice(0, 4));
+    mode = stage;
+    checkpoint(stage);
+    watch = window.setInterval(safe(timer), 1000);
+  }
+  function finish(label) {
+    if (!current) return;
+    current.pending = false;
+    if (current.status === 'active') {
+      records = records.filter(function (r) { return r.status !== 'complete'; });
+    }
+    checkpoint(label, 'complete');
+    stop();
+  }
+  function prepare(enemies) {
+    if (mode !== 'contact') start(enemies, 'preparing');
+    else {
+      mode = 'preparing';
+      current.enemies = enemies.slice(0, 6).map(id);
+      checkpoint('preparing');
+    }
+  }
+  function step(label) {
+    if (!current) return;
+    mode = label;
+    lastProgress = Date.now();
+    checkpoint(label);
+  }
+  // Called only after the framebuffer upload and HD composition succeeded
+  // or their fallback was presented. A completed fade alone is insufficient.
+  function presented(backup) {
+    if (!current || G.transition.active || G.transition.covered) return;
+    lastPaint = G.frame;
+    if (mode === 'return' || mode === 'game over') {
+      finish(backup ? 'returned on backup' : 'returned');
+    } else if (mode === 'reveal' && G.scenes.top() && G.scenes.top().name === 'battle') {
+      mode = 'playing'; lastProgress = Date.now();
+      checkpoint(backup ? 'battle visible on backup' : 'battle visible', backup ? 'recovered' : null);
+    } else if (mode === 'playing' && !current.commands && G.battle.current && G.battle.current.phase === 'command') {
+      current.commands = true;
+      checkpoint('first commands');
+    }
+  }
+  function fault(key, err) {
+    if (!current || current.events.some(function (line) { return line.indexOf(' ' + key + ' |') >= 0; })) return;
+    if (err && !current.fault) current.fault = key + ' ' + id(err.name) + ' ' + sourceLines(err.stack);
+    checkpoint(key, 'recovered');
+  }
+  function sourceLines(stack) {
+    return ((typeof stack === 'string' && stack.match(/js\/[\w./-]+\.js:\d+(?::\d+)?/g)) || []).slice(0, 5).join(' > ').slice(0, 240);
+  }
+  // Never include arbitrary thrown text, URLs, typed values, or account
+  // data. Keep error class, source lines and engine subsystem for diagnosis.
+  function error(where, name, message, stack) {
+    if (!current || current.error) return;
+    var kind = /^(?:Cannot (?:read|set) propert(?:y|ies) of (?:null|undefined)|Maximum call stack size exceeded|Invalid array length|Out of memory)/i.exec(message);
+    current.error = (/^[\w:.-]{1,70}$/.test(where) ? where : 'script') + ' ' + id(name) +
+      (kind ? ' ' + kind[0] : '') + ' ' + sourceLines(stack);
+    checkpoint('engine error', 'error');
+    offer('Battle error \u00b7 View log');
+  }
+  function format(r) {
+    var lines = [
+      'Humdingers battle report ' + r.id, r.started + ' / build ' + r.build,
+      'Status ' + r.status + ' / last step ' + r.phase,
+      'Map ' + r.map + ' / enemies ' + r.enemies.join(', ') + ' / backdrop ' + (r.backdrop || '-'),
+      'Viewport ' + r.viewport + ' / ' + r.input + ' / ' + r.initial + ' -> ' + r.screen
+    ];
+    if (r.stuckAt) lines.push('Stalled after ' + r.stuckAt);
+    if (r.error) lines.push('Error ' + r.error);
+    if (r.fault) lines.push('Recovery ' + r.fault);
+    if (r.status === 'interrupted') lines.push('Unfinished visit. Closing or reloading the page can also cause this.');
+    return lines.concat(r.events).join('\n').slice(0, 3600);
+  }
+  function canReport() {
+    var h = host();
+    return !!(h && typeof h.reportBattle === 'function' && scope() === key);
+  }
+  G.onInit(function () {
+    if ((G.host && G.host.replay()) || (window.G_BOOT && window.G_BOOT.selftest)) return;
+    api = G.battleLog = {
+      prepare: safe(prepare), step: safe(step), fault: safe(fault), error: safe(error),
+      backdrop: safe(function (bg) { if (current) current.backdrop = id(bg); }),
+      presented: safe(presented),
+      cancelContact: safe(function () { if (mode === 'contact') finish('contact canceled'); }),
+      list: function () { load(); return records.slice(); },
+      persistent: function () { load(); return local; },
+      clear: function () {
+        if (key !== scope()) { load(); return; }
+        stop(); dismiss(); records = []; persist();
+      },
+      format: format, canReport: canReport,
+      report: safe(function (r) {
+        return canReport() && records.indexOf(r) !== -1 && host().reportBattle(format(r)) === true;
+      })
+    };
+    load();
+    G.on('encounter:start', safe(function (e) { start(e.enemies, 'contact'); }));
+    G.on('battle:end', safe(function (e) {
+      if (!current) return;
+      mode = 'return'; lastProgress = Date.now();
+      checkpoint('ended ' + id(e.result));
+    }));
+    G.onSize(safe(function () { if (current && screen() !== current.screen) checkpoint('resize ' + screen()); }));
+    document.addEventListener('visibilitychange', safe(function () {
+      lastProgress = Date.now();
+      if (current) checkpoint(document.hidden ? 'page hidden' : 'page visible');
+    }));
+    G.on('boot', safe(function () {
+      if (records[0] && /^(interrupted|stalled|error)$/.test(records[0].status)) offer('Previous battle \u00b7 View log');
+    }));
+  }, 970);
+})();
+//# sourceURL=js/core/battle_log.js
 </script>
 <script>
 /* HUMDINGERS: the sharp layer.   Reference: docs/api/hd.md
@@ -12474,7 +12726,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl) { dead = true; return; }
     aside = gl.getExtension('KHR_parallel_shader_compile');
-    cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); dead = true; if (cv.parentNode) cv.parentNode.removeChild(cv); });
+    cv.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault(); dead = true;
+      if (G.battleLog) G.battleLog.fault('backdrop WebGL context lost');
+      if (cv.parentNode) cv.parentNode.removeChild(cv);
+    });
     quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     for (var n = 0; n < 4; n++) {
       tex[n] = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, tex[n]);
@@ -82756,7 +83012,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         sfx('static_burst', { pitch: adv === 'party' ? 1.3 : adv === 'enemy' ? 0.75 : 1 });
         await G.wait(E.FLASH_FRAMES);
         // The flash can outlive its map or script. A pending warp already owns the fade.
-        if (stale() || W.loading > 0) return;
+        if (stale() || W.loading > 0) {
+          if (G.battleLog) G.battleLog.cancelContact();
+          return;
+        }
         var opts = { enemies: types.slice(), advantage: adv };
         if (lead.def.boss) opts.boss = true;
         if (lead.fight) {
@@ -97772,6 +98031,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     BT.active = true;
     var out = emptyResult('lose'), started = false, b = null;
     var foeIds = opts.enemies.map(function (e) { return typeof e === 'string' ? e : e && e.id; });
+    if (G.battleLog) G.battleLog.prepare(foeIds);
     // Nothing to fight (a typo in a fight or enemy id, an empty list): the fight still counts as won at
     // once, so no scene hangs, but it is an error on the record. Every test fails on it.
     if (!foeIds.some(function (id) { return !!id && G.reg.has('enemy', id); })) {
@@ -97782,8 +98042,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     try {
       var snap = snapshot();
       for (;;) {
+        if (b && G.battleLog) G.battleLog.prepare(foeIds);
         b = new Battle(opts);
         BT.current = b;
+        if (G.battleLog) { G.battleLog.backdrop(b.bg); G.battleLog.step('warm assets'); }
         G.emit('battle:soon', { enemies: foeIds.slice(), heroes: b.heroes });      // the picture is about to change over: time to prepare what comes
         b.onFlipIn = function () {
           if (started) return;
@@ -99007,6 +99269,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (G.bbg && G.bbg.warm) G.bbg.warm(b.bg);
     var fr = pace() ? 24 : 1;
     var origin = G.scenes.top(), player = G.world && G.world.player, gen = G.script && G.script.gen;
+    if (G.battleLog) G.battleLog.step('close field');
     sfx('crt_off');
     if (G.transition) await G.transition.crtOff(fr);
     // A warp or reset during the collapse can remove the encounter's
@@ -99018,6 +99281,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       return false;
     }
     // The screen is black here. A failed music switch must still let the fight open.
+    if (G.battleLog) G.battleLog.step('switch music');
     UI.musicPushed = false;
     var audio = G.audio;
     if (audio && audio.pushMusic) {
@@ -99032,18 +99296,24 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         G.debug.warn('battle:music:push', 'Could not start battle music: ' + err);
       }
     }
+    if (G.battleLog) G.battleLog.step('push battle scene');
     if (G.scenes.stack.indexOf(scene) < 0) G.scenes.push(scene);
+    if (G.battleLog) G.battleLog.step('open battle');
     sfx('crt_on');
     if (G.transition) await G.transition.crtOn(fr);
+    if (G.battleLog) G.battleLog.step('reveal');
   };
   UI.close = async function (battle, stayDark) {
     var fr = pace() ? 24 : 1;
     if (UI.detached) { UI.abort(); return; }           // somebody cleared the scene stack: the picture is theirs
     UI.closing = true;
+    if (G.battleLog) G.battleLog.step('close battle');
     if (G.ui && G.ui.busy && G.ui.busy() && G.ui.reset) G.ui.reset();
     sfx('crt_off');
     if (G.transition) await G.transition.crtOff(fr);
+    if (G.battleLog) G.battleLog.step('restore field');
     UI.abort();
+    if (stayDark && G.battleLog) G.battleLog.step('game over');
     if (!stayDark && G.transition) { sfx('crt_on'); await G.transition.crtOn(fr); }
   };
   // Take the screen down at once (errors, a cleared scene stack).
@@ -104393,6 +104663,148 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 //# sourceURL=js/battle/stage.js
 </script>
 <script>
+/* Local battle diagnostics. The viewer must work even when the game cannot draw another frame. */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  G.onInit(function battleReport() {
+    if (!G.platform.browser || typeof document === 'undefined' || !G.menus || !G.menus.addOption) return;
+    // Keep option positions identical on a tape, without consulting this browser's reports.
+    var replay = G.host && G.host.replay && G.host.replay();
+    if (!replay && !G.battleLog) return;
+    if (!replay) G.battleLog.open = open;
+    G.menus.addOption({ key: 'battleLog', name: 'Battle log', text: 'View',
+      hint: 'Review recent battles and copy a crash report.', open: replay ? function () {} : open });
+  }, 995);
+
+  function open() {
+    var log = G.battleLog, doc = document, id = 'battle-report';
+    if (doc.getElementById(id)) return true;
+    var records = log.list(), canReport = !!log.canReport && log.canReport() === true;
+    var input = G.input, pads = input && input.pads, previous = doc.activeElement, selected, confirming = false;
+    function add(parent, tag, suffix, label) {
+      var e = doc.createElement(tag);
+      if (suffix) e.id = id + '-' + suffix;
+      if (label) e.textContent = label;
+      parent.appendChild(e);
+      return e;
+    }
+    // Body is already sized and rotated by TURN. The ctl class excludes taps from the map's pointer handler.
+    var veil = doc.createElement('div');
+    veil.id = id; veil.className = 'ctl';
+    veil.setAttribute('role', 'dialog'); veil.setAttribute('aria-modal', 'true'); veil.setAttribute('aria-labelledby', id + '-title');
+    add(veil, 'style', '', `
+      #battle-report{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0d0a18d9;
+        padding:8px;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+        font:600 14px/1.35 system-ui,sans-serif;color-scheme:dark;color:#fff3d6;grid-template:100% / 100%}
+      #battle-report *{box-sizing:border-box;min-width:0;touch-action:manipulation}
+      #battle-report section{width:min(100%,650px);height:min(100%,560px);min-height:0;display:flex;flex-direction:column;
+        gap:7px;padding:10px;overflow:auto;overscroll-behavior:contain;border:3px solid #fff3d6;border-radius:12px;
+        box-shadow:0 0 0 3px #17123a,inset 0 0 0 2px #17123a;background:#2a2358}
+      #battle-report section>*{flex:none}
+      #battle-report header,#battle-report footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      #battle-report h2{font:bold 20px monospace;margin:0 auto 0 0;color:#ffcf62}
+      #battle-report button,#battle-report select{font:inherit;color:inherit;background:#403585;
+        border:1px solid #aa9bdd;border-radius:7px;min-height:40px;padding:6px 10px;cursor:pointer}
+      #battle-report button:disabled{opacity:.55;cursor:default}
+      #battle-report button:active{background:#554aac}
+      #battle-report :focus-visible{outline:2px solid #ffcf62;outline-offset:2px}
+      #battle-report #battle-report-text{flex:1;min-height:62px;width:100%;resize:none;overflow:auto;overscroll-behavior:contain;
+        -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:pan-y;
+        background:#17123a;border:1px solid #756aa7;border-radius:6px;color:#fff3d6;padding:10px;font:13px/1.45 monospace}
+      #battle-report-status{color:#ffcf62;overflow-wrap:anywhere}
+      #battle-report-privacy{color:#ded9ff;font-weight:500}
+      #battle-report #battle-report-send{background:#2ee6c8;color:#17123a;border-color:#2ee6c8}
+      #battle-report #battle-report-clear,#battle-report #battle-report-confirm{margin-left:auto;border-color:#ff8071;color:#ffd0c8}
+      #battle-report [hidden]{display:none}
+    `);
+    var panel = add(veil, 'section'), header = add(panel, 'header');
+    add(header, 'h2', 'title', 'Battle log');
+    var close = add(header, 'button', 'close', 'Close');
+    var select = add(panel, 'select', 'select'); select.setAttribute('aria-label', 'Choose a battle, newest first');
+    var status = add(panel, 'div', 'status'); status.setAttribute('role', 'status');
+    var text = add(panel, 'textarea', 'text'); text.readOnly = true; text.setAttribute('aria-label', 'Battle report');
+    var storage = log.persistent() ? 'Stored locally. ' : 'This session only. ';
+    add(panel, 'div', 'privacy', storage + (canReport ?
+      'Report to admin opens a review form. Sending is optional and includes your account and email.' :
+      'Nothing is sent automatically. Review the report before sharing.'));
+    var actions = add(panel, 'footer'), copy = add(actions, 'button', 'copy', 'Copy');
+    var send = canReport && add(actions, 'button', 'send', 'Report to admin');
+    var clear = add(actions, 'button', 'clear', 'Clear all');
+    var cancel = add(actions, 'button', 'cancel', 'Cancel'), confirm = add(actions, 'button', 'confirm', 'Clear reports');
+
+    function show() {
+      selected = records[select.selectedIndex];
+      select.disabled = copy.disabled = clear.disabled = !selected;
+      if (send) send.disabled = !selected;
+      status.textContent = selected ? [selected.status, selected.phase, selected.build].filter(Boolean).join('  \u00b7  ') : 'No battle reports yet.';
+      text.value = selected ? log.format(selected) : '';
+      text.scrollTop = 0;
+    }
+    function populate() {
+      select.textContent = '';
+      records.forEach(function (row, i) {
+        var when = new Date(row.started), stamp = isNaN(when.getTime()) ? '' : when.toLocaleString();
+        add(select, 'option', '', (i ? '' : 'Latest \u00b7 ') + stamp + ' \u00b7 ' + (row.enemies.join(', ') || 'Battle'));
+      });
+      show();
+    }
+    function ask(on) {
+      confirming = on;
+      copy.hidden = clear.hidden = on;
+      if (send) send.hidden = on;
+      cancel.hidden = confirm.hidden = !on;
+      if (on) { select.disabled = true; status.textContent = 'Clear every battle report? Saved games are safe.'; cancel.focus(); }
+      else { show(); clear.focus(); }
+    }
+    function dismiss(toHost) {
+      window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true);
+      veil.remove();
+      if (input) { input.clear(); input.pads = pads; if (input.listen && input.listening && !input.listening()) input.listen(null); }
+      if (!toHost && previous && previous.isConnected) previous.focus({ preventScroll: true });
+    }
+    function key(e) {
+      e.stopPropagation();
+      if (e.type !== 'keydown') return;
+      if (e.key === 'Escape') { e.preventDefault(); if (confirming) ask(false); else dismiss(); }
+      if (e.key === 'Tab') {
+        var items = veil.querySelectorAll('button:not([hidden]):enabled,select:enabled,textarea');
+        var i = Array.prototype.indexOf.call(items, doc.activeElement);
+        e.preventDefault(); items[(i + items.length + (e.shiftKey ? -1 : 1)) % items.length].focus();
+      }
+    }
+    close.onclick = function () { dismiss(); };
+    select.onchange = show;
+    clear.onclick = function () { ask(true); };
+    cancel.onclick = function () { ask(false); };
+    confirm.onclick = function () { log.clear(); records = log.list(); populate(); ask(false); close.focus(); };
+    if (send) send.onclick = function () {
+      if (log.report(selected)) dismiss(true);
+      else status.textContent = 'Could not open the form. Use Copy instead.';
+    };
+    copy.onclick = async function () {
+      var row = selected;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        if (selected === row && !confirming) status.textContent = 'Report copied.';
+      } catch (_) {
+        if (!veil.isConnected || selected !== row || confirming) return;
+        text.focus(); text.select(); text.setSelectionRange(0, text.value.length);
+        status.textContent = 'Text selected. Use the Copy menu or press Ctrl+C or Command+C.';
+      }
+    };
+    confirm.hidden = cancel.hidden = true;
+    populate();
+    doc.body.appendChild(veil);
+    if (input) { input.clear(); input.pads = false; }
+    window.addEventListener('keydown', key, true); window.addEventListener('keyup', key, true);
+    close.focus({ preventScroll: true });
+    return true;
+  }
+})();
+//# sourceURL=js/menu/battle_report.js
+</script>
+<script>
 /* HUMDINGERS - menus: the Drum Line screen. Fast travel between the towns already reached (after the credits of World 1),
  * and, once the coach runs (G.worlds.coachRuns(): r6_mast), the coach's ring of stops (docs/dl/WORLD.md 8).
  *
@@ -109037,6 +109449,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ================================================================ tabs: Options, Help
 
   function optGap(n) { return n > 8 ? 10 : n > 7 ? 11 : n > 6 ? 12 : n > 5 ? 14 : 16; }   // more rows (G.menus.addOption): closer together
+  function optWidth(w) { return Math.min(w, G.touch && G.touch.gap && G.touch.gap() || w); }
   // view (optional): { off, vis, gap } draws rows off .. off + vis - 1 only (a list that scrolls). The bar stays inside
   // its own row however close the rows sit (the main face is 9 rows tall), so it never covers the row above or below.
   function step(s, x, y, on) { G.menuArt(s, 'level', on ? 1 : 0, x, y, 6, 7, function () { s.rect(x, y, 6, 7, G.PAL.ink); s.rect(x + 1, y + 1, 4, 5, on ? G.PAL.teal : G.hex('#3a2a22')); }); }
@@ -109055,7 +109468,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (view && view.rows) { ry += (gap - 15) >> 1; rowHi(s, x, y + (i - from) * gap - 3, w, gap - 2, G.hex(sel && focus ? '#4a3e9a' : '#30296a')); }      // for a finger: every row stands out
       else if (sel) { rowHi(s, x, ry - hy, w, hh); if (focus) G.ui.cursor(s, x + 3, ry); }
       txt(s, r.name, x + 14, ry, fo('cream'));
-      var vx = x + w - 108;
+      var compact = w < 232, vx = x + w - (compact && r.kind !== 'level' ? 78 : 108);
       if (r.kind === 'level') {
         for (var k = 0; k < 10; k++) step(s, vx + k * 7, ry + 1, k < r.value);
         txt(s, r.value, x + w - 18, ry, fo('yellow', 'main', 'right'));
@@ -109063,9 +109476,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         toggle(s, vx, ry, r.value);
         txt(s, r.text, vx + 28, ry, fo(r.value ? 'lime' : 'gray2'));
       } else {
-        txt(s, r.text, vx + 34, ry, fo('yellow', 'main', 'center'));
+        txt(s, compact ? M.fit(r.text, 66) : r.text, vx + 34, ry, fo('yellow', 'main', 'center'));
       }
-      if (sel && focus && !(view && view.rows)) { G.font.icon(s, 'tri_l', vx - 10, ry, fo('coral')); G.font.icon(s, 'tri_r', x + w - 8, ry, fo('coral')); }
+      if (sel && focus && !compact && r.kind !== 'open' && !(view && view.rows)) { G.font.icon(s, 'tri_l', vx - 10, ry, fo('coral')); G.font.icon(s, 'tri_r', x + w - 8, ry, fo('coral')); }
     }
     return rows;
   }
@@ -109129,14 +109542,15 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var vis = Math.min(n, Math.floor((last - top) / gap) + 1), off = Math.max(0, Math.min(ps.optOff || 0, n - vis));
       if (cur < n) { if (cur < off) off = cur; if (cur > off + vis - 1) off = cur - vis + 1; }
       ps.optOff = off;
-      drawOptions(s, 40, top, 304, cur, focus, { off: off, vis: vis, gap: gap });
-      if (off > 0) G.font.icon(s, 'tri_u', 352, top + 1, fo('gray2'));                         // more settings above
-      if (off + vis < n) G.font.icon(s, 'tri_d', 352, top + (vis - 1) * gap + 1, fo('gray2'));  // and below
-      s.hline(40, qy - 6, 304, G.hex('#3d3480'));
-      if (cur === n) { rowHi(s, 40, qy - 3, 304, 14); if (focus) G.ui.cursor(s, 43, qy); }
-      txt(s, QUIT, 54, qy, fo(cur === n && focus ? 'yellow' : 'coral'));
+      var w = optWidth(304), x = (G.W - w) >> 1;
+      drawOptions(s, x, top, w, cur, focus, { off: off, vis: vis, gap: gap });
+      if (off > 0) G.font.icon(s, 'tri_u', x + w + 8, top + 1, fo('gray2'));                         // more settings above
+      if (off + vis < n) G.font.icon(s, 'tri_d', x + w + 8, top + (vis - 1) * gap + 1, fo('gray2'));  // and below
+      s.hline(x, qy - 6, w, G.hex('#3d3480'));
+      if (cur === n) { rowHi(s, x, qy - 3, w, 14); if (focus) G.ui.cursor(s, x + 3, qy); }
+      txt(s, QUIT, x + 14, qy, fo(cur === n && focus ? 'yellow' : 'coral'));
       s.hline(20, BOT - 34, 344, G.hex('#3d3480'));
-      wrapDraw(s, optionHint(cur), G.W / 2, BOT - 27, 320, 2, fo('gray2', 'main', 'center'));
+      wrapDraw(s, optionHint(cur), G.W / 2, BOT - 27, optWidth(320), 2, fo('gray2', 'main', 'center'));
     }
   };
 
@@ -109445,12 +109859,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     render: function (s) {
       s.rectA(0, 0, G.W, G.H, G.PAL.ink, 0.84);
       if (G.touch && G.touch.tapping()) { this.renderTap(s); return; }
-      var n = M.options().length, top = n > 5 ? 52 - n * 4 : 44, end = top + 16 + n * optGap(n);
-      panel(s, 32, top, 320, end + 32 - top, 'Options');
-      drawOptions(s, 44, top + 16, 296, this.index, true);
-      s.hline(44, end + 2, 296, G.hex('#3d3480'));
-      wrapDraw(s, optionHint(this.index), G.W / 2, end + 6, 296, 2, fo('gray2', 'main', 'center'), 11);   // two lines at most: the long hints fit the panel
-      txt(s, 'Left/Right: change    Back: done', G.W / 2, end + 36, fo('gray2', 'small', 'center'));
+      var n = M.options().length, top = n > 5 ? Math.max(10, 52 - n * 4) : 44, end = top + 16 + n * optGap(n);
+      var w = optWidth(296), x = (G.W - w) >> 1;
+      panel(s, x - 12, top, w + 24, end + 32 - top, 'Options');
+      var rows = drawOptions(s, x, top + 16, w, this.index, true);
+      s.hline(x, end + 2, w, G.hex('#3d3480'));
+      wrapDraw(s, optionHint(this.index), G.W / 2, end + 6, w, 2, fo('gray2', 'main', 'center'), 11);
+      txt(s, rows[this.index] && rows[this.index].kind === 'open' ? 'OK to open    Back to finish' : 'Left/Right: change    Back: done', G.W / 2, end + 36, fo('gray2', 'small', 'center'));
     }
   };
   G.scenes.register('options', options);
@@ -130481,6 +130896,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // Who may watch the one demo: anyone with the game on its own; on a host only its admins.
     admin: function () { return !info ? true : replay ? replayAdmin : info.admin === true; },
     record: function () { return !!(info && !replay && info.record === true); },
+    // Sign-in may finish after the game starts. Never reuse the previous
+    // account's report form or offer a form on the admin replay screen.
+    battleReports: function () {
+      var h = find();
+      return !replay && h && h.v === 1 && !h.replay ? h : null;
+    },
     replay: function () { return replay; }
   };
 })();
