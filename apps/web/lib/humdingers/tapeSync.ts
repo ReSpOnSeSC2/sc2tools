@@ -37,7 +37,15 @@ export type StoredChunk = { seq: number; enc: string; data: string; from: number
  * admin (the title's "Watch a demo" is for admins only) and whether to record;
  * the admin replay page hands over a tape instead.
  */
-export type HumdingersHostConfig = { v: 1; admin: boolean; record: boolean } | { v: 1; replay: { chunks: TapeChunk[] } };
+export type HumdingersHostConfig = {
+  v: 1;
+  admin: boolean;
+  record: boolean;
+  /** Namespaces the local battle log for this player. Never part of the report. */
+  battleScope?: string;
+  /** Opens an editable draft. Only the player can send it from the site form. */
+  reportBattle?: (message: string) => boolean;
+} | { v: 1; replay: { chunks: TapeChunk[] } };
 declare global {
   interface Window { HUMDINGERS_HOST?: HumdingersHostConfig }
 }

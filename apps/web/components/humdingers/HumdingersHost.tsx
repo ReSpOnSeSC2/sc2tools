@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LazyReportIssueModal } from "@/components/feedback/LazyReportIssueModal";
 import { HUMDINGERS_FILE } from "@/lib/humdingers";
 import { PlayTracker, type PlayReport } from "@/lib/humdingers/playTracker";
 import { SaveUploader, TokenCache, accountFetch, localProgress, pullSaves, slotOf } from "@/lib/humdingers/saveSync";
@@ -10,6 +11,8 @@ import { TAPE_EVERY_MS, TapeUploader, canRecordTapes, setHostConfig, tapeSource 
 /** The game never waits longer than this on the account; it starts and syncs later. */
 export const SYNC_TIMEOUT_MS = 4_000;
 const INPUT_EVENTS = ["keydown", "pointerdown", "touchstart"] as const;
+const BATTLE_SUBJECT = "Humdingers battle report";
+const MAX_BATTLE_CHARS = 3_800; // Leave room for the player's notes in the form.
 
 type Session = { uploader: SaveUploader; tracker: PlayTracker; tapes: TapeUploader | null };
 
@@ -23,8 +26,9 @@ type Session = { uploader: SaveUploader; tracker: PlayTracker; tapes: TapeUpload
  * tape so admins can replay it (ADR 0113). Middleware already requires sign-in.
  */
 export function HumdingersHost() {
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const [ready, setReady] = useState(false);
+  const [draft, setDraft] = useState<{ owner: typeof userId; message: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionRef = useRef<Session | null>(null);
   const getTokenRef = useRef(getToken);
@@ -33,11 +37,15 @@ export function HumdingersHost() {
   // A blocked or slow sign-in script must not keep anyone from playing.
   useEffect(() => {
     if (isLoaded) return;
+    const fallback = { v: 1, admin: false, record: false } as const;
     const timer = window.setTimeout(() => {
-      setHostConfig({ v: 1, admin: false, record: false });
+      setHostConfig(fallback);
       setReady(true);
     }, SYNC_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (window.HUMDINGERS_HOST === fallback) setHostConfig(null);
+    };
   }, [isLoaded]);
 
   useEffect(() => {
@@ -54,9 +62,25 @@ export function HumdingersHost() {
     const record = Boolean(isSignedIn) && canRecordTapes();
     const tapes = record ? new TapeUploader(tokens, tracker.session, () => tapeSource(frameRef.current?.contentWindow)) : null;
     sessionRef.current = { uploader, tracker, tapes };
+    // A frame can retain an old callback after sign-out or a switch to replay.
+    // Pass only the text to the site's form. Its Send button is the sole upload.
+    function reportBattle(message: string): boolean {
+      if (!active || !isSignedIn || window.HUMDINGERS_HOST !== host) return false;
+      if (typeof message !== "string" || message.length > MAX_BATTLE_CHARS || !message.startsWith(BATTLE_SUBJECT)) return false;
+      if (!/^[\t\n\r\x20-\x7e\u00a0-\uffff]*$/.test(message)) return false;
+      void leaveGameFullscreen(frameRef.current);
+      setDraft((current) => current ?? { owner: userId, message });
+      return true;
+    }
+    const host = {
+      v: 1 as const, admin: false, record,
+      ...(isSignedIn ? { reportBattle } : {}),
+      ...(isSignedIn && userId ? { battleScope: userId } : {}),
+    };
     const start = () => {
       if (!active) return;
-      setHostConfig({ v: 1, admin, record });
+      host.admin = admin;
+      setHostConfig(host);
       setReady(true);
     };
 
@@ -101,10 +125,11 @@ export function HumdingersHost() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       uploader.dispose();
-      setHostConfig(null);
+      if (window.HUMDINGERS_HOST === host) setHostConfig(null);
+      setDraft(null);
       sessionRef.current = null;
     };
-  }, [isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn, userId]);
 
   const onFrameLoad = useCallback(() => {
     const frame = frameRef.current;
@@ -140,8 +165,27 @@ export function HumdingersHost() {
           </p>
         </div>
       )}
+      {isLoaded && isSignedIn && draft && draft.owner === userId && (
+        <LazyReportIssueModal
+          open
+          prefill={{ type: "problem", subject: BATTLE_SUBJECT, message: draft.message }}
+          onClose={() => { setDraft(null); frameRef.current?.focus(); }}
+        />
+      )}
     </div>
   );
+}
+
+/** Phones may have put the game frame above the site's dialog layer on first tap. */
+async function leaveGameFullscreen(frame: HTMLIFrameElement | null): Promise<void> {
+  if (!frame) return;
+  const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+  try {
+    if (doc.fullscreenElement === frame) await doc.exitFullscreen();
+    else if (doc.webkitFullscreenElement === frame) doc.webkitExitFullscreen?.();
+  } catch {
+    // Back or Escape can still reveal the draft if the browser refuses.
+  }
 }
 
 function sendPlay(tokens: TokenCache, report: PlayReport, keepalive: boolean): void {

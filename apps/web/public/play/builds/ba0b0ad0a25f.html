@@ -278,7 +278,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var dbg = G && G.debug, top = (G && G.scenes && G.scenes.top) ? G.scenes.top() : null;
       if (dbg) for (var i = 0; i < dbg.errors.length; i++) errors.push(dbg.errors[i].where + ': ' + dbg.errors[i].name + ': ' + dbg.errors[i].message);
       publish({ frame: (G && typeof G.frame === 'number') ? G.frame : -1, errors: errors, ticks: done, scene: top ? top.name : null,
-        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 533, build: true });
+        warnings: dbg ? dbg.warnings.length : 0, dev: false, scripts: 535, build: true });
     }
     if (!G || !G.booted || typeof G.tick !== 'function' || typeof G.render !== 'function') { errors.push('boot: the game did not start'); finish(); return; }
     var channel = (typeof MessageChannel === 'function') ? new MessageChannel() : null;
@@ -326,7 +326,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
 })();
 </script>
-<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"4fda9b3a42b9","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
+<script>window.HUM_BUILD = {"game":"full","hosted":false,"build":"ba0b0ad0a25f","scripts":["js/core/kernel.js","js/core/gfx.js","js/core/input.js","js/core/audio.js","js/core/font.js","js/core/ui.js","js/core/scene.js","js/core/script.js","js/core/battle_log.js","js/core/hd.js","js/core/hd_back.js","js/core/hd_floor.js","js/core/hd_marks.js","js/core/hd_raster.js","js/core/hd_scene.js","js/core/hd_ui.js","js/core/hd_ui_art.js","js/core/persp.js","js/core/touch.js","js/art/arttools.js","js/art/chargen.js","js/art/chargen_act.js","js/art/chargen_ball.js","js/art/court_form.js","js/art/gear_parts.js","js/art/hair_faces.js","js/art/hd_air.js","js/art/hd_ball.js","js/art/hd_base.js","js/art/hd_battle_ui.js","js/art/hd_court_falls.js","js/art/hd_foes.js","js/art/hd_foes_w1.js","js/art/hd_foes_w1_golf.js","js/art/hd_foes_w1_khum.js","js/art/hd_foes_w1_mart.js","js/art/hd_foes_w1_town.js","js/art/hd_foes_w1_xtra.js","js/art/hd_foes_w2.js","js/art/hd_foes_w2_boss.js","js/art/hd_foes_w2_road.js","js/art/hd_fx.js","js/art/hd_gear.js","js/art/hd_gear_folk.js","js/art/hd_hair.js","js/art/hd_hud.js","js/art/hd_jay.js","js/art/hd_life.js","js/art/hd_menus_a.js","js/art/hd_menus_b.js","js/art/hd_menus_c.js","js/art/hd_mg_arcade.js","js/art/hd_mg_solo.js","js/art/hd_mg_solo2.js","js/art/hd_mg_sport.js","js/art/hd_move.js","js/art/hd_people.js","js/art/hd_people_clothes.js","js/art/hd_people_props.js","js/art/hd_philo.js","js/art/hd_props_act.js","js/art/hd_r7_far.js","js/art/hd_sport.js","js/art/hd_sprites.js","js/art/hd_sprites_furn_a.js","js/art/hd_sprites_furn_a_2.js","js/art/hd_sprites_furn_b.js","js/art/hd_sprites_furn_b_2.js","js/art/hd_sprites_icons.js","js/art/hd_sprites_life.js","js/art/hd_sprites_life_2.js","js/art/hd_subway.js","js/art/hd_tiles.js","js/art/hd_tiles_houses.js","js/art/hd_tiles_town.js","js/art/hd_tiles_town_ground.js","js/art/hd_tiles_town_growth.js","js/art/hd_tiles_town_places.js","js/art/hd_tiles_town_street.js","js/art/hd_tiles_town_things.js","js/art/hd_tiles_town_yards.js","js/art/hd_tiles_w1_airfield.js","js/art/hd_tiles_x_dungeons.js","js/art/hd_tiles_x_dungeons_2.js","js/art/hd_tiles_x_furn_a.js","js/art/hd_tiles_x_furn_b.js","js/art/hd_tiles_x_furn_b_2.js","js/art/hd_tiles_x_homes.js","js/art/hd_tiles_x_homes_2.js","js/art/hd_tiles_x_road6.js","js/art/hd_tiles_x_road6_2.js","js/art/hd_tiles_x_road7_a.js","js/art/hd_tiles_x_road7_b.js","js/art/hd_tiles_x_road7_b_2.js","js/art/hd_tiles_x_road7_c.js","js/art/hd_tiles_x_road7_c_2.js","js/art/hd_tiles_x_rooms.js","js/art/hd_tiles_x_rooms_2.js","js/art/hd_tiles_x_venues.js","js/art/hd_tiles_x_venues_2.js","js/art/hd_tiles_x_w2_big.js","js/art/hd_tiles_x_w2_big_2.js","js/art/hd_tiles_x_w2_ground.js","js/art/hd_tiles_x_w2_ground_2.js","js/art/hd_tiles_x_w2_in.js","js/art/hd_tiles_x_w2_in_2.js","js/art/hd_tiles_x_w2_out.js","js/art/hd_tiles_x_w2_out_2.js","js/art/hd_tiles_x_w2_out_3.js","js/art/hd_tiles_x_w2_wild.js","js/art/hd_tiles_x_w2_wild_2.js","js/art/hd_tiles_y_late_r7.js","js/art/hd_tiles_y_late_w12.js","js/art/hd_tiles_z_glows.js","js/art/hd_vehicles.js","js/art/hd_vehicles_fleet.js","js/art/hd_vehicles_riders.js","js/art/hd_vehicles_scenery.js","js/art/hd_vehicles_street.js","js/art/hd_vehicles_town.js","js/art/hd_vehicles_windows.js","js/art/hd_weather.js","js/art/sprites_airport.js","js/art/sprites_animals.js","js/art/sprites_archery.js","js/art/sprites_battle.js","js/art/sprites_clubs.js","js/art/sprites_court.js","js/art/sprites_court_block.js","js/art/sprites_court_falls.js","js/art/sprites_court_moves.js","js/art/sprites_dl_people.js","js/art/sprites_fleet.js","js/art/sprites_furniture_beds.js","js/art/sprites_furniture_boxes.js","js/art/sprites_furniture_living.js","js/art/sprites_furniture_odds.js","js/art/sprites_furniture_screens.js","js/art/sprites_furniture_ui.js","js/art/sprites_furniture_wet.js","js/art/sprites_fx.js","js/art/sprites_fx_act.js","js/art/sprites_fx_weather.js","js/art/sprites_gadgets.js","js/art/sprites_home_people.js","js/art/sprites_icons.js","js/art/sprites_links.js","js/art/sprites_people.js","js/art/sprites_props.js","js/art/sprites_props_act.js","js/art/sprites_r6.js","js/art/sprites_r7.js","js/art/sprites_r7_foes.js","js/art/sprites_tag_act.js","js/art/sprites_transit.js","js/art/sprites_vehicles.js","js/art/sprites_w1hum.js","js/art/sprites_w2.js","js/art/sprites_w2_people.js","js/art/sprites_w2_talent.js","js/art/tiles.js","js/art/tiles_airport.js","js/art/tiles_compose.js","js/art/tiles_dl.js","js/art/tiles_dungeons.js","js/art/tiles_furniture.js","js/art/tiles_interior.js","js/art/tiles_outdoor.js","js/art/tiles_places.js","js/art/tiles_r6.js","js/art/tiles_r7.js","js/art/tiles_r7_campers.js","js/art/tiles_r7_far.js","js/art/tiles_r7_front.js","js/art/tiles_town.js","js/art/tiles_w2.js","js/art/tiles_w2_air.js","js/art/tiles_w2_islets.js","js/art/tiles_w2_kamp.js","js/art/tiles_w2_places.js","js/art/tiles_w2_woods.js","js/world/canoe.js","js/world/daynight.js","js/world/encounter.js","js/world/entities.js","js/world/hum_picture.js","js/world/jumps.js","js/world/kits.js","js/world/map.js","js/world/overworld.js","js/world/puppet.js","js/world/r7_hand.js","js/world/touch_map.js","js/world/towns.js","js/world/vehicles.js","js/world/vehicles_more.js","js/battle/actions.js","js/battle/ai.js","js/battle/battle.js","js/battle/battle_bg.js","js/battle/battle_ui.js","js/battle/cmd_build.js","js/battle/cmd_rerun.js","js/battle/cmd_swing.js","js/battle/formulas.js","js/battle/hd_back_w1.js","js/battle/hd_back_w2.js","js/battle/hd_back_w3.js","js/battle/stage.js","js/menu/battle_report.js","js/menu/drumline.js","js/menu/fieldguide.js","js/menu/furnish.js","js/menu/gameover.js","js/menu/hd_title.js","js/menu/hd_townmap.js","js/menu/hints.js","js/menu/hohum_shelf.js","js/menu/lookscreen.js","js/menu/pause.js","js/menu/saveui.js","js/menu/shop.js","js/menu/storefront.js","js/menu/tapkit.js","js/menu/title.js","js/menu/touch_choice.js","js/menu/townmap.js","js/menu/worldcard.js","js/systems/actioncmd.js","js/systems/airline.js","js/systems/arsenal.js","js/systems/bounties.js","js/systems/citylife.js","js/systems/citylife_gates.js","js/systems/citylife_life.js","js/systems/collectibles.js","js/systems/controls.js","js/systems/dealership.js","js/systems/dl_board.js","js/systems/dl_coach.js","js/systems/dl_counters.js","js/systems/dl_freight.js","js/systems/dl_locker.js","js/systems/dl_post.js","js/systems/dl_request.js","js/systems/fares.js","js/systems/flying.js","js/systems/flying_aerial.js","js/systems/flying_airship.js","js/systems/flying_crash.js","js/systems/flying_fuel.js","js/systems/flying_jobs.js","js/systems/flying_log.js","js/systems/flying_radio.js","js/systems/flying_traits.js","js/systems/flying_weather.js","js/systems/flying_winch.js","js/systems/flying_work.js","js/systems/forecast.js","js/systems/forecast_map.js","js/systems/furniture.js","js/systems/groom_birthday.js","js/systems/groom_clock.js","js/systems/groom_hair.js","js/systems/groom_kind.js","js/systems/groom_look.js","js/systems/groom_philo.js","js/systems/groom_states.js","js/systems/hohum.js","js/systems/home_month.js","js/systems/home_uses.js","js/systems/home_wash.js","js/systems/homelife_open.js","js/systems/homes.js","js/systems/homes_keys.js","js/systems/homes_w2.js","js/systems/host.js","js/systems/huddle.js","js/systems/hum.js","js/systems/hum_minds.js","js/systems/inventory.js","js/systems/lessons.js","js/systems/lob.js","js/systems/lodging.js","js/systems/news.js","js/systems/party.js","js/systems/pizza.js","js/systems/quests.js","js/systems/replay.js","js/systems/routines.js","js/systems/routines_card.js","js/systems/routines_home.js","js/systems/sides.js","js/systems/stops.js","js/systems/store.js","js/systems/subway.js","js/systems/tagalong.js","js/systems/tape.js","js/systems/taxi.js","js/systems/touch_kit.js","js/systems/touch_stick.js","js/systems/town.js","js/systems/traffic.js","js/systems/travel.js","js/systems/trouble.js","js/systems/tvguide.js","js/systems/w2_cut.js","js/systems/w2_day.js","js/systems/w2_tacos.js","js/systems/walkie.js","js/systems/worlds.js","js/minigames/a_field_core.js","js/minigames/arcade.js","js/minigames/archery.js","js/minigames/court_ai.js","js/minigames/court_block.js","js/minigames/court_data.js","js/minigames/court_input.js","js/minigames/court_league.js","js/minigames/court_quirks.js","js/minigames/court_sim.js","js/minigames/court_teams.js","js/minigames/court_view.js","js/minigames/feed_meter.js","js/minigames/fishing.js","js/minigames/golf.js","js/minigames/golf_courses.js","js/minigames/hohum_frame.js","js/minigames/hoops.js","js/minigames/hoops_block.js","js/minigames/hoops_cross.js","js/minigames/hoops_data.js","js/minigames/hoops_falls.js","js/minigames/hoops_form.js","js/minigames/hoops_moves.js","js/minigames/lawn_order.js","js/minigames/links_ai.js","js/minigames/links_club.js","js/minigames/links_courses.js","js/minigames/links_sim.js","js/minigames/links_tour.js","js/minigames/links_view.js","js/minigames/w2_league.js","js/minigames/w2_links_desk.js","js/minigames/w2_night_green.js","js/minigames/w2_talent.js","js/data/act_recipes.js","js/data/arsenal_data.js","js/data/barks.js","js/data/blueprints.js","js/data/bounties_side.js","js/data/cars.js","js/data/clubs.js","js/data/dl_items.js","js/data/enemies_e_downtown.js","js/data/enemies_e_finale.js","js/data/enemies_e_golf.js","js/data/enemies_e_hill.js","js/data/enemies_e_khum.js","js/data/enemies_e_mart.js","js/data/enemies_e_park.js","js/data/enemies_e_special.js","js/data/enemies_e_yard.js","js/data/enemies_maple.js","js/data/fleet.js","js/data/flying.js","js/data/furniture.js","js/data/gear_looks.js","js/data/golf_rivals.js","js/data/hair_styles.js","js/data/heroes.js","js/data/hohum_carts.js","js/data/hum_minds.js","js/data/items.js","js/data/items_home.js","js/data/lessons.js","js/data/party.js","js/data/r6_enemies.js","js/data/r6_items.js","js/data/r7_enemies.js","js/data/r7_items.js","js/data/r7_voices.js","js/data/replay_data.js","js/data/routines.js","js/data/shops.js","js/data/shops_home.js","js/data/skills.js","js/data/speakers.js","js/data/stations.js","js/data/statuses.js","js/data/traffic_lines.js","js/data/tvguide_data.js","js/data/w2_bosses.js","js/data/w2_clipshow.js","js/data/w2_enemies.js","js/data/w2_floor.js","js/data/w2_furniture.js","js/data/w2_items.js","js/data/w2_links_course.js","js/data/w2_night_hole.js","js/data/w2_shops.js","js/data/wheels_cars.js","js/maps/city.js","js/maps/city_downtown_n.js","js/maps/city_downtown_s.js","js/maps/city_drivein.js","js/maps/city_golf.js","js/maps/city_hill.js","js/maps/city_industrial.js","js/maps/city_jumps.js","js/maps/city_lake.js","js/maps/city_maple.js","js/maps/city_mart.js","js/maps/city_park.js","js/maps/dl_humdrum.js","js/maps/dl_kits.js","js/maps/dl_kits_hall.js","js/maps/dng_golf.js","js/maps/dng_khum.js","js/maps/dng_mart.js","js/maps/dng_yard.js","js/maps/hum_airport.js","js/maps/int_airport.js","js/maps/int_bungalow.js","js/maps/int_downtown_n.js","js/maps/int_downtown_s.js","js/maps/int_drivein.js","js/maps/int_golf.js","js/maps/int_hill.js","js/maps/int_homes.js","js/maps/int_lake.js","js/maps/int_mansion.js","js/maps/int_maple.js","js/maps/int_mart.js","js/maps/int_mart_home.js","js/maps/int_sports.js","js/maps/lodging.js","js/maps/r6_gorge.js","js/maps/r6_halfway.js","js/maps/r6_hollow.js","js/maps/r6_int_halfway.js","js/maps/r6_kits.js","js/maps/r6_road.js","js/maps/r7_campers.js","js/maps/r7_front.js","js/maps/r7_int_bumper.js","js/maps/r7_kits.js","js/maps/r7_laugh.js","js/maps/r7_mile.js","js/maps/r7_offer.js","js/maps/r7_road.js","js/maps/r7_west.js","js/maps/w2_butts.js","js/maps/w2_cabins.js","js/maps/w2_campgate.js","js/maps/w2_casts.js","js/maps/w2_dng_islets.js","js/maps/w2_dng_kamp.js","js/maps/w2_dng_woods.js","js/maps/w2_eastcamp.js","js/maps/w2_eastwoods.js","js/maps/w2_gateway.js","js/maps/w2_homes.js","js/maps/w2_int_cabins.js","js/maps/w2_int_campgate.js","js/maps/w2_int_eastcamp.js","js/maps/w2_int_gateway.js","js/maps/w2_int_landing.js","js/maps/w2_int_lilypad.js","js/maps/w2_int_links.js","js/maps/w2_int_messhall.js","js/maps/w2_int_southshore.js","js/maps/w2_kits.js","js/maps/w2_lake_e.js","js/maps/w2_lake_w.js","js/maps/w2_lakeroad.js","js/maps/w2_landing.js","js/maps/w2_linkside.js","js/maps/w2_messhall.js","js/maps/w2_reeds.js","js/maps/w2_southshore.js","js/maps/w2_tents.js","js/maps/w2_town.js","js/maps/w2_waterfront.js","js/maps/w2_woods.js","js/story/airport.js","js/story/dl_core.js","js/story/dl_epilogue.js","js/story/dl_scenes.js","js/story/dl_voices.js","js/story/hd_w1_report.js","js/story/r6_core.js","js/story/r6_scenes.js","js/story/r7_core.js","js/story/r7_scenes.js","js/story/r7_sides.js","js/story/w1_act1.js","js/story/w1_act2.js","js/story/w1_act3.js","js/story/w1_core.js","js/story/w1_mom.js","js/story/w1_report.js","js/story/w1_side.js","js/story/w1_voices.js","js/story/w2_act1.js","js/story/w2_core.js","js/story/w2_end.js","js/story/w2_takes.js","js/music/tracks_core.js","js/music/dl_jingles.js","js/music/music_battle.js","js/music/music_places.js","js/music/music_sports.js","js/music/music_town.js","js/music/r6_tracks.js","js/music/r7_tracks.js","js/music/sfx.js","js/music/sfx_archery.js","js/music/sfx_canoe.js","js/music/sfx_dl.js","js/music/sfx_forecast.js","js/music/sfx_jumps.js","js/music/sfx_r7.js","js/music/sfx_transit.js","js/music/w2_tracks.js","js/music/w2_tracks2.js","js/watch/bot.js","js/watch/dlwalk.js","js/watch/gamewalk.js","js/watch/r6walk.js","js/watch/r7walk.js","js/watch/w1walk.js","js/watch/w2walk.js","js/watch/watch.js","js/main.js"]};</script>
 <script>
 /* HUMDINGERS engine kernel (js/core/kernel.js)
  *
@@ -407,6 +407,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // Warn once per key. Returns true the first time, false when the key was already used.
     warn: function (key, msg) {
       key = safeString(key);
+      if (G.battleLog && /^(?:hdback|gfx:(?:contextlost|pixels|upload)|battle:(?:covered|music:(?:push|pop)))$/.test(key)) G.battleLog.fault(key);
       if (warnedKeys[key]) return false;
       warnedKeys[key] = true;
       var text = (msg === undefined || msg === null) ? key : safeString(msg);
@@ -437,6 +438,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         message = safeString(err);
       }
       var frame = G.frame | 0;
+      if (G.battleLog) G.battleLog.error(where, name, message, stack);
       debug.errorCount++;
       debug.lastErrorFrame = frame;
       var list = debug.errors;
@@ -2416,6 +2418,28 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var canvas = null;
   var ctx = null;
   var baseLost = false, backup = null, backupCtx = null, baseOnly = false;
+  var checkPicture = false, retryUpload = 0;
+
+  // Some mobile canvases accept a write while still showing the black frame
+  // from the scene change. Check one lit pixel once the new picture is due.
+  function checkNextPicture() { checkPicture = true; }
+  G.on('battle:soon', checkNextPicture);  // also fires on Try Again
+  G.on('battle:start', checkNextPicture);
+  G.on('battle:end', checkNextPicture);
+  function pictureArrived() {
+    if (!checkPicture || !ctx.getImageData) return true;
+    if (G.transition && (G.transition.active || G.transition.covered)) return null;
+    var px = G.screen.px;
+    for (var i = 0; i < px.length; i += 31) {
+      if (!(px[i] & 0xffffff)) continue;
+      checkPicture = false;
+      var data;
+      try { data = ctx.getImageData(i % W, Math.floor(i / W), 1, 1).data; }
+      catch (e) { return true; }   // pixel reads may be disabled by the browser
+      return !!(data[0] || data[1] || data[2]);
+    }
+    return null;
+  }
 
   // Context loss can coincide with bringing up a battle backdrop. Keep the original
   // canvas (and all its input listeners) in place while the browser restores it.
@@ -2425,34 +2449,64 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     G.debug.warn('gfx:contextlost', 'The game canvas lost its 2D context. Using a temporary canvas.');
   }
   function restoredBase(e) {
-    if (e.target === canvas) baseLost = false;
+    if (e.target === canvas) { baseLost = false; retryUpload = 0; checkPicture = true; }
   }
   function uploadTo(target) {
     if (!imageData) imageData = target.createImageData(W, H);
     if (!sharedPx) new Uint32Array(imageData.data.buffer).set(G.screen.px);
     target.putImageData(imageData, 0, 0);
   }
+  function removeBackup() {
+    if (backup && backup.parentNode) backup.parentNode.removeChild(backup);
+    backup = backupCtx = null;
+  }
   function upload() {
-    if (!baseLost) {
-      uploadTo(ctx);
-      if (backup) {
-        if (backup.parentNode) backup.parentNode.removeChild(backup);
-        backup = backupCtx = null;
+    // putImageData silently drops frames on a lost context, even before
+    // contextlost arrives. Don't leave the CRT blackout on screen while
+    // the battle runs. A transient loss can also clear before either event.
+    if (retryUpload > 0) retryUpload--;
+    else if (!baseLost) {
+      try {
+        if (!(ctx.isContextLost && ctx.isContextLost())) {
+          uploadTo(ctx);
+          var arrived = pictureArrived();
+          if (arrived === false) throw new Error('The game canvas stayed black after the scene changed');
+          // Keep the working canvas through any deliberately black frames.
+          if (arrived || !backup) {
+            if (backup) {
+              removeBackup();
+              if (G.battleLog) G.battleLog.fault('primary canvas restored');
+            }
+            return arrived;
+          }
+        } else {
+          if (!backup && G.battleLog) G.battleLog.fault('2D context unavailable');
+          checkPicture = true;
+        }
+      } catch (err) {
+        // The driver can fail before reporting context loss. Keep playing on
+        // a software canvas while giving the original context time to recover.
+        retryUpload = 30;
+        checkPicture = true;
+        if (G.battleLog) G.battleLog.fault(arrived === false ? 'silent black upload' : 'canvas upload threw', err);
+        G.debug.warn('gfx:present', 'Using a temporary game canvas: ' + err);
       }
-      return;
     }
-    if (!canvas.parentNode) return;
+    if (!canvas.parentNode) return false;
+    if (backupCtx && backupCtx.isContextLost && backupCtx.isContextLost()) removeBackup();
     if (!backup) {
       backup = document.createElement('canvas');
       backup.id = 'screen-recovery';
       backup.setAttribute('aria-hidden', 'true');
       backupCtx = backup.getContext('2d', { alpha: false, willReadFrequently: true });
       if (!backupCtx) { backup = null; throw new Error('Could not restore the game picture'); }
-      canvas.parentNode.insertBefore(backup, canvas.nextSibling);
     }
     if (backup.width !== W || backup.height !== H) { backup.width = W; backup.height = H; }
     backup.style.cssText = canvas.style.cssText + ';position:absolute;pointer-events:none;image-rendering:pixelated';
-    uploadTo(backupCtx);
+    try { uploadTo(backupCtx); }
+    catch (err) { removeBackup(); throw err; }
+    if (!backup.parentNode) canvas.parentNode.insertBefore(backup, canvas.nextSibling);
+    return true;
   }
 
   // An encounter can switch from the near map to a much taller phone picture.
@@ -2555,9 +2609,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       canvas = el;
       canvas.width = W;
       canvas.height = H;
-      ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
+      ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: G.platform.touch }) || canvas.getContext('2d');
       if (!ctx) return false;
       baseLost = false;
+      retryUpload = 0;
       if (canvas.addEventListener) {
         canvas.addEventListener('contextlost', lostBase);
         canvas.addEventListener('contextrestored', restoredBase);
@@ -2598,7 +2653,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (!ctx) return;
       var px = G.screen.px;
       for (var i = 0, n = px.length; i < n; i++) px[i] |= 0xff000000;   // the canvas must be opaque
-      upload();
+      var presented = upload();
       if (failed !== baseOnly) {
         var box = rule();
         if (box) {
@@ -2608,6 +2663,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         }
       }
       if (!failed && far && G.hdScene) G.hdScene.support(backup || canvas);
+      if (presented && G.battleLog) G.battleLog.presented(!!backup);
     },
 
     // Shake the picture for `frames` frames. magnitude is the largest offset in pixels (default 2) and
@@ -7637,6 +7693,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     this.cancelable = o.cancelable !== false;
     this.o = o;
     this.numW = Math.max(F.measure(String(this.max), BIG), F.measure(String(this.min), BIG));
+    // The bank edits whole dollars. Reserve every place up to the limit, even when it is still a zero.
+    if (o.places && this.step === 1 && this.min >= 0 && [this.min, this.max, this.value].every(Number.isSafeInteger)) {
+      this.places = String(this.max).length;
+      this.digit = this.places - 1;
+      this.selectDigit = this.selectDigit.bind(this);
+      this.replaces = { choice: true }; // show the live balances without the previous prompt behind them
+    }
     var unitW = this.unit ? F.measure(this.unit) + 5 : 0;
     this.unitW = unitW;
     this.relay();
@@ -7649,9 +7712,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var inner = Math.min(maxInner, Math.max(this.numW + unitW + 44, pw, 72));
     if (this.info) inner = Math.max(inner, 110);
     this.pads = !!(G.touch && G.touch.tapping());                // a finger: a row of buttons under the number
-    if (this.pads) inner = Math.max(inner, 196);
+    if (this.places) {
+      var gaps = Math.floor((this.places - 1) / 3) * 6;
+      this.pitch = Math.min(this.pads ? 22 : 16, Math.floor((maxInner - gaps - unitW) / this.places));
+      this.numW = this.places * this.pitch + gaps;
+      inner = Math.min(maxInner, Math.max(inner, this.pads ? 212 : 196, this.numW + unitW));
+    } else if (this.pads) inner = Math.max(inner, 196);
     var w = inner + 22;
-    var h = (this.pads ? 28 : 0) + 12 + (this.promptLines.length ? 4 + this.promptLines.length * 11 : 0) + 34 + (this.info ? 14 : 0);
+    var h = (this.pads ? 28 : 0) + 12 + (this.promptLines.length ? 4 + this.promptLines.length * 11 : 0) + 34 + (this.places ? 14 : 0) + (this.info ? 14 : 0);
     this.box = {
       x: G.clamp(isFinite(o.x) ? Math.floor(o.x) : (G.W - w) >> 1, 2, Math.max(2, G.W - w - 2)),
       y: G.clamp(isFinite(o.y) ? Math.floor(o.y) : ((G.H - h) >> 1) - 8, 2, Math.max(2, G.H - h - 2)),
@@ -7660,16 +7728,34 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
   var BIG = { font: 'big' };
 
+  NumberPick.prototype.selectDigit = function (i) {
+    if (i === this.digit) return;
+    this.digit = i;
+    this.step = Math.pow(10, this.places - 1 - i);
+    this.bump = 0;
+    snd('ui_move');
+  };
+
   NumberPick.prototype.tick = function (active) {
     if (!active) return;
     var I = G.input, d = 0;
-    if (I.repeat('up')) d = this.step;
+    if (this.places && I.pressed('tune')) { I.consume('tune'); d = this.max - this.value; }
+    else if (I.repeat('up')) d = this.step;
     else if (I.repeat('down')) d = -this.step;
-    else if (I.repeat('right')) d = this.step * 10;
+    else if (this.places) {
+      // A fresh press wraps from ones to the largest place. Holding stops at the edge.
+      var dir = I.repeat('left') ? 'left' : I.repeat('right') ? 'right' : '';
+      if (dir) {
+        var i = this.digit + (dir === 'left' ? -1 : 1);
+        if (I.pressed(dir)) i = (i + this.places) % this.places;
+        this.selectDigit(G.clamp(i, 0, this.places - 1));
+      }
+    } else if (I.repeat('right')) d = this.step * 10;
     else if (I.repeat('left')) d = -this.step * 10;
     if (d !== 0) {
       // (rounded to a millionth: a fractional step must not pile up float noise such as 0.30000000000000004)
-      var v = G.clamp(Math.round((this.value + d) * 1e6) / 1e6, this.min, this.max);
+      var v = this.value + d;
+      v = G.clamp(this.places ? v : Math.round(v * 1e6) / 1e6, this.min, this.max);
       if (v !== this.value) { this.value = v; this.bump = d > 0 ? 6 : -6; snd('ui_move'); }
       else if (I.pressed('up') || I.pressed('down') || I.pressed('left') || I.pressed('right')) snd('ui_deny');
     }
@@ -7679,6 +7765,24 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       I.consume('back');
       if (this.cancelable) { snd('ui_back'); closeModal(this, null); } else snd('ui_deny');
     }
+  };
+
+  // Draw the active column in gold, with muted leading zeros. Return the centre for both arrows.
+  NumberPick.prototype.drawDigits = function (s, x, y, passive) {
+    var F = G.font, T = th(), text = String(this.value), pad = this.places - text.length, selected;
+    for (var i = 0; i < this.places; i++) {
+      if (i && (this.places - i) % 3 === 0) {
+        F.draw(s, ',', x + 3, y + 8, { font: 'big', color: i <= pad ? T.dim : T.text, shadow: T.shadow, align: 'center' });
+        x += 6;
+      }
+      var cx = x + (this.pitch >> 1), on = i === this.digit;
+      if (on) { selected = cx; rrect(s, cx - 8, y + 5, 16, 20, 3, T.rowHi); }
+      F.draw(s, i < pad ? '0' : text[i - pad], cx, y + 8,
+        { font: 'big', color: on ? T.value : i < pad ? T.dim : T.text, shadow: T.shadow, align: 'center' });
+      if (this.pads && !passive) G.touch.hit('numdigit', x, y, this.pitch, 31, null, { i: i, select: this.selectDigit, up: '', quiet: true });
+      x += this.pitch;
+    }
+    return selected;
   };
 
   NumberPick.prototype.draw = function (s, passive) {
@@ -7696,12 +7800,19 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var unitW = this.unit ? F.measure(this.unit) + 5 : 0;
     var nx = cx - ((this.numW + unitW) >> 1);
     var up = this.value < this.max, down = this.value > this.min, t = passive ? 0 : (bob() > 0 ? 1 : 0);
-    var ax = nx + (this.numW >> 1) - 3;
+    var ax = (this.places ? this.drawDigits(s, nx, y, passive) : nx + (this.numW >> 1)) - 3;
     F.icon(s, 'tri_u', ax, y - 1 - (up ? t : 0) - (this.bump > 0 ? 1 : 0), { color: up ? T.accent : G.PAL.gray4, shadow: T.outline });
-    F.draw(s, String(this.value), nx + (this.numW >> 1), y + 8, { font: 'big', color: T.text, shadow: T.shadow, align: 'center' });
+    if (!this.places) F.draw(s, String(this.value), nx + (this.numW >> 1), y + 8, { font: 'big', color: T.text, shadow: T.shadow, align: 'center' });
     if (this.unit) F.draw(s, this.unit, nx + this.numW + 5, y + 14, { color: T.value, shadow: T.shadow });
     F.icon(s, 'tri_d', ax, y + 23 + (down ? t : 0) + (this.bump < 0 ? 1 : 0), { color: down ? T.accent : G.PAL.gray4, shadow: T.outline });
     y += 34;
+    if (this.places) {
+      var step = String(this.step).replace(/\B(?=(\d{3})+$)/g, ',');
+      var hint = this.pads ? 'Tap a digit    +/- ' + step :
+        '{icon:tri_l}{icon:tri_r} Digit    {icon:tri_u}{icon:tri_d} ' + step + G.input.fmt('    [tune] Max');
+      F.draw(s, ui.fit(hint, b.w - 14), cx, y, { color: T.value, shadow: T.shadow, align: 'center' });
+      y += 14;
+    }
     if (this.info) {
       var txt = G.attempt('ui.number.info', this.info, null, this.value);
       if (txt !== undefined && txt !== null) F.draw(s, ui.fit(String(txt), b.w - 14), cx, y, { color: G.PAL.gray1, shadow: T.shadow, align: 'center' });
@@ -7712,6 +7823,16 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var PADS = [['left', -10], ['down', -1], ['up', 1], ['right', 10], ['ok', 0]];
   NumberPick.prototype.taps = function (s) {
     var b = this.box, T = th(), w = 36, x = b.x + ((b.w - 5 * w - 16) >> 1), y = b.y + b.h - 31, i;
+    if (this.places) {
+      x = b.x + ((b.w - 212) >> 1);
+      ui.button(s, 'numleft', x, y, 32, 22, '{icon:tri_l}', 'left', HELD);
+      ui.button(s, 'numright', x + 36, y, 32, 22, '{icon:tri_r}', 'right', HELD);
+      ui.button(s, 'numdown', x + 72, y, 32, 22, '-', 'down', { hold: true, dim: this.value === this.min });
+      ui.button(s, 'numup', x + 108, y, 32, 22, '+', 'up', { hold: true, dim: this.value === this.max });
+      ui.button(s, 'nummax', x + 144, y, 32, 22, 'Max', 'tune', { dim: this.value === this.max });
+      ui.button(s, 'numok', x + 180, y, 32, 22, 'OK', 'ok', { main: true });
+      return;
+    }
     for (i = 0; i < 5; i++) {
       var d = PADS[i][1] * this.step, bx = x + i * (w + 4), can = !d || (d > 0 ? this.value < this.max : this.value > this.min);
       rrect(s, bx, y, w, 20, 3, T.outline); rrect(s, bx + 1, y + 1, w - 2, 18, 2, d ? T.rowHi : T.accent);
@@ -7724,12 +7845,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   NumberPick.prototype.debug = function () {
     return {
       mode: 'number', text: this.prompt, options: [], index: -1, value: this.value, min: this.min, max: this.max,
-      step: this.step, unit: this.unit, cancelable: this.cancelable, box: { x: this.box.x, y: this.box.y, w: this.box.w, h: this.box.h }
+      step: this.step, places: this.places, digit: this.digit, unit: this.unit, cancelable: this.cancelable, box: { x: this.box.x, y: this.box.y, w: this.box.w, h: this.box.h }
     };
   };
   NumberPick.prototype.cancel = function () { return null; };
 
   // Amount picker. up/down change by step, left/right by 10 steps; resolves with the number, or null on BACK.
+  //   places: true (nonnegative integers, step 1): left/right pick a decimal place, TUNE selects the maximum.
   //   opts: { prompt, min = 0, max = 99, value = min, step = 1, unit, info(value) -> string, cancelable = true, x, y }
   ui.number = function (opts) {
     return new Promise(function (resolve) {
@@ -8355,9 +8477,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   G.render = function () {
     // Busy streets can prepare the next drawing in stages. Each stage
     // presents updated positions. Manual renders always redraw.
+    // At the centre of the battle switch the CRT draws only its own line
+    // and dot. Leave that time for loading the fighters and their poses.
+    var hidden = G.battle && G.battle.active &&
+      (tr.type === 'crtOff' && tr.t >= CRT_LINE || tr.type === 'crtOn' && 1 - tr.t >= CRT_LINE);
     var motion;
     if (G.hd && G.hd.on && G.hd.motionFrame) {
-      try { motion = G.hd.motionFrame(presenting && G.frame >= retryMotion && !errorVisible(), pressed, tickStart); if (motion === 'presented') return; }
+      try { motion = G.hd.motionFrame(!hidden && presenting && G.frame >= retryMotion && !errorVisible(), pressed, tickStart); if (motion === 'presented') return; }
       catch (err) {
         retryMotion = G.frame + 60;
         G.debug.error(err, 'run:motion');
@@ -8370,6 +8496,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     screen.clear(PAL.ink);
     var finger = G.touch && G.touch.seen ? G.touch : null;      // what can be tapped: only the top scene's places, or the top window's
 
+    if (hidden) {
+      if (G.hd && G.hd.on && G.hdScene && G.hdScene.live()) { G.hdScene.begin(); G.hdScene.tint(); }
+      if (finger) finger.begin();
+      finishFrame(screen, finger, false);
+      return;
+    }
     var n = stack.length;
     var start = n - 1;
     while (start > 0 && stack[start].transparent === true) start--;
@@ -8433,7 +8565,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var acc = 0;
   var pending = 0, deferredTicks = 0;
   var presenting = false, pressed = false, tickStart = 0;
-  var channel = null;
+  var channel = null, pendingSince = 0, tickMessage = 0;
 
   // Each tick runs in its own task, so promise continuations (async scripts) always run between two
   // ticks - exactly as in the headless harness - even when one display frame has to catch up several.
@@ -8451,7 +8583,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     try { G.tick(); } catch (e) { G.debug.error(e, 'run:tick'); }
     pending--;
     if (pending > 0) {
-      if (channel) { channel.port2.postMessage(0); return; }
+      if (channel) { channel.port2.postMessage(++tickMessage); return; }
       while (pending > 0) {
         try { G.tick(); } catch (e2) { G.debug.error(e2, 'run:tick'); }
         pending--;
@@ -8510,12 +8642,22 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     beat = dt < beat ? dt : Math.min(STEP, beat * 0.98 + dt * 0.02);      // how often this screen shows a frame (the shortest gap of late)
     acc += dt;
-    if (pending > 0) return;   // the previous frame's ticks are still being delivered
+    if (pending > 0) {
+      // A delayed catch-up task must not hold every subsequent RAF at the
+      // black frame. Drop excess catch-up time and finish on this callback.
+      if (now - pendingSince >= 100) {
+        if (G.battleLog) G.battleLog.fault('delayed catch-up tick');
+        pending = 1;
+        acc = deferredTicks = 0;
+        runTicks();
+      }
+      return;
+    }
     var n = Math.floor(acc / STEP + 1e-6);
     if (n <= 0) {                                            // a screen faster than the ticks: the world glides on between two of them (js/core/hd.js), and so does a needle (js/art/hd_move.js)
       if (!deferredTicks) spare(now);
       if (G.hdMove) G.hdMove.frame(acc / STEP);
-      if (G.hd && G.hd.between) try { G.hd.between(acc / STEP); } catch (e) { G.hd.between = null; G.debug.error(e, 'run:between'); }
+      if (G.hd && G.hd.between) try { G.hd.between(acc / STEP, now + STEP - acc - 1.6); } catch (e) { G.hd.between = null; G.debug.error(e, 'run:between'); }
       return;
     }
     if (n > MAX_TICKS) {
@@ -8532,10 +8674,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // After missed ticks respect the real deadline. Extending the spare
     // window now can make the next tick late even on a light draw.
     recovering = n > 1;
-    var limit = n > 2 && (G.puppet && G.puppet.active() || G.hd && G.hd.greyWalk && G.hd.greyWalk()) ? 2 : MAX_TICKS;
+    var limit = MAX_TICKS;
+    if (n > 2 && (G.puppet && G.puppet.active() ||
+        G.hd && G.hd.greyWalk && G.hd.greyWalk() ||
+        G.hd && G.hd.riding && G.hd.riding())) limit = 2;
     deferredTicks = Math.min(MAX_TICKS - 2, Math.max(0, n - limit));
     if (!deferredTicks) spare(now);
     pending = n - deferredTicks;
+    pendingSince = now;
     pressed = false;
     tickStart = window.performance ? window.performance.now() : 0;
     if (G.hd) G.hd.part = acc / STEP;                        // how far on the way to the next tick this frame is shown
@@ -8556,7 +8702,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     pending = deferredTicks = 0;
     if (!channel && typeof MessageChannel === 'function') {
       channel = new MessageChannel();
-      channel.port1.onmessage = runTicks;
+      channel.port1.onmessage = function (e) {
+        if (pending > 0 && e.data === tickMessage) runTicks();
+      };
     }
     rafId = window.requestAnimationFrame(onFrame);
     return true;
@@ -8579,6 +8727,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // transition starts.
   var tr = { type: 'none', t: 1, color: BLACK, tint: 0 };
   var trSerial = 0;
+  var CRT_LINE = 0.6;
   var crtCopy = null;
   var crtOpts = { tint: 0, tintAmt: 0 };
   var SHADES = new Uint32Array([PAL.ink, PAL.gray4, PAL.gray4, PAL.static2, PAL.static2, PAL.static1, PAL.static1, PAL.white]);
@@ -8633,8 +8782,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var tint = tr.tint || PAL.cream;
     var cx = w >> 1;
     var cy = h >> 1;
-    if (p < 0.6) {
-      var q = p / 0.6;
+    if (p < CRT_LINE) {
+      var q = p / CRT_LINE;
       var e = 1 - (1 - q) * (1 - q);
       var bh = Math.round(h * (1 - e));
       if (bh < 2) bh = 2;
@@ -8645,7 +8794,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       crtOpts.tintAmt = q * 0.75;
       screen.blitScaled(crtCopy, 0, cy - (bh >> 1), w, bh, crtOpts);
     } else {
-      var q2 = (p - 0.6) / 0.4;
+      var q2 = (p - CRT_LINE) / (1 - CRT_LINE);
       var bw = Math.round(w * (1 - q2) * (1 - q2));
       if (bw < 2) bw = 2;
       screen.rect(0, 0, w, h, BLACK);
@@ -8670,6 +8819,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
 
   G.transition = {
+    get type() { return tr.type; },
+
     // Fade the whole picture to `color` (default black). The screen stays covered afterwards.
     fadeOut: function (frames, color) {
       tr.color = (color === undefined || color === null) ? BLACK : color;
@@ -9449,6 +9600,245 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 //# sourceURL=js/core/script.js
 </script>
 <script>
+/* HUMDINGERS - on-device battle diagnostics. Keep the latest attempt and up
+ * to four recent incidents. Checkpoints are synchronous so they survive a
+ * tab being killed when neither an error nor pagehide can run. No game RNG,
+ * save clock, save slots or tape storage calls. No network requests here.
+ */
+(function () {
+  'use strict';
+  var G = globalThis.G;
+  if (!G.platform.browser) return;
+
+  var api, current, records, key, local, mode, watch, notice;
+  var since, lastFrame, lastPaint, lastProgress, serial = 0;
+  var PREFIX = 'humdingers.battleLog.v1.';
+  function host() { return G.host && G.host.battleReports && G.host.battleReports(); }
+  function scope() {
+    var h = host();
+    return PREFIX + (h && h.battleScope ? 'player.' + h.battleScope : h ? 'guest' : 'local');
+  }
+  function safe(fn) {
+    return function () {
+      try { return fn.apply(null, arguments); }
+      catch (e) { /* Logging must never interrupt a battle or its recovery. */ }
+    };
+  }
+  function id(s) { return typeof s === 'string' && /^[\w.-]{1,64}$/.test(s) ? s : '-'; }
+  function screen() {
+    return G.W + 'x' + G.H + (G.touch && G.touch.turned ? ' turned' : '') +
+      (G.hd && G.hd.on ? ' HD' : ' base');
+  }
+  function stop() {
+    current = mode = null;
+    if (watch) window.clearInterval(watch);
+    watch = null;
+  }
+  function dismiss() {
+    if (notice && notice.parentNode) notice.parentNode.removeChild(notice);
+    notice = null;
+  }
+  // This button is independent of both the drawing canvas and the tick loop.
+  function offer(label) {
+    if (notice || !document.body || !api.open) return;
+    var bar = document.createElement('div');
+    bar.className = 'ctl';
+    bar.id = 'battle-log-notice';
+    bar.style.cssText = 'position:fixed;z-index:20;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;background:#201944;border:2px solid #fff4ce;border-radius:10px;max-width:94%';
+    function button(text, title, action) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', title);
+      b.style.cssText = 'min-height:44px;min-width:44px;border:0;background:none;color:#fff4ce;font:bold 14px system-ui;padding:6px 12px;cursor:pointer';
+      b.onclick = action;
+      bar.appendChild(b);
+    }
+    button(label, label, function () { dismiss(); api.open(); });
+    button('\u00d7', 'Dismiss battle log notice', dismiss);
+    document.body.appendChild(bar);
+    notice = bar;
+  }
+  function load() {
+    var next = scope();
+    if (next === key) return;
+    stop(); dismiss(); key = next; records = []; local = false;
+    // G.storage reads are part of the account replay. These reports must
+    // stay off that channel, including on the next launch.
+    try {
+      var raw = window.localStorage.getItem(key);
+      local = true;
+      if (!raw || raw.length > 60000) return;
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      parsed.slice(0, 5).forEach(function (r) {
+        if (!r || !Array.isArray(r.events) || !Array.isArray(r.enemies) ||
+            typeof r.started !== 'string' || typeof r.id !== 'string' ||
+            !r.events.every(function (e) { return typeof e === 'string'; })) return;
+        if (r.status === 'active' || (r.pending && r.status === 'recovered')) r.status = 'interrupted';
+        records.push(r);
+      });
+    } catch (e) { /* Blocked storage or a malformed old report. */ }
+  }
+  function persist() {
+    if (scope() !== key) { load(); return; }
+    try {
+      if (records.length) window.localStorage.setItem(key, JSON.stringify(records));
+      else window.localStorage.removeItem(key);
+      local = true;
+    } catch (e) { local = false; }
+  }
+  function checkpoint(label, status) {
+    if (!current) return;
+    var r = current, s = G.scenes.top(), t = G.transition;
+    if (status === 'error' || status === 'stalled' || (status && r.status === 'active')) r.status = status;
+    r.scene = id(s && s.name);
+    r.screen = screen();
+    r.phase = label;
+    var line = '+' + Math.max(0, Date.now() - since) + 'ms f' + G.frame + ' ' + label +
+      ' | ' + r.scene + ' ' + (t.active || t.covered ? t.type + (t.covered ? ' covered' : '') : 'clear');
+    if (r.events.length >= 22) r.events.splice(1, 1);
+    r.events.push(line);
+    persist();
+  }
+  function timer() {
+    if (!current || document.hidden) return;
+    if (key !== scope()) { load(); return; }
+    var now = Date.now();
+    if (mode === 'playing' && lastFrame !== lastPaint) lastProgress = now;
+    lastFrame = lastPaint;
+    if (now - lastProgress < 6000 || current.status === 'stalled') return;
+    current.stuckAt = current.phase;
+    checkpoint('no progress for 6s', 'stalled');
+    offer('Battle stalled \u00b7 View log');
+  }
+  function start(enemies, stage) {
+    load();
+    stop(); dismiss();
+    since = lastProgress = Date.now();
+    lastPaint = lastFrame = G.frame;
+    var w = G.world, map = w && w.map;
+    current = {
+      id: since.toString(36) + '-' + (++serial).toString(36), started: new Date(since).toISOString(),
+      build: id(window.HUM_BUILD && window.HUM_BUILD.build), map: id(map && map.id),
+      enemies: enemies.slice(0, 6).map(id), status: 'active', pending: true, events: [],
+      viewport: window.innerWidth + 'x' + window.innerHeight + ' @' + window.devicePixelRatio,
+      input: G.platform.touch ? 'touch' : 'desktop', initial: screen()
+    };
+    records = [current].concat(records.slice(0, 4));
+    mode = stage;
+    checkpoint(stage);
+    watch = window.setInterval(safe(timer), 1000);
+  }
+  function finish(label) {
+    if (!current) return;
+    current.pending = false;
+    if (current.status === 'active') {
+      records = records.filter(function (r) { return r.status !== 'complete'; });
+    }
+    checkpoint(label, 'complete');
+    stop();
+  }
+  function prepare(enemies) {
+    if (mode !== 'contact') start(enemies, 'preparing');
+    else {
+      mode = 'preparing';
+      current.enemies = enemies.slice(0, 6).map(id);
+      checkpoint('preparing');
+    }
+  }
+  function step(label) {
+    if (!current) return;
+    mode = label;
+    lastProgress = Date.now();
+    checkpoint(label);
+  }
+  // Called only after the framebuffer upload and HD composition succeeded
+  // or their fallback was presented. A completed fade alone is insufficient.
+  function presented(backup) {
+    if (!current || G.transition.active || G.transition.covered) return;
+    lastPaint = G.frame;
+    if (mode === 'return' || mode === 'game over') {
+      finish(backup ? 'returned on backup' : 'returned');
+    } else if (mode === 'reveal' && G.scenes.top() && G.scenes.top().name === 'battle') {
+      mode = 'playing'; lastProgress = Date.now();
+      checkpoint(backup ? 'battle visible on backup' : 'battle visible', backup ? 'recovered' : null);
+    } else if (mode === 'playing' && !current.commands && G.battle.current && G.battle.current.phase === 'command') {
+      current.commands = true;
+      checkpoint('first commands');
+    }
+  }
+  function fault(key, err) {
+    if (!current || current.events.some(function (line) { return line.indexOf(' ' + key + ' |') >= 0; })) return;
+    if (err && !current.fault) current.fault = key + ' ' + id(err.name) + ' ' + sourceLines(err.stack);
+    checkpoint(key, 'recovered');
+  }
+  function sourceLines(stack) {
+    return ((typeof stack === 'string' && stack.match(/js\/[\w./-]+\.js:\d+(?::\d+)?/g)) || []).slice(0, 5).join(' > ').slice(0, 240);
+  }
+  // Never include arbitrary thrown text, URLs, typed values, or account
+  // data. Keep error class, source lines and engine subsystem for diagnosis.
+  function error(where, name, message, stack) {
+    if (!current || current.error) return;
+    var kind = /^(?:Cannot (?:read|set) propert(?:y|ies) of (?:null|undefined)|Maximum call stack size exceeded|Invalid array length|Out of memory)/i.exec(message);
+    current.error = (/^[\w:.-]{1,70}$/.test(where) ? where : 'script') + ' ' + id(name) +
+      (kind ? ' ' + kind[0] : '') + ' ' + sourceLines(stack);
+    checkpoint('engine error', 'error');
+    offer('Battle error \u00b7 View log');
+  }
+  function format(r) {
+    var lines = [
+      'Humdingers battle report ' + r.id, r.started + ' / build ' + r.build,
+      'Status ' + r.status + ' / last step ' + r.phase,
+      'Map ' + r.map + ' / enemies ' + r.enemies.join(', ') + ' / backdrop ' + (r.backdrop || '-'),
+      'Viewport ' + r.viewport + ' / ' + r.input + ' / ' + r.initial + ' -> ' + r.screen
+    ];
+    if (r.stuckAt) lines.push('Stalled after ' + r.stuckAt);
+    if (r.error) lines.push('Error ' + r.error);
+    if (r.fault) lines.push('Recovery ' + r.fault);
+    if (r.status === 'interrupted') lines.push('Unfinished visit. Closing or reloading the page can also cause this.');
+    return lines.concat(r.events).join('\n').slice(0, 3600);
+  }
+  function canReport() {
+    var h = host();
+    return !!(h && typeof h.reportBattle === 'function' && scope() === key);
+  }
+  G.onInit(function () {
+    if ((G.host && G.host.replay()) || (window.G_BOOT && window.G_BOOT.selftest)) return;
+    api = G.battleLog = {
+      prepare: safe(prepare), step: safe(step), fault: safe(fault), error: safe(error),
+      backdrop: safe(function (bg) { if (current) current.backdrop = id(bg); }),
+      presented: safe(presented),
+      cancelContact: safe(function () { if (mode === 'contact') finish('contact canceled'); }),
+      list: function () { load(); return records.slice(); },
+      persistent: function () { load(); return local; },
+      clear: function () {
+        if (key !== scope()) { load(); return; }
+        stop(); dismiss(); records = []; persist();
+      },
+      format: format, canReport: canReport,
+      report: safe(function (r) {
+        return canReport() && records.indexOf(r) !== -1 && host().reportBattle(format(r)) === true;
+      })
+    };
+    load();
+    G.on('encounter:start', safe(function (e) { start(e.enemies, 'contact'); }));
+    G.on('battle:end', safe(function (e) {
+      if (!current) return;
+      mode = 'return'; lastProgress = Date.now();
+      checkpoint('ended ' + id(e.result));
+    }));
+    G.onSize(safe(function () { if (current && screen() !== current.screen) checkpoint('resize ' + screen()); }));
+    document.addEventListener('visibilitychange', safe(function () {
+      lastProgress = Date.now();
+      if (current) checkpoint(document.hidden ? 'page hidden' : 'page visible');
+    }));
+    G.on('boot', safe(function () {
+      if (records[0] && /^(interrupted|stalled|error)$/.test(records[0].status)) offer('Previous battle \u00b7 View log');
+    }));
+  }, 970);
+})();
+//# sourceURL=js/core/battle_log.js
+</script>
+<script>
 /* HUMDINGERS: the sharp layer.   Reference: docs/api/hd.md
  *
  * The game is drawn in 384x216 and stays so. A sheet that carries .hd (G.hd.sheet) is drawn small as ever, and the same
@@ -9567,7 +9957,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ---- somebody in other colors ---------------------------------------------------------------------------
   // A new skin tone, a new jacket: his drawings are all new, and each takes a while to paint (a large one in the look screen a tenth of a
   // second). Nobody is shown rough meanwhile. def.shape: what the drawing is but for its colors: a finished one of the same shape is dyed.
-  // def.who: whose it is: his last sharp drawings stay until the new ones are there. def.walk: columns 0 to 2 are his steps.
+  // def.who: whose it is: his last sharp drawings stay until the new ones are there. def.walk: steps or pedal strokes.
   // Always match the pose, even when borrowing a different size or outfit. Reusing the idle cell freezes his legs until both steps finish.
   var kin = new Map(), dyed = new Map();
   function relate(tag, hd, most) {
@@ -9706,7 +10096,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (pendingIds.has(id) || job && job.id === id || painting.has(id)) return;
     var bare = !!hd.walk;                                   // none of his steps this way round is there or on its way: he comes before the second and third step of the others
     for (var i = 0; bare && i < urgent.length; i++) { if (urgent[i].hd === hd && urgent[i].row === row && urgent[i].k === k) bare = false; }
-    if (bare) { if (job && job.hd === hd && job.row === row && job.k === k) bare = false; for (i = 0; i < 3 && bare; i++) if (hd.has(i, row, k)) bare = false; }
+    if (bare) { if (job && job.hd === hd && job.row === row && job.k === k) bare = false; for (i = 0; i < hd.cols && bare; i++) if (hd.has(i, row, k)) bare = false; }
     if (bare && k > 6 && pace * k * k > 350 && !sharpKin(hd, hd.shape, col, row, k)) {      // another figure altogether (new hair), and that takes long here: first one half as fine
       var k2 = level(k / 2); if (k2 > ROUGH && !hd.has(col, row, k2)) { k = k2; id = hd.id(col, row, k); if (pendingIds.has(id) || job && job.id === id || painting.has(id)) return; }
     }
@@ -9810,14 +10200,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function poses(actor, ride, facing) {
     if (actor === leadArt && ride === rideArt && K === poseK) return;
     poseK = K; leadArt = actor; rideArt = ride; prepaint.length = 0;
-    if (!actor || !actor.walk || actor.rows !== 4 || actor.cols < 3) return;
-    var rows = [facing, 2, 1, 0, 3];
+    if (actor && (!actor.walk || actor.rows !== 4 || actor.cols < 3)) return;
+    var rows = [facing, 2, 1, 0, 3], steps = actor ? actor.cols : 2;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (i && row === facing) continue;
-      for (var j = 0; j < 3; j++) {
-        var col = (j + 1) % 3;
-        queue(actor, col, row);
+      for (var j = 0; j < steps; j++) {
+        if (actor) queue(actor, (j + 1) % steps, row);
         if (j < 2 && ride && ride.cols === 8 && ride.rows === 1) queue(ride, row * 2 + j, 0);
       }
     }
@@ -9866,7 +10255,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     return part;
   }
   var archiving = false, restored = 0, reused = 0, predicted = 0, warmedTiles = 0;
-  var durable = /^(tile:|veh|folk[{]|jay[{]|jaydeck|foemap|sprite |thing )/;
+  var durable = /^(tile:|veh|folk[{]|jay[{]|jaydeck|jaybike|foemap|sprite |thing )/;
   function startPainter(build) {
     archiving = !!build;
     try {
@@ -9995,7 +10384,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (!job && town && held < KEEP * 0.7 && !pressing()) for (n = 0; n < last.length && !job; n++) {
       r = last[n];
       if (!r.by || !r.by.party || !r.hd.walk || r.fx !== 1) continue;
-      for (var col = 0; col < 3; col++) if (!r.hd.has(col, r.row, K) && !painting.has(r.hd.id(col, r.row, K))) {
+      for (var col = 0; col < r.hd.cols; col++) if (!r.hd.has(col, r.row, K) && !painting.has(r.hd.id(col, r.row, K))) {
         job = { hd: r.hd, col: col, row: r.row, k: K, id: r.hd.id(col, r.row, K) };
         break;
       }
@@ -10130,15 +10519,20 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     aim(a);
     if (street && G.puppet && G.puppet.interference) snowfall(G.puppet.interference());
     G.gfx.glide(SX / K, SY / K);
-    if (G.hdScene.live()) G.hdScene.between(top, K, retained);
+    if (G.hdScene.live()) G.hdScene.between(top, K, retained || rideView);
     if (last.length && !spilt) { ctx.clearRect(0, 0, W * K, H * K); chips(last, true); over(); shown0 = []; }
   }
+  function riding() { return street && (street.mode === 'bike' || street.mode === 'board' || street.mode === 'car'); }
   // Between two ticks: the same picture, a little further on.
-  function between(a) {
+  function between(a, until) {
     var t, canvas = G.gfx.canvas && G.gfx.canvas();
     if (!G.hd.on || !now0 || !K || !top || !canvas || !(now0.vx || now0.vy || now0.any)) return;
-    if (preparedAt || G.frame < wait || pressure && street) return;
+    // A 90/120 Hz phone may have room for another pan even when it can't
+    // build the entire town in one tick. Use only the last complete view.
+    if (G.frame < wait || ((preparedAt || pressure && street) && !riding())) return;
+    if (preparedAt && !retained && !rideView) return;
     t = clock.now();
+    if (until && riding() && t + Math.max(1, lag) >= until) return;
     position(a);
     // A single browser stall shouldn't disable interpolation. Retry after half a second of game time
     // even if the display only occasionally supplies a frame between ticks.
@@ -10149,10 +10543,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // budget, separate map, lighting, visibility and upload. The displayed and
   // incoming pictures both follow the current simulation on every tick.
   var pressure = false, load = 0, started = 0, street = null, preparedAt = 0;
-  var strain = 0, retained = null, tracked = [], lighting = null, settled = false, pausedStage = false, probing = false;
+  var strain = 0, retained = null, rideView = null, tracked = [], lighting = null, settled = false, pausedStage = false, probing = false;
   var sorted = false;
   function release() {
-    retained = lighting = null; tracked.length = 0; probing = settled = sorted = pausedStage = false; preparedAt = 0;
+    rideView = retained = lighting = null; tracked.length = 0; probing = settled = sorted = pausedStage = false; preparedAt = 0;
   }
   function advance(view, dx, dy, ticks) {
     if (view.forward) { view.gx += view.vx; view.gy += view.vy; }
@@ -10164,16 +10558,18 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     street = null;
     if (!sc || sc.name !== 'overworld' || !w || !w.map || !w.player ||
         w.frozen || w.debugDraw || w.locked() || G.transition.covered || G.gfx.flashing() || G.gfx.shaking() ||
-        w.camera.held || w.camera.target) return false;
+        w.camera.held) return false;
+    var car = G.vehicles && G.vehicles.streetCar && G.vehicles.streetCar();
+    if (w.camera.target && !car) return false;
     // Nudge hands the camera to the creature. Keep that exact controller
     // on the moving-map path, including the two short camera handoffs.
     var controlled = G.puppet && G.puppet.active(), swing = w.camera.ease;
     if (controlled) {
       if (!w.controller || w.controller.camTarget !== controlled || controlled.dead || !controlled.visible) return false;
-    } else if (!w.onFoot() || !w.map.outdoor && !(swing && swing.nudge)) return false;
+    } else if ((!car && !w.onFoot()) || (!w.map.outdoor && !(swing && swing.nudge))) return false;
     if (swing && !swing.nudge) return false;
-    var p = controlled || w.player, mode = controlled ? 'nudge' : G.fleet ? G.fleet.mode() : 'foot';
-    if (mode !== 'foot' && mode !== 'bike' && mode !== 'nudge') return false;
+    var p = controlled || car || w.player, mode = controlled ? 'nudge' : car ? 'car' : G.fleet ? G.fleet.mode() : 'foot';
+    if (mode !== 'foot' && mode !== 'bike' && mode !== 'car' && mode !== 'nudge') return false;
     if (mode === 'foot' && G.vehicles && G.vehicles.mode() === 'board') mode = 'board';
     var cam = w.camera, x = cam.x + (cam.gx || 0), y = cam.y + (cam.gy || 0);
     street = { map: w.map, actor: p, mode: mode, sprite: p.sprite, k: K, x: x, y: y, f: G.frame,
@@ -10222,7 +10618,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (!retained) return false;
     var t = clock.now();
     if (t - started < (afterLight ? 9 : 6) || !G.hdScene.live() || shades.length) {
-      if (!probing) retained = null;    // a normal two-stage draw
+      if (!probing) {
+        // Two-stage draws upload on the next tick. Keep today's view for
+        // refreshes in between, without adding another lighting pass.
+        if (riding()) rideView = retained;
+        retained = null;
+      }
       return false;
     }
     if (probing) {
@@ -11155,7 +11556,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     return r.map && (!now0 || streetMotion() || street && pressure);
   }
   function currentCell(r, k) {
-    var c = r.hd.now(r.col, r.row, k, r.hd.pulse || passing(r));
+    // The small ride already shows the exact turn or pedal phase. Let
+    // the worker paint the HD cell only when that fallback is available.
+    var ride = r.source && riding() && controlledFigure(r) && (r.hd.cycling || r.hd.key.indexOf('veh') === 0);
+    var c = r.hd.now(r.col, r.row, k, r.hd.pulse || ride || passing(r));
     if (r.hd.pulse) {
       // While the worker paints a new phase, keep the last lit ring on
       // its owner. Only the first frame ever needs to paint synchronously.
@@ -11441,12 +11845,15 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // the entire painting budget before Jay's first step. Resolve his sprite
     // first. The actual drawing order in chips() stays in map order.
     var n, r, c, dry, fg, hero = -1, mount = -1, room = now0 && G.world.map && !G.world.map.outdoor;
-    var nudged = street && street.mode === 'nudge';
+    var controlled = street && (street.mode === 'nudge' || street.mode === 'car');
     for (n = 0; n < list.length; n++) {
       r = list[n];
-      // Resolve the creature and what it carries, even under a passing
-      // shadow, before the crowd spends the budget for new sprite cells.
-      if (nudged && controlledFigure(r) && !r.by.player && !r.hd.pulse) r.pose = currentCell(r, level(K * r.fx, r.fx === 1));
+      // The controlled car or creature gets its pose before the crowd,
+      // even under a passing shadow.
+      if (controlled && controlledFigure(r) && !r.by.player && !r.hd.pulse) {
+        if (street.mode === 'car' && r.hd.rows === 1 && r.hd.cols === 8) poses(null, r.hd, r.col >> 1);
+        r.pose = currentCell(r, level(K * r.fx, r.fx === 1));
+      }
       if (!r.by || !r.by.player) continue;
       if (hero < 0 && r.hd.walk) hero = n;
       else if (street && street.mode !== 'foot' && r.hd.rows === 1 && r.hd.cols === 8) mount = n;
@@ -11892,12 +12299,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         if (!cells.has(q.id) && !painting.has(q.id) && sendCell(q)) { owed = false; return; }
       }
     }
-    // Staged streets don't interpolate again before the next tick. Use
-    // that deadline, with at most one slice even on a 120/240 Hz screen.
+    // Reserve the next display callback for ride interpolation. Other
+    // staged streets can spend up to the next simulation tick.
     var busy = pressure && street;
     if (busy) {
       if (spareTick === G.frame) return;
-      if (tickTo) until = tickTo;
+      if (tickTo) until = riding() ? Math.min(until, tickTo) : tickTo;
     }
     // A retained map can have several light stages between uploads.
     // Use a bounded slice to feed the worker on each of those stages.
@@ -12050,7 +12457,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   G.hd = { keen: keen, glide: glide, at: at, gap: gap, aside: function (axis) { return axis ? SY : SX; }, whose: function () { return who; }, between: between, spare: spare, part: 0, on: !!G.platform.browser, lit: false, beneath: beneath, sheet: sheet, blit: blit, pools: pools, cover: cover, tint: tint, veil: veil, pane: pane, lid: lid, lap: lap, finish: finish, inside: inside, fit: fit, compose: compose, ahead: ahead, wish: wish, snow: snow, people: people,
     paintStats: function () { return { restored: restored, reused: reused, predicted: predicted, warmedTiles: warmedTiles, painted: painted, worker: !!painter }; },
     anticipate: anticipate, motionFrame: motionFrame, overBudget: overBudget, busyBlock: busyBlock, prepared: prepared, warmNudge: warmNudge, paint: paint, work: work, size: function (k) { if (k) K = k; return K; }, held: function () { return held; }, late: function () { return late; }, waiting: function () { return urgent.length + (job ? 1 : 0); },
-    greyWalk: greyWalk,
+    greyWalk: greyWalk, riding: riding,
     streetPlaying: function () { return !!street && K > 0 && !G.transition.active; },
     billboards: billboards, markBillboard: markBillboard, endBillboards: endBillboards,
     guard: guard, cap: function () { return cap; }, drawn: function () { return last; }, canvas: function () { return top; } };
@@ -12292,15 +12699,26 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
   function warm(id, c) {
     if (!defs[id] || dead || !G.hd || !G.hd.on || typeof document === 'undefined' || !document.createElement) return;
-    try { if (!cv) start(); if (dead) return; if (!progs[' mask']) program(' mask'); if (!progs[id]) program(id, defs[id], c); data(id, defs[id]); } catch (e) { off(e); }
+    try {
+      if (!cv) start();
+      // Without asynchronous status checks the first LINK_STATUS can block the phone's game loop.
+      // Keep the animated base picture on these devices. Other HD layers are independent.
+      if (dead || (G.platform.touch && !aside)) return;
+      if (!progs[' mask']) program(' mask');
+      if (!progs[id]) program(id, defs[id], c);
+      data(id, defs[id]);
+    } catch (e) { off(e); }
   }
   // The chip needs up to a second the first time it ever meets a pattern. It does that by itself; until it is done the small backdrop shows, and nobody waits.
   function ready(id, c) {
+    // Let the CRT open on the base picture before doing the first full-size GPU draw.
+    if (G.transition && (G.transition.active || G.transition.covered)) return false;
     var P = progs[id], M = progs[' mask'];
     if (P && P.ok && M && M.ok || !(G.gfx && G.gfx.canvas && G.gfx.canvas())) return true;
     warm(id, c); if (dead) return false;
     P = progs[id]; M = progs[' mask'];
-    return !aside || !P || !M || !!(gl.getProgramParameter(P.p, aside.COMPLETION_STATUS_KHR) && gl.getProgramParameter(M.p, aside.COMPLETION_STATUS_KHR));
+    try { return !!P && !!M && done(P) && done(M); }
+    catch (e) { off(e); return false; }
   }
   function off(e) { dead = true; if (cv && cv.parentNode) cv.parentNode.removeChild(cv); G.debug.warn('hdback', 'the sharp backdrop is off: ' + e.message); }
   function start() {
@@ -12308,7 +12726,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl) { dead = true; return; }
     aside = gl.getExtension('KHR_parallel_shader_compile');
-    cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); dead = true; if (cv.parentNode) cv.parentNode.removeChild(cv); });
+    cv.addEventListener('webglcontextlost', function (e) {
+      e.preventDefault(); dead = true;
+      if (G.battleLog) G.battleLog.fault('backdrop WebGL context lost');
+      if (cv.parentNode) cv.parentNode.removeChild(cv);
+    });
     quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     for (var n = 0; n < 4; n++) {
       tex[n] = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, tex[n]);
@@ -12338,7 +12760,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
   G.onSize(function () {
     W = G.W; H = G.H; N = W * H; snap = new Uint32Array(N); comp = new Uint32Array(N); cov = new Uint8Array(N); lid = new Uint8Array(N); cut = new Uint8Array(N); live = false; cur = null; size = 0; css = '';
-    if (gl && !dead) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex[3]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+    // A phone can turn just as an encounter opens. Losing the WebGL mask
+    // must not interrupt the remaining resize callbacks for sprites and UI.
+    if (gl && !dead) {
+      try {
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex[3]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      } catch (e) { off(e); }
+    }
   });
   function hide() { if (shown && cv) { cv.style.display = 'none'; shown = false; } }
   function show(canvas, next, recs, shades) {                   // canvas: the game's; next: the canvas that lies over this one
@@ -12347,6 +12776,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (dead) return;
     try {
       var own = cur.scene, c = cur.c, P = own ? progs[cur.id] : program(cur.id, cur.d, c), tile = own ? null : cur.d.tile || [], k = Math.max(2, Math.min(maxK, G.hd.keen((canvas.clientWidth || W) * (window.devicePixelRatio || 1) / W)));
+      // A phone can request a 5x surface for a moving pattern sampled four
+      // times per pixel. Bound only that pass. Actors and text stay sharp.
+      if (!own && G.platform.touch && G.battle && G.battle.active) k = 2;
       if (cv.parentNode !== canvas.parentNode || cv.nextSibling !== next) canvas.parentNode.insertBefore(cv, next);
       if (css !== next.style.cssText || !shown) { css = next.style.cssText; cv.style.cssText = css + ';image-rendering:auto'; }
       shown = true;
@@ -14947,7 +15379,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     again = true;
     try {
       if (view) { old = 0; draw(k, view, true); }
-      else show(top, k);
+      else show(top, k, moving && paved && paved.tiles === list);
     } finally { again = false; }
   }
 
@@ -29347,6 +29779,25 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     r.fill(rr(15.4, 4.7, 1.1, 1.1, 0.3), P.lemon); r.fill(rr(1.5, 4.7, 0.8, 1.1, 0.2), P.red);
     [4.6, 13.4].forEach(function (x) { r.fill(R.ell(x, 7.5, 2), INK); r.fill(R.ell(x, 7.5, 1), P.gray2); r.fill(R.ell(x, 7.5, 0.4), P.gray4); });
   };
+  D.miniBoard = function (r, c) {                           // the carried rides in Wheels, 18 x 10
+    [4.3, 13.7].forEach(function (x) {
+      r.fill(rr(x - 1, 4.3, 2, 2.3, 0.4), P.gray2);
+      r.fill(R.ell(x, 7, 1.9), INK); dot(r, x, 7, 1.35, P.lemon); r.fill(R.ell(x, 7, 0.5), P.gray4);
+    });
+    var deck = 'M1 2Q2 3.6 4 3.6L14 3.6Q16 3.6 17 2';
+    r.line(deck, 3, INK); r.line(deck, 1.8, fall(c, 2.5, 4.5));
+    r.line('M3.7 3L14.3 3', 0.45, up(c, 0.6));
+  };
+  D.bike = function (r, c) {
+    [3.5, 14.5].forEach(function (x) {
+      r.fill(R.ell(x, 6.5, 3.45), INK); r.line(R.ell(x, 6.5, 2.6), 0.65, P.gray1);
+      r.line('M' + x + ' 4L' + x + ' 9M' + (x - 2.5) + ' 6.5L' + (x + 2.5) + ' 6.5', 0.3, P.gray3);
+    });
+    var frame = 'M3.5 6.5L6.5 2.7L12.6 2.7L8.4 6.5ZM5.9 1.5L8.4 6.5M12 0.7L14.5 6.5';
+    r.line(frame, 1.8, INK); r.line(frame, 1, up(c, 0.25));
+    r.line('M4.4 1.3L7.5 1.3M10.5 0.7L12.4 0.7', 1.15, P.cream);
+    dot(r, 8.4, 6.5, 1.05, P.gray1);
+  };
   D.board = function (r) {                                  // no wheels yet: a skateboard, 82 x 19, the small one's corner at (1, 3)
     var deck = 'M4 1.4C2 0.6 0.8 1.6 1.4 3.2C2.2 5 4.4 5.2 6.6 6.4C8.6 8 10 9.6 13 9.6L69 9.6C72 9.6 73.4 8 75.4 6.4C77.6 5.2 79.8 5 80.6 3.2C81.2 1.6 80 0.6 78 1.4C75.4 2.6 73.4 3.4 71 3.4L11 3.4C8.6 3.4 6.6 2.6 4 1.4Z';
     [19.5, 63.5].forEach(function (x) { r.fill('M' + (x - 5) + ' 8L' + (x + 5) + ' 8L' + (x + 2) + ' 13L' + (x - 2) + ' 13Z', INK); r.fill('M' + (x - 3.6) + ' 9L' + (x + 3.6) + ' 9L' + (x + 1.4) + ' 12.4L' + (x - 1.4) + ' 12.4Z', P.gray2); });
@@ -35288,7 +35739,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function run(s) { return s === 'run1' ? 1 : s === 'run2' ? 2 : 0; }
   T.furn_washer = function (d, s) { machine(s === 'run2' ? 3 : 2, 2, 0, run(s)); out(); };
   T.furn_dryer = function (d, s) { machine(s === 'run2' ? 3 : 2, 2, 1, run(s)); out(); };
-  T.furn_washer_dryer = function (d, s) { var r = run(s); machine(r === 2 ? 3 : 2, 22, 0, r); machine(r === 2 ? 2 : 3, 8, 1, r === 1 ? 2 : r === 2 ? 1 : 0); L(sg(3, 24.1, 14, 24.1), 0.4, INK, 0.5); out(); };
+  T.furn_washer_dryer = function (d, s) {
+    var r = run(s);
+    machine(r === 2 ? 3 : 2, 22, 0, r);
+    machine(r === 1 ? 3 : 2, 8, 1, r === 1 ? 2 : r === 2 ? 1 : 0);
+    L(sg(r ? 3 : 2, 24.1, 14, 24.1), 0.4, INK, 0.5); out();
+  };
 
   function rule(id, m) {
     var fn = T[m[1]], q = (m[2] || 'down').split('_'), tv = /_tv_/.test(m[1]); if (!fn) return null;
@@ -47711,7 +48167,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   }
   function bikeSide(o) {
     return function (r, P, f) {
-      var c = tn(o.color), q = (o.small ? 4 : 5) + 0.5, y = 22.5 - q + 0.5, rx = o.small ? 10.5 : 9.5, fx = o.small ? 22.5 : 23.5, top = (o.small ? 12 : 11) + 0.4, cx = 15.5, a = f ? 1 : -1;
+      var c = tn(o.color), q = (o.small ? 4 : 5) + 0.5, y = 22.5 - q + 0.5, rx = o.small ? 10.5 : 9.5, fx = o.small ? 22.5 : 23.5, top = (o.small ? 12 : 11) + 0.4, cx = 15.5;
       if (o.trike) spokes(r, rx + 2, y - 0.8, q, !f, false);
       spokes(r, rx, y, q, f, o.white); spokes(r, fx, y, q, f, o.white);
       r.line('M' + (cx + 0.2) + ' ' + (y - 1.3) + ' L' + rx + ' ' + (y - 0.8) + ' M' + (cx + 0.2) + ' ' + (y + 1.3) + ' L' + rx + ' ' + (y + 0.8), 0.24, CH.line);                                                  // the chain
@@ -47719,8 +48175,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (o.cruiser) { tube(r, 'M13.6 ' + (top + 0.4) + ' Q17 ' + (top + 2.4) + ' 21.3 ' + (top + 0.4), 1, c); part(r, 'M' + (rx - 4.6) + ' ' + (y - 3.4) + ' Q' + (rx - 1) + ' ' + (y - 8) + ' ' + (rx + 4.2) + ' ' + (y - 4.6) + ' Q' + (rx - 0.4) + ' ' + (y - 6.4) + ' ' + (rx - 4.6) + ' ' + (y - 3.4) + ' Z', c.l, c.line, 0.2); }
       else tube(r, L(13.6, top + 0.5, 21.2, top + 0.3), 0.95, c);
       tube(r, 'M21 ' + (top - 0.8) + ' L21.8 ' + (top + 2) + ' Q' + (fx - 0.8) + ' ' + (y - 2) + ' ' + fx + ' ' + y, 0.95, c);
-      r.at(cx, y, f ? 60 : -30, 1, 1, function () { r.line(L(0, -2.4, 0, 2.4), 0.7, INK); r.line(L(0, -2.4, 0, 2.4), 0.34, CH.m); }); r.fill(ell(cx, y, 1.5), INK); r.fill(ell(cx, y, 1.2), CH.d); r.fill(ell(cx, y, 0.6), CH.ll);
-      r.fill(rbox(cx + a * 1.6 - 1, y + a * 2.2 - 0.4, 2, 0.8, 0.3), INK);
+      r.fill(ell(cx, y, 1.5), INK); r.fill(ell(cx, y, 1.2), CH.d); r.fill(ell(cx, y, 0.6), CH.ll);
       part(r, 'M10.6 ' + (top - 2.4) + ' Q12 ' + (top - 3) + ' 16.2 ' + (top - 2) + ' Q16.6 ' + (top - 1.3) + ' 15 ' + (top - 1.2) + ' Q12.4 ' + (top - 0.2) + ' 10.9 ' + (top - 0.8) + ' Q10 ' + (top - 1.6) + ' 10.6 ' + (top - 2.4) + ' Z', down(top - 2.6, top - 0.6, [[0, DK.ll], [0.4, DK.m], [1, DK.d]]), INK, 0.24);
       if (o.cruiser) { [11.8, 13.2].forEach(function (x) { r.line(L(x, top - 0.6, x, top + 0.4), 0.4, CH.m); }); }
       tube(r, L(21.2, top - 0.6, 21.4, top - 3.4), 0.6, CH); r.line('M21.4 ' + (top - 3.4) + ' Q' + (o.cruiser ? 21 : 22.4) + ' ' + (top - 4.4) + ' ' + (o.cruiser ? 19.6 : 20.8) + ' ' + (top - 3.8), 1.05, INK); r.line('M21.4 ' + (top - 3.4) + ' Q' + (o.cruiser ? 21 : 22.4) + ' ' + (top - 4.4) + ' ' + (o.cruiser ? 19.6 : 20.8) + ' ' + (top - 3.8), 0.6, CH.m); grip(r, o.cruiser ? 19.6 : 20.6, top - 3.7);
@@ -47738,18 +48193,88 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (o.trike) { [7.5, 24.5].forEach(function (x) { V.tyre(r, x - 1.3, back ? 13 : 14, 2.6, back ? 10 : 9, f); }); tube(r, L(8.6, 17.4, 24.4, 17.4), 0.9, c); }
       V.tyre(r, m - 1.4, y + 2, 2.8, 21 - y, f);
       tube(r, 'M' + (m - 1.6) + ' 18 L' + (m - 1.5) + ' ' + (y + 1.6) + ' Q' + m + ' ' + (y + 0.4) + ' ' + (m + 1.5) + ' ' + (y + 1.6) + ' L' + (m + 1.6) + ' 18', 0.7, c); if (o.cruiser) part(r, 'M' + (m - 1.6) + ' ' + (y + 6) + ' Q' + (m - 1.6) + ' ' + (y + 1.8) + ' ' + m + ' ' + (y + 1.6) + ' Q' + (m + 1.6) + ' ' + (y + 1.8) + ' ' + (m + 1.6) + ' ' + (y + 6) + ' Z', across(m - 1.6, m + 1.6, [[0, c.ll], [0.5, c.m], [1, c.d]]), c.line, 0.2);
-      tube(r, L(m, y + 1.6, m, y - 2.6), 0.9, back ? c : CH); var bar = 'M' + (m - b) + ' ' + (y - 2.5) + ' Q' + (m - 3) + ' ' + (y - 3.6) + ' ' + m + ' ' + (y - 2.4) + ' Q' + (m + 3) + ' ' + (y - 3.6) + ' ' + (m + b) + ' ' + (y - 2.5); r.line(bar, 1.1, INK); r.line(bar, 0.65, CH.m); r.line(bar, 0.2, CH.ll); grip(r, m - b, y - 2.5); grip(r, m + b, y - 2.5);
-      if (back) { part(r, 'M' + (m - 3) + ' ' + (y - 4.6) + ' Q' + m + ' ' + (y - 6.8) + ' ' + (m + 3) + ' ' + (y - 4.6) + ' Q' + (m + 2.6) + ' ' + (y - 3.4) + ' ' + m + ' ' + (y - 3.4) + ' Q' + (m - 2.6) + ' ' + (y - 3.4) + ' ' + (m - 3) + ' ' + (y - 4.6) + ' Z', down(y - 6, y - 3.4, [[0, DK.ll], [0.4, DK.m], [1, DK.d]]), INK, 0.24); V.tail(r, ell(m, y + 4, 1.1), m - 1.1, y + 2.9, 2.2, 2.2); return; }
-      if (!o.plate) V.lampR(r, m, y, 1.5); else V.lampR(r, m, y + 0.4, 1.1);
-      if (o.bell) part(r, ell(m + b - 2.4, y - 4.6, 1.4, 1.3), { rad: [m + b - 2.8, y - 5, 2], c: [[0, [255, 250, 200]], [0.5, [255, 212, 70]], [1, [206, 140, 40]]] }, INK, 0.24);
-      if (o.plate) { part(r, rbox(m - 3.6, y - 8.2, 7.2, 5.6, 0.9), [255, 255, 255], INK, 0.26); r.line(rbox(m - 3, y - 7.6, 6, 4.4, 0.6), 0.24, c.m); V.type(r, '7', m, y - 3.7, 3.6, c.m, { w: 1.5 }); }
-      if (o.basket) wicker(r, 10, y + 2, 13, 6);
+      bikeBars(r, o, back, c, b, y, m);
     };
+  }
+  function bikeBars(r, o, back, c, b, y, m) {
+    tube(r, L(m, y + 1.6, m, y - 2.6), 0.9, back ? c : CH); var bar = 'M' + (m - b) + ' ' + (y - 2.5) + ' Q' + (m - 3) + ' ' + (y - 3.6) + ' ' + m + ' ' + (y - 2.4) + ' Q' + (m + 3) + ' ' + (y - 3.6) + ' ' + (m + b) + ' ' + (y - 2.5); r.line(bar, 1.1, INK); r.line(bar, 0.65, CH.m); r.line(bar, 0.2, CH.ll); grip(r, m - b, y - 2.5); grip(r, m + b, y - 2.5);
+    if (back) { part(r, 'M' + (m - 3) + ' ' + (y - 4.6) + ' Q' + m + ' ' + (y - 6.8) + ' ' + (m + 3) + ' ' + (y - 4.6) + ' Q' + (m + 2.6) + ' ' + (y - 3.4) + ' ' + m + ' ' + (y - 3.4) + ' Q' + (m - 2.6) + ' ' + (y - 3.4) + ' ' + (m - 3) + ' ' + (y - 4.6) + ' Z', down(y - 6, y - 3.4, [[0, DK.ll], [0.4, DK.m], [1, DK.d]]), INK, 0.24); V.tail(r, ell(m, y + 4, 1.1), m - 1.1, y + 2.9, 2.2, 2.2); return; }
+    if (!o.plate) V.lampR(r, m, y, 1.5); else V.lampR(r, m, y + 0.4, 1.1);
+    if (o.bell) part(r, ell(m + b - 2.4, y - 4.6, 1.4, 1.3), { rad: [m + b - 2.8, y - 5, 2], c: [[0, [255, 250, 200]], [0.5, [255, 212, 70]], [1, [206, 140, 40]]] }, INK, 0.24);
+    if (o.plate) { part(r, rbox(m - 3.6, y - 8.2, 7.2, 5.6, 0.9), [255, 255, 255], INK, 0.26); r.line(rbox(m - 3, y - 7.6, 6, 4.4, 0.6), 0.24, c.m); V.type(r, '7', m, y - 3.7, 3.6, c.m, { w: 1.5 }); }
+    if (o.basket) wicker(r, 10, y + 2, 13, 6);
   }
   function bike(id, o) { KN['fleet_' + id] = { side: bikeSide(o), front: bikeEnd(o, false), back: bikeEnd(o, true) }; }
   bike('ding_a_ling', { color: 'teal', bell: true, cruiser: true, white: true });
   bike('gate_crasher', { color: 'coral', small: true, plate: true, pegs: true });
   bike('pie_cycle', { color: 'red', trike: true, basket: true });
+
+  // Use the same clothing, shoes, head and carried gear as the walking sheet.
+  // Rotate the torso about the saddle while keeping the head nearly level.
+  function cyclist(r, S, o, q) {
+    var J = G.hdJay, P = J.palette(S), side = q.side, back = q.back, v = side ? 'side' : back ? 'back' : 'front';
+    var pose = J.pose(S, v, 'stand'), color = tn(o.color);
+    pose.bob = 0;
+    function figure(layer) {
+      pose.only = layer; pose.noBoard = layer !== 'body';
+      var body = layer === 'body';
+      r.at(body ? q.hip : q.neck, body ? q.seat : q.chin, body ? (side ? -22 : (q.neck - q.hip) * 9) : side ? -4 : 0, 1, 1, function () {
+        r.at(-8.5, body ? -18.5 : -12.6, 0, 1, 1, function () { J.figure(r, P, S, v, pose); });
+      });
+    }
+    function arm(i) {
+      var l = q.limbs[i], x = l.palm, y = l.grip, a = { x0: l.shoulder, y0: q.chin + 1.45 + (P.small ? 0.8 : 0),
+        ex: l.elbow, ey: y - (side ? 0.6 + i : back ? -0.3 : 0.7), x1: x + (side ? 0.65 : 0), y1: y - (side ? 0.18 : 0.65), h: side ? 75 : 0 };
+      J.kit.arm(r, P, S, a, back, side ? (i ? 'right' : 'left') : i === (back ? 0 : 1) ? 'left' : 'right');
+      // Knuckles wrap over the grip, leaving the rubber end cap showing.
+      var hand = P.skin;
+      K.part(r, ell(x, y - 0.16, 0.91, 0.8), hand, K.lit(hand, x - 0.5, y - 0.9, x + 0.4, y + 0.7), 0.15);
+      r.line(L(x - 0.22, y + 0.18, x - 0.17, y + 0.54), 0.13, hand.dd);
+      r.line(L(x + 0.17, y + 0.18, x + 0.17, y + 0.5), 0.13, hand.dd);
+      if (side && !i) part(r, ell(x, y + 0.38, 0.47), DK.d, INK, 0.12);
+    }
+    function leg(i) {
+      var l = q.limbs[i], x = l.px, y = l.py, t = P.pants;
+      if (side) strut(r, L(16.5, q.axle, x, y), 0.45);
+      else strut(r, L(x + (i ? -1.9 : 1.9), y, x, y), 0.4);
+      r.fill(rbox(x - 1.25, y - 0.35, 2.5, 0.7, 0.3), INK);
+      K.part(r, K.limb(l.hip, q.seat, l.knee, l.ky, 2.6, 2.1), t, K.lit(t, l.hip, q.seat, l.knee, l.ky));
+      J.kit.leg(r, P, l.knee, l.ky, l.foot, l.ankle, function () {
+        r.at(l.foot, l.ankle, l.toe, l.scale, l.scale, function () { K.shoe(r, P, S, v, i ? 1 : -1); });
+      });
+    }
+    if (v === 'front') figure('behind');
+    if (side) arm(1);
+    leg(1);
+    if (side) {
+      // Put the seat tube and chainring between the rider's legs.
+      tube(r, L(16.5, q.axle, 18.8, q.top - 0.6), 0.95, color);
+      part(r, ell(16.5, q.axle, 1.2), CH.d, INK);
+    } else leg(0);
+    figure('body');
+    if (side) leg(0);
+    arm(0);
+    if (!side) arm(1);
+    if (v === 'front') {
+      // The bell, number plate and basket sit in front of the rider.
+      r.within(box(16.5 - q.bar + 1.15, 2, q.bar * 2 - 2.3, 19), function () { bikeBars(r, o, false, color, q.bar, q.top, 16.5); });
+    }
+    figure('head');
+  }
+  V.cyclist = function (id, o, cycle, spec) {
+    if (!G.hdJay || !G.hdJay.can(spec)) return null;
+    var S = JSON.parse(JSON.stringify(spec)), m = 2;
+    var hd = G.hd.sheet({ fw: cycle.fw, fh: cycle.fh, cols: cycle.cols, rows: 4, m: m, walk: true,
+      key: 'jaybike' + id + JSON.stringify(S), paint: function (col, row, k) {
+        var r = new G.HdRaster(cycle.fw + 2 * m, cycle.fh + 2 * m, k, m + cycle.x, m + cycle.y);
+        var q = cycle.pose(o, row, col);
+        if (row === 2) r.at(32, 0, 0, -1, 1, function () { cyclist(r, S, o, q); });
+        else cyclist(r, S, o, q);
+        return G.hdJay.finish(r, S, m);
+      } });
+    hd.cycling = true;
+    return hd;
+  };
 
   // ---- boards ---------------------------------------------------------------------------------------------------
   function castor(r, x, y, q, w, f) { r.fill(ell(x, y, q + 0.25), INK); r.fill(ell(x, y, q), { rad: [x - q * 0.3, y - q * 0.3, q * 1.3], c: [[0, w.ll], [0.5, w.m], [1, w.d]] }); r.fill(ell(x, y, q * 0.4), CH.d); r.fill(ell(x + (f ? 1 : -1) * q * 0.62, y, q * 0.16), w.dd); }
@@ -52455,6 +52980,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
  *   fleet:<id>:shadow   4 frames (one per direction), blit with G.art.MUL first (the plane's is the flight shadow)
  * Cells: bikes and boards 32x24, boats 40x32, the plane 56x36, the canoe 56x56. Left is the mirror of right.
  * G.fleetArt.draw(s, id, dir, step, x, y, opts): the cell's bottom centre on (x, y).
+ * G.fleetArt.drawCyclist(s, id, sprite, dir, phase, x, y, opts): the seated rider at that same point.
  *   opts: { rider: 'jay', critter: entity (drawn in the rear seat), alpha, shadow: false, flipY }
  *   the canoe: { riders: [sheet or hero ids, stern first, up to 4], paddle: { phase, side, glide, empty } }
  */
@@ -52497,7 +53023,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       thick(s, 21, top, fx, ry, c.m, c.d);                   // fork
       s.rect(11, top - 2, 5, 2, G.PAL.ink); s.hline(12, top - 2, 3, G.PAL.gray3);          // saddle
       s.vline(21, top - 4, 4, G.PAL.gray3); s.hline(o.cruiser ? 19 : 20, top - 4, o.cruiser ? 5 : 3, G.PAL.gray4);   // stem, bars
-      s.pset(cx + (f ? 1 : -1), ry + (f ? 2 : -2), G.PAL.gray4); s.pset(cx, ry, G.PAL.metal || G.PAL.gray1);       // crank, pedal
+      s.pset(cx, ry, G.PAL.metal || G.PAL.gray1);           // crank axle; the pedals travel with the rider
       if (o.bell) { s.rect(23, top - 6, 2, 2, G.PAL.yellow); s.pset(23, top - 6, G.PAL.lemon); }
       if (o.plate) { s.rect(22, top - 3, 4, 4, G.PAL.white); s.pset(23, top - 2, c.m); s.pset(24, top - 1, c.m); }
       if (o.pegs) { s.hline(rx - 1, ry, 3, G.PAL.gray2); s.hline(fx - 1, ry, 3, G.PAL.gray2); }
@@ -52516,17 +53042,132 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (o.trike && back) { tyreF(s, 7, 13, 10, f); tyreF(s, 24, 13, 10, f); s.hline(8, 17, 16, c.m); }
       tyreF(s, 16, y + 2, 22 - y - 1, f);
       s.rect(15, y, 3, 3, c.m); s.pset(15, y, c.l);           // fork crown / rear frame
-      s.hline(16 - bar, y - 3, bar * 2 + 1, G.PAL.gray4);    // handlebar
-      s.rect(16 - bar - 1, y - 4, 2, 3, G.PAL.ink); s.rect(16 + bar, y - 4, 2, 3, G.PAL.ink);
-      s.vline(16, y - 3, 3, G.PAL.gray3);
-      if (back) { s.rect(14, y - 6, 5, 2, G.PAL.ink); s.rect(15, y + 3, 3, 2, G.PAL.red); }   // saddle, reflector
-      else {
-        s.rect(15, y - 1, 3, 2, G.PAL.lemon);                // lamp
-        if (o.bell) s.rect(16 + bar - 3, y - 6, 2, 2, G.PAL.yellow);
-        if (o.plate) { s.rect(13, y - 8, 7, 5, G.PAL.white); s.rect(15, y - 7, 3, 3, c.m); }
-        if (o.basket) { var w = tn('wood'); s.rect(10, y + 2, 13, 6, w.m); s.hline(10, y + 2, 13, w.l); s.hline(10, y + 7, 13, w.d); s.vline(14, y + 3, 4, w.d); s.vline(18, y + 3, 4, w.d); }
-      }
+      bikeBars(s, o, back, bar, y);
     };
+  }
+  function bikeBars(s, o, back, bar, y) {
+    s.hline(16 - bar, y - 3, bar * 2 + 1, G.PAL.gray4);    // handlebar
+    s.rect(16 - bar - 1, y - 4, 2, 3, G.PAL.ink); s.rect(16 + bar, y - 4, 2, 3, G.PAL.ink);
+    s.vline(16, y - 3, 3, G.PAL.gray3);
+    if (back) { s.rect(14, y - 6, 5, 2, G.PAL.ink); s.rect(15, y + 3, 3, 2, G.PAL.red); }   // saddle, reflector
+    else {
+      s.rect(15, y - 1, 3, 2, G.PAL.lemon);                // lamp
+      if (o.bell) s.rect(16 + bar - 3, y - 6, 2, 2, G.PAL.yellow);
+      if (o.plate) { s.rect(13, y - 8, 7, 5, G.PAL.white); s.rect(15, y - 7, 3, 3, tn(o.color).m); }
+      if (o.basket) { var w = tn('wood'); s.rect(10, y + 2, 13, 6, w.m); s.hline(10, y + 2, 13, w.l); s.hline(10, y + 7, 13, w.d); s.vline(14, y + 3, 4, w.d); s.vline(18, y + 3, 4, w.d); }
+    }
+  }
+
+  // The rider is a separate sheet so turns, jumps and shadows use the same
+  // interpolation as the bike. Coordinates are in the 32 x 24 bike cell,
+  // facing left in profile. The two cranks stay half a revolution apart.
+  var CYCLE = { fw: 26, fh: 34, x: -3, y: 12, cols: 8, pose: cyclePose };
+  function cyclePose(o, d, phase) {
+    var side = d === 1 || d === 2, a = phase * 2 * Math.PI / CYCLE.cols, top = o.small ? 12 : 11;
+    var c = Math.cos(a), s = Math.sin(a), bar = o.cruiser ? 9 : 7;
+    var hip = side ? 18.4 : 16.5, seat = top - 2.5, axle = top + 6.5;
+    var sway = side ? -2.3 - c * c * 0.3 : s * (d === 3 ? -0.4 : 0.4);
+    var neck = hip + sway, chin = seat - (side ? 5.5 : 5.9) + 0.35 * s * s;
+    function limb(i) {
+      var sign = i ? 1 : -1, stroke = (d === 3 ? -sign : sign) * s;
+      var reach = sign * c, px = side ? 16.5 + reach * 2.25 : hip + sign * (3.8 - reach * 0.25), py = axle - stroke * 2.25;
+      // A side-view shoe rolls about its pedal. End-on, the shoe appears
+      // slightly larger as the foot comes toward the camera.
+      var toe = side ? -reach * 0.15 : 0, scale = side ? 1 : 1 - reach * 0.07;
+      var x = hip + (side ? 0 : sign * 1.65), foot = px + (side ? 0.8 * Math.cos(toe) + 2.35 * Math.sin(toe) : 0);
+      var ankle = py + 0.8 * Math.sin(toe) - 2.35 * scale * Math.cos(toe);
+      var knee = hip + sign * (3.8 + stroke * 0.55), ky = seat + 3.5 - stroke * 2.2;
+      if (side) {
+        // Bend the knee forward where thigh and shin of equal length meet.
+        var dx = foot - x, dy = ankle - seat, len = Math.sqrt(dx * dx + dy * dy);
+        var bend = Math.sqrt(Math.max(0.16, 4.65 * 4.65 - len * len / 4)) / len;
+        knee = x + dx / 2 - dy * bend; ky = seat + dy / 2 + dx * bend;
+      }
+      var palm = side ? (o.cruiser ? 12.4 : 11.4) - i * 0.65 : hip + sign * bar;
+      return { hip: x, knee: knee, ky: ky, foot: foot, ankle: ankle, toe: toe * 180 / Math.PI, scale: scale, px: px, py: py,
+        palm: palm, grip: top - (side ? 3.3 + i * 0.4 : 2.5),
+        shoulder: neck + (side ? 0.7 - i : sign * 2.85),
+        elbow: side ? (neck + palm) / 2 + 1 - i : neck + sign * (bar - 2.6) };
+    }
+    return { side: side, back: d === 3, hip: hip, seat: seat, neck: neck, chin: chin,
+      axle: axle, top: top, bar: bar, limbs: [limb(0), limb(1)] };
+  }
+
+  // Keep the dressed head, jacket and backpack from the character painter.
+  // Replace the standing limbs on both the small picture and its sharp twin.
+  function cycleFrame(o, d, f, src) {
+    var q = cyclePose(o, d, f), s = new G.Surface(CYCLE.fw, CYCLE.fh), p = src.p, c = src.c, k = c.K;
+    var X = CYCLE.x, Y = CYCLE.y, Z = G.chargen.kit.Z, side = q.side;
+    function bar(x, y, x1, y1, color) {
+      s.line(Math.floor(x) + X, Math.floor(y) + Y, Math.floor(x1) + X, Math.floor(y1) + Y, color);
+      s.line(Math.floor(x) + X - 1, Math.floor(y) + Y, Math.floor(x1) + X - 1, Math.floor(y1) + Y, G.art.dark(color, 1));
+    }
+    function leg(l) {
+      var px = Math.floor(l.px) + X, py = Math.floor(l.py) + Y;
+      bar(l.hip, q.seat, l.knee, l.ky, k.bottom);
+      bar(l.knee, l.ky, l.foot, l.py - 2, c.bottomStyle === 'pants' ? k.bottom : k.skin);
+      s.hline(px - 1, py, 3, G.PAL.gray4);
+      s.rect(px - 1, py - 2, side ? 4 : 3, 2, k.shoe);
+      if (k.shoeAccent !== -1) s.pset(px, py - 2, k.shoeAccent);
+    }
+    leg(q.limbs[1]);
+    if (!side) leg(q.limbs[0]);
+    for (var n = 0; n < p.z.length; n++) {
+      var z = p.z[n], row = Math.floor(n / p.w);
+      if (!z || z === Z.leg || z === Z.shoe || (z === Z.arm && (!side || row >= c.legTop0))) continue;
+      var tilt = side ? Math.max(0, Math.min(1, (c.legTop0 - row) / 5)) : 1;
+      var x = q.hip + (q.neck - q.hip) * tilt - 8.5;
+      var color = src.s.px[n];
+      if (z === Z.arm) color = row < c.legTop0 - 2 ? k.top : k.bottom;
+      s.pset(X + Math.round(x) + n % p.w, Y + Math.round(q.seat) + row - c.legTop0 + 1, color);
+    }
+    if (side) leg(q.limbs[0]);
+    else if (!q.back) {
+      var bars = new G.Surface(32, 24);
+      bikeBars(bars, o, false, q.bar, q.top);
+      s.blit(bars, X, Y);
+    }
+    for (var i = side ? 0 : 1; i >= 0; i--) {
+      var l = q.limbs[i];
+      bar(l.shoulder, q.chin + 1, l.elbow, q.chin + 5, k.sleeve);
+      bar(l.elbow, q.chin + 5, l.palm, l.grip, c.sleeves === 'long' ? k.sleeve : k.skin);
+      s.rect(X + Math.floor(l.palm) - 1, Y + Math.floor(l.grip) - 1, 2, 2, k.skin);
+    }
+    G.art.selout(s, { soft: 0.3 });
+    return s;
+  }
+
+  var cyclists = new WeakMap(), pedalSrc = { sw: CYCLE.fw, sh: CYCLE.fh };
+  function drawCyclist(s, id, sprite, dir, phase, x, y, opts) {
+    var o = LOOK[id] && LOOK[id].cycle;
+    if (!o || !sprite || !G.chargen || sprite.indexOf('char:') !== 0) return false;
+    var actor = G.sprites.sheet(sprite), cache = cyclists.get(actor), rider = cache && cache[id];
+    if (!rider) {
+      var spec = G.chargen.get(sprite.slice(5));
+      if (!spec || spec.body === 'tv') return false;
+      rider = { sheet: new G.Surface(CYCLE.fw * CYCLE.cols, CYCLE.fh * 4), spec: spec, src: [], drawn: 0 };
+      if (G.hdCar && G.hdCar.cyclist) rider.sheet.hd = G.hdCar.cyclist(id, o, CYCLE, spec);
+      if (!cache) cyclists.set(actor, cache = {});
+      cache[id] = rider;
+    }
+    // Paint only the requested pose on a cold mount. Gear changes replace
+    // the actor's sheet, automatically invalidating all their riding poses.
+    var r = Math.max(0, G.DIRS.indexOf(dir)), j = (phase || 0) % CYCLE.cols, bit = 1 << (r * CYCLE.cols + j);
+    if (!(rider.drawn & bit)) {
+      var view = r === 2 ? 1 : r, src = rider.src[view];
+      if (!src) {
+        src = rider.src[view] = G.chargen.paint(rider.spec, G.DIRS[view], 0);
+        src.s = src.p.render({ soft: 0 });
+      }
+      rider.sheet.blit(cycleFrame(o, r, j, src), j * CYCLE.fw, r * CYCLE.fh, { flipX: r === 2 });
+      rider.drawn |= bit;
+    }
+    var a = pedalSrc;
+    a.sx = j * CYCLE.fw; a.sy = r * CYCLE.fh;
+    a.alpha = opts && opts.alpha; a.tint = opts && opts.tint; a.tintAmt = opts && opts.tintAmt;
+    a.blend = opts && opts.blend; a.flipX = opts && opts.flipX; a.flipY = opts && opts.flipY;
+    s.blit(rider.sheet, Math.floor(x) - 16 - CYCLE.x, Math.floor(y) - 24 - CYCLE.y, a);
+    return true;
   }
   function boardSide(o) {
     return function (s, f) {
@@ -52701,7 +53342,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   // ---- the vehicles -----------------------------------------------------------------------------------
   function bike(id, o) {
-    LOOK[id] = { cell: CELL.bike, side: o.board ? boardSide(o) : bikeSide(o), front: o.board ? boardFront(o) : bikeFront(o, false),
+    LOOK[id] = { cell: CELL.bike, cycle: o.board ? null : o, side: o.board ? boardSide(o) : bikeSide(o), front: o.board ? boardFront(o) : bikeFront(o, false),
       back: o.board ? boardFront(o) : bikeFront(o, true), rider: null, shadow: o.board ? [10, 2, 3, 6] : [12, 2, 3, 8] };
   }
   bike('ding_a_ling', { color: 'teal', bell: true, cruiser: true, white: true });
@@ -52930,6 +53571,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   var SRC = { sx: 0, sy: 0, sw: 16, sh: 24 }, BL = { alpha: 1 };
   var stacks = {};
   G.fleetArt = {
+    drawCyclist: drawCyclist,
     has: function (id) { return !!LOOK[id]; },
     ids: function () { return Object.keys(LOOK); },
     cell: function (id) { var L = LOOK[id]; return L ? { fw: L.cell[0], fh: L.cell[1] } : null; },
@@ -55579,11 +56221,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   piece('furn_washer', 16, 20, ['', 'run1', 'run2'], function (s, st) { machine(s, st === 'run2' ? 3 : 2, 2, 'washer', runOf(st)); });
   // Dryer: a lint drawer in place of the dial; warm clothes in a warm drum.
   piece('furn_dryer', 16, 20, ['', 'run1', 'run2'], function (s, st) { machine(s, st === 'run2' ? 3 : 2, 2, 'dryer', runOf(st)); });
-  // The Tower: a washer wearing a dryer as a hat, 1 px askew; running, the two shake against each other.
+  // The Tower sits straight in the catalogue and at rest. Only the running frames shake.
   piece('furn_washer_dryer', 16, 40, ['', 'run1', 'run2'], function (s, st) {
     var r = runOf(st);
     machine(s, r === 2 ? 3 : 2, 22, 'washer', r);
-    machine(s, r === 2 ? 2 : 3, 8, 'dryer', r === 1 ? 2 : r === 2 ? 1 : 0);
+    machine(s, r === 1 ? 3 : 2, 8, 'dryer', r === 1 ? 2 : r === 2 ? 1 : 0);
   });
 })();
 //# sourceURL=js/art/sprites_furniture_wet.js
@@ -82358,6 +83000,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   function startFight(lead, group, adv) {
     var ents = group.ents, types = group.types, mine = visit, gen = G.script.gen;
+    function stale() { return mine !== visit || !W.map || (G.script.stale && G.script.stale(gen)); }
     busy = true;
     return G.script.run(async function () {
       try {
@@ -82368,6 +83011,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         if (G.gfx && G.gfx.flash) G.gfx.flash(flashColor(adv), E.FLASH_FRAMES);
         sfx('static_burst', { pitch: adv === 'party' ? 1.3 : adv === 'enemy' ? 0.75 : 1 });
         await G.wait(E.FLASH_FRAMES);
+        // The flash can outlive its map or script. A pending warp already owns the fade.
+        if (stale() || W.loading > 0) {
+          if (G.battleLog) G.battleLog.cancelContact();
+          return;
+        }
         var opts = { enemies: types.slice(), advantage: adv };
         if (lead.def.boss) opts.boss = true;
         if (lead.fight) {
@@ -82386,8 +83034,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
           res = { result: 'run' };
         }
         var result = res && res.result ? res.result : 'run';
-        if (mine !== visit || !W.map) return result;          // the map was rebuilt meanwhile (game over: Go Home)
-        if (G.script.stale && G.script.stale(gen)) return result;   // a hard reset meanwhile (game over: Title)
+        if (stale()) return result;                          // game over: Go Home rebuilt the map or Title reset the script
         if (result === 'win') {
           for (i = 0; i < ents.length; i++) {
             if (ents[i].dead) continue;
@@ -83094,6 +83741,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   W.drawSprite = function (e, screen, sx, sy) {
     var id = e.sprite;
     if (!id) return;
+    if (e === W.player && G.fleet && G.fleet.drawCyclist && G.fleet.drawCyclist(screen, sx, sy)) return;
     sx = Math.round(sx); sy = Math.round(sy) + (e.oy || 0);
     if (id.charCodeAt(0) === 116 && id.indexOf('tile:') === 0) {
       if (e._tileFor !== id) { e._tile = G.tiles.has(id.slice(5)) ? G.tiles.id(id.slice(5)) : 0; e._tileFor = id; }
@@ -91438,7 +92086,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // or visible party counts too (placing a parked car).
   function hitAt(self, x, y, w, h, party) {
     if (W.blocked(x, y, w, h, self, true)) return WALL;
-    var x0 = x - w / 2, x1 = x + w / 2, y0 = y - h, y1 = y, list = W.entities;
+    // Steering checks every pixel travelled. The world's candidate row keeps
+    // entity order and falls back to the full list for tall boxes or parking.
+    var x0 = x - w / 2, x1 = x + w / 2, y0 = y - h, y1 = y, list = W._collisionRow(y, h);
     for (var i = 0; i < list.length; i++) {
       var o = list[i];
       if (o === self || o.dead || !o.visible && !(party && o.kind === 'player')) continue;
@@ -92386,7 +93036,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (!p || W.partyHidden) return null;
     for (var i = 0; i < W.entities.length; i++) {
       var e = W.entities[i];
-      if (e.kind !== 'car' || !e.visible || !rec(e.carId)) continue;
+      if (e.kind !== 'car' || e.dead || !e.visible || !rec(e.carId)) continue;
       // within reach: a few pixels from the car's box, or standing on any tile that touches a tile under it
       var near = !(p.x < e.x - e.w / 2 - 13 || p.x > e.x + e.w / 2 + 13 || p.y < e.y - e.h - 11 || p.y > e.y + 15);
       if (!near) {
@@ -92400,6 +93050,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     }
     return best;
   }
+
+  // RIDE must give the same car priority over a carried bike that the boarding prompt shows.
+  V.nearCar = function () {
+    var e = W && W.map && !drive && carInReach();
+    return e ? e.carId : null;
+  };
 
   // Get into an owned car that is parked on this map. No id: the one within reach. -> bool
   V.enter = function (id) {
@@ -92492,6 +93148,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     return true;
   };
   V.driving = function () { return !!drive; };
+  // The normal driving camera leads the car. A jump or a scripted pan
+  // takes ownership temporarily and must render its own complete frame.
+  V.streetCar = function () {
+    return drive && !hold && !drive.exitTo && !drive.ent.dead && drive.ent.visible &&
+      W.controller === controller && W.camera.target === drive.look ? drive.ent : null;
+  };
   V.current = function () { return drive ? drive.id : null; };
   V.mode = function () { return drive ? 'car' : board.on ? 'board' : 'foot'; };
   // On wheels of any kind: a car, the board, or any ridden vehicle of G.fleet (a bike, a boat, the plane). -> bool
@@ -92564,12 +93226,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var d = G.reg && G.reg.peek ? G.reg.peek('item', id) : null;
     return /^deck_/.test(id) || !!(d && d.deck);
   }
+  function boardRider() {
+    if (!G.party || typeof G.party.leader !== 'function') return null;
+    var p = W && W.player;
+    return (p && p.member && G.party.get && G.party.get(p.member)) || G.party.leader();
+  }
   V.hasDeck = function () {
-    if (!G.party || typeof G.party.leader !== 'function') return true;
-    var p = W && W.player, h = p && p.member && G.party.get ? G.party.get(p.member) : null;
-    if (!h) h = G.party.leader();
-    if (!h) return true;
-    return isDeck(h.equip && h.equip.weapon);
+    var h = boardRider();
+    return !h || isDeck(h.equip && h.equip.weapon);
   };
   function noDeck() {
     sfx('ui_deny');
@@ -92812,11 +93476,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 
   // ---- the Wheels tab --------------------------------------------------------------------------------
 
-  // Data for the pause menu's Wheels tab (ENGINE.md section 8). Owned cars only. The object keeps itself
-  // current after its own tow(), setActive() and nextStation().
+  // Bikes and boards use the same RIDE choice as the bike shop and the rack at home.
+  // The car to tow is independent. Neither choice moves a parked car or changes a ride in progress.
   V.panel = function () {
     var p = {
-      cars: [], active: null, canTow: false, towHint: '', station: null, stations: [], driving: null, mode: 'foot',
+      rides: [], cars: [], active: null, canTow: false, towHint: '', station: null, stations: [], driving: null, mode: 'foot',
+      pickRide: function (id) { var ok = G.fleet.pick(id); fill(p); return ok; },
       tow: function () { var ok = V.tow({ silent: true }); fill(p); return Promise.resolve(ok); },
       setActive: function (id) { var ok = V.setActive(id); fill(p); return ok; },
       nextStation: function () { var s = V.nextStation(); fill(p); return s; }
@@ -92825,6 +93490,18 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
   function fill(p) {
     var act = V.active(), ids = ownedIds();
+    p.rides.length = 0;
+    if (G.fleet && G.fleet.owned && G.fleet.pick) {
+      var picked = G.state && G.state.fleet && G.state.fleet.ride;
+      var h = boardRider(), weapon = h && h.equip && h.equip.weapon, deck = isDeck(weapon) && G.reg.peek('item', weapon);
+      var look = deck && G.gearLooks && G.gearLooks.items[weapon];
+      p.rides.push({ id: 'skateboard', name: "Jay's skateboard", board: true, color: (look && look.colors && look.colors.board) || 'red',
+        active: !picked, needsDeck: !V.hasDeck(), deck: deck && deck.name });
+      G.fleet.owned().forEach(function (id) {
+        var d = G.reg.peek('fleet', id);
+        if (d && d.kind === 'bike') p.rides.push({ id: id, name: d.name || id, board: !!d.board, color: d.color, active: id === picked });
+      });
+    }
     p.cars.length = 0;
     for (var i = 0; i < ids.length; i++) {
       var id = ids[i], r = rec(id), d = def(id) || FALLBACK, here = !!(W && W.map && r.map === W.map.id), mine = !!(drive && drive.id === id);
@@ -92864,7 +93541,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var r = rec(ids[i]), ent = W ? carEnt(ids[i]) : null;
       cars[ids[i]] = { map: r.map || null, x: r.x | 0, y: r.y | 0, dir: r.dir || 'down', color: r.color, here: !!ent, px: ent ? ent.x : null, py: ent ? ent.y : null };
     }
-    var near = W && W.map && !d ? carInReach() : null;
     return {
       mode: V.mode(), driving: d ? d.id : null, board: board.on, boardWanted: !!v.board,
       speed: d ? d.speed : board.on ? board.speed || 0 : 0, top: d ? d.h.speed : BOARD.speed,
@@ -92872,7 +93548,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       x: e ? e.x : p ? p.x : 0, y: e ? e.y : p ? p.y : 0, tx: e ? e.tx : p ? p.tx : 0, ty: e ? e.ty : p ? p.ty : 0,
       dir: e ? e.dir : p ? p.dir : 'down', factor: d ? d.factor : 1, braking: !!(d && (d.braking || d.pull)), pull: !!(d && d.pull),
       bonks: d ? d.bonks : 0, flattened: d ? d.flattened : 0, stun: d ? d.stun : 0, horn: d && d.hornT > 0 ? d.hornText : null,
-      active: V.active(), owned: ids, cars: cars, nearCar: near ? near.carId : null,
+      active: V.active(), owned: ids, cars: cars, nearCar: V.nearCar(),
       station: V.station().id, music: radioTrack, canTow: V.canTow(), towProblem: V.towProblem(),
       spots: Object.keys(spots)
     };
@@ -93483,6 +94159,16 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     p.frameIndex = (row < 0 ? 0 : row) * b.cols + col;
     p.oy = (board ? -2 : -3) - b.lift;
   }
+  // Keep the actor's ordinary sprite intact for menus and cutscenes. Render
+  // the seated version in its usual depth pass, including during a ramp jump.
+  F.drawCyclist = function (screen, sx, sy) {
+    if (!bike.on || bike.def.board || !G.fleetArt || !G.fleetArt.drawCyclist) return false;
+    var p = W.player;
+    if (p._scripted || !G.fleetArt.drawCyclist(screen, bike.id, p.sprite, p.dir, Math.floor(bike.dist / 8),
+      Math.round(sx), Math.round(sy) + DRAW_DY.bike - Math.round(bike.lift), p.blit)) return false;
+    p._top = 32;
+    return true;
+  };
   function travel(a) {
     if (a.x || a.y) return G.DIR[dir4(a.x, a.y)];
     if (bike.speed > 0.6) return G.DIR[dir4(bike.vx, bike.vy)];
@@ -93677,15 +94363,6 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (dd < bd) { bd = dd; best = e; }
     }
     return best;
-  }
-  function carNear() {
-    var p = W.player;
-    for (var i = 0; i < W.entities.length; i++) {
-      var e = W.entities[i];
-      if (e.kind !== 'car' || !e.visible || e.dead) continue;
-      if (p.x > e.x - e.w / 2 - 14 && p.x < e.x + e.w / 2 + 14 && p.y > e.y - e.h - 12 && p.y < e.y + 16) return true;
-    }
-    return false;
   }
   // a craft standing at no dock (the balloon, where it came down): its own spot and the tile the party stands on, as a dock object
   function spotOf(r, p) { return r.dock ? null : { id: null, map: r.map, x: Math.floor(r.x / T), y: Math.floor(r.y / T), land: [Math.floor(p.x / T), Math.floor((p.y - 1) / T)], dir: r.dir, name: 'open ground', plane: true, canoe: false, on: 'open' }; }
@@ -94701,6 +95378,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var yy = k === 'plane' ? y - camY + DRAW_DY.plane - AIR_H : k === 'bike' ? y - camY + 4 + DRAW_DY.bike : y - camY + DRAW_DY.boat;
     G.fleetArt.draw(s, id, R.gd, 0, x - camX, yy, OPT);
     if (k === 'bike' && G.chargen && G.chargen.sprite) {
+      if (G.fleetArt.drawCyclist && G.fleetArt.drawCyclist(s, id, G.chargen.sprite('jay'), R.gd, Math.floor(R.t / 5), x - camX, yy, OPT)) return;
       var sh = G.sprites.sheet(G.chargen.sprite('jay'));
       if (sh && sh.surf) s.blit(sh.surf, Math.round(x - camX) - 8, Math.round(yy - DRAW_DY.bike) - 26, { sx: 0, sy: G.DIRS.indexOf(R.gd) * 24, sw: 16, sh: 24, alpha: 0.45 });
     }
@@ -94794,7 +95472,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     if (!G.input.pressed('ride') || (W.locked && W.locked())) return;
     if (bike.on) { G.input.consume('ride'); F.dismount(); return; }
     if (G.vehicles && G.vehicles.mode && G.vehicles.mode() === 'board') return;     // the skateboard's own button
-    if (carNear()) return;                                                            // the car engine gets him in
+    if (G.vehicles && G.vehicles.nearCar && G.vehicles.nearCar()) return;             // the car engine gets him in
     if (nearCraft) { G.input.consume('ride'); askBoard(nearCraft.fleetId); return; }
     var s = st();
     if (s && s.ride && owned(s.ride)) {
@@ -96633,7 +97311,11 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ---------------------------------------------------------------- the flow
   P.run = async function () {
     var self = this;
-    if (this.ui) await this.ui.open(this);
+    if (this.ui && (await this.ui.open(this)) === false) {
+      this.end('run');
+      this.phase = 'done';
+      return this.summary();
+    }
     this.phase = 'intro';
     if (this.onFlipIn) this.onFlipIn();
     var first = this.enemies[0];
@@ -97349,6 +98031,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     BT.active = true;
     var out = emptyResult('lose'), started = false, b = null;
     var foeIds = opts.enemies.map(function (e) { return typeof e === 'string' ? e : e && e.id; });
+    if (G.battleLog) G.battleLog.prepare(foeIds);
     // Nothing to fight (a typo in a fight or enemy id, an empty list): the fight still counts as won at
     // once, so no scene hangs, but it is an error on the record. Every test fails on it.
     if (!foeIds.some(function (id) { return !!id && G.reg.has('enemy', id); })) {
@@ -97359,8 +98042,10 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     try {
       var snap = snapshot();
       for (;;) {
+        if (b && G.battleLog) G.battleLog.prepare(foeIds);
         b = new Battle(opts);
         BT.current = b;
+        if (G.battleLog) { G.battleLog.backdrop(b.bg); G.battleLog.step('warm assets'); }
         G.emit('battle:soon', { enemies: foeIds.slice(), heroes: b.heroes });      // the picture is about to change over: time to prepare what comes
         b.onFlipIn = function () {
           if (started) return;
@@ -98491,7 +99176,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   function sfx(id, o) { if (BT.sfx) BT.sfx(id, o); }
   function num(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
   function busyElsewhere() {
-    return (G.ui && G.ui.busy && G.ui.busy()) || (G.transition && G.transition.active) || (G.actioncmd && G.actioncmd.active && G.actioncmd.active());
+    return (G.ui && G.ui.busy && G.ui.busy()) || (G.transition && (G.transition.active || G.transition.covered)) || (G.actioncmd && G.actioncmd.active && G.actioncmd.active());
   }
   // The theme is cached, and rebuilt when Options > colour-safe meters changes (G.ui.meterColor: blue / cream /
   // orange instead of green / amber / red, plus a mark at the low-HP threshold, see drawBar).
@@ -98583,9 +99268,20 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     stage('reset', b);
     if (G.bbg && G.bbg.warm) G.bbg.warm(b.bg);
     var fr = pace() ? 24 : 1;
+    var origin = G.scenes.top(), player = G.world && G.world.player, gen = G.script && G.script.gen;
+    if (G.battleLog) G.battleLog.step('close field');
     sfx('crt_off');
     if (G.transition) await G.transition.crtOff(fr);
+    // A warp or reset during the collapse can remove the encounter's
+    // owner before the battle scene exists to receive exit().
+    if ((origin && G.scenes.stack.indexOf(origin) < 0) || (G.world && G.world.player !== player) ||
+        (G.script && G.script.gen !== gen)) {
+      UI.abort();
+      if (G.transition && G.transition.type === 'crtOff') G.transition.reset();
+      return false;
+    }
     // The screen is black here. A failed music switch must still let the fight open.
+    if (G.battleLog) G.battleLog.step('switch music');
     UI.musicPushed = false;
     var audio = G.audio;
     if (audio && audio.pushMusic) {
@@ -98600,18 +99296,24 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         G.debug.warn('battle:music:push', 'Could not start battle music: ' + err);
       }
     }
+    if (G.battleLog) G.battleLog.step('push battle scene');
     if (G.scenes.stack.indexOf(scene) < 0) G.scenes.push(scene);
+    if (G.battleLog) G.battleLog.step('open battle');
     sfx('crt_on');
     if (G.transition) await G.transition.crtOn(fr);
+    if (G.battleLog) G.battleLog.step('reveal');
   };
   UI.close = async function (battle, stayDark) {
     var fr = pace() ? 24 : 1;
     if (UI.detached) { UI.abort(); return; }           // somebody cleared the scene stack: the picture is theirs
     UI.closing = true;
+    if (G.battleLog) G.battleLog.step('close battle');
     if (G.ui && G.ui.busy && G.ui.busy() && G.ui.reset) G.ui.reset();
     sfx('crt_off');
     if (G.transition) await G.transition.crtOff(fr);
+    if (G.battleLog) G.battleLog.step('restore field');
     UI.abort();
+    if (stayDark && G.battleLog) G.battleLog.step('game over');
     if (!stayDark && G.transition) { sfx('crt_on'); await G.transition.crtOn(fr); }
   };
   // Take the screen down at once (errors, a cleared scene stack).
@@ -99186,6 +99888,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     update: function () {
       if (!b) return;
       t++;
+      // An interrupted crtOn resolves its promise even if the replacement
+      // fade ends in black. Never wait for a command behind that cover.
+      // The closing animation owns its blackout until the next scene.
+      if (!UI.closing && G.transition && G.transition.covered && G.scenes.top() === scene && !(G.world && G.world.loading)) {
+        G.debug.warn('battle:covered', 'Restoring the battle picture after an interrupted transition');
+        G.transition.fadeIn(6);
+      }
       var held = busyElsewhere();
       // the ticking HP runs on real time, but not while a prompt has the player's attention elsewhere
       // (with G.battle.pace 0 the engine counts time itself, exactly as a sim does)
@@ -103954,6 +104663,148 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
 //# sourceURL=js/battle/stage.js
 </script>
 <script>
+/* Local battle diagnostics. The viewer must work even when the game cannot draw another frame. */
+(function () {
+  'use strict';
+  var G = globalThis.G = globalThis.G || {};
+  G.onInit(function battleReport() {
+    if (!G.platform.browser || typeof document === 'undefined' || !G.menus || !G.menus.addOption) return;
+    // Keep option positions identical on a tape, without consulting this browser's reports.
+    var replay = G.host && G.host.replay && G.host.replay();
+    if (!replay && !G.battleLog) return;
+    if (!replay) G.battleLog.open = open;
+    G.menus.addOption({ key: 'battleLog', name: 'Battle log', text: 'View',
+      hint: 'Review recent battles and copy a crash report.', open: replay ? function () {} : open });
+  }, 995);
+
+  function open() {
+    var log = G.battleLog, doc = document, id = 'battle-report';
+    if (doc.getElementById(id)) return true;
+    var records = log.list(), canReport = !!log.canReport && log.canReport() === true;
+    var input = G.input, pads = input && input.pads, previous = doc.activeElement, selected, confirming = false;
+    function add(parent, tag, suffix, label) {
+      var e = doc.createElement(tag);
+      if (suffix) e.id = id + '-' + suffix;
+      if (label) e.textContent = label;
+      parent.appendChild(e);
+      return e;
+    }
+    // Body is already sized and rotated by TURN. The ctl class excludes taps from the map's pointer handler.
+    var veil = doc.createElement('div');
+    veil.id = id; veil.className = 'ctl';
+    veil.setAttribute('role', 'dialog'); veil.setAttribute('aria-modal', 'true'); veil.setAttribute('aria-labelledby', id + '-title');
+    add(veil, 'style', '', `
+      #battle-report{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#0d0a18d9;
+        padding:8px;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+        font:600 14px/1.35 system-ui,sans-serif;color-scheme:dark;color:#fff3d6;grid-template:100% / 100%}
+      #battle-report *{box-sizing:border-box;min-width:0;touch-action:manipulation}
+      #battle-report section{width:min(100%,650px);height:min(100%,560px);min-height:0;display:flex;flex-direction:column;
+        gap:7px;padding:10px;overflow:auto;overscroll-behavior:contain;border:3px solid #fff3d6;border-radius:12px;
+        box-shadow:0 0 0 3px #17123a,inset 0 0 0 2px #17123a;background:#2a2358}
+      #battle-report section>*{flex:none}
+      #battle-report header,#battle-report footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      #battle-report h2{font:bold 20px monospace;margin:0 auto 0 0;color:#ffcf62}
+      #battle-report button,#battle-report select{font:inherit;color:inherit;background:#403585;
+        border:1px solid #aa9bdd;border-radius:7px;min-height:40px;padding:6px 10px;cursor:pointer}
+      #battle-report button:disabled{opacity:.55;cursor:default}
+      #battle-report button:active{background:#554aac}
+      #battle-report :focus-visible{outline:2px solid #ffcf62;outline-offset:2px}
+      #battle-report #battle-report-text{flex:1;min-height:62px;width:100%;resize:none;overflow:auto;overscroll-behavior:contain;
+        -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;touch-action:pan-y;
+        background:#17123a;border:1px solid #756aa7;border-radius:6px;color:#fff3d6;padding:10px;font:13px/1.45 monospace}
+      #battle-report-status{color:#ffcf62;overflow-wrap:anywhere}
+      #battle-report-privacy{color:#ded9ff;font-weight:500}
+      #battle-report #battle-report-send{background:#2ee6c8;color:#17123a;border-color:#2ee6c8}
+      #battle-report #battle-report-clear,#battle-report #battle-report-confirm{margin-left:auto;border-color:#ff8071;color:#ffd0c8}
+      #battle-report [hidden]{display:none}
+    `);
+    var panel = add(veil, 'section'), header = add(panel, 'header');
+    add(header, 'h2', 'title', 'Battle log');
+    var close = add(header, 'button', 'close', 'Close');
+    var select = add(panel, 'select', 'select'); select.setAttribute('aria-label', 'Choose a battle, newest first');
+    var status = add(panel, 'div', 'status'); status.setAttribute('role', 'status');
+    var text = add(panel, 'textarea', 'text'); text.readOnly = true; text.setAttribute('aria-label', 'Battle report');
+    var storage = log.persistent() ? 'Stored locally. ' : 'This session only. ';
+    add(panel, 'div', 'privacy', storage + (canReport ?
+      'Report to admin opens a review form. Sending is optional and includes your account and email.' :
+      'Nothing is sent automatically. Review the report before sharing.'));
+    var actions = add(panel, 'footer'), copy = add(actions, 'button', 'copy', 'Copy');
+    var send = canReport && add(actions, 'button', 'send', 'Report to admin');
+    var clear = add(actions, 'button', 'clear', 'Clear all');
+    var cancel = add(actions, 'button', 'cancel', 'Cancel'), confirm = add(actions, 'button', 'confirm', 'Clear reports');
+
+    function show() {
+      selected = records[select.selectedIndex];
+      select.disabled = copy.disabled = clear.disabled = !selected;
+      if (send) send.disabled = !selected;
+      status.textContent = selected ? [selected.status, selected.phase, selected.build].filter(Boolean).join('  \u00b7  ') : 'No battle reports yet.';
+      text.value = selected ? log.format(selected) : '';
+      text.scrollTop = 0;
+    }
+    function populate() {
+      select.textContent = '';
+      records.forEach(function (row, i) {
+        var when = new Date(row.started), stamp = isNaN(when.getTime()) ? '' : when.toLocaleString();
+        add(select, 'option', '', (i ? '' : 'Latest \u00b7 ') + stamp + ' \u00b7 ' + (row.enemies.join(', ') || 'Battle'));
+      });
+      show();
+    }
+    function ask(on) {
+      confirming = on;
+      copy.hidden = clear.hidden = on;
+      if (send) send.hidden = on;
+      cancel.hidden = confirm.hidden = !on;
+      if (on) { select.disabled = true; status.textContent = 'Clear every battle report? Saved games are safe.'; cancel.focus(); }
+      else { show(); clear.focus(); }
+    }
+    function dismiss(toHost) {
+      window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true);
+      veil.remove();
+      if (input) { input.clear(); input.pads = pads; if (input.listen && input.listening && !input.listening()) input.listen(null); }
+      if (!toHost && previous && previous.isConnected) previous.focus({ preventScroll: true });
+    }
+    function key(e) {
+      e.stopPropagation();
+      if (e.type !== 'keydown') return;
+      if (e.key === 'Escape') { e.preventDefault(); if (confirming) ask(false); else dismiss(); }
+      if (e.key === 'Tab') {
+        var items = veil.querySelectorAll('button:not([hidden]):enabled,select:enabled,textarea');
+        var i = Array.prototype.indexOf.call(items, doc.activeElement);
+        e.preventDefault(); items[(i + items.length + (e.shiftKey ? -1 : 1)) % items.length].focus();
+      }
+    }
+    close.onclick = function () { dismiss(); };
+    select.onchange = show;
+    clear.onclick = function () { ask(true); };
+    cancel.onclick = function () { ask(false); };
+    confirm.onclick = function () { log.clear(); records = log.list(); populate(); ask(false); close.focus(); };
+    if (send) send.onclick = function () {
+      if (log.report(selected)) dismiss(true);
+      else status.textContent = 'Could not open the form. Use Copy instead.';
+    };
+    copy.onclick = async function () {
+      var row = selected;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        if (selected === row && !confirming) status.textContent = 'Report copied.';
+      } catch (_) {
+        if (!veil.isConnected || selected !== row || confirming) return;
+        text.focus(); text.select(); text.setSelectionRange(0, text.value.length);
+        status.textContent = 'Text selected. Use the Copy menu or press Ctrl+C or Command+C.';
+      }
+    };
+    confirm.hidden = cancel.hidden = true;
+    populate();
+    doc.body.appendChild(veil);
+    if (input) { input.clear(); input.pads = false; }
+    window.addEventListener('keydown', key, true); window.addEventListener('keyup', key, true);
+    close.focus({ preventScroll: true });
+    return true;
+  }
+})();
+//# sourceURL=js/menu/battle_report.js
+</script>
+<script>
 /* HUMDINGERS - menus: the Drum Line screen. Fast travel between the towns already reached (after the credits of World 1),
  * and, once the coach runs (G.worlds.coachRuns(): r6_mast), the coach's ring of stops (docs/dl/WORLD.md 8).
  *
@@ -108481,14 +109332,35 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     var p = null;
     try { p = G.vehicles && typeof G.vehicles.panel === 'function' ? G.vehicles.panel() : null; }
     catch (err) { G.debug.warn('pause:wheels', 'G.vehicles.panel threw: ' + err.message); }
-    if (!p || !Array.isArray(p.cars) || !p.cars.length) return null;
+    if (!p || !Array.isArray(p.cars) || (!p.cars.length && !(p.rides && p.rides.length))) return null;
     return p;
   }
   function wheelRows(p) {
-    var rows = p.cars.map(function (c) { return { kind: 'car', car: c, label: c.name || c.id }; });
+    var rows = (p.rides || []).map(function (ride) { return { kind: 'ride', vehicle: ride, label: ride.name }; });
+    if (!p.cars.length) return rows;
+    p.cars.forEach(function (c) { rows.push({ kind: 'car', vehicle: c, label: c.name || c.id }); });
     rows.push({ kind: 'tow', label: 'Tow my car here', dim: !p.canTow });
     if (typeof p.nextStation === 'function') rows.push({ kind: 'radio', label: 'Radio: ' + stationName(p.station) });
     return rows;
+  }
+  function ridePic(s, ry, ride) {
+    var P = G.PAL, col = P[ride.color] || P.teal;
+    G.menuArt(s, ride.board ? 'miniBoard' : 'bike', col, 27, ry, 18, 10, function () {
+      if (ride.board) {
+        s.rect(28, ry + 3, 16, 2, col); s.hline(27, ry + 2, 3, col); s.hline(42, ry + 2, 3, col);
+        s.circle(31, ry + 6, 1, P.lemon); s.circle(40, ry + 6, 1, P.lemon);
+      } else {
+        s.circle(30, ry + 6, 3, P.gray1); s.circle(30, ry + 6, 2, P.ink);
+        s.circle(41, ry + 6, 3, P.gray1); s.circle(41, ry + 6, 2, P.ink);
+        s.line(30, ry + 6, 33, ry + 2, col); s.line(33, ry + 2, 35, ry + 6, col); s.hline(30, ry + 6, 6, col);
+        s.line(35, ry + 6, 39, ry + 2, col); s.line(39, ry + 1, 41, ry + 6, col); s.hline(33, ry + 2, 6, col);
+        s.hline(31, ry + 1, 4, P.cream); s.hline(37, ry, 3, P.cream);
+      }
+    });
+  }
+  function rideHint() {
+    var key = G.input.label ? G.input.label('ride', { plain: true }) : 'RIDE';
+    return 'Press ' + key + ' on foot outdoors, away from cars.';
   }
   function stationName(st) {
     if (!st) return 'off';
@@ -108502,10 +109374,14 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     ok: function (ps, i) {
       var p = wheels(), row = p && wheelRows(p)[i];
       if (!row) return;
-      if (row.kind === 'car') {
-        if (row.car.active) { ps.say('The ' + row.label + ' is already your ride.', 'note'); return; }
-        if (typeof p.setActive === 'function') p.setActive(row.car.id);
-        ps.say('The ' + row.label + ' is your ride now.', 'good'); sfx('engine_start');
+      if (row.kind === 'ride') {
+        if (!p.pickRide(row.vehicle.id)) { ps.say('That ride is unavailable.', 'bad'); sfx('ui_deny'); return; }
+        ps.say(row.vehicle.needsDeck ? 'Skateboard selected. Equip a deck in Gear to ride.' : row.label + ' selected. ' + rideHint(), 'good');
+        sfx('ui_ok');
+      } else if (row.kind === 'car') {
+        if (row.vehicle.active) { ps.say(row.label + ' is already your active car.', 'note'); return; }
+        if (typeof p.setActive === 'function') p.setActive(row.vehicle.id);
+        ps.say(row.label + ' is now your active car for towing.', 'good'); sfx('engine_start');
       } else if (row.kind === 'radio') {
         p.nextStation(); sfx('tune_dial');
         var p2 = wheels();
@@ -108519,8 +109395,8 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         });
       }
     },
-    hint: function (ps) { return ps.focus === 'body' ? 'OK: pick it    Back: channels' : (wheels() ? 'Down: your wheels' : ''); },
-    tapHint: function () { return wheels() ? 'Tap a car to make it your ride.' : ''; },
+    hint: function (ps) { return ps.focus === 'body' ? 'OK to pick.    ' + rideHint() + '    Back for channels' : (wheels() ? 'Down: your wheels' : ''); },
+    tapHint: function () { return wheels() ? 'Tap to pick. ' + rideHint() : ''; },
     draw: function (ps, s) {
       var p = wheels(), P = G.PAL, tp = tapped(), body = ps.focus === 'body' && !tp, i;
       panel(s, 6, TOP + 6, 372, BOT - TOP - 6, 'Wheels');
@@ -108545,19 +109421,26 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (!tp && top > 0) G.font.icon(s, 'tri_u', 362, y - 9, fo('coral'));
       if (!tp && top + VIS < rows.length) G.font.icon(s, 'tri_d', 362, y + VIS * 14 - 1, fo('coral'));
       for (i = top; i < rows.length && i < top + VIS; i++) {
-        var r = rows[i], ry = y + (i - top) * rh + in0, sel = i === cur && (!tp || r.kind === 'car' && r.car.active);
-        if (tp) rowHi(s, 12, ry - 2 - in0, 360, rh - 2, G.hex(sel ? '#4a3e9a' : '#30296a'));
+        var r = rows[i], ry = y + (i - top) * rh + in0, sel = tp ? r.vehicle && r.vehicle.active : i === cur;
+        if (tp) rowHi(s, 12, ry - 2 - in0, 358, rh - 2, G.hex(sel ? '#4a3e9a' : '#30296a'));
         if (sel && !tp) { rowHi(s, 12, ry - 2, 360, 13); if (body) G.ui.cursor(s, 15, ry + 1); }
-        if (r.kind === 'car') {
-          var c = r.car, pn = CAR_PAINT[c.color] || c.color, col = pn === undefined || pn === null ? P.coral : typeof pn === 'string' && P[pn] !== undefined ? P[pn] : G.font.color(pn);
+        if (r.kind === 'ride') {
+          var ride = r.vehicle;
+          ridePic(s, ry, ride);
+          txt(s, M.fit(r.label, 130), 50, ry + 1, fo('cream'));
+          if (ride.active) txt(s, 'RIDE', 190, ry + 2, fo('lime', 'small'));
+          var detail = ride.needsDeck ? 'equip a deck in Gear' : ride.deck || (ride.board ? 'skateboard' : 'bike');
+          txt(s, M.fit(detail, 130, 'small'), 368, ry + 2, fo(ride.needsDeck ? 'yellow' : 'gray2', 'small', 'right'));
+        } else if (r.kind === 'car') {
+          var c = r.vehicle, pn = CAR_PAINT[c.color] || c.color, col = pn === undefined || pn === null ? P.coral : typeof pn === 'string' && P[pn] !== undefined ? P[pn] : G.font.color(pn);
           carPic(s, ry, col);
           txt(s, M.fit(r.label, 130), 50, ry + 1, fo('cream'));
-          if (c.active) txt(s, 'your ride', 190, ry + 2, fo('lime', 'small'));
+          if (c.active) txt(s, 'active car', 190, ry + 2, fo('lime', 'small'));
           txt(s, M.fit(c.parkedAt ? 'parked: ' + c.parkedAt : '', 130, 'small'), 368, ry + 2, fo('gray2', 'small', 'right'));
         } else {
           if (!tp && i > 0 && rows[i - 1].kind === 'car') s.hline(14, ry - 3, 356, G.hex('#3d3480'));
           txt(s, r.label, 28, ry + 1, fo(r.dim ? 'gray3' : 'cream'));
-          if (r.kind === 'tow') txt(s, r.dim ? 'no road nearby' : 'brings your ride to the nearest road', 368, ry + 2, fo('gray2', 'small', 'right'));
+          if (r.kind === 'tow') txt(s, r.dim ? 'no road nearby' : 'brings your active car to the nearest road', 368, ry + 2, fo('gray2', 'small', 'right'));
         }
       }
     }
@@ -108566,6 +109449,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // ================================================================ tabs: Options, Help
 
   function optGap(n) { return n > 8 ? 10 : n > 7 ? 11 : n > 6 ? 12 : n > 5 ? 14 : 16; }   // more rows (G.menus.addOption): closer together
+  function optWidth(w) { return Math.min(w, G.touch && G.touch.gap && G.touch.gap() || w); }
   // view (optional): { off, vis, gap } draws rows off .. off + vis - 1 only (a list that scrolls). The bar stays inside
   // its own row however close the rows sit (the main face is 9 rows tall), so it never covers the row above or below.
   function step(s, x, y, on) { G.menuArt(s, 'level', on ? 1 : 0, x, y, 6, 7, function () { s.rect(x, y, 6, 7, G.PAL.ink); s.rect(x + 1, y + 1, 4, 5, on ? G.PAL.teal : G.hex('#3a2a22')); }); }
@@ -108584,7 +109468,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       if (view && view.rows) { ry += (gap - 15) >> 1; rowHi(s, x, y + (i - from) * gap - 3, w, gap - 2, G.hex(sel && focus ? '#4a3e9a' : '#30296a')); }      // for a finger: every row stands out
       else if (sel) { rowHi(s, x, ry - hy, w, hh); if (focus) G.ui.cursor(s, x + 3, ry); }
       txt(s, r.name, x + 14, ry, fo('cream'));
-      var vx = x + w - 108;
+      var compact = w < 232, vx = x + w - (compact && r.kind !== 'level' ? 78 : 108);
       if (r.kind === 'level') {
         for (var k = 0; k < 10; k++) step(s, vx + k * 7, ry + 1, k < r.value);
         txt(s, r.value, x + w - 18, ry, fo('yellow', 'main', 'right'));
@@ -108592,9 +109476,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
         toggle(s, vx, ry, r.value);
         txt(s, r.text, vx + 28, ry, fo(r.value ? 'lime' : 'gray2'));
       } else {
-        txt(s, r.text, vx + 34, ry, fo('yellow', 'main', 'center'));
+        txt(s, compact ? M.fit(r.text, 66) : r.text, vx + 34, ry, fo('yellow', 'main', 'center'));
       }
-      if (sel && focus && !(view && view.rows)) { G.font.icon(s, 'tri_l', vx - 10, ry, fo('coral')); G.font.icon(s, 'tri_r', x + w - 8, ry, fo('coral')); }
+      if (sel && focus && !compact && r.kind !== 'open' && !(view && view.rows)) { G.font.icon(s, 'tri_l', vx - 10, ry, fo('coral')); G.font.icon(s, 'tri_r', x + w - 8, ry, fo('coral')); }
     }
     return rows;
   }
@@ -108658,14 +109542,15 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       var vis = Math.min(n, Math.floor((last - top) / gap) + 1), off = Math.max(0, Math.min(ps.optOff || 0, n - vis));
       if (cur < n) { if (cur < off) off = cur; if (cur > off + vis - 1) off = cur - vis + 1; }
       ps.optOff = off;
-      drawOptions(s, 40, top, 304, cur, focus, { off: off, vis: vis, gap: gap });
-      if (off > 0) G.font.icon(s, 'tri_u', 352, top + 1, fo('gray2'));                         // more settings above
-      if (off + vis < n) G.font.icon(s, 'tri_d', 352, top + (vis - 1) * gap + 1, fo('gray2'));  // and below
-      s.hline(40, qy - 6, 304, G.hex('#3d3480'));
-      if (cur === n) { rowHi(s, 40, qy - 3, 304, 14); if (focus) G.ui.cursor(s, 43, qy); }
-      txt(s, QUIT, 54, qy, fo(cur === n && focus ? 'yellow' : 'coral'));
+      var w = optWidth(304), x = (G.W - w) >> 1;
+      drawOptions(s, x, top, w, cur, focus, { off: off, vis: vis, gap: gap });
+      if (off > 0) G.font.icon(s, 'tri_u', x + w + 8, top + 1, fo('gray2'));                         // more settings above
+      if (off + vis < n) G.font.icon(s, 'tri_d', x + w + 8, top + (vis - 1) * gap + 1, fo('gray2'));  // and below
+      s.hline(x, qy - 6, w, G.hex('#3d3480'));
+      if (cur === n) { rowHi(s, x, qy - 3, w, 14); if (focus) G.ui.cursor(s, x + 3, qy); }
+      txt(s, QUIT, x + 14, qy, fo(cur === n && focus ? 'yellow' : 'coral'));
       s.hline(20, BOT - 34, 344, G.hex('#3d3480'));
-      wrapDraw(s, optionHint(cur), G.W / 2, BOT - 27, 320, 2, fo('gray2', 'main', 'center'));
+      wrapDraw(s, optionHint(cur), G.W / 2, BOT - 27, optWidth(320), 2, fo('gray2', 'main', 'center'));
     }
   };
 
@@ -108974,12 +109859,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     render: function (s) {
       s.rectA(0, 0, G.W, G.H, G.PAL.ink, 0.84);
       if (G.touch && G.touch.tapping()) { this.renderTap(s); return; }
-      var n = M.options().length, top = n > 5 ? 52 - n * 4 : 44, end = top + 16 + n * optGap(n);
-      panel(s, 32, top, 320, end + 32 - top, 'Options');
-      drawOptions(s, 44, top + 16, 296, this.index, true);
-      s.hline(44, end + 2, 296, G.hex('#3d3480'));
-      wrapDraw(s, optionHint(this.index), G.W / 2, end + 6, 296, 2, fo('gray2', 'main', 'center'), 11);   // two lines at most: the long hints fit the panel
-      txt(s, 'Left/Right: change    Back: done', G.W / 2, end + 36, fo('gray2', 'small', 'center'));
+      var n = M.options().length, top = n > 5 ? Math.max(10, 52 - n * 4) : 44, end = top + 16 + n * optGap(n);
+      var w = optWidth(296), x = (G.W - w) >> 1;
+      panel(s, x - 12, top, w + 24, end + 32 - top, 'Options');
+      var rows = drawOptions(s, x, top + 16, w, this.index, true);
+      s.hline(x, end + 2, w, G.hex('#3d3480'));
+      wrapDraw(s, optionHint(this.index), G.W / 2, end + 6, w, 2, fo('gray2', 'main', 'center'), 11);
+      txt(s, rows[this.index] && rows[this.index].kind === 'open' ? 'OK to open    Back to finish' : 'Left/Right: change    Back: done', G.W / 2, end + 36, fo('gray2', 'small', 'center'));
     }
   };
   G.scenes.register('options', options);
@@ -130010,6 +130896,12 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     // Who may watch the one demo: anyone with the game on its own; on a host only its admins.
     admin: function () { return !info ? true : replay ? replayAdmin : info.admin === true; },
     record: function () { return !!(info && !replay && info.record === true); },
+    // Sign-in may finish after the game starts. Never reuse the previous
+    // account's report form or offer a form on the admin replay screen.
+    battleReports: function () {
+      var h = find();
+      return !replay && h && h.v === 1 && !h.replay ? h : null;
+    },
     replay: function () { return replay; }
   };
 })();
@@ -136913,28 +137805,13 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   // the screen of Humdrum's bank (js/systems/town.js), with the stop's host behind the counter: one account
   async function bank(S, stop) {
     var gen = G.script.gen, host = stop.host.name;
-    if (!G.wallet || !G.wallet.deposit) { S.toast('(not available yet)'); return null; }
+    if (!G.wallet || !G.wallet.deposit || !G.bank || !G.bank.screen) { S.toast('(not available yet)'); return null; }
     await S.say(host, words(stop, 'bank'));
-    for (var round = 0; round < 30; round++) {
-      var cash = G.wallet.get(), saved = banked();
-      var i = await S.choice([{ label: 'Deposit', disabled: cash <= 0, hint: cash <= 0 ? 'Your pockets are empty.' : null },
-        { label: 'Withdraw', disabled: saved <= 0, hint: saved <= 0 ? 'Your savings are empty.' : null }, 'Done'],
-      { prompt: 'Deposit or Withdraw?   Pocket $' + cash + '   Savings $' + saved, cancelable: true, speaker: host });
-      if (i < 0 || i === 2 || G.script.stale(gen)) break;
-      var dep = i === 0, max = dep ? cash : saved;
-      if (max <= 0) continue;
-      var n = await G.ui.number({ prompt: dep ? 'Deposit how many dollars?' : 'Withdraw how many dollars?', min: 1, max: max, value: Math.min(max, 20),
-        info: function (v) { return dep ? 'Pocket $' + (cash - v) + '   Savings $' + (saved + v) : 'Pocket $' + (cash + v) + '   Savings $' + (saved - v); } });
-      if (G.script.stale(gen)) return null;
-      if (n === null || n === undefined) continue;
-      var moved = dep ? G.wallet.deposit(n) : G.wallet.withdraw(n);
-      if (!moved) continue;
-      S.sfx('cash_register');
+    if (G.script.stale(gen)) return null;
+    return G.bank.screen(S, host, async function (dep, moved) {
       await S.say(host, words(stop, dep ? 'deposit' : 'withdraw', { n: moved }));
       G.emit('stops:bank', { stop: stop.id, delta: dep ? moved : -moved, total: banked() });
-      break;
-    }
-    return { cash: G.wallet.get(), banked: banked() };
+    });
   }
   async function shop(S, stop) {
     if (!stop.shop || !G.reg.peek('shop', stop.shop)) { await S.say(stop.host.name, 'Oh, nothing\'s for sale here. I like having a shelf.'); return false; }
@@ -139407,6 +140284,7 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
     balance: function () { return G.wallet && G.wallet.banked ? G.wallet.banked() : 0; },
     deposit: function (n) { return G.wallet.deposit(n); },
     withdraw: function (n) { return G.wallet.withdraw(n); },
+    screen: bankScreen,
     /* Junior Saver interest: 2% of the balance (rounded), at most $15, once per day counter (once per sleep). */
     interest: function () {
       var s = st(), d = day();
@@ -139419,24 +140297,30 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
   };
   G.services.register('bank.interest', function () { return G.bank.interest(); });
 
-  async function bankScreen(S, who) {
+  function balances(cash, saved) {
+    function dollars(n) { return '$' + String(n).replace(/\B(?=(\d{3})+$)/g, ','); }
+    return 'Pocket ' + dollars(cash) + '   Savings ' + dollars(saved);
+  }
+  async function bankScreen(S, who, receipt) {
     var gen = G.script.gen;
     for (var round = 0; round < 30; round++) {
       var cash = G.wallet.get(), saved = G.bank.balance();
-      var i = await S.choice([{ label: 'Deposit', disabled: cash <= 0, hint: cash <= 0 ? 'Your pockets are empty.' : null },
-        { label: 'Withdraw', disabled: saved <= 0, hint: saved <= 0 ? 'Your savings are empty.' : null }, 'Done'],
-      { prompt: 'Deposit or Withdraw?   Pocket $' + cash + '   Savings $' + saved, cancelable: true, speaker: who || undefined });
+      var deposit = Math.min(cash, MAXB() - saved), withdraw = Math.min(saved, MAXB() - cash);
+      var i = await S.choice([{ label: 'Deposit', disabled: deposit <= 0, hint: cash <= 0 ? 'Your pockets are empty.' : saved >= MAXB() ? 'Your savings are full.' : null },
+        { label: 'Withdraw', disabled: withdraw <= 0, hint: saved <= 0 ? 'Your savings are empty.' : cash >= MAXB() ? 'Your pockets are full.' : null }, 'Done'],
+      { prompt: 'Deposit or Withdraw?   ' + balances(cash, saved), cancelable: true, speaker: who || undefined });
       if (i < 0 || i === 2 || G.script.stale(gen)) break;
-      var dep = i === 0, max = dep ? cash : saved;
+      var dep = i === 0, max = dep ? deposit : withdraw;
       if (max <= 0) continue;
-      var n = await G.ui.number({ prompt: dep ? 'Deposit how many dollars?' : 'Withdraw how many dollars?', min: 1, max: max, value: Math.min(max, 20),
-        info: function (v) { return dep ? 'Pocket $' + (cash - v) + '   Savings $' + (saved + v) : 'Pocket $' + (cash + v) + '   Savings $' + (saved - v); } });
+      var n = await G.ui.number({ prompt: dep ? 'Deposit how many dollars?' : 'Withdraw how many dollars?', min: 1, max: max, value: Math.min(max, 20), places: true,
+        info: function (v) { return dep ? balances(cash - v, saved + v) : balances(cash + v, saved - v); } });
       if (G.script.stale(gen)) return null;
       if (n === null || n === undefined) continue;
       var moved = dep ? G.wallet.deposit(n) : G.wallet.withdraw(n);
       if (!moved) continue;
       S.sfx('cash_register');
-      if (who) await S.say(who, dep ? pick(['$' + moved + ' in! The piggy bank says thank you. He\'s a quiet pig.', '$' + moved + ', all saved! It\'ll be right here when you want it.'])
+      if (receipt) await receipt(dep, moved);
+      else if (who) await S.say(who, dep ? pick(['$' + moved + ' in! The piggy bank says thank you. He\'s a quiet pig.', '$' + moved + ', all saved! It\'ll be right here when you want it.'])
         : pick(['$' + moved + ' out. Go buy yourself something good!', 'Here is $' + moved + '. Go ahead and count it. I already did, twice. It\'s my hobby.']));
       else await S.say(dep ? 'Whirr. $' + moved + ' goes in. The machine sounds pretty happy about it.' : 'Whirr. $' + moved + ' comes out, still warm.');
       break;                                                 // one transaction per visit, like a real cash machine
@@ -199652,8 +200536,9 @@ html.touch-set #touch { display: block; }      /* G.touch.place (js/core/touch.j
       m.stamp('yard_crane', 35, 17); m.stamp('yard_barrels', 16, 17); m.stamp('yard_scrap_heap', 18, 26); m.stamp('yard_tires', 39, 26); m.stamp('yard_tires', 16, 21);
       m.set(20, 18, 'yard_barrel'); m.set(23, 17, 'yard_scrap'); m.set(32, 18, 'yard_tire'); m.set(37, 25, 'yard_scrap'); m.set(21, 23, 'yard_oil'); m.set(34, 22, 'yard_oil'); m.set(28, 24, 'yard_oil');
       if (hasSprite('obj:relay_dish')) {                                             // the dish the compactor wears
-        m.object({ id: 'yard_dish', x: 28, y: 17, oy: -11, sprite: 'obj:relay_dish', solid: false, shadow: false, when: function () { return !flag('relay_yard'); } });
-        m.object({ id: 'yard_dish_broken', x: 28, y: 17, oy: -11, sprite: 'obj:relay_dish', solid: false, shadow: false, frameIndex: 3, when: function () { return flag('relay_yard'); } });
+        // The six-tile beam is centred on the seam between tiles 27 and 28.
+        m.object({ id: 'yard_dish', x: 28, y: 17, shiftX: -8, oy: -11, sprite: 'obj:relay_dish', solid: false, shadow: false, when: function () { return !flag('relay_yard'); } });
+        m.object({ id: 'yard_dish_broken', x: 28, y: 17, shiftX: -8, oy: -11, sprite: 'obj:relay_dish', solid: false, shadow: false, frameIndex: 3, when: function () { return flag('relay_yard'); } });
       }
       m.trigger({ id: 'yard_big_squeeze', x: 16, y: 23, w: 24, h: 1,
         when: function () { return !beaten() && hasService('story.big_squeeze'); },
@@ -240768,7 +241653,16 @@ class Bot {
       let want = typeof o.number === 'function' ? o.number(ui) : o.number;
       if (want === undefined || want === null) want = ui.value;
       want = Math.max(ui.min, Math.min(ui.max, want));
-      for (let n = 0; n < 200 && G.ui.debugState().value !== want; n++) await this.tap(G.ui.debugState().value < want ? 'up' : 'down');
+      for (let n = 0; n < 200; n++) {
+        const pick = G.ui.debugState(), delta = want - pick.value;
+        if (!delta || pick.mode !== 'number') break;
+        if (pick.places) {
+          if (want === pick.max) { await this.tap('tune'); continue; }
+          if (Math.abs(delta) >= 10 * pick.step) { await this.tap('left'); continue; }
+          if (Math.abs(delta) < pick.step) { await this.tap('right'); continue; }
+        }
+        await this.tap(delta > 0 ? 'up' : 'down');
+      }
       await this.tap('ok');
       return;
     }
