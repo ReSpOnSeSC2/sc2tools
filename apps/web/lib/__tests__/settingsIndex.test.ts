@@ -37,6 +37,7 @@ describe("Settings section catalog", () => {
   });
   it.each([
     ["TTS volume", "chat", "tts"], ["Kick chatroom", "chat", "platforms"],
+    ["Download Humdingers", "account", "humdingers"], ["play offline", "account", "humdingers"],
     ["Pulse ID", "profile", "pulse-ids"], ["Delete account", "backups", "gdpr"],
     ["Session inactivity gap", "profile", "profile-details"],
     ["Stream viewer page", "profile", "public-profile"],

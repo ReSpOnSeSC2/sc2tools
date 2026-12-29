@@ -19,6 +19,7 @@ import { SetupHealthCard } from "./SetupHealthCard";
 import { SyncHealthSection } from "./SyncHealthSection";
 import { CopyUserId } from "./SetupDiagnostics";
 import { SettingsSectionsReady } from "./SettingsSectionNav";
+import { DownloadGame } from "@/components/humdingers/DownloadGame";
 
 type Me = {
   userId: string;
@@ -71,7 +72,14 @@ const QUICK_LINKS: ReadonlyArray<{
 ];
 
 export function SettingsFoundation() {
-  return <div className="space-y-6"><SetupHealthCard /><SyncHealthSection /><AccountSummary /></div>;
+  return (
+    <div className="space-y-6">
+      <SetupHealthCard />
+      <DownloadGame />
+      <SyncHealthSection />
+      <AccountSummary />
+    </div>
+  );
 }
 
 function AccountSummary() {

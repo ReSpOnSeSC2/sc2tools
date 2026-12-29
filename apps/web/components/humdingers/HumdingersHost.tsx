@@ -8,7 +8,6 @@ import { accountFetch, slotOf, TokenCache } from "@/lib/humdingers/saveSync";
 import { setHostConfig } from "@/lib/humdingers/tapeSync";
 import { playerTokens, syncPlayer } from "@/lib/humdingers/sync";
 import { visit } from "@/lib/humdingers/visit";
-import { DownloadGame } from "./DownloadGame";
 
 /** The game never waits longer than this on the account; it starts and syncs later. */
 export const SYNC_TIMEOUT_MS = 4_000;
@@ -29,7 +28,7 @@ type Session = ReturnType<typeof visit>;
 export function HumdingersHost() {
   const { getToken, isLoaded, isSignedIn, userId } = useAuth();
   const [ready, setReady] = useState<string | null>(null);
-  const [status, setStatus] = useState("Checking saves…");
+  const [storageWarning, setStorageWarning] = useState(false);
   const [draft, setDraft] = useState<{ owner: typeof userId; message: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionRef = useRef<Session | null>(null);
@@ -51,7 +50,6 @@ export function HumdingersHost() {
     let busy = false;
     let again = false;
     let merge = true;
-    const pending = "Saved on device · Sync pending";
     async function flush() {
       if (!active) return;
       if (busy) { again = true; return; }
@@ -60,7 +58,6 @@ export function HumdingersHost() {
       merge = !ok;
       busy = false;
       if (!active) return;
-      setStatus(ok ? "Synced with your account" : pending);
       if (again || !ok) schedule(again ? 100 : 30000);
       again = false;
     }
@@ -69,7 +66,7 @@ export function HumdingersHost() {
       window.clearTimeout(timer);
       timer = window.setTimeout(flush, ms);
     }
-    const session = visit(owner, () => frameRef.current, () => schedule(), () => setStatus("Storage full · Some activity may be missing"));
+    const session = visit(owner, () => frameRef.current, () => schedule(), () => setStorageWarning(true));
     sessionRef.current = session;
     // A frame can retain an old callback after sign-out or a switch to replay.
     // Pass only the text to the site's form. Its Send button is the sole upload.
@@ -89,7 +86,7 @@ export function HumdingersHost() {
       setHostConfig(host);
       setReady(owner);
     });
-    const offline = () => { setStatus(pending); session.checkpoint(); };
+    const offline = () => session.checkpoint();
     const online = () => { merge = true; session.checkpoint(); void flush(); };
     const storage = (event: StorageEvent) => {
       const { prefix } = session.saves;
@@ -139,7 +136,9 @@ export function HumdingersHost() {
           </p>
         </div>
       )}
-      {ready && ready === userId && <DownloadGame key={"download-" + ready} frame={frameRef} owner={ready} status={status} />}
+      {storageWarning && <p role="alert" className="fixed inset-x-0 top-0 bg-bg-surface p-2 text-center text-warning">
+        Device storage is full. Some activity may be missing.
+      </p>}
       {isLoaded && isSignedIn && draft && draft.owner === userId && (
         <LazyReportIssueModal
           open

@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
-import { useInstallState } from "@/lib/pwa/install";
-import { DOWNLOAD_OWNER } from "@/lib/humdingers/device";
+import { useEffect, useState, useRef } from "react";
+import { useAuth } from "@clerk/nextjs";
+import { Download, RefreshCw } from "lucide-react";
+import { Button, buttonClassName } from "@/components/ui/Button";
+import { Section } from "@/components/ui/Section";
+import { dirtyKey, DOWNLOAD_OWNER } from "@/lib/humdingers/device";
 import { HUMDINGERS_FILE, HUMDINGERS_PATH } from "@/lib/humdingers";
 
 const CACHE = "humdingers-download-v1";
@@ -21,7 +24,7 @@ async function enableWorker() {
   });
 }
 
-async function download(owner: string) {
+async function download() {
   await enableWorker();
   const [shell, game] = await Promise.all([SHELL, HUMDINGERS_FILE].map(async url => {
     const response = await fetch(url, { cache: "no-store", redirect: "error" });
@@ -34,91 +37,108 @@ async function download(owner: string) {
   const cache = await caches.open(CACHE);
   await cache.put(HUMDINGERS_FILE, game);
   await cache.put(SHELL, shell);
-  localStorage.setItem(DOWNLOAD_OWNER, owner);
   void navigator.storage?.persist?.().catch(() => false);
 }
 
-type Game = Window & { G?: { scenes?: { top(): { name: string } | null } } };
-export function DownloadGame({ owner, frame, status }: {
-  owner: string; frame: RefObject<HTMLIFrameElement | null>; status: string;
-}) {
-  const [stage, setStage] = useState<"new" | "busy" | "ready" | "error" | "unsupported">("new");
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState(false);
-  const { available, installed, platform, promptInstall } = useInstallState();
+/** The account page has the site's manifest. Launch the game itself with
+ * a full navigation so its worker and its own install manifest take over. */
+export function DownloadGame() {
+  const { userId, isSignedIn, getToken } = useAuth();
+  return (
+    <Section id="humdingers" className="scroll-mt-28" title="Humdingers"
+      description="Download the game for offline play on this device. Saves, play time and replays sync when you reconnect with this account.">
+      {userId && isSignedIn && <DownloadControls key={userId} owner={userId} getToken={getToken} />}
+    </Section>
+  );
+}
+
+function DownloadControls({ owner, getToken }: { owner: string; getToken: () => Promise<string | null> }) {
+  const [ready, setReady] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [stage, setStage] = useState<"checking" | "idle" | "busy" | "unsupported" | "error">("checking");
+  const active = useRef(false);
   useEffect(() => {
-    const timer = setInterval(() => {
-      try {
-        const game = frame.current?.contentWindow as Game | null;
-        const scene = game?.G?.scenes?.top()?.name;
-        setTitle(scene === "title" || scene === "touchplay");
-      } catch { setTitle(false); }
-    }, 400);
-    let active = true;
+    active.current = true;
+    let cancelled = false;
     async function check() {
       try {
         if (!window.caches || !navigator.serviceWorker) throw Error();
-        await enableWorker();
-        const cache = await caches.open(CACHE);
-        if (localStorage.getItem(DOWNLOAD_OWNER) === owner && await cache.match(SHELL, { ignoreVary: true }) &&
-            await cache.match(HUMDINGERS_FILE, { ignoreVary: true })) {
-          if (active) setStage("ready");
+        const owns = localStorage.getItem(DOWNLOAD_OWNER) === owner;
+        const cache = owns && await caches.open(CACHE);
+        const available = cache && await cache.match(SHELL, { ignoreVary: true }) &&
+          await cache.match(HUMDINGERS_FILE, { ignoreVary: true });
+        if (available) await enableWorker();
+        if (!cancelled) {
+          setReady(Boolean(available));
+          setPending(Boolean(localStorage.getItem(dirtyKey(owner))));
+          setStage("idle");
         }
-      } catch { if (active) setStage("unsupported"); }
+      } catch { if (!cancelled) setStage("unsupported"); }
     }
     void check();
-    return () => { active = false; clearInterval(timer); };
-  }, [owner, frame]);
+    return () => { cancelled = true; active.current = false; };
+  }, [owner]);
 
-  const ready = stage === "ready";
-  function close() { setOpen(false); frame.current?.focus(); }
+  useEffect(() => {
+    if (!ready) return;
+    function refresh() {
+      try {
+        if (localStorage.getItem(DOWNLOAD_OWNER) !== owner) setReady(false);
+        setPending(Boolean(localStorage.getItem(dirtyKey(owner))));
+      } catch { setStage("unsupported"); }
+    }
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener("storage", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("storage", refresh); };
+  }, [owner, ready]);
+
   async function prepare() {
     setStage("busy");
-    try { await download(owner); setStage("ready"); }
-    catch { setStage("error"); }
+    try {
+      const { playerTokens, syncPlayer } = await import("@/lib/humdingers/sync");
+      const tokens = playerTokens(owner, () => active.current ? getToken() : Promise.resolve(null));
+      const [, synced] = await Promise.all([download(), syncPlayer(owner, tokens, true)]);
+      if (!active.current) return;
+      localStorage.setItem(DOWNLOAD_OWNER, owner);
+      if (!synced) localStorage.setItem(dirtyKey(owner), "refresh");
+      setPending(!synced);
+      setReady(true);
+      setStage("idle");
+    } catch { setStage("error"); }
   }
   async function remove() {
-    localStorage.removeItem(DOWNLOAD_OWNER);
-    await caches.delete(CACHE);
-    setStage("new");
+    try {
+      if (localStorage.getItem(DOWNLOAD_OWNER) === owner) {
+        await caches.delete(CACHE);
+        localStorage.removeItem(DOWNLOAD_OWNER);
+      }
+      setReady(false);
+      setStage("idle");
+    } catch { setStage("error"); }
   }
-  if (!title && !open) return null;
-  const button = "min-h-11 rounded-lg px-3 text-sm font-bold";
+  const busy = stage === "busy";
   return (
-    <div className="fixed z-10 text-sm text-text" style={{ top: "max(6px, env(safe-area-inset-top))", right: "max(6px, env(safe-area-inset-right))" }}>
-      {!open ? (
-        <button type="button" className={button + " border-2 border-border-strong bg-bg-elevated shadow-lg"} onClick={() => setOpen(true)}>
-          {ready ? "✓ Offline ready" : "↓ Play offline"}
-        </button>
-      ) : (
-        <section aria-label="Play offline" className="grid max-h-[90dvh] w-[min(21rem,94vw)] gap-3 overflow-auto rounded-xl border-2 border-border-strong bg-bg-surface p-4 shadow-xl">
-          <div className="flex items-center justify-between">
-            <strong className="text-lg">{ready ? "Ready for offline play" : "Play offline"}</strong>
-            <button className={button} onClick={close}>Close</button>
+    <div className="space-y-3 rounded-xl border border-line bg-bg-surface p-4 text-caption text-text-muted">
+      {stage === "unsupported" ? <p>Use a regular browser window with site storage enabled to download Humdingers.</p> : (
+        <>
+          {ready ? (
+            <>
+              <p role="status" className="font-semibold text-success">Offline ready{pending ? " · Save sync pending" : ""}</p>
+              <p>Open Humdingers and bookmark the game page in this browser. Use that bookmark to play offline.</p>
+            </>
+          ) : (
+            <p>Use a personal device. Anyone using this browser can play offline after sign-out. Only one account can have a download at a time.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {ready && <a className={buttonClassName()} href={HUMDINGERS_PATH}>Open Humdingers</a>}
+            <Button variant={ready ? "secondary" : "primary"} onClick={prepare} loading={busy}
+              disabled={stage === "checking"} iconLeft={ready ? <RefreshCw size={16} aria-hidden /> : <Download size={16} aria-hidden />}>
+              {busy ? "Downloading…" : ready ? "Update download" : "Download Humdingers · 18 MB"}
+            </Button>
+            {ready && <Button variant="ghost" onClick={remove} disabled={busy}>Remove download and keep saves</Button>}
           </div>
-          <p role="status" className="text-success">{status}</p>
-          {stage === "unsupported" ? <p>Use a regular browser window with site storage enabled.</p> :
-            ready ? (
-              <>
-                <p>Open this page or the installed game without a connection. Saves, play time and replays sync when you reconnect with this account.</p>
-                {available && !installed && <button className={button + " bg-text text-bg"} onClick={() => void promptInstall()}>Install Humdingers</button>}
-                {!installed && (platform.startsWith("ios") ?
-                  <p>In Safari, choose Share → Add to Home Screen. Open the new icon online first and download there too if prompted.</p> :
-                  <p>Bookmark this page or choose Install app in your browser menu.</p>)}
-                <button className={button + " border border-border-strong"} onClick={prepare}>Update download</button>
-                <button className={button} onClick={remove}>Remove download and keep saves</button>
-              </>
-            ) : (
-              <>
-                <p>Save the game on this device. Your progress, play time and replays sync when you reconnect or sign back in.</p>
-                <p>Use a personal device. Anyone using this browser can play the downloaded account offline, even after sign-out. One account can download at a time.</p>
-                {stage === "error" && <p role="alert">Download failed. Check your connection, sign-in and free space, then try again.</p>}
-                <button className={button + " bg-text text-bg"} onClick={prepare} disabled={stage === "busy"}>
-                  {stage === "busy" ? "Downloading…" : "Download game · 18 MB"}
-                </button>
-              </>
-            )}
-        </section>
+          {stage === "error" && <p role="alert" className="text-danger">Couldn’t change the download. Check your connection, sign-in and free space, then try again.</p>}
+        </>
       )}
     </div>
   );

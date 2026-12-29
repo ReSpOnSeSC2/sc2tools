@@ -59,8 +59,12 @@ function expectTargets(ids: readonly string[]) {
 }
 
 describe("actual Settings section owners", () => {
-  it("renders Account's native setup health, the Sync health shell and two summary Sections exactly once", () => {
+  it("renders the Humdingers download and other Account sections exactly once", () => {
+    vi.stubGlobal("caches", {});
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
     mount(<SettingsFoundation />); expectTargets(SETTINGS_SECTIONS.account.map(section => section.id));
+    expect(screen.getByRole("button", { name: /Download Humdingers/ })).toBeTruthy();
+    Reflect.deleteProperty(navigator, "serviceWorker");
     const list = document.querySelector("#account-summary dl");
     expect(list).not.toBeNull();
     const rows = Array.from(list!.children);
