@@ -37,7 +37,7 @@ function buildHumdingersRouter(deps) {
 
   router.delete("/me/humdingers/saves/:slot", ...player, async (req, res, next) => {
     try {
-      res.set("Cache-Control", PRIVATE).json(await deps.humdingers.deleteSave(userIdOf(req), req.params.slot));
+      res.set("Cache-Control", PRIVATE).json(await deps.humdingers.deleteSave(userIdOf(req), req.params.slot, req.query.through));
     } catch (error) { next(error); }
   });
 

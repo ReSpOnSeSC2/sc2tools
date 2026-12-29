@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "prebuild": "node scripts/build-browser-engine.mjs && node ../../scripts/build-sample-report.mjs",
+    "predev": "node scripts/build-humdingers.mjs",
+    "prebuild": "node scripts/build-humdingers.mjs && node scripts/build-browser-engine.mjs && node ../../scripts/build-sample-report.mjs",
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
@@ -53,6 +54,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "10.4.20",
     "axe-core": "4.11.4",
+    "esbuild": "0.21.5",
     "eslint": "9.18.0",
     "eslint-config-next": "^15.5.15",
     "eslint-plugin-jsx-a11y": "6.10.2",

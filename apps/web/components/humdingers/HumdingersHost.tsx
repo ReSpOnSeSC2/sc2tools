@@ -4,17 +4,18 @@ import { useAuth } from "@clerk/nextjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LazyReportIssueModal } from "@/components/feedback/LazyReportIssueModal";
 import { HUMDINGERS_FILE } from "@/lib/humdingers";
-import { PlayTracker, type PlayReport } from "@/lib/humdingers/playTracker";
-import { SaveUploader, TokenCache, accountFetch, localProgress, pullSaves, slotOf } from "@/lib/humdingers/saveSync";
-import { TAPE_EVERY_MS, TapeUploader, canRecordTapes, setHostConfig, tapeSource } from "@/lib/humdingers/tapeSync";
+import { accountFetch, slotOf, TokenCache } from "@/lib/humdingers/saveSync";
+import { setHostConfig } from "@/lib/humdingers/tapeSync";
+import { playerTokens, syncPlayer } from "@/lib/humdingers/sync";
+import { visit } from "@/lib/humdingers/visit";
+import { DownloadGame } from "./DownloadGame";
 
 /** The game never waits longer than this on the account; it starts and syncs later. */
 export const SYNC_TIMEOUT_MS = 4_000;
-const INPUT_EVENTS = ["keydown", "pointerdown", "touchstart"] as const;
 const BATTLE_SUBJECT = "Humdingers battle report";
 const MAX_BATTLE_CHARS = 3_800; // Leave room for the player's notes in the form.
 
-type Session = { uploader: SaveUploader; tracker: PlayTracker; tapes: TapeUploader | null };
+type Session = ReturnType<typeof visit>;
 
 /**
  * Runs Humdingers full screen in a same-origin frame (ADR 0102). Before the
@@ -27,41 +28,49 @@ type Session = { uploader: SaveUploader; tracker: PlayTracker; tapes: TapeUpload
  */
 export function HumdingersHost() {
   const { getToken, isLoaded, isSignedIn, userId } = useAuth();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string | null>(null);
+  const [status, setStatus] = useState("Checking saves…");
   const [draft, setDraft] = useState<{ owner: typeof userId; message: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionRef = useRef<Session | null>(null);
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  // A blocked or slow sign-in script must not keep anyone from playing.
   useEffect(() => {
-    if (isLoaded) return;
-    const fallback = { v: 1, admin: false, record: false } as const;
-    const timer = window.setTimeout(() => {
+    if (!isLoaded || !isSignedIn || !userId) {
+      const fallback = { v: 1, admin: false, record: false } as const;
       setHostConfig(fallback);
-      setReady(true);
-    }, SYNC_TIMEOUT_MS);
-    return () => {
-      window.clearTimeout(timer);
-      if (window.HUMDINGERS_HOST === fallback) setHostConfig(null);
-    };
-  }, [isLoaded]);
-
-  useEffect(() => {
-    if (!isLoaded) return;
+      setReady(null);
+      return () => { if (window.HUMDINGERS_HOST === fallback) setHostConfig(null); };
+    }
+    const owner = userId;
     let active = true;
     let admin = false;
-    const storage = window.localStorage;
-    const tokens = new TokenCache(() => getTokenRef.current());
-    const uploader = new SaveUploader(tokens, storage);
-    const send = isSignedIn
-      ? (report: PlayReport, keepalive: boolean) => sendPlay(tokens, report, keepalive)
-      : () => undefined;
-    const tracker = new PlayTracker(send, () => localProgress(storage));
-    const record = Boolean(isSignedIn) && canRecordTapes();
-    const tapes = record ? new TapeUploader(tokens, tracker.session, () => tapeSource(frameRef.current?.contentWindow)) : null;
-    sessionRef.current = { uploader, tracker, tapes };
+    const tokens = playerTokens(owner, () => active ? getTokenRef.current() : Promise.resolve(null));
+    let timer = 0;
+    let busy = false;
+    let again = false;
+    let merge = true;
+    const pending = "Saved on device · Sync pending";
+    async function flush() {
+      if (!active) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      const ok = await syncPlayer(owner, tokens, merge);
+      merge = !ok;
+      busy = false;
+      if (!active) return;
+      setStatus(ok ? "Synced with your account" : pending);
+      if (again || !ok) schedule(again ? 100 : 30000);
+      again = false;
+    }
+    function schedule(ms = 100) {
+      if (!active) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(flush, ms);
+    }
+    const session = visit(owner, () => frameRef.current, () => schedule(), () => setStatus("Storage full · Some activity may be missing"));
+    sessionRef.current = session;
     // A frame can retain an old callback after sign-out or a switch to replay.
     // Pass only the text to the site's form. Its Send button is the sole upload.
     function reportBattle(message: string): boolean {
@@ -72,59 +81,30 @@ export function HumdingersHost() {
       setDraft((current) => current ?? { owner: userId, message });
       return true;
     }
-    const host = {
-      v: 1 as const, admin: false, record,
-      ...(isSignedIn ? { reportBattle } : {}),
-      ...(isSignedIn && userId ? { battleScope: userId } : {}),
-    };
-    const start = () => {
+    const host = { ...session.config, reportBattle };
+    const adminKnown = isSiteAdmin(tokens).then(value => { admin = value; });
+    void Promise.race([Promise.allSettled([flush(), adminKnown]), wait(SYNC_TIMEOUT_MS)]).then(() => {
       if (!active) return;
       host.admin = admin;
       setHostConfig(host);
-      setReady(true);
+      setReady(owner);
+    });
+    const offline = () => { setStatus(pending); session.checkpoint(); };
+    const online = () => { merge = true; session.checkpoint(); void flush(); };
+    const storage = (event: StorageEvent) => {
+      const { prefix } = session.saves;
+      if (event.key?.startsWith(prefix) && slotOf(event.key.slice(prefix.length))) schedule();
     };
-
-    if (isSignedIn) {
-      const pulled = pullSaves(tokens, storage).then((missing) => {
-        for (const save of missing) uploader.queue(save.slot, save.data);
-      });
-      const adminKnown = isSiteAdmin(tokens).then((value) => { admin = value; });
-      void Promise.race([Promise.allSettled([pulled, adminKnown]), wait(SYNC_TIMEOUT_MS)]).catch(() => undefined).finally(start);
-    } else {
-      start();
-    }
-
-    const onStorage = (event: StorageEvent) => {
-      const slot = isSignedIn && event.storageArea === storage ? slotOf(event.key) : null;
-      if (slot) uploader.queue(slot, event.newValue);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState !== "hidden") return;
-      tracker.report(false);
-      void uploader.flush();
-      void tapes?.pull();
-    };
-    const onPageHide = () => {
-      tracker.report(true);
-      uploader.flushOnExit();
-      tapes?.pullOnExit();
-    };
-    const tick = window.setInterval(() => {
-      if (gamepadPressed()) tracker.input();
-      tracker.tick(document.visibilityState === "visible");
-    }, 1_000);
-    const tapeTimer = tapes ? window.setInterval(() => { void tapes.pull(); }, TAPE_EVERY_MS) : 0;
-    window.addEventListener("storage", onStorage);
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("storage", storage);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     return () => {
       active = false;
-      window.clearInterval(tick);
-      if (tapeTimer) window.clearInterval(tapeTimer);
-      window.removeEventListener("storage", onStorage);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", onPageHide);
-      uploader.dispose();
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      session.dispose();
       if (window.HUMDINGERS_HOST === host) setHostConfig(null);
       setDraft(null);
       sessionRef.current = null;
@@ -132,21 +112,15 @@ export function HumdingersHost() {
   }, [isLoaded, isSignedIn, userId]);
 
   const onFrameLoad = useCallback(() => {
-    const frame = frameRef.current;
-    const view = frame?.contentWindow;
-    // Focusing the frame sends key presses straight into the game.
-    frame?.focus();
-    const session = sessionRef.current;
-    if (!view || !session) return;
-    const input = () => session.tracker.input();
-    for (const type of INPUT_EVENTS) view.addEventListener(type, input, { capture: true, passive: true });
-    session.tracker.loaded();
+    frameRef.current?.focus();
+    sessionRef.current?.loaded();
   }, []);
 
   return (
     <div className="fixed inset-0 bg-black">
-      {ready ? (
+      {ready && ready === userId ? (
         <iframe
+          key={ready}
           ref={frameRef}
           src={HUMDINGERS_FILE}
           title="Humdingers"
@@ -165,6 +139,7 @@ export function HumdingersHost() {
           </p>
         </div>
       )}
+      {ready && ready === userId && <DownloadGame key={"download-" + ready} frame={frameRef} owner={ready} status={status} />}
       {isLoaded && isSignedIn && draft && draft.owner === userId && (
         <LazyReportIssueModal
           open
@@ -188,10 +163,6 @@ async function leaveGameFullscreen(frame: HTMLIFrameElement | null): Promise<voi
   }
 }
 
-function sendPlay(tokens: TokenCache, report: PlayReport, keepalive: boolean): void {
-  void accountFetch(tokens, "/v1/me/humdingers/plays", { method: "POST", body: JSON.stringify(report), keepalive }).catch(() => undefined);
-}
-
 /** `/v1/me` says whether this account is a site admin; anything else reads as no. */
 async function isSiteAdmin(tokens: TokenCache): Promise<boolean> {
   try {
@@ -202,11 +173,6 @@ async function isSiteAdmin(tokens: TokenCache): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function gamepadPressed(): boolean {
-  const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
-  return Array.from(pads).some((pad) => Boolean(pad?.buttons.some((button) => button.pressed)));
 }
 
 function wait(ms: number): Promise<void> {

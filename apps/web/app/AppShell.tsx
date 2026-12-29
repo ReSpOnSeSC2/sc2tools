@@ -26,6 +26,7 @@ import { AppearanceAccountSync } from "@/components/chrome/AppearanceAccountSync
 import { applyAppearanceAttributes, readStoredAppearance } from "@/lib/appearance";
 import { isBalanceToolPath } from "@/lib/balance/routes";
 import { HUMDINGERS_PATH } from "@/lib/humdingers";
+import { HumdingersSync } from "@/components/humdingers/HumdingersSync";
 
 const MAIN_CLASS =
   "mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8";
@@ -123,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </a>
           <SitePresence />
           <AppearanceAccountSync />
+          <HumdingersSync />
           <DeviceHistoryGuard />
           <AppChrome>{children}</AppChrome>
           <CookieBanner />
@@ -152,6 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SiteStats sameOrigin={sameOriginStats} />
         </SignedIn>
         <AppearanceAccountSync />
+        <HumdingersSync />
         <DeviceHistoryGuard />
         <main id="main-content" tabIndex={-1} className={MAIN_CLASS}>
           {children}

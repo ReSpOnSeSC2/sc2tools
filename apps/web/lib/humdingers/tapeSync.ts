@@ -43,6 +43,7 @@ export type HumdingersHostConfig = {
   record: boolean;
   /** Namespaces the local battle log for this player. Never part of the report. */
   battleScope?: string;
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /** Opens an editable draft. Only the player can send it from the site form. */
   reportBattle?: (message: string) => boolean;
 } | { v: 1; replay: { chunks: TapeChunk[] } };

@@ -24,7 +24,7 @@ export const metadata = pageMetadata({
     "How SC2 Tools processes replay data, connected streaming accounts, and private StarCraft II replay files.",
 });
 
-const LAST_UPDATED = "2026-11-28";
+const LAST_UPDATED = "2026-12-29";
 /** Settings tab with export, history deletion and account deletion. */
 const DATA_SETTINGS_HREF = "/settings?tab=backups";
 const LIST_CLASS = "list-disc space-y-2 pl-6";
@@ -416,6 +416,13 @@ function HumdingersPrivacy() {
         storage in your browser, and SC2 Tools copies each save to your account
         so you can carry on from another device. The saves are stored with
         your account and are included when you export or delete it.
+      </p>
+      <p>
+        Downloading Humdingers keeps a playable copy on this device. Anyone using
+        this browser profile can open it offline, even after sign-out. Use a
+        personal device. Saves, play reports and replays wait in browser storage
+        until you reconnect with the same account. Removing the download stops
+        offline launches. Clearing site data also removes unsynced progress.
       </p>
       <p>
         While you play, the game page reports when the game loads, how many

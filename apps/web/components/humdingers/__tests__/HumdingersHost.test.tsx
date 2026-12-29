@@ -51,8 +51,11 @@ it("uploads a save the game writes and counts the load", async () => {
   fireEvent.load(frame);
   await waitFor(() => expect(requests("POST", "/v1/me/humdingers/plays")).toHaveLength(1));
   expect(JSON.parse(String(requests("POST", "/v1/me/humdingers/plays")[0][1]?.body)))
-    .toEqual({ session: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/), type: "load", chapter: 3, saved: true });
+    .toEqual({ session: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/), type: "load", chapter: 3, saved: true,
+      reportId: expect.any(String), playedAt: expect.any(Number) });
   act(() => {
+    const host = window.HUMDINGERS_HOST;
+    if (host && "storage" in host) host.storage!.setItem("humdingers.save.1", save(300));
     window.dispatchEvent(new StorageEvent("storage", { key: "humdingers.save.1", newValue: save(300), storageArea: window.localStorage }));
     window.dispatchEvent(new StorageEvent("storage", { key: "humdingers.audio", newValue: "{}", storageArea: window.localStorage }));
   });
@@ -172,7 +175,10 @@ it("drops previous drafts and callbacks on account changes, sign-out and unmount
   expect(window.HUMDINGERS_HOST).toEqual({ v: 1, admin: false, record: false });
   auth.isSignedIn = true;
   rerender(<HumdingersHost />);
-  await waitFor(() => expect(liveHost().battleScope).toBeUndefined());
+  expect(screen.queryByTitle("Humdingers")).toBeNull();
+  auth.userId = "user_1";
+  rerender(<HumdingersHost />);
+  await screen.findByTitle("Humdingers");
   const last = liveHost();
   unmount();
   expect(last.reportBattle(log)).toBe(false);

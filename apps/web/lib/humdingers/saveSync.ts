@@ -5,6 +5,8 @@
  * game runs in a same-origin frame.
  */
 import { API_BASE } from "@/lib/apiBase";
+import type { DeviceStorage } from "./device";
+type Slots = Storage | DeviceStorage;
 
 export const SAVE_KEY_PREFIX = "humdingers.save.";
 const SLOT_RE = /^[a-z0-9_]{1,24}$/;
@@ -42,7 +44,7 @@ export function saveTime(data: string | null | undefined): number | null {
 }
 
 /** Every Humdingers save in this browser, by slot. */
-export function readLocalSaves(storage: Storage): Map<string, string> {
+export function readLocalSaves(storage: Slots): Map<string, string> {
   const saves = new Map<string, string>();
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
@@ -75,17 +77,18 @@ export function planMerge(local: Map<string, string>, cloud: CloudSave[]): { wri
  * Writes an account save into this browser only while it is still newer than
  * the local copy, so a late download never overwrites a save the game just made.
  */
-export function writeIfNewer(storage: Storage, save: CloudSave): boolean {
+export function writeIfNewer(storage: Slots, save: CloudSave): boolean {
   const key = SAVE_KEY_PREFIX + save.slot;
   const current = saveTime(storage.getItem(key));
   const incoming = saveTime(save.data);
+  if ("deletion" in storage && incoming && storage.deletion(save.slot) >= incoming) return false;
   if (incoming === null || (current !== null && current >= incoming)) return false;
   storage.setItem(key, save.data);
   return true;
 }
 
 /** What a play report says about progress: the furthest chapter and whether anything is saved. */
-export function localProgress(storage: Storage): { chapter: number; saved: boolean } {
+export function localProgress(storage: Slots): { chapter: number; saved: boolean } {
   let chapter = 0;
   let saved = false;
   for (const data of readLocalSaves(storage).values()) {
@@ -114,7 +117,9 @@ export async function accountFetch(tokens: TokenCache, path: string, init: Reque
   const token = init.keepalive ? tokens.cached : await tokens.get();
   if (!token) throw new Error("signed_out");
   return fetch(`${API_BASE}${path}`, {
+    signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(20000) : undefined,
     ...init,
+    redirect: "error",
     cache: "no-store",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
   });
@@ -124,7 +129,7 @@ export async function accountFetch(tokens: TokenCache, path: string, init: Reque
  * Brings newer account saves into this browser before the game starts and
  * returns the local saves the account is missing.
  */
-export async function pullSaves(tokens: TokenCache, storage: Storage): Promise<LocalSave[]> {
+export async function pullSaves(tokens: TokenCache, storage: Slots): Promise<LocalSave[]> {
   const response = await accountFetch(tokens, "/v1/me/humdingers/saves");
   if (!response.ok) throw new Error(`saves_${response.status}`);
   const body: unknown = await response.json();
@@ -144,14 +149,14 @@ export class SaveUploader {
   private readonly pending = new Map<string, string | null>();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly tokens: TokenCache, private readonly storage: Storage, private readonly delayMs = 2_000) {}
+  constructor(private readonly tokens: TokenCache, private readonly storage: Slots, private readonly delayMs = 2_000) {}
 
   queue(slot: string, data: string | null): void {
     this.pending.set(slot, data);
     this.schedule(this.delayMs);
   }
 
-  async flush(): Promise<void> {
+  async flush(): Promise<boolean> {
     this.clearTimer();
     const batch = [...this.pending];
     this.pending.clear();
@@ -163,6 +168,7 @@ export class SaveUploader {
         this.schedule(RETRY_MS);
       }
     }
+    return this.pending.size === 0;
   }
 
   /** Last chance during page exit; a save this misses uploads on the next visit. */
@@ -178,9 +184,12 @@ export class SaveUploader {
 
   private async send(slot: string, data: string | null, keepalive: boolean): Promise<void> {
     const path = `/v1/me/humdingers/saves/${slot}`;
+    const when = "deletion" in this.storage ? this.storage.deletion(slot) : 0;
+    if ("deletion" in this.storage && data === null && !when) return;
     const response = data === null
-      ? await accountFetch(this.tokens, path, { method: "DELETE", keepalive })
+      ? await accountFetch(this.tokens, when ? path + "?through=" + when : path, { method: "DELETE", keepalive })
       : await accountFetch(this.tokens, path, { method: "PUT", body: JSON.stringify({ data }), keepalive });
+    if (response.ok && when && data === null && "clearDeletion" in this.storage) this.storage.clearDeletion(slot, when);
     if (response.status === 409) {
       const body: unknown = await response.json().catch(() => null);
       const newer = body && typeof body === "object" ? (body as { save?: Partial<CloudSave> }).save : null;
@@ -188,8 +197,7 @@ export class SaveUploader {
       if (newer && typeof newer.data === "string" && when !== null) writeIfNewer(this.storage, { slot, data: newer.data, when });
       return;
     }
-    // A save the API refuses (too large, malformed) stays local rather than retrying forever.
-    if (response.status >= 500) throw new Error(`save_${response.status}`);
+    if (!response.ok) throw new Error(`save_${response.status}`);
   }
 
   private schedule(delay: number): void {

@@ -30,7 +30,7 @@ const { stampVersion } = require("../db/schemaVersioning");
  * @typedef {{build: string, chunks: number, bytes: number, ticks: number, final?: boolean, summary?: HumdingersTapeSummary,
  *   updatedAt: Date}} HumdingersTapeTotalsDoc
  * @typedef {{userId: string, session: string, startedAt: Date, lastAt: Date, loads: number, activeSeconds: number,
- *   maxChapter: number, saved: boolean, expiresAt: Date, tape?: HumdingersTapeTotalsDoc}} HumdingersPlaySessionDoc
+ *   maxChapter: number, saved: boolean, expiresAt: Date, reports?: string[], tape?: HumdingersTapeTotalsDoc}} HumdingersPlaySessionDoc
  * @typedef {{userId: string, session: string, seq: number, enc: "gzip-b64"|"json", data: string, bytes: number,
  *   build: string, from: number, to: number, createdAt: Date, expiresAt: Date}} HumdingersTapeChunkDoc
  * @typedef {{build: string, chunks: number, bytes: number, ticks: number, final: boolean,
@@ -133,10 +133,13 @@ class HumdingersService {
     return { slot: save.slot, when: save.when, updatedAt: doc.updatedAt };
   }
 
-  /** @param {string} userId @param {unknown} slot */
-  async deleteSave(userId, slot) {
+  /** @param {string} userId @param {unknown} slot @param {unknown} [through] */
+  async deleteSave(userId, slot, through) {
     if (typeof slot !== "string" || !SLOT_RE.test(slot)) throw problem(400, "bad_slot", "Unknown save slot.");
-    const result = await this.db.humdingersSaves.deleteOne({ userId, slot });
+    if (through !== undefined && (typeof through !== "string" || !Number.isSafeInteger(Number(through)) || Number(through) <= 0)) {
+      throw problem(400, "bad_save", "Unknown save time.");
+    }
+    const result = await this.db.humdingersSaves.deleteOne({ userId, slot, ...(through === undefined ? {} : { when: { $lte: Number(through) } }) });
     return { deleted: result.deletedCount === 1 };
   }
 
@@ -147,16 +150,53 @@ class HumdingersService {
    */
   async recordPlay(userId, body) {
     const play = parsePlay(body);
-    const now = this.now();
+    const received = this.now();
+    const now = Number.isSafeInteger(body.playedAt) && body.playedAt <= received.getTime() && body.playedAt > received.getTime() - SESSION_TTL_MS
+      ? new Date(body.playedAt) : received;
+    if (!play.reportId || !this.db.gameStatsTransactions) return this.countPlay(userId, play, now, received);
+    const session = this.db.client.startSession();
+    try {
+      await session.withTransaction(() => this.countPlay(userId, play, now, received, session));
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /** @param {string} userId @param {ReturnType<typeof parsePlay>} play @param {Date} now @param {Date} received
+   * @param {import("mongodb").ClientSession} [session] */
+  async countPlay(userId, play, now, received, session) {
     const day = now.toISOString().slice(0, 10);
+    // The conditional upsert claims a report once per visit, including after
+    // an acknowledgement was lost or two tabs drained the same device queue.
+    const visit = { userId, session: play.session || `day-${day}` };
+    try {
+      await this.db.humdingersPlaySessions.updateOne(
+        { ...visit, ...(play.reportId ? { reports: { $ne: play.reportId } } : {}) },
+        {
+          ...(play.reportId ? { $addToSet: { reports: play.reportId } } : {}),
+          $inc: { loads: play.type === "load" ? 1 : 0, activeSeconds: play.seconds },
+          $min: { startedAt: now },
+          $max: { lastAt: now, maxChapter: play.chapter, saved: play.saved },
+          $setOnInsert: stampVersion({ expiresAt: new Date(received.getTime() + SESSION_TTL_MS) }, COLLECTIONS.HUMDINGERS_PLAY_SESSIONS),
+        },
+        { upsert: true, session },
+      );
+    } catch (error) {
+      if (play.reportId && /** @type {any} */ (error)?.code === 11000 &&
+        await this.db.humdingersPlaySessions.findOne({ ...visit, reports: play.reportId })) {
+        if (session) await session.abortTransaction();
+        return;
+      }
+      throw error;
+    }
     const key = createHmac("sha256", this.secret).update(`humdingers-play:${day}:${userId}`).digest("base64url");
     const first = await this.db.humdingersPlayPlayers.updateOne(
       { _id: key },
-      { $setOnInsert: stampVersion({ day, saved: false, expiresAt: new Date(now.getTime() + PLAYER_TTL_MS) }, COLLECTIONS.HUMDINGERS_PLAY_PLAYERS) },
-      { upsert: true },
+      { $setOnInsert: stampVersion({ day, saved: false, expiresAt: new Date(received.getTime() + PLAYER_TTL_MS) }, COLLECTIONS.HUMDINGERS_PLAY_PLAYERS) },
+      { upsert: true, session },
     );
     const firstSave = play.saved
-      ? await this.db.humdingersPlayPlayers.updateOne({ _id: key, saved: false }, { $set: { saved: true } })
+      ? await this.db.humdingersPlayPlayers.updateOne({ _id: key, saved: false }, { $set: { saved: true } }, { session })
       : null;
     /** @type {Record<string, number>} */
     const inc = {
@@ -171,20 +211,10 @@ class HumdingersService {
       {
         $inc: inc,
         $max: { maxChapter: play.chapter },
-        $set: { updatedAt: now },
+        $set: { updatedAt: received },
         $setOnInsert: stampVersion({}, COLLECTIONS.HUMDINGERS_PLAY_DAYS),
       },
-      { upsert: true },
-    );
-    // $max keeps "saved" true once any report had a save (false < true in BSON).
-    await this.db.humdingersPlaySessions.updateOne(
-      { userId, session: play.session || `day-${day}` },
-      {
-        $inc: { loads: play.type === "load" ? 1 : 0, activeSeconds: play.seconds },
-        $max: { lastAt: now, maxChapter: play.chapter, saved: play.saved },
-        $setOnInsert: stampVersion({ startedAt: now, expiresAt: new Date(now.getTime() + SESSION_TTL_MS) }, COLLECTIONS.HUMDINGERS_PLAY_SESSIONS),
-      },
-      { upsert: true },
+      { upsert: true, session },
     );
   }
 
@@ -482,7 +512,11 @@ function parsePlay(body) {
   }
   /** @type {string|null} */
   const session = body.session || null;
-  return { type, seconds, chapter: body.chapter || 0, saved: body.saved === true, longPlay: body.longPlay === true, session };
+  if (body.reportId !== undefined && (!session || typeof body.reportId !== "string" || !SESSION_RE.test(body.reportId))) {
+    throw problem(400, "bad_play", "Unknown play report.");
+  }
+  const reportId = /** @type {string|null} */ (body.reportId || null);
+  return { type, seconds, chapter: body.chapter || 0, saved: body.saved === true, longPlay: body.longPlay === true, session, reportId };
 }
 
 /** The host page's id for one visit. @param {unknown} session @returns {string} */

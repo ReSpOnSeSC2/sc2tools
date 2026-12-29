@@ -78,6 +78,25 @@ describe("Humdingers account saves, play totals, play sessions and run tapes", (
     }
   });
 
+  test("an offline retry counts once, on the day of play, scoped to its account", async () => {
+    const event = { type: "active", session: "visit-0001", seconds: 100, reportId: "report-0001",
+      playedAt: Date.parse("2026-11-24T12:00:00Z"), longPlay: true, saved: true };
+    await play("ann", event).expect(204);
+    await play("ann", event).expect(204);
+    await play("bob", event).expect(204);
+    await play("ann", { ...event, reportId: "!" }).expect(400);
+    expect(await h.db.humdingersPlayDays.findOne({ _id: "2026-11-24" })).toMatchObject({ activeSeconds: 200, longPlays: 2, savers: 2 });
+    expect(await h.db.humdingersPlaySessions.findOne({ userId: h.userId("ann") }))
+      .toMatchObject({ activeSeconds: 100, startedAt: new Date(event.playedAt) });
+  });
+
+  test("offline deletes only erase the version the device saw or older", async () => {
+    await put("ann", "auto", save(200)).expect(200);
+    const remove = through => as("ann", request(h.app).delete("/v1/me/humdingers/saves/auto?through=" + through));
+    expect((await remove(100).expect(200)).body.deleted).toBe(false);
+    expect((await remove(200).expect(200)).body.deleted).toBe(true);
+  });
+
   test("admin totals cover the chosen range and stay admin-only", async () => {
     await play("ann", { type: "load", chapter: 2 }).expect(204);
     await play("ann", { type: "active", seconds: 120, longPlay: true }).expect(204);
