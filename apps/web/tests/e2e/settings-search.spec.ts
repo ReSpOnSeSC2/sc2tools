@@ -19,6 +19,7 @@ const search = (page: Page) => page.getByRole("combobox", { name: "Find a settin
 const results = (page: Page) => page.getByRole("listbox", { name: "Find a setting options", exact: true }).getByRole("option");
 const nav = (page: Page) => page.getByRole("navigation", { name: "On this page", exact: true });
 const confirm = (page: Page) => page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true });
+const accountIds = ["setup-health", "humdingers", "sync-health", "account-summary", "quick-links"];
 const profileIds = ["profile-details", "pulse-ids", "player-channels", "public-profile", "supporter-wall"];
 const backupsIds = ["replay-archive", "snapshots", "repair-data", "reanalyze", "hidden-games", "device-history", "export", "delete-history", "gdpr"];
 // Client-only (ssr: false) Backups modules wait for the synthetic client boundary.
@@ -103,8 +104,11 @@ for (const theme of ["light", "dark"] as const) {
     test(`Settings search ${theme} ${width}: real targets, conditional rails and guarded fields`, async ({ page }, info) => {
       test.setTimeout(240_000); await page.setViewportSize({ width, height: 900 });
       const evidence = await openSettingsSearchFixture(page, theme);
-      await targets(page, ["setup-health", "sync-health", "account-summary", "quick-links"]);
-      await choices(page, ["setup-health", "sync-health", "account-summary", "quick-links"]);
+      await targets(page, accountIds);
+      await choices(page, accountIds);
+      const download = page.locator("#humdingers").getByRole("button", { name: /Download Humdingers/ });
+      await expect(download).toBeVisible();
+      await expect(download).toBeEnabled();
       await expect.poll(() => evidence.reads.filter(row => ["/v1/me", "/v1/me/doctor", "/api/agent/version", "/v1/me/sync-health"].includes(row.path)).length).toBe(4);
       await expect(search(page)).toHaveCount(1); await expect(search(page)).toBeVisible();
       expect((await search(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -113,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(evidence.buildId).toBeTruthy(); expect(evidence.cssNames.length).toBeGreaterThan(0);
       const reads = evidence.reads.slice();
       await page.getByRole("button", { name: "Reading focus" }).focus(); await page.keyboard.press("/"); await expect(search(page)).toBeFocused();
-      for (const query of ["TTS volume", "Kick chatroom", "Pulse ID", "Delete account", "Overlay theme", "Reset overlay URLs"]) {
+      for (const query of ["Download Humdingers", "TTS volume", "Kick chatroom", "Pulse ID", "Delete account", "Overlay theme", "Reset overlay URLs"]) {
         await search(page).fill(query); await expect(results(page)).toHaveCount(1);
       }
       expect(evidence.reads).toEqual(reads); expect(evidence.writes).toEqual([]);
