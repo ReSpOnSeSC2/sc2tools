@@ -109,7 +109,8 @@ const search = () => matcher.findCandidates(OWNER, TARGET);
 beforeAll(async () => {
   expect(sanitizePlaySignature(signature())).toEqual(signature());
   server = await MongoMemoryServer.create();
-  db = await connect({ uri: server.getUri(), dbName: "community_fingerprint_test" });
+  // Both observation streams use named MongoDB hints from their first query.
+  db = await connect({ uri: server.getUri(), dbName: "community_fingerprint_test", awaitBackgroundIndexes: true });
 });
 
 afterAll(async () => {
