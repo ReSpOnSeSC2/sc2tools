@@ -13,10 +13,13 @@ const css = await postcss([tailwind({ content: ["./components/humdingers/*.tsx"]
 const js = await build({
   stdin: { loader: "tsx", resolveDir: process.cwd(), contents: `
     import {createRoot} from 'react-dom/client';
-    import {DownloadGame} from './components/humdingers/DownloadGame';
+    import {DownloadGame, IconLaunch} from './components/humdingers/DownloadGame';
     import {HumdingersHost} from './components/humdingers/HumdingersHost';
     import {HumdingersSync} from './components/humdingers/HumdingersSync';
-    createRoot(document.getElementById('root')).render(location.pathname === "/settings" ? <DownloadGame /> : location.search ? <HumdingersSync bridge /> : <HumdingersHost />);
+    const params = new URLSearchParams(location.search);
+    createRoot(document.getElementById('root')).render(location.pathname === "/settings" ? <DownloadGame /> :
+      params.has("sync") ? <HumdingersSync bridge /> :
+      params.has("launch") ? <IconLaunch><HumdingersHost /></IconLaunch> : <HumdingersHost />);
   ` },
   bundle: true, write: false, jsx: "automatic",
   banner: { js: "var process = { env: {} };" },
@@ -48,8 +51,9 @@ const server = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/javascript");
     return res.end(js.outputFiles[0].contents);
   }
-  if (/^\/play\/[a-z0-9-]+\.(js|html|png|webmanifest)$/.test(path)) {
-    res.setHeader("Content-Type", path.endsWith(".js") ? "application/javascript" : "text/html");
+  if (path === "/sw.js" || path === "/offline.html" || /^\/play\/[a-z0-9-]+\.(js|html|png|webmanifest)$/.test(path)) {
+    const types = { js: "application/javascript", png: "image/png", webmanifest: "application/manifest+json" };
+    res.setHeader("Content-Type", types[path.split(".").pop()] || "text/html");
     return res.end(readFileSync("public" + path));
   }
   res.writeHead(404).end();
@@ -62,11 +66,12 @@ try {
     const mobile = name !== "desktop";
     calls.length = 0;
     const ctx = await browser.newContext({ isMobile: mobile, hasTouch: mobile,
+      userAgent: name === "phone" ? "Android Chrome/130 Mobile" : name === "tablet" ? "iPad Safari" : undefined,
       viewport: { width, height } });
-    async function open() {
+    async function open(target = url) {
       const page = await ctx.newPage();
       page.on("pageerror", err => console.error(err));
-      await page.goto(url);
+      await page.goto(target);
       await page.waitForFunction(() => document.querySelector("iframe")?.contentWindow.G?.booted, null, {timeout: 15000});
       return page;
     }
@@ -75,6 +80,11 @@ try {
     settings.on("pageerror", err => console.error(err));
     const settingsUrl = new URL("/settings?tab=account#humdingers", url).href;
     await settings.goto(settingsUrl);
+    await settings.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+    });
+    assert.equal(await settings.getByText("Add app icon").count(), 0);
     const download = settings.getByRole("button", { name: /Download Humdingers/ });
     if (mobile) await download.tap({ timeout: 8000 });
     else await download.click({ timeout: 8000 });
@@ -82,6 +92,35 @@ try {
     assert(await settings.evaluate(() => !!localStorage.getItem("humdingers.save.0")));
     const link = settings.getByRole("link", { name: "Open Humdingers" });
     assert.equal(await link.getAttribute("href"), "/play/humdingers");
+    const icon = settings.getByRole("link", { name: "Add app icon" });
+    const installer = await ctx.newPage();
+    if (mobile) await installer.addInitScript(() => Object.defineProperty(navigator, "standalone", {value:true}));
+    await installer.goto(new URL(await icon.getAttribute("href"), url).href);
+    // Plain browser shortcuts should save the game URL, never the guide.
+    assert.equal(installer.url(), url);
+    assert.equal(await installer.locator('link[rel="manifest"]').getAttribute("href"), "/play/humdingers.webmanifest");
+    const manifest = await installer.evaluate(async () => (await fetch(document.querySelector('link[rel="manifest"]').href)).json());
+    const start = new URL(manifest.start_url, url);
+    assert.equal(start.pathname, "/play/humdingers");
+    assert.equal(manifest.id, "/play/humdingers");
+    const cdp = await ctx.newCDPSession(installer);
+    assert.deepEqual((await cdp.send("Page.getAppManifest")).errors, []);
+    assert.deepEqual((await cdp.send("Page.getInstallabilityErrors")).installabilityErrors, []);
+    await cdp.detach();
+    assert.match(await installer.locator("#steps").innerText(), name === "phone" ? /drag it onto your home screen/ :
+      name === "tablet" ? /Safari/ : /desktop/);
+    assert(await installer.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.HUM_ICON_SHOTS) await installer.screenshot({path: process.env.HUM_ICON_SHOTS + "/" + name + ".png", fullPage:true});
+    await installer.evaluate(() => {
+      const e = new Event("beforeinstallprompt", {cancelable:true});
+      e.prompt = async () => { window.prompted = true; };
+      e.userChoice = Promise.resolve({outcome:"dismissed"});
+      window.dispatchEvent(e);
+    });
+    await installer.getByRole("button", {name:"Install Humdingers"}).click({timeout:3000});
+    assert(await installer.evaluate(() => window.prompted));
+    await installer.getByText(/still add a shortcut/).waitFor({timeout:3000});
+    await installer.close();
     // First launch from Settings must also work offline without visiting the game first.
     await ctx.setOffline(true);
     await link.click({ timeout: 5000 });
@@ -94,7 +133,12 @@ try {
     }), true);
     await offline.waitForTimeout(2100);
     await offline.close();
-    const resumed = await open();
+    const app = await ctx.newPage();
+    await app.goto(new URL("/app?source=pwa", url).href);
+    await app.getByRole("link", {name:"Open Humdingers offline"}).click({timeout:5000});
+    await app.waitForFunction(() => document.querySelector("iframe")?.contentWindow.G?.booted, null, {timeout:15000});
+    await app.close();
+    const resumed = await open(start.href);
     assert.equal(await resumed.evaluate(() => {
       const G = document.querySelector("iframe").contentWindow.G;
       return G.save.read(1) && G.state.offlineCheck;
@@ -106,7 +150,7 @@ try {
     assert(calls.some(c => c.data.type === "active" && c.data.seconds >= 1));
     const ids = calls.filter(c => c.data.reportId).map(c => c.data.reportId);
     assert.equal(new Set(ids).size, ids.length);
-    await resumed.goto(url);
+    await resumed.goto(start.href);
     await resumed.waitForFunction(() => document.querySelector("iframe")?.contentWindow.G?.booted);
     if (name === "phone") {
       await resumed.frameLocator('iframe[title="Humdingers"]').locator("#b-turn").tap({timeout:5000});
@@ -118,7 +162,11 @@ try {
     await resumed.getByText("Remove download and keep saves").click();
     await resumed.getByRole("button", { name: /Download Humdingers/ }).waitFor({timeout:5000});
     assert(await resumed.evaluate(() => !!localStorage.getItem("humdingers.save.1")));
-    console.log(name, "Settings download, first launch offline, restore, reconnect, game controls and removal passed");
+    await resumed.goto(start.href);
+    await resumed.getByRole("heading", {name:"Set up offline play"}).waitFor({timeout:5000});
+    assert.equal(await resumed.locator("iframe").count(), 0);
+    await resumed.getByRole("button", {name:/Download Humdingers/}).waitFor({timeout:5000});
+    console.log(name, "Settings download, app icon, offline launches, restore, reconnect, game controls and removal passed");
     await ctx.close();
   }
 } finally {

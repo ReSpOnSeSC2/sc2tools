@@ -2,7 +2,7 @@
   "id": "/play/humdingers",
   "name": "Humdingers",
   "short_name": "Humdingers",
-  "start_url": "/play/humdingers",
+  "start_url": "/play/humdingers?launch=icon",
   "scope": "/play/",
   "display": "standalone",
   "background_color": "#0d0a18",

@@ -1,7 +1,7 @@
 // Only the self-contained offline page is cached. API and page responses
 // always use the network; no private data or JS/CSS chunks are cached.
 // Updates still wait for explicit consent through ServiceWorkerRegister.
-const OFFLINE_CACHE = "sc2tools-offline-v1";
+const OFFLINE_CACHE = "sc2tools-offline-v2";
 // Push settings (the API origin for subscription rotation) live in their own
 // one-entry cache so a restarted worker can still reach the API.
 const PUSH_CONFIG_CACHE = "sc2tools-push-v1";

@@ -37,7 +37,7 @@ const article: HelpArticle = {
     { type: "heading", text: "Install from inside the app", anchor: "install-in-app" },
     { type: "paragraph", text: "On a phone, open **More → Install app**. On desktop, use **Install app** below the Settings sidebar tabs. A supported browser opens its install prompt, or shows the manual steps below. This row disappears after installation, inside the installed app, or when the browser cannot install it." },
     { type: "heading", text: "What happens offline", anchor: "offline" },
-    { type: "paragraph", text: "When you navigate without a connection, **You're offline** explains what happened and offers **Try again**. Games need a connection; the desktop app keeps your replays and uploads them when you're back. Only this self-contained offline page is cached, never your account data, API responses or page responses. OBS overlay and Dock sources keep their normal reconnect behavior." },
+    { type: "paragraph", text: "The **You're offline** screen offers **Try again**. If you downloaded Humdingers here, choose **Open Humdingers offline**. Other account pages require a connection. The Windows desktop app keeps your replays and uploads them when you reconnect. OBS overlay and Dock sources keep their normal reconnect behavior." },
     {
       type: "paragraph",
       text: "SC2 Tools works in any browser, and you can also install it like an app. The installed app opens in its own window without the address bar, starts on **Today** or the **Default tab** you chose in Settings, and keeps you signed in. The **Today** shortcut always opens Today. It is the same site with the same data, so there is nothing to sync.",
@@ -81,7 +81,7 @@ const article: HelpArticle = {
     { type: "heading", text: "Shortcuts" },
     {
       type: "paragraph",
-      text: "The installed app has four shortcuts: **Today**, **Opponents**, **Replays** and **Stream settings** (your overlay links for OBS).",
+      text: "The shortcut menu includes **Humdingers**, **Today**, **Opponents**, **Replays** and **Stream settings**. Some devices show only the first few.",
     },
     {
       type: "list",
@@ -99,7 +99,7 @@ const article: HelpArticle = {
     { type: "heading", text: "Installed it before this update?" },
     {
       type: "paragraph",
-      text: "Older installs open on the home page and have no shortcuts. Remove SC2 Tools from your device and install it again to get them. Your account and data are not affected.",
+      text: "Shortcut menus may take time to update. For a game icon, go to [Settings → Account → Humdingers](/settings?tab=account#humdingers). After **Offline ready**, choose **Add app icon** and follow the steps. Open the new icon once online. If it has separate storage, finish the download there too. Sync your saves before removing any app.",
     },
     { type: "heading", text: "Remove the app" },
     {

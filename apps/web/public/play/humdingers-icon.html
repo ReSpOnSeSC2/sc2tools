@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2a2350">
+  <meta name="apple-mobile-web-app-title" content="Humdingers">
+  <title>Humdingers</title>
+  <!-- A separate document keeps the Settings page's SC2 Tools install prompt out of this flow. -->
+  <link rel="manifest" href="/play/humdingers.webmanifest">
+  <link rel="icon" href="/play/humdingers-192.png">
+  <link rel="apple-touch-icon" href="/play/humdingers-192.png">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color-scheme: dark; color: #faf6ff; background: radial-gradient(ellipse at top, #302559, #0d0a18 80%);
+      font: 1rem/1.55 system-ui, sans-serif; min-height: 100vh; padding: 24px 16px; display: grid; place-items: center }
+    main { width: min(100%, 28rem); min-width: 0; text-align: center }
+    h1 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.03em; margin: 12px 0 20px }
+    p { color: #d7d2ed }
+    strong { color: white }
+    a { color: #7ce8d7; text-underline-offset: .2em }
+    img { display: block; margin: auto; border-radius: 20px; box-shadow: 0 8px 24px #08061370 }
+    section { text-align: left; padding: 18px; border: 1px solid #514775; border-radius: 18px; background: #211b3c }
+    section p { margin: 0 0 14px }
+    section p:last-child { margin: 0 }
+    button, .action { display: block; width: 100%; cursor: pointer; font: inherit; font-weight: 650;
+      border: 1px solid #655891; border-radius: 24px; padding: 11px 16px; background: #352b5a; color: white; text-decoration: none }
+    #install, .action { margin: 16px 0 }
+    #install { background: #79e6ce; color: #130e23; border-color: transparent }
+    :focus-visible { outline: 3px solid #ffe497; outline-offset: 4px }
+    #address { overflow-wrap: anywhere; user-select: all }
+    #status { color: #92f2da }
+    .note { font-size: .9rem }
+    [hidden] { display: none }
+  </style>
+</head>
+<body>
+<main>
+  <a href="/play/humdingers" aria-label="Humdingers" draggable="true">
+    <img width="88" height="88" alt="Humdingers" draggable="false" src="/play/humdingers-192.png">
+  </a>
+  <h1>Add a Humdingers icon</h1>
+  <button id="install" hidden>Install Humdingers</button>
+  <p id="status" role="status"></p>
+  <section id="steps">
+    <p id="quick" hidden></p>
+    <p id="manual">Bookmark <a href="/play/humdingers">Humdingers</a> to open the game directly.</p>
+    <button id="copy">Copy game link</button>
+    <p id="address" hidden></p>
+  </section>
+  <p class="note">Open your new icon once while online. If it uses separate storage, finish the download there before going offline.</p>
+  <a class="action" href="/play/humdingers">Open Humdingers</a>
+  <a href="/settings?tab=account#humdingers">Back to Settings</a>
+</main>
+<script>
+  const game = "/play/humdingers";
+  // A plain shortcut saves the current address instead of the manifest start_url.
+  history.replaceState(null, "", game);
+  const install = document.getElementById("install");
+  const statusText = document.getElementById("status");
+  const manual = document.getElementById("manual");
+  const quick = document.getElementById("quick");
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const android = /Android/i.test(navigator.userAgent);
+  const apple = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (android) {
+    quick.hidden = false;
+    quick.innerHTML = "Touch and hold the <strong>SC2 Tools</strong> icon. If <strong>Humdingers</strong> appears, press and drag it onto your home screen.";
+    manual.innerHTML = (standalone ? "Or copy the game link and open it in Chrome. Tap " : "In Chrome, tap ") +
+      "<strong>⋮</strong>, then <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>. Choose <strong>Create shortcut</strong> if offered, then <strong>Add</strong>.";
+  } else if (apple) {
+    manual.innerHTML = (standalone ? "Copy the game link and open it in Safari. " : "") +
+      "In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong> and <strong>Add</strong>.";
+  } else {
+    if (standalone) {
+      quick.hidden = false;
+      quick.innerHTML = "Right-click <strong>SC2 Tools</strong> on your taskbar or dock and choose <strong>Humdingers</strong> if listed.";
+    }
+    manual.innerHTML = "Drag the Humdingers icon above onto your desktop. You can also " +
+      (standalone ? "open the game link in Chrome and " : "") +
+      "use Chrome’s <strong>⋮ → Cast, save, and share → Create shortcut</strong>.";
+  }
+  let pending;
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    pending = event;
+    install.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    pending = null;
+    install.hidden = true;
+    document.getElementById("steps").hidden = true;
+    statusText.textContent = "Humdingers installed. Look for its icon in your apps.";
+  });
+  install.onclick = async () => {
+    const prompt = pending;
+    if (!prompt) return;
+    pending = null;
+    install.hidden = true;
+    try {
+      await prompt.prompt();
+      if ((await prompt.userChoice).outcome === "accepted") return;
+    } catch { /* The browser may withdraw the prompt. */ }
+    statusText.textContent = "You can still add a shortcut using the steps below.";
+  };
+  document.getElementById("copy").onclick = async () => {
+    const url = new URL(game, location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      statusText.textContent = "Game link copied.";
+    } catch {
+      const address = document.getElementById("address");
+      address.textContent = url;
+      address.hidden = false;
+      statusText.textContent = "Select and copy the link below.";
+    }
+  };
+</script>
+</body>
+</html>

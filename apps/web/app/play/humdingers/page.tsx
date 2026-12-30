@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { HumdingersHost } from "@/components/humdingers/HumdingersHost";
 import { HumdingersSync } from "@/components/humdingers/HumdingersSync";
+import { IconLaunch } from "@/components/humdingers/DownloadGame";
 
 export const metadata: Metadata = {
   title: "Humdingers",
@@ -20,7 +21,9 @@ export const viewport: Viewport = {
 };
 
 /** Signed in only (middleware); AppShell draws no site chrome over the game. */
-export default async function HumdingersPage({ searchParams }: { searchParams: Promise<{ sync?: string }> }) {
-  if ((await searchParams).sync === "1") return <HumdingersSync bridge />;
+export default async function HumdingersPage({ searchParams }: { searchParams: Promise<{ sync?: string; launch?: string }> }) {
+  const { sync, launch } = await searchParams;
+  if (sync === "1") return <HumdingersSync bridge />;
+  if (launch === "icon") return <IconLaunch><HumdingersHost /></IconLaunch>;
   return <HumdingersHost />;
 }

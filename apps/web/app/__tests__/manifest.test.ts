@@ -22,8 +22,9 @@ describe("web app manifest", () => {
     expect(m.background_color).toBe("#06090e");
   });
 
-  it("offers shortcuts to Today, Opponents, Replays and Stream settings", () => {
+  it("puts the game first for launchers that only show a few shortcuts", () => {
     expect(m.shortcuts?.map((s) => [s.name, s.url])).toEqual([
+      ["Humdingers", "/play/humdingers"],
       ["Today", "/app?view=today"],
       ["Opponents", "/app/opponents"],
       ["Replays", "/app/replays"],

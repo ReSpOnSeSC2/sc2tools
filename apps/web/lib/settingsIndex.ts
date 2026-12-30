@@ -95,7 +95,7 @@ export type SettingsFieldEntry = {
  * Their exact targets belong to the admitted panel's live section navigation. */
 export const SETTINGS_FIELDS = [
   { id: "setup-health", tab: "account", section: "setup-health", label: "Setup health", synonyms: ["desktop app", "agent connection", "diagnostics", "pairing"] },
-  { id: "humdingers", tab: "account", section: "humdingers", label: "Download Humdingers", synonyms: ["offline play", "download game", "install game", "play offline"] },
+  { id: "humdingers", tab: "account", section: "humdingers", label: "Download Humdingers", synonyms: ["offline play", "download game", "install game", "play offline", "add app icon", "home screen", "game shortcut"] },
   { id: "sync-health", tab: "account", section: "sync-health", label: "Sync health", synonyms: ["missing games", "uploads failing", "paused syncing", "skipped replays", "rejected uploads", "sync date range"] },
   { id: "account-summary", tab: "account", section: "account-summary", label: "Account summary", synonyms: ["cloud user ID", "email", "games synced", "agent version", "latest sync"] },
   { id: "account-links", tab: "account", section: "quick-links", label: "Account quick links", synonyms: ["devices", "download agent", "build library"] },

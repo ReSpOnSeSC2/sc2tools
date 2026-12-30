@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw, SquarePlus } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { Section } from "@/components/ui/Section";
 import { dirtyKey, DOWNLOAD_OWNER } from "@/lib/humdingers/device";
@@ -40,19 +40,49 @@ async function download() {
   void navigator.storage?.persist?.().catch(() => false);
 }
 
-/** The account page has the site's manifest. Launch the game itself with
- * a full navigation so its worker and its own install manifest take over. */
-export function DownloadGame() {
+async function hasDownload(owner: string) {
+  if (localStorage.getItem(DOWNLOAD_OWNER) !== owner) return false;
+  const cache = await caches.open(CACHE);
+  return Boolean(await cache.match(SHELL, { ignoreVary: true }) &&
+    await cache.match(HUMDINGERS_FILE, { ignoreVary: true }));
+}
+
+/** An installed web app can have storage separate from the browser that
+ * installed it. Offer the account download there before starting the game. */
+export function IconLaunch({ children }: { children: ReactNode }) {
+  const { userId } = useAuth();
+  const [checked, setChecked] = useState<{ owner: string; ready: boolean } | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void hasDownload(userId).catch(() => false).then(ready => {
+      if (!cancelled) setChecked({ owner: userId, ready });
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
+  if (!userId || checked?.owner !== userId) return <p role="status" className="p-6">Opening Humdingers…</p>;
+  if (checked.ready) return children;
+  return (
+    <main className="mx-auto w-full max-w-lg space-y-4 px-4 py-12">
+      <h1 className="text-h3 font-bold text-text">Set up offline play</h1>
+      <p className="text-text-muted">This app has no download for your account. It may store files separately from your browser.</p>
+      <DownloadGame fromIcon />
+      <a className={buttonClassName({ variant: "ghost" })} href={HUMDINGERS_PATH}>Play online without downloading</a>
+    </main>
+  );
+}
+
+export function DownloadGame({ fromIcon = false }: { fromIcon?: boolean }) {
   const { userId, isSignedIn, getToken } = useAuth();
   return (
     <Section id="humdingers" className="scroll-mt-28" title="Humdingers"
       description="Download the game for offline play on this device. Saves, play time and replays sync when you reconnect with this account.">
-      {userId && isSignedIn && <DownloadControls key={userId} owner={userId} getToken={getToken} />}
+      {userId && isSignedIn && <DownloadControls key={userId} owner={userId} getToken={getToken} fromIcon={fromIcon} />}
     </Section>
   );
 }
 
-function DownloadControls({ owner, getToken }: { owner: string; getToken: () => Promise<string | null> }) {
+function DownloadControls({ owner, getToken, fromIcon }: { owner: string; getToken: () => Promise<string | null>; fromIcon: boolean }) {
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [stage, setStage] = useState<"checking" | "idle" | "busy" | "unsupported" | "error">("checking");
@@ -63,10 +93,7 @@ function DownloadControls({ owner, getToken }: { owner: string; getToken: () => 
     async function check() {
       try {
         if (!window.caches || !navigator.serviceWorker) throw Error();
-        const owns = localStorage.getItem(DOWNLOAD_OWNER) === owner;
-        const cache = owns && await caches.open(CACHE);
-        const available = cache && await cache.match(SHELL, { ignoreVary: true }) &&
-          await cache.match(HUMDINGERS_FILE, { ignoreVary: true });
+        const available = await hasDownload(owner);
         if (available) await enableWorker();
         if (!cancelled) {
           setReady(Boolean(available));
@@ -124,13 +151,18 @@ function DownloadControls({ owner, getToken }: { owner: string; getToken: () => 
           {ready ? (
             <>
               <p role="status" className="font-semibold text-success">Offline ready{pending ? " · Save sync pending" : ""}</p>
-              <p>Open Humdingers and bookmark the game page in this browser. Use that bookmark to play offline.</p>
+              {!fromIcon && <p>Add a Humdingers icon to your home screen or desktop to open the game offline.</p>}
             </>
           ) : (
             <p>Use a personal device. Anyone using this browser can play offline after sign-out. Only one account can have a download at a time.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             {ready && <a className={buttonClassName()} href={HUMDINGERS_PATH}>Open Humdingers</a>}
+            {ready && !fromIcon && (
+              <a className={buttonClassName({ variant: "secondary" })} href="/play/humdingers-icon.html">
+                <SquarePlus size={16} aria-hidden /> Add app icon
+              </a>
+            )}
             <Button variant={ready ? "secondary" : "primary"} onClick={prepare} loading={busy}
               disabled={stage === "checking"} iconLeft={ready ? <RefreshCw size={16} aria-hidden /> : <Download size={16} aria-hidden />}>
               {busy ? "Downloading…" : ready ? "Update download" : "Download Humdingers · 18 MB"}

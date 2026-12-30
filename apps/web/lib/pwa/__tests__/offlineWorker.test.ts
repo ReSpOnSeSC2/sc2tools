@@ -7,7 +7,7 @@ function worker() {
   const handlers = new Map<string, (event: unknown) => void>();
   const offline = { offline: true }; const fetch = vi.fn().mockRejectedValue(new Error("offline"));
   const addAll = vi.fn().mockResolvedValue(undefined); const claim = vi.fn().mockResolvedValue(undefined); const skipWaiting = vi.fn();
-  const caches = { open: vi.fn().mockResolvedValue({ addAll }), match: vi.fn().mockResolvedValue(offline), keys: vi.fn().mockResolvedValue(["sc2tools-offline-v0", "sc2tools-offline-v1", "other-app-cache"]), delete: vi.fn().mockResolvedValue(true) };
+  const caches = { open: vi.fn().mockResolvedValue({ addAll }), match: vi.fn().mockResolvedValue(offline), keys: vi.fn().mockResolvedValue(["sc2tools-offline-v1", "sc2tools-offline-v2", "humdingers-download-v1"]), delete: vi.fn().mockResolvedValue(true) };
   vm.runInNewContext(source, { self: { addEventListener: (name: string, callback: (event: unknown) => void) => handlers.set(name, callback), clients: { claim }, skipWaiting }, caches, fetch, URL, Response: { error: () => ({ error: true }) } });
   return { handlers, caches, fetch, offline, addAll, claim, skipWaiting };
 }
@@ -32,5 +32,5 @@ it("pre-caches only offline.html, tolerates cache failure and keeps explicit upd
 });
 it("cleans only old offline caches and claims clients", async () => {
   const w = worker(); const waitUntil = vi.fn(); w.handlers.get("activate")!({ waitUntil }); await waitUntil.mock.calls[0][0];
-  expect(w.caches.delete.mock.calls).toEqual([["sc2tools-offline-v0"]]); expect(w.claim).toHaveBeenCalledOnce();
+  expect(w.caches.delete.mock.calls).toEqual([["sc2tools-offline-v1"]]); expect(w.claim).toHaveBeenCalledOnce();
 });

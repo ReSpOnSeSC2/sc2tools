@@ -17,7 +17,7 @@ const SHORTCUT_ICONS = [
  * `?source=pwa` lets analytics tell app launches from browser visits.
  * Orientation is left to the device so tables and charts can use
  * landscape. Shortcuts (long-press the icon on Android, right-click it
- * on desktop) jump straight to the four most-used places.
+ * on desktop) jump straight to a destination. Launchers may truncate the list.
  *
  * Help: lib/help/articles/getting-started/install-app.ts.
  */
@@ -62,6 +62,13 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     shortcuts: [
+      {
+        name: "Humdingers",
+        short_name: "Humdingers",
+        description: "Play Humdingers, including offline after downloading.",
+        url: "/play/humdingers",
+        icons: [{ src: "/play/humdingers-192.png", sizes: "192x192", type: "image/png" }],
+      },
       {
         name: "Today",
         short_name: "Today",
