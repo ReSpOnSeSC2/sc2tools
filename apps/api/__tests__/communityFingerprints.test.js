@@ -150,7 +150,12 @@ test.each(["opponent", "uploader"])("uses historical %s MMR from the full index 
     }
   });
   await db.games.insertMany([...stale, ...near]);
+  // Compare both rankings against the same ready index. On a busy runner
+  // a cold scan can exceed the 750 ms request budget and return retry guidance.
+  // The index-building and polling tests below cover that path separately.
+  await matcher.community.entries(["P", "p", "Protoss", "PROTOSS", "protoss"]);
   const control = await search();
+  expect(control.scope.community.status).toBe("searched");
   expect(control.candidates).toHaveLength(2);
   expect(control.candidates.every(row => row.contextBonus === undefined)).toBe(true);
   await db.games.updateMany({ userId: OWNER }, { $set: { isLadderGame: true, "opponent.mmrSource": "replay" } });
