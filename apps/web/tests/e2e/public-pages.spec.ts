@@ -558,7 +558,13 @@ test("installed-app navigation has a self-contained offline fallback", async ({ 
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true }));
   });
-  const cachedPaths = await page.evaluate(async () => (await (await caches.open("sc2tools-offline-v1")).keys()).map((request) => new URL(request.url).pathname));
+  // Opening a hard-coded old version creates an empty cache after an upgrade.
+  const offlineCaches = await page.evaluate(async () => (await caches.keys()).filter(name => name.startsWith("sc2tools-offline-")));
+  expect(offlineCaches).toHaveLength(1);
+  const cachedPaths = await page.evaluate(async name => {
+    const cache = await caches.open(name);
+    return (await cache.keys()).map(request => new URL(request.url).pathname);
+  }, offlineCaches[0]);
   expect(cachedPaths).toEqual(["/offline.html"]);
   await context.setOffline(true);
   try {
@@ -566,6 +572,7 @@ test("installed-app navigation has a self-contained offline fallback", async ({ 
     await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(page.getByText(/desktop app keeps your replays/)).toBeVisible();
+    await expect(page.locator('a[href="/play/humdingers"]')).toBeHidden();
     await Promise.all([
       page.waitForEvent("framenavigated"),
       page.getByRole("button", { name: "Try again" }).click(),
