@@ -126,4 +126,4 @@ class MmrExpectationService {
   }
 }
 
-module.exports = { MmrExpectationService, buildRecomputePipeline, ladderExpression, ratingsExpression, COLLECTION_NAME, DOCUMENT_ID, RULE_VERSION, MAX_TIME_MS };
+module.exports = { MmrExpectationService, buildRecomputePipeline, ladderExpression, ratingExpression, ratingsExpression, COLLECTION_NAME, DOCUMENT_ID, RULE_VERSION, MAX_TIME_MS };

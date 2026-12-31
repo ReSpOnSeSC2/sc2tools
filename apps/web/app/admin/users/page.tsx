@@ -1,9 +1,12 @@
 "use client";
 import { Suspense } from "react";
 import { useApi } from "@/lib/clientApi";
+import { fmtMmr } from "@/lib/format";
+import { raceIconName } from "@/lib/race";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { RequestError } from "@/components/ui/RequestError";
 import { EmptyStatePanel } from "@/components/ui/EmptyState";
 import { AdminPageHeader } from "../components/AdminPageHeader";
@@ -20,6 +23,16 @@ import { formatNumber } from "@/lib/i18n/format";
 const filters = [{ value: "all", label: "All" }, { value: "with_games", label: "Has games" }, { value: "no_games", label: "No games yet" }, { value: "with_agent", label: "Has agent" }, { value: "signed_up_7d", label: "Signed up in 7 days" }, { value: "agent_inactive_14d", label: "Agent inactive 14 days" }, { value: "admins", label: "Admins" }];
 const columns: AdminColumn<AdminUserRow>[] = [
   { key: "user", label: "User", mobile: "title", render: row => <><span className="[overflow-wrap:anywhere]">{row.email || "(no email on file)"}</span><span className="block break-all font-mono text-caption text-text-muted">{row.clerkUserId || row.userId}</span><span className="mt-1 inline-flex flex-wrap gap-1">{row.isAdmin ? <Badge size="sm" variant="accent">Admin</Badge> : null}{row.hasAgent ? <Badge size="sm" variant="neutral">Agent paired</Badge> : null}</span></> },
+  {
+    key: "mainRace1v1", label: "1v1 main race", mobile: "field",
+    render: ({ mainRace1v1: race }) => race ? (
+      <span className="inline-flex items-center gap-1.5 align-middle">
+        <Icon kind="race" name={raceIconName(race)} size={20} className="h-5 w-5 object-contain" decorative />
+        {race}
+      </span>
+    ) : "—",
+  },
+  { key: "mmr1v1", label: "1v1 MMR", kind: "number", align: "right", mobile: "field", render: row => fmtMmr(row.mmr1v1) },
   { key: "createdAt", label: "Signed up", sortKey: "createdAt", kind: "date", align: "right", mobile: "field", render: row => <AdminDate value={row.createdAt} /> },
   { key: "games", label: "Games", sortKey: "games", kind: "number", align: "right", mobile: "field", render: row => formatNumber(row.gameCount) },
   { key: "opponents", label: "Opponents", sortKey: "opponents", kind: "number", align: "right", mobile: "field", render: row => formatNumber(row.opponentCount) },

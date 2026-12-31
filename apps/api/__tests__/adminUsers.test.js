@@ -64,6 +64,40 @@ describe("Admin Users matched pages and private exports", () => {
     const next = await service.list({ before: first.nextBefore, limit: 1 });
     expect(next.items[0].userId).not.toBe(first.items[0].userId);
   });
+  test("1v1 main race and its latest verified MMR follow the user across directory sorts", async () => {
+    const games = [
+      { myRace: "Terran", myMmr: 4700 },
+      { myRace: "T", myMmr: 4523, playerCount: 2, matchFormat: undefined },
+      { myRace: "Terran", myMmr: 5200, myMmrSource: "unavailable" },
+      { myRace: "Terran", myMmr: 5100, isLadderGame: false },
+      { myRace: "Terran", myMmr: 0 },
+      { myRace: "Zerg", myMmr: 3300 },
+      { myRace: "Zerg", matchFormat: "team", playerCount: 2 },
+      { myRace: "Zerg", matchFormat: "ffa" },
+      { myRace: "Zerg", excluded: true },
+      { myRace: "Zerg", isResumedFromReplay: true },
+      { myRace: "Zerg", _deleted: true },
+      { myRace: "Zerg", _deletionPending: true },
+    ];
+    await db.games.insertMany(games.map((game, i) => ({
+      userId: "alpha", gameId: `race-${i}`, date: new Date(+now + i),
+      matchFormat: "1v1", isLadderGame: true, myMmrSource: "replay", myMmr: 6000, ...game,
+    })), { ignoreUndefined: true });
+    for (const sort of ["lastActivity", "games", "opponents"]) {
+      const { items } = await service.list({ sort });
+      expect(items.find(row => row.userId === "alpha")).toMatchObject({ mainRace1v1: "Terran", mmr1v1: 4523, gameCount: 13 });
+      expect(items.find(row => row.userId === "zero")).toMatchObject({ mainRace1v1: null, mmr1v1: null });
+    }
+  });
+  test("1v1 ties favor the most recent queue race and never borrow another race's MMR", async () => {
+    await db.games.insertMany([
+      { userId: "beta", gameId: "p", date: new Date(+now - day), matchFormat: "1v1", myRace: "Protoss", isLadderGame: true, myMmrSource: "replay", myMmr: 3800 },
+      { userId: "beta", gameId: "r", date: now, matchFormat: "1v1", myRace: "Zerg", myLadderRace: "Random", isLadderGame: true, myMmr: 4000 },
+      { userId: "beta", gameId: "unknown", date: new Date(+now + day), matchFormat: "1v1", myRace: "Unknown" },
+    ]);
+    const { items } = await service.list({ search: "beta", limit: 1 });
+    expect(items[0]).toMatchObject({ mainRace1v1: "Random", mmr1v1: null });
+  });
   test("CSV uses shared formula/RFC4180 escaping and explicit private columns", async () => {
     await db.users.insertOne({ userId: "=SUM(1,2)", clerkUserId: "+cmd", email: 'quoted,"email"\n@example.test', createdAt: now });
     const prepared = await service.prepareCsv({ search: "=SUM" });

@@ -28,6 +28,7 @@ export type AdminStorageSummary = { dataBytes: number; indexBytes: number; colle
  */
 
 import type { ReportContext, ReportType } from "@/lib/feedback/reportContext";
+import type { Race } from "@/lib/race";
 
 export type StorageStatsResp = {
   totalDocs: number;
@@ -74,6 +75,9 @@ export type AdminUserRow = {
   userId: string;
   clerkUserId: string | null;
   email: string | null;
+  mainRace1v1: Race | null;
+  /** Latest verified replay rating for the most-played 1v1 race. */
+  mmr1v1: number | null;
   gameCount: number;
   opponentCount: number;
   lastActivity: string | null;

@@ -38,6 +38,26 @@ it("shows signup/Admin badge, real total, sortable URL pages, and absolute time 
   fireEvent.click(screen.getByRole("button", { name: "Admins" }));
   expect(navigation.url).toContain("filter=admins"); expect(navigation.url).not.toContain("page=");
 });
+it("shows the 1v1 main race and MMR in the table and cards, with dashes for missing data", () => {
+  const items = [
+    { ...row, mainRace1v1: "Protoss", mmr1v1: 4523 },
+    { ...row, userId: "unrated", mainRace1v1: "Random", mmr1v1: null },
+    { ...row, userId: "no-1v1", mainRace1v1: null, mmr1v1: null },
+  ];
+  mocks.useApi.mockReturnValue({ data: { items, total: items.length } });
+  render(<UsersPage />);
+  const table = within(screen.getByRole("table"));
+  expect(table.getByRole("columnheader", { name: "1v1 main race" })).toBeTruthy();
+  expect(table.getByRole("columnheader", { name: "1v1 MMR" })).toBeTruthy();
+  const cards = within(screen.getByRole("list", { name: "User accounts, cards" }));
+  for (const [rated, unrated, empty] of [table.getAllByRole("row").slice(1), cards.getAllByRole("listitem")]) {
+    expect(within(rated).getByText("Protoss")).toBeTruthy();
+    expect(within(rated).getByText("4523")).toBeTruthy();
+    expect(within(unrated).getByText("Random")).toBeTruthy();
+    expect(within(unrated).getByText("—")).toBeTruthy();
+    expect(within(empty).getAllByText("—")).toHaveLength(2);
+  }
+});
 it("renders decided win rate, linked opponent/game, support platform, and user-scoped activity", async () => {
   await act(async () => { render(<Suspense><UserDetail params={Promise.resolve({ userId: "user/a" })} /></Suspense>); });
   expect(await screen.findByText("67%")).toBeTruthy();

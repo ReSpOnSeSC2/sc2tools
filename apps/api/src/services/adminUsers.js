@@ -3,6 +3,10 @@
 const { COLLECTIONS } = require("../config/constants");
 const { csvCell } = require("./replayCsv");
 const { LIVE_GAME_MATCH } = require("../util/gameVisibility");
+const { gamesMatchStage } = require("../util/parseQuery");
+const { myLadderRaceExpr } = require("./trendsRegionExpr");
+const { canonicalRaceName } = require("./oppMmrStamp");
+const { ratingExpression } = require("./mmrExpectation");
 
 const FILTERS = new Set(["all", "with_games", "no_games", "with_agent", "signed_up_7d", "agent_inactive_14d", "admins"]);
 const SORTS = Object.freeze({ lastActivity: "sortKey", createdAt: "createdAt", games: "gameStats.gameCount", opponents: "opponentCount", agentLastSeen: "agentStats.lastSeenAt" });
@@ -41,6 +45,34 @@ function gameLookup() {
     { $set: { gameStats: { $ifNull: [{ $arrayElemAt: ["$gameStats", 0] }, { gameCount: 0, firstActivity: null, lastActivity: null }] } } },
   ];
 }
+
+/** Count all eligible 1v1s. The most-played race gets its own latest
+ * verified ladder rating, including when the user queued as Random. */
+function oneVsOneLookup() {
+  const match = gamesMatchStage("", { gameSize: "1v1" });
+  delete match.userId; // The equality join below scopes games to the account.
+  return {
+    from: COLLECTIONS.GAMES, localField: "userId", foreignField: "userId", as: "oneVsOne",
+    pipeline: [
+      { $match: { ...match, date: { $type: "date" } } },
+      { $project: {
+        race: myLadderRaceExpr(), date: 1, gameId: 1, myMmr: 1,
+        rated: { $and: [
+          { $eq: ["$isLadderGame", true] }, { $eq: ["$myMmrSource", "replay"] },
+          ratingExpression("$myMmr"),
+        ] },
+      } },
+      { $match: { race: { $ne: "U" } } },
+      { $group: {
+        _id: "$race", games: { $sum: 1 }, lastPlayed: { $max: "$date" },
+        mmr: { $top: { sortBy: { rated: -1, date: -1, gameId: 1 }, output: { $cond: ["$rated", "$myMmr", null] } } },
+      } },
+      { $sort: { games: -1, lastPlayed: -1, _id: 1 } },
+      { $limit: 1 },
+    ],
+  };
+}
+
 /** @returns {import('mongodb').Document[]} */
 function agentLookup() {
   return [
@@ -126,8 +158,10 @@ class AdminUsersService {
 
   /** @param {Record<string,any>} row @param {string[]} ids */
   row(row, ids) {
+    const main = row.oneVsOne?.[0];
     return { userId: String(row.userId || ""), clerkUserId: row.clerkUserId ? String(row.clerkUserId) : null, email: row.email ? String(row.email) : null,
       createdAt: date(row.createdAt), isAdmin: row.role === "admin" || ids.includes(row.clerkUserId),
+      mainRace1v1: canonicalRaceName(main?._id), mmr1v1: main?.mmr ?? null,
       gameCount: Number(row.gameStats?.gameCount) || 0, opponentCount: Number(row.opponentCount) || 0,
       firstActivity: date(row.gameStats?.firstActivity), lastActivity: date(row.sortKey),
       hasAgent: Number(row.agentStats?.count) > 0, agentLastSeenAt: date(row.agentStats?.lastSeenAt) };
@@ -136,7 +170,9 @@ class AdminUsersService {
   /** @param {Record<string,any>} [options] */
   async list(options = {}) {
     const limit = integer(options.limit, 50, 200), page = integer(options.page, 1, 10_000), selected = this.selection(options);
-    const [rows, total] = await Promise.all([this.cursor(options, selected, limit + 1, (page - 1) * limit).toArray(), this.total(selected)]);
+    // Only enrich the bounded page, never the count or the CSV stream.
+    const cursor = this.cursor(options, selected, limit + 1, (page - 1) * limit).lookup(oneVsOneLookup());
+    const [rows, total] = await Promise.all([cursor.toArray(), this.total(selected)]);
     const hasMore = rows.length > limit, shown = rows.slice(0, limit);
     return { items: shown.map(row => this.row(row, selected.ids)), total, page, limit, hasMore,
       nextBefore: hasMore && shown.length ? date(shown[shown.length - 1].sortKey) : null };
