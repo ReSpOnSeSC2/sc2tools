@@ -117,7 +117,7 @@ function buildRecomputePipeline() {
     _race: { $substrCP: ["$matchup", 0, 1] },
     // The per-player cap keeps the most recent games: the played day, or the
     // capture time for rows from before ``playedOn`` existed, with the game
-    // hash as a stable tie-break ($documentNumber takes one sort key).
+    // hash as a stable tie-break. Keep the original recency key exactly.
     _recency: {
       $concat: [
         { $dateToString: { date: { $ifNull: ["$playedOn", "$createdAt"] } } },
@@ -132,15 +132,15 @@ function buildRecomputePipeline() {
   for (const timing of TIMING_KEYS) values[timing] = timingExpression(timing);
   /** @type {Record<string, any>} */
   const group = {
-    _id: { era: "$era", leagueId: "$leagueBand", matchup: "$matchup" },
+    _id: { era: "$_id.era", leagueId: "$_id.league", matchup: "$_id.matchup" },
     n: { $sum: 1 },
-    users: { $addToSet: "$userHash" },
+    users: { $addToSet: "$_id.user" },
   };
   for (const timing of TIMING_KEYS) {
-    const path = `$${timing}`;
+    const path = `$samples.${timing}`;
     const valid = { $and: [{ $isNumber: path }, { $gte: [path, 0] }] };
     group[`${timing}_n`] = { $sum: { $cond: [valid, 1, 0] } };
-    group[`${timing}_users`] = { $addToSet: { $cond: [valid, "$userHash", "$$REMOVE"] } };
+    group[`${timing}_users`] = { $addToSet: { $cond: [valid, "$_id.user", "$$REMOVE"] } };
     group[`${timing}_deciles`] = { $percentile: { input: path, p: [...DECILE_PS], method: "approximate" } };
   }
   return [
@@ -154,15 +154,14 @@ function buildRecomputePipeline() {
       },
     },
     { $project: project },
-    {
-      $setWindowFields: {
-        partitionBy: { user: "$userHash", era: "$era", league: "$leagueBand", matchup: "$matchup" },
-        sortBy: { _recency: -1 },
-        output: { capRank: { $documentNumber: {} } },
-      },
-    },
-    { $match: { capRank: { $lte: GUIDE_USER_CELL_CAP } } },
-    { $addFields: values },
+    // A window rank sorts the entire corpus before it can discard any
+    // games. Retain only the newest capped set of four timings per player
+    // and band. Missing timings still consume a slot, as in the original.
+    { $group: {
+      _id: { user: "$userHash", era: "$era", league: "$leagueBand", matchup: "$matchup" },
+      samples: { $topN: { n: GUIDE_USER_CELL_CAP, sortBy: { _recency: -1 }, output: values } },
+    } },
+    { $unwind: "$samples" },
     { $group: group },
     {
       $project: {
@@ -299,7 +298,7 @@ class LeagueTimingPercentilesService {
   async recompute() {
     const updatedAt = new Date(this.now());
     await this.coll.createIndex({ era: 1, leagueId: 1, matchup: 1 }, { unique: true });
-    const rows = await this.samples.aggregate(buildRecomputePipeline(), { allowDiskUse: true }).toArray();
+    const rows = await this.samples.aggregate(buildRecomputePipeline()).toArray();
     const docs = rows.map((row) => shapeBandRow(row, updatedAt));
     if (docs.length > 0) {
       await this.coll.bulkWrite(docs.map((doc) => ({

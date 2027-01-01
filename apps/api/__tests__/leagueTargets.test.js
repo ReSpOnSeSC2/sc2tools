@@ -54,7 +54,10 @@ function band(count, users, overrides = {}, milestones = {}) {
 }
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create({ binary: { version: "7.0.14" } });
+  mongo = await MongoMemoryServer.create({ binary: { version: "7.0.14" }, instance: { args: [
+    "--setParameter", "internalQueryMaxBlockingSortMemoryUsageBytes=524288",
+    "--setParameter", "allowDiskUseByDefault=false",
+  ] } });
   db = await connect({ uri: mongo.getUri(), dbName: "league_targets_test" });
   timings = new LeagueTimingPercentilesService(db, { logger: null });
 });
@@ -68,7 +71,50 @@ beforeEach(async () => {
   await Promise.all([db.guideSamples.deleteMany({}), db.games.deleteMany({}), db.db.collection(COLLECTION_NAME).deleteMany({})]);
 });
 
+test("caps a large history without sorting the corpus, retaining played day, legacy dates and hash ties", async () => {
+  const recent = new Date("2026-10-02T00:00:00Z");
+  const earlier = new Date("2026-10-01T00:00:00Z");
+  const history = [];
+  for (let user = 0; user < 5; user++) {
+    // Five players with 48 newer games each. Two slots remain, even
+    // when a retained game contributes to only one of the four timings.
+    for (let i = 0; i < 48; i++) {
+      history.push(sample(user, { playedOn: recent, milestones: { "Nexus#2": 95 } }));
+    }
+    const legacy = sample(user, { createdAt: new Date(), milestones: { "Nexus#3": 240 } });
+    delete legacy.playedOn;
+    history.push(legacy);
+    // Older games captured later must lose to the played date. On the
+    // cutoff day only the game with the greatest hash can be included.
+    for (let i = 0; i < 500; i++) {
+      history.push(sample(user, { playedOn: earlier, gameHash: "a-" + i, milestones: { Stargate: 999 } }));
+    }
+    history.push(sample(user, { playedOn: earlier, gameHash: "f", milestones: { Charge: 110 } }));
+    history.push(sample(user, { leagueBand: DIAMOND, playedOn: earlier }));
+  }
+  await db.guideSamples.insertMany(history);
+  const read = jest.spyOn(db.guideSamples, "aggregate");
+  try {
+    await timings.recompute();
+    const [pipeline, options] = read.mock.calls[0];
+    expect(options || {}).not.toHaveProperty("allowDiskUse");
+    expect(pipeline.some(stage => stage.$sort || stage.$setWindowFields)).toBe(false);
+    const plan = await db.guideSamples.aggregate(pipeline).explain("executionStats");
+    expect(JSON.stringify(plan.stages)).not.toMatch(/"stage":"SORT"|"\$sort":/);
+  } finally { read.mockRestore(); }
+  const collection = db.db.collection(COLLECTION_NAME);
+  const master = await collection.findOne({ leagueId: MASTER });
+  expect(master).toMatchObject({ n: 250, users: 5, timings: {
+    natural: { n: 240, users: 5, deciles: Array(9).fill(95) },
+    third: { n: 5, users: 5, deciles: Array(9).fill(240) },
+    firstUpgrade: { n: 5, users: 5, deciles: Array(9).fill(110) },
+    keyTech: { n: 0, users: 0, deciles: null },
+  } });
+  expect(await collection.findOne({ leagueId: DIAMOND })).toMatchObject({ n: 5, users: 5 });
+});
+
 describe("league timing percentiles", () => {
+
   test("serves only bands above the k = 50 and distinct-player floors, per era", async () => {
     await db.guideSamples.insertMany([
       ...band(60, 6),
