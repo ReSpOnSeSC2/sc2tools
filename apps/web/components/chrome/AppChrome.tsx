@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AuthContextLink } from "@/components/auth/AuthContextLink";
 import { buttonClassName } from "@/components/ui/buttonStyles";
@@ -120,7 +120,8 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   // and admin all render their own heading below, so there the bar
   // is a breadcrumb label and must not compete for the h1.
   const ownsHeading = !match?.isDetail && match?.entry.group !== "utility";
-  const breadcrumb = useChromeContext()?.breadcrumb;
+  const chrome = useChromeContext();
+  const breadcrumb = chrome?.breadcrumb;
   const [navPending, setNavPending] = useState(false);
   const backHref = breadcrumb?.backHref ?? match?.backHref ?? "/app";
   const backLabel = breadcrumb?.backLabel ?? `Back to ${match?.backEntry.label ?? "Today"}`;
@@ -158,6 +159,11 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   }, []);
   const tabBarRef = useRef<HTMLElement>(null);
   useChromeBottomInset(tabBarRef);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The shell persists between routes. Leave filter-only URL changes alone.
+    if (chrome?.widePhone && contentRef.current) contentRef.current.scrollTop = 0;
+  }, [pathname, chrome?.widePhone]);
 
   // useApi gates on isSignedIn internally and SWR dedupes it against the
   // rest of the app, so this costs nothing extra and is a no-op for
@@ -205,7 +211,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh" data-wide-phone={chrome?.widePhone || undefined}>
       <aside className="app-rail-placeholder relative hidden w-16 shrink-0 lg:block">
         {/* The expanded rail overlays content rather than pushing it, so
             hovering never reflows a table mid-read. */}
@@ -271,10 +277,10 @@ function AppChromeShell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div ref={contentRef} data-app-scroll={chrome?.widePhone || undefined} className="flex min-w-0 flex-1 flex-col">
         {/* pt: in the installed iOS app the status bar overlays the page
             (black-translucent), so the bar starts below the notch. */}
-        <header className="glass sticky top-0 z-30 border-b border-border pt-[env(safe-area-inset-top)]">
+        <header className="app-context-bar glass sticky top-0 z-30 border-b border-border pt-[env(safe-area-inset-top)]">
           <div className="mx-auto flex h-12 w-full max-w-[1680px] items-center gap-3 px-4 sm:px-6 lg:px-8">
             <Link
               href={isSignedIn ? "/app" : "/"}
@@ -382,7 +388,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
       <nav
         ref={tabBarRef}
         aria-label="Quick sections"
-        className="glass fixed inset-x-0 bottom-0 z-nav border-t border-border pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
+        className="app-tab-bar glass fixed inset-x-0 bottom-0 z-nav border-t border-border pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
       >
         <div className="mx-auto flex max-w-lg items-stretch px-1 py-1.5 min-[375px]:px-2">
           <ClerkLoading>{Array.from({ length: MOBILE_TAB_KEYS.length + 1 }, (_, index) => <div key={index} aria-hidden className="flex flex-1 flex-col items-center gap-1 py-1.5"><span className="h-5 w-5 rounded bg-bg-elevated motion-safe:animate-pulse" /><span className="h-2 w-7 rounded bg-bg-elevated" /></div>)}</ClerkLoading>
@@ -484,7 +490,8 @@ function TitleTag({
   );
 }
 
-const TAB_BASE = "relative flex min-h-11 min-w-11 flex-auto flex-col items-center gap-0.5 rounded-xl pb-1 pt-1.5 text-micro font-semibold tracking-tight motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-[374px]:tracking-tighter min-[400px]:px-1";
+// Keep all seven targets on screen even when Appearance enlarges rem units.
+const TAB_BASE = "relative flex min-h-11 min-w-[min(2.75rem,100%/7)] flex-auto flex-col items-center gap-0.5 rounded-xl pb-1 pt-1.5 text-micro font-semibold tracking-tight motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-[374px]:tracking-tighter min-[400px]:px-1";
 const TAB_PILL = "grid h-7 w-full max-w-12 place-items-center rounded-full motion-safe:transition-colors";
 
 function TabBeam() {

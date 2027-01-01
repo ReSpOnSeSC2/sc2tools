@@ -100,7 +100,8 @@ export function useOpponentListNavigation(location?: OpponentListLocation, contr
       // Flush a search still inside its debounce before leaving this history
       // entry, so browser Back and the saved scroll window refer to one URL.
       if (route && `${window.location.pathname}${window.location.search}` !== listUrl) window.history.replaceState(window.history.state, "", listUrl);
-      sessionStorage.setItem("opponents:list-state", JSON.stringify({ ...state, listUrl, scrollY: window.scrollY }));
+      const scrollY = document.querySelector("[data-app-scroll]")?.scrollTop ?? window.scrollY;
+      sessionStorage.setItem("opponents:list-state", JSON.stringify({ ...state, listUrl, scrollY }));
       sessionStorage.setItem("opponents:from-list", "1");
     } catch { /* Navigation still works when storage is blocked. */ }
   }, []);

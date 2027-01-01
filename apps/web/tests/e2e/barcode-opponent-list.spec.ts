@@ -61,14 +61,17 @@ async function listFaults(page: Page, phone: boolean) {
   }, { chips: CHIPS, phone });
 }
 
-/** Anywhere on the page: a chip that wraps, spills, is cut without an ellipsis, or leaves the card it stands in. */
+/** Anywhere on the page: a chip that wraps, spills, is cut without an ellipsis, or leaves the card it stands in. Two rivalries
+ *  share a phone's width, so a chip may take a second line there, and its short label must be whole. */
 async function chipFaults(page: Page) {
   return page.locator("main").evaluate((main, chips) => {
     const faults: string[] = [];
     for (const chip of Array.from(main.querySelectorAll<HTMLElement>(chips))) {
       const inner = chip.getBoundingClientRect(), text = chip.firstElementChild as HTMLElement;
       const outer = chip.closest("article,button,li,td,[aria-label=Rivalries] a")?.getBoundingClientRect(), named = text.textContent?.slice(0, 30);
-      if (inner.height > 28) faults.push(`${named}: wraps`);
+      const rivalry = chip.closest("[aria-label=Rivalries]") !== null;
+      if (inner.height > (rivalry ? 40 : 28)) faults.push(`${named}: wraps`);
+      if (rivalry && (text.textContent ?? "").length < 30 && (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth)) faults.push(`${named}: cut in its rivalry`);
       if (chip.scrollWidth > chip.clientWidth + 1) faults.push(`${named}: spills out of the chip`);
       if (text.scrollWidth > text.clientWidth && getComputedStyle(text).textOverflow !== "ellipsis") faults.push(`${named}: cut without an ellipsis`);
       if (!outer || inner.left < outer.left - 0.5 || inner.right > outer.right + 0.5 || inner.bottom > outer.bottom + 0.5) faults.push(`${named}: leaves its card`);
@@ -103,7 +106,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`Barcode opponent list ${theme}: each barcode shows its account chip under its name`, async ({ page }, info) => {
     test.setTimeout(120_000);
     const fixture = await openBarcodeOpponentListFixture(page, { theme });
-    const widths = info.project.name === "mobile-360" ? [320, 390] : [info.project.name === "tablet-768" ? 768 : 1280];
+    const widths = info.project.name === "mobile-360" ? [320, 360, 390] : [info.project.name === "tablet-768" ? 768 : 1280];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       await fixture.showState("labelled");
@@ -125,7 +128,7 @@ const places = (page: Page) => page.locator("main").evaluate((main, chips) => Ar
 
 test("Barcode opponent list: nothing moves when the labels arrive", async ({ page }, info) => {
   const fixture = await openBarcodeOpponentListFixture(page);
-  const widths = { "mobile-360": [320, 390], "tablet-768": [768, 820] }[info.project.name] ?? [1024, 1280];
+  const widths = { "mobile-360": [320, 360, 390], "tablet-768": [768, 820] }[info.project.name] ?? [1024, 1280];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await fixture.showState("labelled", { hold: true });
@@ -152,7 +155,7 @@ const answers: Array<[string, RegExp]> = [
 test("Barcode opponent list: the list stays put from the first paint to the last answer, whatever it is", async ({ page }, info) => {
   test.setTimeout(120_000);
   const fixture = await openBarcodeOpponentListFixture(page);
-  const widths = { "mobile-360": [320, 390], "tablet-768": [768, 820] }[info.project.name] ?? [1024, 1280];
+  const widths = { "mobile-360": [320, 360, 390], "tablet-768": [768, 820] }[info.project.name] ?? [1024, 1280];
   for (const width of widths) for (const state of ["labelled", "readable"]) for (const size of ["100", "125"]) {
     const label = `${width}px ${state} at ${size}%`;
     await page.setViewportSize({ width, height: 900 });

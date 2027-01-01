@@ -7,7 +7,7 @@ import {
   type AccountLabels,
   type LabelledRow,
 } from "@/lib/opponentAccountRecord";
-import { RevealedChip } from "../RevealedChip";
+import { NAME_CHIP, NAME_CHIP_TEXT, RevealedChip } from "../RevealedChip";
 
 /**
  * The account label under a barcode row's name. The text always starts with
@@ -25,8 +25,8 @@ export function AccountLabelChip({ label }: { label?: AccountLabel | null }) {
   if (!label) return null;
   const { lead, title } = accountLabelCopy(label.source);
   return (
-    <Badge variant="neutral" size="sm" title={title} className="min-w-0 max-w-full shrink-0">
-      <span className="max-w-[14rem] truncate">
+    <Badge variant="neutral" size="sm" title={title} className={NAME_CHIP}>
+      <span className={NAME_CHIP_TEXT}>
         {lead} <bdi>{label.name}</bdi>
       </span>
     </Badge>
@@ -46,7 +46,7 @@ export function AccountLabelChip({ label }: { label?: AccountLabel | null }) {
 export function BarcodeNameLine({ row, labels }: { row: LabelledRow; labels?: AccountLabels }) {
   if (!isBarcodeName(row.name)) return null;
   return (
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-1">
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-1 [@container(max-width:12rem)]:min-h-10">
       <RevealedChip name={row.globalIdentity?.displayName || row.revealedName} displayedName={row.name} confirmed={!!row.globalIdentity} />
       <AccountLabelChip label={accountLabelForRow(labels, row)} />
     </span>

@@ -10,6 +10,7 @@ export function lockBodyScroll(): () => void {
   }
   state.count += 1;
   body.style.overflow = "hidden";
+  body.setAttribute("data-scroll-locked", "");
   let released = false;
   return () => {
     if (released) return;
@@ -17,6 +18,7 @@ export function lockBodyScroll(): () => void {
     state.count -= 1;
     if (state.count === 0) {
       body.style.overflow = state.overflow;
+      body.removeAttribute("data-scroll-locked");
       locks.delete(body);
     }
   };

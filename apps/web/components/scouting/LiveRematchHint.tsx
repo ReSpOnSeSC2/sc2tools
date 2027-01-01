@@ -14,9 +14,10 @@ import { isBarcodeName } from "@/lib/sc2pulse";
  */
 const RETRY_MS = 6_000;
 const MAX_RETRIES = 50;
-/** Room for the longest text from 320 px up, at every text size, kept from the start so the brief below never moves. */
-const NORMAL = "min-h-20 text-caption sm:min-h-16";
-const LARGE = "min-h-[8.75rem] text-body-lg sm:min-h-[5.5rem]";
+/** Room for the longest text from 320 px up, at every text size, kept from the start so the brief below never moves. The line's own width decides, not the window's. */
+const BOX = "mt-2 [container-type:inline-size]";
+const NORMAL = "min-h-20 text-caption [@container(min-width:36rem)]:min-h-16";
+const LARGE = "min-h-[8.75rem] text-body-lg [@container(min-width:36rem)]:min-h-[5.5rem]";
 
 type Live = LiveGameEnvelope & { isObserver?: boolean };
 type Answer = { status: "pending" | "none" } | { status: "possible"; minutesAgo: number; pulseId: string | null };
@@ -113,12 +114,12 @@ function PossibleRematch({ path, gameKey, large }: { path: string; gameKey: stri
     return () => clearTimeout(timer);
   }, [pending, isValidating, mutate]);
 
-  const frame = `mt-2 flex min-w-0 items-center gap-2 rounded-lg border px-3 py-1 ${large ? LARGE : NORMAL}`;
+  const frame = `flex min-w-0 items-center gap-2 rounded-lg border px-3 py-1 ${large ? LARGE : NORMAL}`;
   if (answer?.status !== "possible") {
     const line = pending || (data === undefined && !error) ? "Checking for a rematch…"
       : answer?.status === "none" ? "No sign of a rematch." : "Could not check for a rematch.";
     return (
-      <div role="status">
+      <div role="status" className={BOX}>
         <div className={`${frame} border-border text-text-muted`}>
           <Repeat2 aria-hidden className="h-5 w-5 shrink-0" />
           <span className="min-w-0">{line}</span>
@@ -139,7 +140,7 @@ function PossibleRematch({ path, gameKey, large }: { path: string; gameKey: stri
     </>
   );
   return (
-    <div role="status">
+    <div role="status" className={BOX}>
       {answer.pulseId ? (
         <Link href={`/app/opponents/${encodeURIComponent(answer.pulseId)}`} prefetch={false}
           className={`${found} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}>

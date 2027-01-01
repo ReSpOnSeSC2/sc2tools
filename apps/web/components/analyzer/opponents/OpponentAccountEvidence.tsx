@@ -54,8 +54,8 @@ const STATUS_LINES: Readonly<Record<UnresolvedAccountRecord["status"] | "unsuppo
 // removed after a report must read exactly like a request that failed.
 const NO_RECORD: Line = { lead: "Account details are not available." };
 
-// The same height in every state: one line of text over two small ones on a phone, over one from 640 px.
-const ROW = "flex min-h-[4.5rem] min-w-0 items-center gap-3 px-4 py-2 text-caption sm:min-h-[3.75rem]";
+// The same height in every state: one line of text over two small ones on a phone, over one where the card is wide enough.
+const ROW = "flex min-h-[4.5rem] min-w-0 items-center gap-3 px-4 py-2 text-caption [@container(min-width:36rem)]:min-h-[3.75rem]";
 const LINK = "inline-flex min-h-11 items-center text-caption text-accent underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 // One column on a phone. On a wide screen the blocks that exist share the row.
 const BLOCKS = "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-x-8 gap-y-4 empty:hidden";
@@ -103,7 +103,7 @@ export function OpponentAccountEvidence({ pulseId, name }: { pulseId: string; na
   const waiting = !record && (response.isLoading === true || (data === undefined && !error));
   const line = closedLine(record, waiting, checking);
   return (
-    <Card padded={false} aria-label={TITLE} aria-busy={waiting || undefined} className="min-w-0 max-w-full">
+    <Card padded={false} aria-label={TITLE} aria-busy={waiting || undefined} className="min-w-0 max-w-full [container-type:inline-size]">
       <Card.Header><h2 className="text-caption font-semibold text-text">{TITLE}</h2></Card.Header>
       {/* The row below is another element once it can be opened, and a new element is not announced. This one stays. */}
       <p role="status" className="sr-only">{line.name ? `${line.lead} ${line.name}` : line.lead}{line.why ? `. ${line.why}` : ""}</p>

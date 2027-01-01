@@ -282,14 +282,43 @@ body {
   font-feature-settings: "kern", "calt";
 }
 
-/* Some phone browsers fit a wide layout viewport onto a much smaller
-   screen. Size admin controls for about 25rem across in that case.
-   Keep normal tablets, native phone widths and pinch zoom unaffected. */
-@media (pointer: coarse) and (max-device-width: 600px) and (min-width: 768px) and (max-width: 1023px) {
-  html:has(.admin-shell) { font-size: max(100%, 4vw); }
-  html[data-text-size="112.5"]:has(.admin-shell) { font-size: max(112.5%, 4.5vw); }
-  html[data-text-size="125"]:has(.admin-shell) { font-size: max(125%, 5vw); }
-  .admin-shell .admin-page-header { flex-direction: column; align-items: flex-start; }
+/* A phone can display only part of a 980px page. Size rem controls for
+   roughly 25rem across the visible area and keep both bars in that area. */
+html:has([data-wide-phone]) { font-size: max(100%, calc(var(--phone-initial-width, 100vw) * .04)); }
+html[data-text-size="112.5"]:has([data-wide-phone]) { font-size: max(112.5%, calc(var(--phone-initial-width, 100vw) * .045)); }
+html[data-text-size="125"]:has([data-wide-phone]) { font-size: max(125%, calc(var(--phone-initial-width, 100vw) * .05)); }
+/* A swipe must scroll only the page content. Panning the whole 980px
+   document would make the tab bar wait for a JS scroll event every frame. */
+[data-wide-phone] {
+  position: fixed;
+  top: var(--phone-top, 0px);
+  left: var(--phone-left, 0px);
+  width: var(--phone-width, 100%);
+  height: calc(var(--phone-bottom, 100dvh) - var(--phone-top, 0px));
+  min-height: 0;
+  flex-direction: column;
+}
+[data-app-scroll] {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(3rem + env(safe-area-inset-top, 0px));
+}
+body[data-scroll-locked] [data-app-scroll] { overflow-y: hidden; }
+[data-app-scroll] > main { padding-bottom: 1.25rem; }
+[data-wide-phone] .app-tab-bar {
+  position: relative;
+  flex: none;
+  touch-action: pan-x pinch-zoom;
+}
+[data-wide-phone] :is(.admin-page-header, .opponents-heading) { flex-direction: column; align-items: flex-start; }
+/* The cookie banner, update prompt, toasts and Save bar can live outside the shell. */
+html:has([data-wide-phone]) .bottom-above-chrome {
+  bottom: calc(100% - var(--phone-bottom, 100%) + var(--chrome-bottom, 0px) + .75rem);
+  left: calc(var(--phone-left, 0px) + 1rem);
+  right: auto;
+  width: calc(var(--phone-width, 100%) - 2rem);
+  transform: none;
 }
 
 /* Thin, on-palette scrollbars everywhere (the replay stage keeps its own). */

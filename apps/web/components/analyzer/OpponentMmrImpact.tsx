@@ -17,6 +17,8 @@ export type MmrImpactLeader = Pick<NetMmrOpponentRow,
   "pulseId" | "toonHandle" | "name" | "displayName" | "netMmr" | "pairs"
 > & Pick<LabelledRow, "revealedName" | "globalIdentity" | "identities">;
 
+/** Two cards side by side where both fit, by the room there is and not by the width of the window. */
+const LEADER_GRID = "grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]";
 const LEADER_CARD = "group flex items-center gap-3 rounded-xl border border-line bg-bg-surface px-4 py-3 text-left shadow-hard";
 
 /** The MMR-impact fields a table row carries. */
@@ -68,7 +70,7 @@ export function MmrImpactLeaders({
           {stillLoading ? <span className="col-start-1 row-start-1">Still loading…</span> : null}
         </span>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className={LEADER_GRID}>
         {loading ? (
           <LeaderPlaceholders />
         ) : unavailable ? (
@@ -134,8 +136,8 @@ function LeaderPlaceholders() {
 function LeaderNotice({ alert = false, children }: { alert?: boolean; children: ReactNode }) {
   const tone = alert ? "border-warning/40 bg-warning/10 text-warning ring-1 ring-warning/40" : "border-line bg-bg-surface text-text-muted";
   return (
-    <div className="grid sm:col-span-2">
-      <div aria-hidden className="invisible col-start-1 row-start-1 grid grid-cols-1 gap-2 sm:grid-cols-2"><LeaderPlaceholders /></div>
+    <div className="col-span-full grid">
+      <div aria-hidden className={`invisible col-start-1 row-start-1 ${LEADER_GRID}`}><LeaderPlaceholders /></div>
       <p role={alert ? "alert" : undefined} className={`col-start-1 row-start-1 flex items-center rounded-xl border px-4 py-3 text-sm ${tone}`}>{children}</p>
     </div>
   );
