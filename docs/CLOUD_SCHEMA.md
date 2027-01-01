@@ -109,6 +109,7 @@ counts per opponent so the opponents list page renders without joins.
   "pulseCharacterId": "640001",     // the SC2Pulse character with that handle
   "pulseIdConfirmedAt": ISODate,    // a barcode only: when SC2Pulse last said whose the handle is. An id counts as confirmed for 30 days. null = ask again
                                     // Also set with an empty pulseCharacterId: SC2Pulse knows nobody with the handle, which counts for a day
+  "confirmedPulseIds": ["640001"],  // a barcode only: the ids SC2Pulse ever gave for the handle, at most 10. A stored game keeps a rating given for one of them
   "revealedName": "Emberfall",      // SC2Pulse's pro nickname, the "Revealed as" name. "" = checked, and there is none
   "revealedNameCheckedAt": ISODate, // the daily pass takes the rows that waited longest
   "_schemaVersion": 1
@@ -667,9 +668,11 @@ different writers, so a document can hold either half alone.
   "proId": "42",                    // null for a hidden account, a restricted character and an id SC2Pulse does not know
   "proNickname": "Emberfall",
   "toonHandle": "1-S2-1-7301001",
-  "withheldAt": ISODate,            // only while SC2Pulse hides the account or restricts the character: when it last said so
-  "pastAccountId": "9101",          // only on an id SC2Pulse no longer knows: the account it was on. Never shown
-  "goneAt": ISODate,                // since when it is gone
+  "withheldAt": ISODate | null,     // when SC2Pulse last said that it hides the account or restricts the character, which counts for 30 days. null: it does not
+                                    // No such field: written before this was kept. The channel lookup then asks again
+  "pastAccountId": "9100",          // the account the character was on, when SC2Pulse no longer knows it or lists it on another one. Never shown
+  "pastToonHandle": "1-S2-1-7301001", // its handle there
+  "goneAt": ISODate,                // since when
   "fetchedAt": ISODate,
   "updatedAt": ISODate,
   // services/pulseIdentityStore.js: the private account record of a barcode
@@ -699,7 +702,7 @@ Indexes:
 | `{accountId: 1}`, `{proId: 1}`, `{toonHandle: 1}` sparse | Every character of an account or a pro player |
 | `{updatedAt: -1}`                       | Most recently refreshed                        |
 | `{"identity.toonHandle": 1}`, `{"identity.accountId": 1}`, `{"identity.kin": 1}` sparse | The record of a handle, and the removal check for its account |
-| `{pastAccountId: 1}` sparse             | The removal check for an account with a character that is gone, and the clean-up |
+| `{pastAccountId: 1}` sparse             | The removal check for an account that a character left, and the clean-up |
 | `{"identity.at": 1}`, `{"identity.rosterAt": 1}` sparse | The clean-up |
 
 There is no TTL index. Names in `identity` are personal data: they are not
@@ -709,8 +712,8 @@ after `identity.at`, and the whole document when it has no `fetchedAt`,
 that is, no other half. When SC2Pulse no longer returns the character, the
 names go at once; `accountId`, `kin` and `withheldAt` stay until then, so
 that a profile removed after a report keeps counting for the whole
-account. `pastAccountId` does the same for the other half, until 30 days
-after `goneAt`. See
+account. `pastAccountId` and `pastToonHandle` do the same for the other
+half, until 30 days after `goneAt`. See
 [`docs/barcode-account-evidence.md`](barcode-account-evidence.md).
 
 ---

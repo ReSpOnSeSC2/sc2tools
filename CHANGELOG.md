@@ -45,8 +45,8 @@ corresponding GitHub Release.
   replaced, its rating and **Revealed as** name go with it, and an older
   desktop app can no longer bring it back. Ratings SC2Pulse gave for the
   wrong profile are taken off your stored games too. A rating that may be
-  the replay's own stays. While SC2Pulse is down or busy, it is left alone
-  for a minute at a time, and **Retry SC2Pulse** says so.
+  the replay's own stays. While SC2Pulse is down or busy, this lookup
+  leaves it alone for a minute at a time, and **Retry SC2Pulse** says so.
 
 - The desktop app's replay lookup asks for the exact character first as
   well. Its older name search now runs only when SC2Pulse's answer cannot
@@ -57,9 +57,9 @@ corresponding GitHub Release.
 - **Revealed as** is no longer taken from an account SC2Pulse hides or a
   character it restricts.
 
-- With **Group same player** on, the overlay, the Dock and live scouting
-  show no name next to a barcode other than **Revealed as**, and never
-  list a barcode as one of the names. The combined record still shows, and
+- **Group same player** no longer puts the name of another account next to
+  a barcode on the overlay, the Dock or in live scouting, and never lists a
+  barcode there as one of the names. The combined record still shows, and
   your own opponent pages still list every account.
 
 - One rule now decides what counts as a barcode on the website, in the

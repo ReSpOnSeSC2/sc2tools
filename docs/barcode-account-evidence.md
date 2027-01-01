@@ -1,10 +1,9 @@
 # Barcode opponents: the account record · December 2026
 
-A barcode hides a name. It does not hide the account. Every replay
-carries the opponent's exact Battle.net handle, and SC2Pulse lists what
-is on record for that handle. This page describes how SC2 Tools decides
-that a name is a barcode, what it looks up for one, what it shows, and
-what it never claims.
+A barcode hides a name. It does not hide the account. Every replay carries
+the opponent's exact Battle.net handle, and SC2Pulse lists what is on record
+for that handle. This page describes how SC2 Tools decides that a name is a
+barcode, what it looks up for one, what it shows, and what it never claims.
 
 The gameplay comparison (`behavior_match_v9`) is a separate feature and
 is described in [barcode-identity-review.md](barcode-identity-review.md).
@@ -81,9 +80,8 @@ What changes for a player:
 The handle is `<region>-S2-<realm>-<id>`, for example `2-S2-1-1234567`.
 It names one character exactly. SC2Pulse can be asked about it directly:
 
-- `group/character/full?toonHandle=<handle>` answers with that one
-  character and its account's BattleTag. The server keeps only the name
-  part.
+- `group/character/full?toonHandle=<handle>` answers with that one character
+  and its account's BattleTag. The server keeps only the name part.
 - `group/character/full?accountId=<id>` answers with every character on
   the same Battle.net account.
 
@@ -116,12 +114,11 @@ These are account records. They are not proof of who played:
   named like a known pro had no link to that pro's profile.
 - Accounts are shared and sold, and names change.
 
-For the 145 barcodes with a pro profile, each kind of name was compared
-with the pro's nickname. No single source was reliably right: the
-account name matched for 52 of 122, the most played other character for
-44 of 71, and the current name for 21 of 55. That is why the product
-shows each fact under its own label and never merges them into one
-verdict.
+For the 145 barcodes with a pro profile, each kind of name was compared with
+the pro's nickname. No single source was reliably right: the account name
+matched for 52 of 122, the most played other character for 44 of 71, and the
+current name for 21 of 55. That is why the product shows each fact under its
+own label and never merges them into one verdict.
 
 ## What SC2 Tools shows
 
@@ -130,12 +127,11 @@ own opponents whose replay name is a barcode.
 
 ### Opponent dossier and game page
 
-A card titled **Account record from SC2Pulse** sits under the dossier
-header of every barcode opponent, and under the header of the player's own
-page of a game against one. A shared game page has no such card. Closed,
-it is one line: the best name on record and where it comes from, or why
-there is none. It opens to the full record, which lists, each only when
-present:
+A card titled **Account record from SC2Pulse** sits under the dossier header
+of every barcode opponent, and under the header of the player's own page of
+a game against one. A shared game page has no such card. Closed, it is one
+line: the best name on record and where it comes from, or why there is none.
+It opens to the full record, which lists, each only when present:
 
 - **SC2Pulse pro profile**: a player SC2Pulse's community-maintained list
   links to the account.
@@ -162,7 +158,7 @@ When there is no name to show, the line says why:
 | Line | When |
 |---|---|
 | "No readable name", with what is known about the account | There is a record, and no name in it can be shown |
-| "Last seen under another name", with "Open the opponent's page to see its newest name." | An older game's page, when the opponent's newest name is not a barcode |
+| "Last seen under another name", with "Open the opponent's page to see its newest name." | An older game's page, when the opponent's newest name is not a barcode. On the dossier, while the Accounts filter leaves out the games with that name; it then says "Clear the Accounts filter to see its newest name." |
 | "No account record", with "SC2Pulse has no record of this character." or "SC2Pulse does not track this region." | SC2Pulse answered that it does not know the handle, or the handle is outside its regions |
 | "No answer from SC2Pulse", with "SC2Pulse may be down or busy. Try again later." | SC2Pulse could not be asked, also after the card asked up to three more times by itself |
 | "Account details are not available." | Everything else: a removed profile, a request that fails or is refused, and an answer the website cannot read |
@@ -183,10 +179,9 @@ state, so nothing below the card moves when the answer arrives.
 A barcode gets one small chip under its name: in the list (phone card and
 desktop table), on the rival cards, in the Rivalries strip and in the MMR
 leaders. A row that already says **Revealed as** or **Confirmed as** keeps
-that one name and gets no chip. The chip names its source: **Pro
-profile**, **Now named**, **Same account**, **Also seen as** or
-**Account**. When several facts exist the strongest statement wins, in
-this order:
+that one name and gets no chip. The chip names its source: **Pro profile**,
+**Now named**, **Same account**, **Also seen as** or **Account**. When
+several facts exist the strongest statement wins, in this order:
 
 1. A pro profile on the account.
 2. The character's own current name. No "one account, one person"
@@ -199,25 +194,22 @@ this order:
 The chip is display only. It is not the row's name. Search, sorting,
 grouping, the CSV export, channel links and the overlay never use it.
 
-The page asks for the labels in one call and every part of it shows the
-same ones. It asks again when the list was reloaded after a new game, and
-keeps the labels it has until the new ones arrive. They come after the
-page has drawn, and nothing on it may move when they land. On a card the
-chip's line is held from the start under every barcode name. In the table
-the name and its chip are two lines between the row's buttons, no taller
-than a button, and the room for a chip is held from the start. A chip
-beside the name made the table up to 110 pixels wider when the labels
-landed, and a chip under the buttons made each labelled row 24 pixels
-taller.
+The page asks for the labels in one call and every part of it shows the same
+ones. It asks again when the list was reloaded after a new game, and keeps
+the labels it has until the new ones arrive. They come after the page has
+drawn, and nothing on it may move when they land. On a card the chip's line
+is held from the start under every barcode name. In the table the name and
+its chip are two lines between the row's buttons, no taller than a button,
+and the room for a chip is held from the start. A chip beside the name made
+the table up to 110 pixels wider when the labels landed, and a chip under
+the buttons made each labelled row 24 pixels taller.
 
 The labels are found newest rows first. One call finishes the newest 300
-rows that are not known yet before it begins the next, and reads the
-replay names of up to 96 rows that SC2Pulse names weakly or not at all.
-What it read is remembered for an hour, so the next call goes on from
-there.
+rows that are not known yet before it begins the next, and reads the replay
+names of up to 96 rows that SC2Pulse names weakly or not at all. What it
+read is remembered for an hour, so the next call goes on from there.
 
-Run on the same library, this rule gives 514 of the 624 barcode rows a
-chip:
+Run on the same library, this rule gives 514 of the 624 barcode rows a chip:
 
 | Chip source | Rows |
 |---|---|
@@ -230,11 +222,10 @@ chip:
 
 ### What is never shown or done
 
-- The card, the chips and the rematch hint appear on no stream overlay,
-  in no chat message or stream title, on no share card and in no export.
-  Their routes answer signed-in browser sessions only. A paired desktop's
-  token gets `403`. An overlay token is not a sign-in at all and gets
-  `401`.
+- The card, the chips and the rematch hint appear on no stream overlay, in
+  no chat message or stream title, on no share card and in no export. Their
+  routes answer signed-in browser sessions only. A paired desktop's token
+  gets `403`. An overlay token is not a sign-in at all and gets `401`.
 - They write nothing to the opponent row. In particular they do not set
   `revealedName`, the field behind **Revealed as**: it is public by design
   and switches the gameplay comparison off. It holds the nickname of an
@@ -242,13 +233,12 @@ chip:
   titles and the CSV export do show that one name.
 - No account link or identity is created. The player-identity directory
   is not touched.
-- The overlay, the Dock and the live game show no name other than
-  **Revealed as** for an opponent who plays under a barcode, and never
-  list a barcode as another name of somebody else (`overlayAliases` in
-  `scoutingIdentities.js`). **Group same player** would otherwise put a
-  name next to a barcode there, because more barcodes now have an SC2Pulse
-  id to be grouped by. The combined record stays, and the player's own
-  pages list the whole group.
+- On the overlay, the Dock and the live game, **Group same player** puts
+  no name next to an opponent who plays under a barcode, and never lists a
+  barcode as another name of somebody else (`overlayAliases` in
+  `scoutingIdentities.js`). It would otherwise, because more barcodes now
+  have an SC2Pulse id to be grouped by. The combined record stays, and the
+  player's own pages list the whole group.
 - The opponent's channel on the overlay, in chat and in game moments is
   given for a barcode only when it is listed for exactly that character
   (`opponentChannels.js`). A shared replay page never links a recording of
@@ -285,8 +275,8 @@ other character on the same Battle.net account. One check,
 | **Names on linked characters** and the link mark there | The account's characters are left out | The account's characters are left out |
 | **Possible rematch** | "No sign of a rematch." | No effect: the hint names nobody |
 | Twitch and YouTube links: on the player's own pages (`playerChannels.js`), and during a live game (`opponentChannels.js`) | Only a channel listed for exactly that character | Only a channel listed for exactly that character |
-| Recordings found through the channels SC2Pulse lists for an opponent (`gameVods.js`) | Left out | Left out |
-| A barcode's side of a game's recordings on the player's own pages (`gameVodLinks.js`) | Left out | Left out |
+| Recordings of an opponent found through SC2Pulse: by the channels of a pro profile (`gameVods.js`) or in its match index (`gameVodLinks.js`) | Left out | Left out |
+| Any recording of a barcode's side of a game on the player's own pages (`gameVodLinks.js`) | Left out | Left out |
 | The pro profile of a barcode without an approved identity on the **Ladder context** card | Left out | Left out |
 
 SC2Pulse withholds an account when it marks it hidden or flags any of its
@@ -298,8 +288,10 @@ character once that character is approved on the entry.
 
 The check reads the database and asks SC2Pulse nothing. An account's
 characters are those its account record lists and those the older link
-records put on the same account. A character SC2Pulse no longer knows
-stays on its account here for 30 days, so a removal still reaches it. A
+records put on the same account. A character SC2Pulse no longer knows, or
+now lists on another account, stays on the old one here for 30 days, so a
+removal still reaches it. That SC2Pulse withholds an account also counts
+for 30 days, unless a newer full list of it says otherwise. A
 character nobody has looked up yet cannot be taken into account. That is
 why nothing SC2Pulse says is shown before the account's characters have
 been listed, the character's own current name included. Names from
@@ -307,8 +299,7 @@ uploaded replays do not come from SC2Pulse; for an account nobody has
 listed they are checked against the opponent's own profile alone. When the
 check fails, nothing that depends on it is shown.
 
-These keep the rules they had, and none of them looks at the whole
-account:
+These keep the rules they had, and none of them looks at the whole account:
 
 - In the ranking, a profile that was removed is never suggested. One that
   only shares an account with a removed profile still can be, on its
@@ -323,10 +314,9 @@ account:
 ## Routes
 
 All are under `/v1`, need a signed-in browser session and answer
-`Cache-Control: private, no-store` on every response, errors and a
-refused sign-in included. Only the `429` of the app-wide rate limit, which
-is sent before a route is reached and says nothing about anyone, has no
-such header.
+`Cache-Control: private, no-store` on every response, errors and a refused
+sign-in included. Only the `429` of the app-wide rate limit, which is sent
+before a route is reached and says nothing about anyone, has no such header.
 The two account-record routes share a limit of 30 requests a minute per
 player. The live route has its own limit of the same size.
 
@@ -370,10 +360,9 @@ request for an account record goes through one bounded door,
   15 minutes, or for as long as SC2Pulse's `Retry-After` says (seconds or
   a date), up to the same 15 minutes. A success resets it.
 - Handles go 300 to a request and accounts 100. A `400` halves the batch.
-  When the call has no request left to go on with, the next call starts
-  from the halves, and values from a rejected batch wait behind all
-  others. One bad value is therefore found over a few calls and holds up
-  nobody else.
+  When the call has no request left to go on with, the next call starts from
+  the halves, and values from a rejected batch wait behind all others. One
+  bad value is therefore found over a few calls and holds up nobody else.
 
 How answers are read (`pulseCharacterRecords.js`):
 
@@ -409,10 +398,13 @@ stored. The channel links and the grouping by player lose them too.
   What stays for those 30 days is whose the character is: its handle, the
   id of its account and the handles of the characters on it. These are
   never shown. Without them a removal would stop counting for the rest of
-  the account. The older link record of such a character loses its account
-  when it is next asked for, and keeps it in `pastAccountId` for 30 days.
+  the account. The older link record does the same for 30 days, in
+  `pastAccountId` and `pastToonHandle`, also for a character that SC2Pulse
+  now lists on another account.
 - `withheldAt`, in both records, says when SC2Pulse last withheld the
-  account. Like `pastAccountId` it is read by the removal check alone.
+  account. Like `pastAccountId` it is read by the removal check alone. A
+  link record without this field is older than the rule, and the channel
+  lookup asks for it again.
 - Handles SC2Pulse does not know are remembered in memory for a day, so
   they are not asked for again and again. So is a handle it rejects on
   its own, which keeps its older answer: nothing was said against it.
@@ -435,8 +427,7 @@ Six sparse indexes support the reads: `identity.toonHandle`,
 character id for ladder ratings. It used to search the current season by
 name and read the teams of one candidate after another. For two barcode
 spellings on two regions that search gave 215 to 287 candidates each. It
-could also settle on a team mate of the opponent who used the same
-spelling.
+could also settle on a team mate of the opponent who used the same spelling.
 
 It now asks for the exact handle first. A match must rebuild the same
 region, realm and id. "Nothing found" is a miss and is remembered for 30
@@ -453,10 +444,11 @@ minutes. What happens when that request fails depends on why:
   of one name. A candidate counts only when its own entry has the
   handle's region, realm and id.
 
-One request checks up to 300 handles (`confirm`). A batch is halved when
-SC2Pulse answers it with `400`, or with an entry that does not say which
-character it is about. A handle that fails alone stays unanswered. It is
-never read as "nobody".
+One request checks up to 300 handles (`confirm`). When SC2Pulse rejects a
+batch with `400`, or an entry does not say which character it is about,
+the handles still open are asked about again in halves. After six such
+answers in a row SC2Pulse is left alone for a minute. A handle that fails
+alone stays unanswered. It is never read as "nobody".
 
 `apps/replay-engine/core/pulse_resolver.py`, which the desktop agent
 runs for each new replay, follows the same order. History imports never
@@ -484,7 +476,8 @@ barcodes among the rows of one turn. The scheduled passes run every 15
 minutes, take the rows that waited longest first, and take at most 25 rows
 of 25 players each time. That is 2,400 rows a day for one player and
 60,000 in all, so a longer list, or more players, takes more than a day.
-While SC2Pulse refuses, a barcode's turn comes again in an hour.
+A barcode SC2Pulse gives no answer for gets no rating or name either. Its
+turn in the daily pass comes again in an hour.
 
 `pulseIdConfirmedAt` on the row says when SC2Pulse last said whose the
 handle is, also when that is nobody. Its answer settles four things:
@@ -500,16 +493,24 @@ handle is, also when that is nobody. Its answer settles four things:
   is cleared at the next check.
 - **The stored games.** Every check looks for one with another id, or
   none, and gives it the right one. A rating or league that SC2Pulse gave
-  for the other id goes. One that is not marked as SC2Pulse's stays,
-  because it can be the replay's own.
+  for another player goes. One given for any id it ever had for this handle
+  stays (`confirmedPulseIds`), and so does one not marked as SC2Pulse's,
+  because it can be the replay's own. "Nobody" can be a hiccup, and an old
+  game's rating cannot be had again, so the games wait until SC2Pulse has
+  said it twice, at least six hours apart.
 - **The shared directory** (`pulse_accounts`), which keeps ratings for all
   players. For 30 days after SC2Pulse gave a handle its id, it refuses a
   rating asked for under another. A rating asked for under an id that only
   an upload gave is used for that id, and never for the handle alone.
 
-`opponentCharacterHistories.test.js` puts uploads, outages, passes and
-time in random order and checks that every barcode row and its games end
-with their own id, rating and name.
+A game does not say whose id its looked-up rating was for. One sent again
+with another id can therefore keep a wrong rating, or lose a right one
+when the id is put right.
+
+`opponentCharacterHistories.test.js` puts uploads, outages, passes, time
+and players who come and go on SC2Pulse in random order. It checks that
+every barcode row ends with its own id, rating and name, and its games
+with that id and no rating or league of another player.
 
 ## Live games
 
@@ -527,18 +528,17 @@ race as your last opponent, N min later." When the player has a dossier
 for that previous opponent, the whole box links to it.
 
 For a game the hint can be about, the brief holds one line from start to
-end, so nothing in it moves. Besides the hint the line can say "Checking
-for a rematch…", "No sign of a rematch." or "Could not check for a
-rematch." The last stands for a failed or unexpected answer, and for a
-game before this one whose replay is still missing after five minutes.
+end, so nothing in it moves. Besides the hint the line can say "Checking for
+a rematch…", "No sign of a rematch." or "Could not check for a rematch." The
+last stands for a first request that failed, for an unexpected answer, and
+for a game before this one whose replay is still missing after five minutes.
 
 The rule (`apps/api/src/services/opponentLiveRematch.js`), all of:
 
 - the live game is a human 1v1 in play, not a replay, an observed game
   or a test event, and the opponent's name is a barcode of a known race;
 - the live envelope does not already name the account (no handle, no
-  readable revealed name), and the opponent's name is not the player's
-  own;
+  readable revealed name), and the opponent's name is not the player's own;
 - the player's newest stored game is a 1v1 whose opponent has exactly
   the same name string and the same race. A clan tag, a BattleTag number
   and the spaces around a name are left out on both sides, because the
@@ -603,9 +603,8 @@ the current game's cards.
 
 The rule (`apps/api/src/services/liveGameKeyBinding.js`) is now:
 
-- the opponent's name is the same, letter for letter, after trimming
-  spaces. Letter case is kept, because `IIII` and `iiii` are different
-  names; and
+- the opponent's name is the same, letter for letter, after trimming spaces.
+  Letter case is kept, because `IIII` and `iiii` are different names; and
 - the replay ended later than the live game started, less a 2 second
   allowance. The replay's end is cut to whole seconds while the live
   start keeps its milliseconds, and both come from the same PC's clock.
@@ -639,21 +638,19 @@ and 31 in the first five.
 
 Four things around the scoring changed:
 
-- **A link mark.** A candidate that existing link records tie to the
-  barcode shows **Same account** or **Same player record**. The mark is
-  added after ranking and changes nothing else. See
-  [The link mark](#the-link-mark).
+- **A link mark.** A candidate that existing link records tie to the barcode
+  shows **Same account** or **Same player record**. The mark is added after
+  ranking and changes nothing else. See [The link mark](#the-link-mark).
 - **Characters that cannot be the barcode are left out.** That is every
   character that an uploaded replay shows opposite the barcode in a
   visible 1v1, on any race, and the caller's own characters, as seen in
   their recent desktop uploads. Before, only same-race games with a usable
   signature counted as a meeting, and a first live meeting could suggest
   the caller's own other character.
-- **A finalist that fails a live check no longer counts.** A profile
-  removed after a report, hidden or left without a readable name was
-  dropped from the list but still counted as compared, and its
-  first-pass score could hold back the "No close match in the replay
-  database" verdict.
+- **A finalist that fails a live check no longer counts.** A profile removed
+  after a report, hidden or left without a readable name was dropped from
+  the list but still counted as compared, and its first-pass score could
+  hold back the "No close match in the replay database" verdict.
 - **A removal covers the whole account.** The earlier names, the names on
   linked characters and the link mark follow the rule under
   [Removals](#removals). Before, only the removed character itself was
@@ -730,9 +727,8 @@ from these lines alone reads too high.
 - **Naming a barcode from its account name alone.** The numbers above
   show it would often be wrong. The account name is shown as a labelled
   fact and ranks last for the list chip.
-- **Showing account records on the overlay or in chat.** These are
-  private facts about another person's account. They stay on private
-  pages.
+- **Showing account records on the overlay or in chat.** These are private
+  facts about another person's account. They stay on private pages.
 - **A single "this is X" verdict.** No source was reliable enough.
 
 ## Checks
@@ -779,13 +775,12 @@ No test reaches SC2Pulse. The stand-in in
 `apps/api/__tests__/helpers/pulseCharacterRows.js` answers like the real
 service, including the `404` for unknown handles.
 
-The three browser specs bundle the real components with the app's own
-styles and answer every request from fixtures. They check light and dark
-at 320, 390, 768 and 1280 pixels: text stays inside its card, nothing is
-cut off, the page never scrolls sideways, links are at least 44 pixels
-tall and axe finds no serious fault. They cover every state of the card,
-closed and open; the hint in the full brief, the compact one and the
-second-screen one; and the opponents page with its list (phone cards and
-desktop table), rival cards, Rivalries strip and MMR leaders. Each spec
-also holds the answer back and checks that nothing else on the page moves
-when it arrives.
+The three browser specs bundle the real components with the app's own styles
+and answer every request from fixtures. They check light and dark at 320,
+390, 768 and 1280 pixels: text stays inside its card, nothing is cut off,
+the page never scrolls sideways, links are at least 44 pixels tall and axe
+finds no serious fault. They cover every state of the card, closed and open;
+the hint in the full brief, the compact one and the second-screen one; and
+the opponents page with its list (phone cards and desktop table), rival
+cards, Rivalries strip and MMR leaders. Each spec also holds the answer back
+and checks that nothing else on the page moves when it arrives.

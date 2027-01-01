@@ -20,9 +20,11 @@ Ids stored by the old name search can be another player's. Every barcode
 row is therefore checked by exact handle about once a day, with one
 request for all barcodes of a turn. The answer settles the id, the rating
 and the **Revealed as** name that came with it. The stored games get the
-id too, and lose a rating SC2Pulse gave for another one. An upload cannot replace an id SC2Pulse gave within the last
-30 days (`pulseIdConfirmedAt`), and cannot add one for a day where
-SC2Pulse knows nobody with the handle.
+id too, and lose a rating SC2Pulse gave for another player's. An old
+rating cannot be had again, so the games lose an id to "nobody" only when
+SC2Pulse has said that twice, at least six hours apart. An upload cannot
+replace an id SC2Pulse gave within the last 30 days (`pulseIdConfirmedAt`),
+and cannot add one for a day where SC2Pulse knows nobody with the handle.
 
 One rule decides what a barcode is. It lives in
 `apps/api/src/util/barcodeName.js`, `apps/web/lib/barcodeName.ts` and
@@ -60,10 +62,10 @@ the Ladder context card. For the rematch hint only the removal counts,
 because the hint names nobody. The account record shows a name without its
 BattleTag number, and not at all when a number sign is left in it.
 
-An overlay, the Dock and the live game show no name other than **Revealed
-as** for an opponent who plays under a barcode, and never list a barcode
-as somebody's other name. More barcodes have an SC2Pulse id now, so
-**Group same player** would otherwise name them there. The combined record
+On an overlay, the Dock and the live game, **Group same player** puts no
+name next to an opponent who plays under a barcode, and never lists a
+barcode as somebody's other name. More barcodes have an SC2Pulse id now,
+so it would otherwise name them there. The combined record
 is still shown, and the player's own pages list the whole group. For the
 same reason a public surface gives a barcode's channel only when it is
 listed for exactly that character, the channel lookup does so for everybody
