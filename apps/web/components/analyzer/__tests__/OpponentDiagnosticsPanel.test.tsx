@@ -24,8 +24,17 @@ it("uses a controlled accessible disclosure, plain summary, and a loading retry 
   expect(onRetried).toHaveBeenCalledWith(response); expect(h.mutate).toHaveBeenCalledOnce();
   expect(screen.getByText("Found their SC2Pulse profile · MMR 4,812 (EU) · Updated 3 past games")).toBeTruthy();
 });
-it("explains missing ladder MMR separately from an unresolved player", () => {
+it("explains missing ladder MMR separately from a player SC2Pulse does not know", () => {
   const response = { resolvedPulseCharacterId: true, mmr: null, region: null, gamesRestamped: 0, pulseCharacterId: "123" };
   expect(pulseRetrySummary(response)).toContain("no current ladder MMR");
-  expect(pulseRetrySummary({ ...response, resolvedPulseCharacterId: false })).toContain("doesn't list this player yet");
+  // The profile was known before this retry, so nothing new was resolved.
+  expect(pulseRetrySummary({ ...response, resolvedPulseCharacterId: false })).toContain("no current ladder MMR");
+  expect(pulseRetrySummary({ ...response, resolvedPulseCharacterId: false, pulseCharacterId: null })).toContain("doesn't list this player yet");
+});
+it.each([null, "123"])("says that SC2Pulse could not be asked, and claims nothing it did not hear (stored id %s)", async (pulseCharacterId) => {
+  h.call.mockResolvedValue({ resolvedPulseCharacterId: false, mmr: null, region: "EU", gamesRestamped: 0, pulseCharacterId, isUnavailable: true });
+  render(<OpponentDiagnosticsPanel diagnosticsPath="/diagnostics" retryPath="/retry" />);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Retry SC2Pulse" })));
+  const line = screen.getByText("SC2Pulse can't be reached right now. Try again in a minute.");
+  expect(line.className).not.toContain("success");
 });

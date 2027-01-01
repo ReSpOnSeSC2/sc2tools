@@ -1,8 +1,11 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import type { NetMmrOpponentRow } from "@/lib/netMmrOpponents";
 import { formatNumber } from "@/lib/i18n/format";
+import type { AccountLabels, LabelledRow } from "@/lib/opponentAccountRecord";
+import { BarcodeNameLine } from "./opponents/AccountLabelChip";
 
 /**
  * The Opponents list's verified MMR-impact pieces: the two leader cards
@@ -12,7 +15,9 @@ import { formatNumber } from "@/lib/i18n/format";
 
 export type MmrImpactLeader = Pick<NetMmrOpponentRow,
   "pulseId" | "toonHandle" | "name" | "displayName" | "netMmr" | "pairs"
->;
+> & Pick<LabelledRow, "revealedName" | "globalIdentity" | "identities">;
+
+const LEADER_CARD = "group flex items-center gap-3 rounded-xl border border-line bg-bg-surface px-4 py-3 text-left shadow-hard";
 
 /** The MMR-impact fields a table row carries. */
 type MmrImpactRow = {
@@ -29,6 +34,8 @@ export function MmrImpactLeaders({
   loading,
   unavailable,
   incomplete,
+  stillLoading = false,
+  labels,
   onOpen,
 }: {
   mostWon: MmrImpactLeader | null | undefined;
@@ -36,6 +43,9 @@ export function MmrImpactLeaders({
   loading: boolean;
   unavailable: boolean;
   incomplete: boolean;
+  /** More opponents are on their way, so the leaders can still change. */
+  stillLoading?: boolean;
+  labels?: AccountLabels;
   onOpen: (pulseId: string) => void;
 }) {
   return (
@@ -52,87 +62,127 @@ export function MmrImpactLeaders({
             Verified game-time MMR from consecutive ranked 1v1 replay pairs.
           </p>
         </div>
-        <span className="text-micro uppercase tracking-wider text-text-dim">
-          Respects global filters
+        {/* Both texts share one place, so the row keeps its size when the last page is in. */}
+        <span className="grid text-micro uppercase tracking-wider text-text-dim">
+          <span className={`col-start-1 row-start-1 ${stillLoading ? "invisible" : ""}`}>Respects global filters</span>
+          {stillLoading ? <span className="col-start-1 row-start-1">Still loading…</span> : null}
         </span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {loading ? (
-          <>
-            <div className="h-24 animate-pulse rounded-xl border border-line bg-bg-surface" />
-            <div className="h-24 animate-pulse rounded-xl border border-line bg-bg-surface" />
-          </>
+          <LeaderPlaceholders />
         ) : unavailable ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning sm:col-span-2 ring-1 ring-warning/40"
-          >
-            The verified MMR impact is temporarily unavailable.
-          </div>
+          <LeaderNotice alert>The verified MMR impact is temporarily unavailable.</LeaderNotice>
         ) : incomplete ? (
-          <div className="rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted sm:col-span-2">
-            Grouped MMR leaders need the complete opponent history. Narrow the global filters to see them.
-          </div>
+          <LeaderNotice>Grouped MMR leaders need the complete opponent history. Narrow the global filters to see them.</LeaderNotice>
         ) : mostWon || mostLost ? (
           <>
             <MmrLeaderCard
               kind="won"
               opponent={mostWon}
+              labels={labels}
               onOpen={onOpen}
             />
             <MmrLeaderCard
               kind="lost"
               opponent={mostLost}
+              labels={labels}
               onOpen={onOpen}
             />
           </>
         ) : (
-          <div className="rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted sm:col-span-2">
-            No verified opponent MMR pairs match the current filters yet.
-          </div>
+          <LeaderNotice>No verified opponent MMR pairs match the current filters yet.</LeaderNotice>
         )}
       </div>
     </section>
   );
 }
 
+type LeaderKind = "won" | "lost";
+
+/**
+ * What a leader's card is made of in every state: an icon, and a heading
+ * over the content. The content has room for a name, the line under a
+ * barcode's name and the pair count. So the heading always wraps the same,
+ * and the list below stays put when the answer arrives.
+ */
+function LeaderLayout({ kind, tone, icon, children }: { kind: LeaderKind; tone: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-micro uppercase tracking-wider text-text-dim">
+          {kind === "won" ? "Most net MMR won from" : "Most net MMR lost to"}
+        </span>
+        <span className="flex min-h-16 items-center gap-3">{children}</span>
+      </span>
+    </>
+  );
+}
+
+/** Both cards while the answer is on its way. */
+function LeaderPlaceholders() {
+  return (
+    <>
+      <LeaderPlaceholder kind="won" />
+      <LeaderPlaceholder kind="lost" />
+    </>
+  );
+}
+
+/** One message in place of both cards. It lies over their outline, so it takes the same room at every width and text size. */
+function LeaderNotice({ alert = false, children }: { alert?: boolean; children: ReactNode }) {
+  const tone = alert ? "border-warning/40 bg-warning/10 text-warning ring-1 ring-warning/40" : "border-line bg-bg-surface text-text-muted";
+  return (
+    <div className="grid sm:col-span-2">
+      <div aria-hidden className="invisible col-start-1 row-start-1 grid grid-cols-1 gap-2 sm:grid-cols-2"><LeaderPlaceholders /></div>
+      <p role={alert ? "alert" : undefined} className={`col-start-1 row-start-1 flex items-center rounded-xl border px-4 py-3 text-sm ${tone}`}>{children}</p>
+    </div>
+  );
+}
+
+/** A leader's card while the answer is on its way. */
+function LeaderPlaceholder({ kind }: { kind: LeaderKind }) {
+  return (
+    <div aria-hidden className={`${LEADER_CARD} animate-pulse`}>
+      <LeaderLayout kind={kind} tone="bg-bg-elevated"><span className="h-4 w-2/3 rounded bg-bg-elevated" /></LeaderLayout>
+    </div>
+  );
+}
+
 function MmrLeaderCard({
   kind,
   opponent,
+  labels,
   onOpen,
 }: {
-  kind: "won" | "lost";
+  kind: LeaderKind;
   opponent: MmrImpactLeader | null | undefined;
+  labels?: AccountLabels;
   onOpen: (pulseId: string) => void;
 }) {
   const won = kind === "won";
   const value = opponent?.netMmr || 0;
   const Icon = won ? TrendingUp : TrendingDown;
+  const icon = <Icon className="h-5 w-5" aria-hidden />;
   if (!opponent) {
     return (
-      <div className="rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-dim">
-        No net MMR {won ? "gains" : "losses"} in this range.
+      <div className={LEADER_CARD}>
+        <LeaderLayout kind={kind} tone="bg-bg-elevated text-text-dim" icon={icon}>
+          <span className="text-sm text-text-dim">No net MMR {won ? "gains" : "losses"} in this range.</span>
+        </LeaderLayout>
       </div>
     );
   }
   const name = opponent.name || opponent.displayName || "unnamed opponent";
   const openId = opponent.pulseId || opponent.toonHandle || null;
   const content = (
-    <>
-      <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-          won ? "bg-success/15 text-success" : "bg-danger/15 text-danger"
-        }`}
-      >
-        <Icon className="h-5 w-5" aria-hidden />
-      </span>
+    <LeaderLayout kind={kind} tone={won ? "bg-success/15 text-success" : "bg-danger/15 text-danger"} icon={icon}>
       <span className="min-w-0 flex-1">
-        <span className="block text-micro uppercase tracking-wider text-text-dim">
-          {won ? "Most net MMR won from" : "Most net MMR lost to"}
-        </span>
         <span className="block truncate font-semibold text-text group-hover:text-accent">
           {name}
         </span>
+        <BarcodeNameLine row={{ ...opponent, name, pulseId: openId ?? "" }} labels={labels} />
         <span className="block text-xs tabular-nums text-text-dim">
           {opponent.pairs} verified{" "}
           {opponent.pairs === 1 ? "pair" : "pairs"}
@@ -143,16 +193,14 @@ function MmrLeaderCard({
       >
         {formatSignedMmr(value)}
       </span>
-    </>
+    </LeaderLayout>
   );
-  const cardClass =
-    "group flex min-h-[92px] items-center gap-3 rounded-xl border border-line bg-bg-surface px-4 py-3 text-left shadow-hard";
-  if (!openId) return <div className={cardClass}>{content}</div>;
+  if (!openId) return <div className={LEADER_CARD}>{content}</div>;
   return (
     <button
       type="button"
       onClick={() => onOpen(openId)}
-      className={`${cardClass} transition hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      className={`${LEADER_CARD} transition hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
       aria-label={`Open ${name}, ${won ? "most net MMR won" : "most net MMR lost"}`}
     >
       {content}

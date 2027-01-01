@@ -31,7 +31,7 @@ const article: HelpArticle = {
     "bingo",
     "buildle",
   ],
-  updated: "2026-11-09",
+  updated: "2027-01-01",
   body: [
     {
       type: "paragraph",
@@ -88,6 +88,7 @@ const article: HelpArticle = {
       items: [
         "Each mode needs enough of the right games to ask a fair question, such as at least 3 opponents to compare. When it can't, it says what's missing instead of making up an answer.",
         "With only a few games, some days have no Daily Drop or Daily Run. They appear as you play more.",
+        "Quizzes that ask you to pick or rank opponents leave out barcodes, because you could not tell one from another. A barcode with a **Revealed as** or **Confirmed as** name takes part under that name.",
       ],
     },
     {

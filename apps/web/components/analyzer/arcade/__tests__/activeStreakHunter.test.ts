@@ -147,6 +147,37 @@ describe("Streak Hunter — eligibility gate", () => {
   });
 });
 
+describe("Streak Hunter — names", () => {
+  const ask = (data: ArcadeDataset, seed = 1) => generateStreakHunter({ rng: mulberry32(seed), daySeed: "2026-05-10", tz: "UTC", data });
+  /** The pool of 24 with the names the opponents at these places get. */
+  function renamed(names: Record<number, Partial<ArcadeOpponent>>): ArcadeDataset {
+    const data = bothDirDataset();
+    return { ...data, opponents: data.opponents.map((opp, i) => ({ ...opp, ...names[i] })) };
+  }
+
+  test("an unnamed barcode is neither an answer nor counted, and a revealed one goes by its name", async () => {
+    const barcode = { name: "IIlIlIlI" };
+    const unnamed = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [i, barcode]));
+    const short = await ask(renamed(unnamed));
+    expect(short.ok ? "" : short.reason).toMatch(/19 of 19 opponents with a readable name/);
+
+    const data = renamed({ ...unnamed, 0: { ...barcode, displayName: "DemoNimbus" } });
+    const names = new Set<string>();
+    for (let seed = 1; seed <= 80; seed++) {
+      const result = await ask(data, seed);
+      if (result.ok) for (const candidate of result.question.candidates) names.add(candidate.name);
+    }
+    expect(names).toContain("DemoNimbus");
+    expect(names).not.toContain(barcode.name);
+  });
+
+  test("accounts that go by one name count as one opponent", async () => {
+    const same = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [i, { name: "DemoQuill" }]));
+    const result = await ask(renamed(same));
+    expect(result.ok ? "" : result.reason).toMatch(/19 of 19 opponents with a readable name/);
+  });
+});
+
 describe("Streak Hunter — historical (not just active) streaks", () => {
   test("counts a 5-game L-streak that's been broken by recent wins", async () => {
     // Build 20 streak-bearing opponents for the gate, plus one

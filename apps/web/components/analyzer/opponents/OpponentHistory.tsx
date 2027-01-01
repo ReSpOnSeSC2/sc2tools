@@ -16,6 +16,9 @@ import type { usePlayerChannels } from "../usePlayerChannels";
 import { AliasChip, IdentityRow, NotePreview, OpponentLink, OpponentRow } from "./OpponentTableRows";
 import { OpponentRace } from "./OpponentRace";
 import { RevealedChip } from "../RevealedChip";
+import { isBarcodeName } from "@/lib/barcodeName";
+import { accountLabelForRow, type AccountLabels } from "@/lib/opponentAccountRecord";
+import { BarcodeNameLine } from "./AccountLabelChip";
 import { type Opp, type OpenOpponent, notePreview } from "./types";
 import { OpponentDetailCells, UNSORTED_OPPONENT_COLUMNS } from "./OpponentDetailColumns";
 import { formatDateTime, formatNumber } from "@/lib/i18n/format";
@@ -65,10 +68,10 @@ export function OpponentColumnPicker({ columns, onChange, onReset }: { columns: 
   return <details ref={position.ref} className="relative" onToggle={event => position.setOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="flex min-h-11 cursor-pointer items-center rounded-lg border border-border-strong px-3 text-caption hover:bg-bg-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Columns</summary><fieldset className="absolute right-0 z-30 max-h-[min(70dvh,34rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-bg-elevated p-3 shadow-hard"><legend className="sr-only">Opponent columns</legend><p className="mb-3 text-caption text-text-muted">Saved automatically in this browser.</p>{Array.from(new Set(OPPONENT_EXTRA_COLUMNS.map(column => column.group))).map(group => <div key={group} className="mb-3"><p className="text-micro font-bold uppercase tracking-wide text-text-dim">{group}</p>{OPPONENT_EXTRA_COLUMNS.filter(column => column.group === group).map(column => <label key={column.key} className="flex min-h-11 items-center gap-2 text-caption"><input type="checkbox" checked={!!columns[column.key]} onChange={event => onChange(column.key, event.target.checked)} />{column.label}</label>)}</div>)}<Button size="sm" variant="ghost" onClick={onReset}>Reset columns</Button></fieldset></details>;
 }
 
-export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, columns, onToggle, onOpen, onPrefetch, channelsFor, star, loading, busy }: {
+export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, columns, onToggle, onOpen, onPrefetch, channelsFor, star, labels, loading, busy }: {
   items: OpponentGroup<Opp>[]; expanded: ReadonlySet<string>; visibleCount: number; onMore: () => void; sort: SortState; columns: OpponentColumns;
   onToggle: (id: string) => void; onOpen: OpenOpponent; onPrefetch: (id: string | null) => void; channelsFor: ReturnType<typeof usePlayerChannels>;
-  star: (row: OpponentGroup<Opp>) => ReactNode; loading: boolean; busy: boolean;
+  star: (row: OpponentGroup<Opp>) => ReactNode; labels?: AccountLabels; loading: boolean; busy: boolean;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
   const { window: rows, total } = opponentRowWindow(items, expanded, visibleCount);
@@ -78,7 +81,7 @@ export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, c
       <label className="flex items-center gap-3 p-3 text-caption">Sort opponents<Select aria-label="Sort opponents" value={MOBILE_SORTS.some(option => option.key === sort.sortBy) ? sort.sortBy : "lastPlayed"} onChange={event => sort.setSortExplicit(event.target.value, ["name", "race", "region", "map", "myBuild", "opponentBuild", "lastResult"].includes(event.target.value) ? "asc" : "desc")} className="min-h-11 flex-1">{MOBILE_SORTS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</Select><Button variant="ghost" aria-label="Reverse sort direction" onClick={() => sort.setSortExplicit(sort.sortBy, sort.sortDir === "asc" ? "desc" : "asc")}>{sort.sortDir === "asc" ? "↑" : "↓"}</Button></label>
       <ul aria-label="Opponent history" aria-busy={busy || undefined} className="divide-y divide-line">
         {loading ? <li className="p-3"><Skeleton rows={8} /></li> : rows.map(entry => <li key={`${entry.kind}:${entry.row.pulseId}`} className={entry.kind === "identity" ? "border-l-4 border-l-accent/30 bg-bg-elevated p-3 pl-6" : "p-3"}>
-          <MobileOpponent row={entry.row} onOpen={onOpen} onPrefetch={onPrefetch} />
+          <MobileOpponent row={entry.row} onOpen={onOpen} onPrefetch={onPrefetch} labels={labels} />
           <div className="mt-1 flex flex-wrap items-center gap-1 [&_a]:min-h-11">
             {entry.kind === "parent" ? <>{star(entry.row)}{entry.row.groupSize > 1 ? <AliasChip group={entry.row} expanded={expanded.has(entry.row.pulseId)} onToggle={() => onToggle(entry.row.pulseId)} /> : null}</> : null}
             <NotePreview previews={(entry.kind === "parent" ? entry.row.identities : [entry.row]).map(notePreview).filter(Boolean)} />
@@ -102,18 +105,19 @@ export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, c
         <th className="px-1 py-2"><span className="sr-only">Open dossier</span><span aria-hidden>→</span></th>
       </tr></thead>
       <tbody aria-busy={busy || undefined} className={busy ? "opacity-70" : undefined}>
-        {loading ? <tr><td colSpan={8 + extra} className="p-3"><Skeleton rows={8} /></td></tr> : rows.map(entry => entry.kind === "identity" ? <IdentityRow key={`identity:${entry.row.pulseId}`} identity={entry.row} channels={channelsFor(entry.row)} onOpen={onOpen} onPrefetch={onPrefetch} columns={columns} /> : <OpponentRow key={entry.row.pulseId} row={entry.row} expanded={expanded.has(entry.row.pulseId)} onToggle={onToggle} onOpen={onOpen} onPrefetch={onPrefetch} channelsFor={channelsFor} columns={columns} star={star(entry.row)} />)}
+        {loading ? <tr><td colSpan={8 + extra} className="p-3"><Skeleton rows={8} /></td></tr> : rows.map(entry => entry.kind === "identity" ? <IdentityRow key={`identity:${entry.row.pulseId}`} identity={entry.row} channels={channelsFor(entry.row)} onOpen={onOpen} onPrefetch={onPrefetch} columns={columns} label={accountLabelForRow(labels, entry.row)} /> : <OpponentRow key={entry.row.pulseId} row={entry.row} expanded={expanded.has(entry.row.pulseId)} onToggle={onToggle} onOpen={onOpen} onPrefetch={onPrefetch} channelsFor={channelsFor} columns={columns} star={star(entry.row)} label={accountLabelForRow(labels, entry.row)} />)}
       </tbody>
     </table></div>}
     {!loading ? <div className="flex flex-wrap items-center justify-between gap-2 p-3"><span className="text-caption text-text-dim">{formatNumber(rows.length)} of {formatNumber(total)} rows shown</span>{total > visibleCount ? <Button variant="secondary" onClick={onMore}>Show 100 more</Button> : null}</div> : null}
   </div>;
 }
 
-function MobileOpponent({ row, onOpen, onPrefetch }: { row: Opp; onOpen: OpenOpponent; onPrefetch: (id: string | null) => void }) {
+function MobileOpponent({ row, onOpen, onPrefetch, labels }: { row: Opp; onOpen: OpenOpponent; onPrefetch: (id: string | null) => void; labels?: AccountLabels }) {
   const decided = row.wins + row.losses;
   return <OpponentLink opponent={row} onOpen={onOpen} onPointerEnter={() => onPrefetch(row.pulseId)} onPointerLeave={() => onPrefetch(null)} className="block min-h-11 rounded-lg text-text focus-visible:ring-2 focus-visible:ring-accent">
     <span className="flex min-w-0 flex-wrap items-center gap-2"><span className="min-w-0 flex-1 truncate font-semibold">{row.name || "unnamed"}</span><OpponentRace row={row} />{opponentRegion(row) ? <span className="text-micro text-text-dim">{opponentRegion(row)}</span> : null}<span aria-hidden>→</span></span>
-    <RevealedChip name={row.globalIdentity?.displayName || row.revealedName} displayedName={row.name} confirmed={!!row.globalIdentity} />
+    {isBarcodeName(row.name) ? <BarcodeNameLine row={row} labels={labels} />
+      : <RevealedChip name={row.globalIdentity?.displayName || row.revealedName} displayedName={row.name} confirmed={!!row.globalIdentity} />}
     <span className="my-2 flex h-1.5 overflow-hidden rounded-full bg-bg-elevated" aria-hidden><span className="bg-success" style={{ width: decided ? `${100 * row.wins / decided}%` : "0%" }} /><span className="bg-danger" style={{ width: decided ? `${100 * row.losses / decided}%` : "0%" }} /></span>
     <span className="flex flex-wrap justify-between gap-2 text-caption"><span><span className="sr-only">Wins–losses: </span>{row.wins}–{row.losses} · {pct1(row.winRate)} · {row.games} games</span><span className={`rounded-full border border-line px-1.5 tabular-nums ${typeof row.netMmr === "number" && row.netMmr < 0 ? "text-danger" : "text-text-muted"}`}>{(row.mmrPairs || 0) > 0 && typeof row.netMmr === "number" ? `${row.netMmr > 0 ? "+" : ""}${row.netMmr} MMR` : "MMR unmeasured"}</span></span>
     <span className="mt-1 block text-caption text-text-dim">Last played {row.lastPlayed ? <time dateTime={row.lastPlayed} title={formatDateTime(new Date(row.lastPlayed))}>{fmtAgo(row.lastPlayed)}</time> : "unknown"}</span>

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, FileQuestion } from "lucide-react";
 import { useApi } from "@/lib/clientApi";
+import { isBarcodeName } from "@/lib/barcodeName";
 import { useMapReplay } from "@/lib/useMapReplay";
 import { Card } from "@/components/ui/Card";
 import { RequestError } from "@/components/ui/RequestError";
@@ -21,6 +22,7 @@ import type { GameVodLinksResponse } from "@/components/analyzer/GameStreamLinks
 import type { AutopsyGame } from "@/lib/lossAutopsy";
 import { GameNavigation } from "./GameNavigation";
 import { CompareGamesButton } from "@/components/analyzer/compare/CompareGamesButton";
+import { OpponentAccountEvidence } from "@/components/analyzer/opponents/OpponentAccountEvidence";
 import { GameDetailShell } from "./GameDetailShell";
 import { GameExportMenu } from "./GameExportMenu";
 import dynamic from "next/dynamic";
@@ -242,6 +244,9 @@ function GameDetailContent({
   const myName = breakdown?.player_stats?.me?.name ?? null;
   const oppName =
     game.opponent?.displayName ?? breakdown?.player_stats?.opponent?.name ?? null;
+  // Only a barcode gets the account record: who it may be is the first question after the game.
+  const { pulseId: oppPulseId, displayName: oppReplayName } = game.opponent ?? {};
+  const barcode = oppPulseId && oppReplayName && isBarcodeName(oppReplayName) ? { pulseId: oppPulseId, name: oppReplayName } : null;
   // The build-order endpoint is replay-derived and therefore authoritative
   // for both concrete races. The slim summary is an older/fallback projection
   // that can be stale or incomplete, so use it only when the build response
@@ -291,6 +296,7 @@ function GameDetailContent({
         <CompareGamesButton game={game} buildLabel={checkinBuild ? checkinBuild.label : game.myBuild} />
       </div>
       <GameWorkspaceNav />
+      {barcode ? <OpponentAccountEvidence {...barcode} /> : null}
       <BuildCheckInCard
         gameId={gameId}
         onChanged={() => void gameReq.mutate()}

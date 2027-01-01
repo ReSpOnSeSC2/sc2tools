@@ -9,6 +9,7 @@ import { useFilters, filtersToQuery } from "@/lib/filterContext";
 import { useApi } from "@/lib/clientApi";
 import { useApiPaginated } from "@/lib/useApiPaginated";
 import { usePlayerChannels } from "./usePlayerChannels";
+import { useOpponentAccountLabels } from "@/lib/useOpponentAccountLabels";
 import { useLocalStoragePositiveInt, useLocalStorageState } from "@/lib/useLocalStorageState";
 import {
   groupMatchesSearch,
@@ -202,9 +203,14 @@ export function OpponentsTab({
   // controls: these cards describe the entire globally filtered period.
   const mmrLeaders = useMemo(() => {
     if (!groupByPlayer) {
+      // The summary carries no revealed names. They come from the list's own row.
+      const named = (leader?: MmrImpactLeader | null) => {
+        const row = leader ? normalised.find((item) => item.pulseId === leader.pulseId) : undefined;
+        return leader && { ...leader, revealedName: row?.revealedName, globalIdentity: row?.globalIdentity };
+      };
       return {
-        mostWon: mmrImpactSummary?.mostMmrGainedFrom,
-        mostLost: mmrImpactSummary?.mostMmrLostTo,
+        mostWon: named(mmrImpactSummary?.mostMmrGainedFrom),
+        mostLost: named(mmrImpactSummary?.mostMmrLostTo),
       };
     }
     const tracked = groups
@@ -225,7 +231,7 @@ export function OpponentsTab({
         a.netMmr - b.netMmr || (b.mmrLost || 0) - (a.mmrLost || 0) || byName(a, b),
       )[0] ?? null,
     };
-  }, [groupByPlayer, groups, mmrImpactSummary]);
+  }, [groupByPlayer, groups, mmrImpactSummary, normalised]);
 
   // Client-side search across every identity in a group (names,
   // aliases, revealed name, pulse ids, toon handles). The backend
@@ -259,6 +265,10 @@ export function OpponentsTab({
     () => sortRows(filteredItems, (row, col) => col === "pulseId" ? visibleOpponentId(row) : col === "race" ? opponentRace(row.race) : opponentDetailSortValue(row, col)),
     [filteredItems, sortRows],
   );
+  // Account labels for barcodes, whatever the search and the filters leave on screen. Without grouping a leader comes
+  // from the API and need not be a row. Display only: never part of a row, so search, sorting and the CSV export cannot read them.
+  const named = useMemo(() => [...groups, mmrLeaders.mostWon, mmrLeaders.mostLost].flatMap((row) => row ?? []), [groups, mmrLeaders]);
+  const accountLabels = useOpponentAccountLabels(named, dbRev);
   // Rows only the Min games picker is hiding, for the empty state.
   const hiddenByMinGames = searchedItems.filter(
     (o) => (o.games || 0) < minGames && matchesMmrImpactFilter(o, mmrImpactFilter),
@@ -422,14 +432,15 @@ export function OpponentsTab({
 
       {/* Hero zone: the headline rivalries and MMR swings, above the table. */}
       <div className="space-y-4">
-        {isLoadingMore ? <p className="text-caption text-text-muted">MMR leaders (still loading)</p> : null}
-        <RivalriesStrip rows={items} onOpen={open} incomplete={isLoading || isLoadingMore || hitMaxPages || !!error} recentAvailable={summary.data?.recentComplete === true} />
+        <RivalriesStrip rows={items} onOpen={open} labels={accountLabels} incomplete={isLoading || isLoadingMore || hitMaxPages || !!error} recentAvailable={summary.data?.recentComplete === true} />
         <MmrImpactLeaders
           mostWon={mmrLeaders.mostWon}
           mostLost={mmrLeaders.mostLost}
           loading={isMmrImpactLoading || (groupByPlayer && (isLoading || !!isPulseLinksLoading))}
           unavailable={!!mmrImpactError || (groupByPlayer && !!error)}
           incomplete={groupByPlayer && (hitMaxPages || hitMmrImpactMaxPages)}
+          stillLoading={isLoadingMore}
+          labels={accountLabels}
           onOpen={open}
         />
       </div>
@@ -445,7 +456,7 @@ export function OpponentsTab({
       {error && rawItems.length === 0 ? (
         <RequestError error={error} onRetry={retryOpponents} title="Opponents" filtered />
       ) : !showSkeleton && rawItems.length === 0 && summary.data?.hasAnyGames === false ? <NoGamesYet /> : quick === "rivals" ? (
-        <StarredRivalCards rows={items} summary={summary.data} keyFor={row => rivalKeys(row, pulseLinks?.links).find(key => rivals.keys.includes(key))} onOpen={open} star={star} channelsFor={channelsFor} totalStars={rivals.keys.length} />
+        <StarredRivalCards rows={items} summary={summary.data} keyFor={row => rivalKeys(row, pulseLinks?.links).find(key => rivals.keys.includes(key))} onOpen={open} star={star} channelsFor={channelsFor} labels={accountLabels} totalStars={rivals.keys.length} />
       ) : !showSkeleton && items.length === 0 ? (
         <div className="rounded-2xl border border-line bg-bg-surface surface-sheen shadow-card">
           {hasNotes ? <div className="p-6 text-center"><h3 className="font-semibold">No opponents with notes yet. Add one from any dossier.</h3><Button className="mt-3" variant="secondary" onClick={() => setHasNotes(false)}>Show opponents without notes</Button></div> : <NoOpponentsMatch
@@ -470,7 +481,7 @@ export function OpponentsTab({
           />}
         </div>
       ) : (
-        <OpponentHistory items={items} expanded={expandedGroups} visibleCount={visibleCount} onMore={() => setVisibleCount(count => count + 100)} sort={sort} columns={columns} onToggle={toggleGroup} onOpen={open} onPrefetch={prefetch} channelsFor={channelsFor} star={star} loading={showSkeleton} busy={search !== deferredSearch} />
+        <OpponentHistory items={items} expanded={expandedGroups} visibleCount={visibleCount} onMore={() => setVisibleCount(count => count + 100)} sort={sort} columns={columns} onToggle={toggleGroup} onOpen={open} onPrefetch={prefetch} channelsFor={channelsFor} star={star} labels={accountLabels} loading={showSkeleton} busy={search !== deferredSearch} />
       )}
     </div>
   );

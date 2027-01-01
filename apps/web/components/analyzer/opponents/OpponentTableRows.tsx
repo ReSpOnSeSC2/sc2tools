@@ -7,6 +7,8 @@ import { ChevronDown, ChevronRight, CornerDownRight, ExternalLink, StickyNote } 
 import { fmtAgo, fmtMmr, pct1, wrColor } from "@/lib/format";
 import { pickPulseLabel, sc2pulseCharacterUrl } from "@/lib/sc2pulse";
 import type { OpponentGroup } from "@/lib/opponentGroups";
+import { takesAccountLabel, type AccountLabel } from "@/lib/opponentAccountRecord";
+import { AccountLabelChip } from "./AccountLabelChip";
 import { PlayerChannelLinks, type PlayerChannels } from "../PlayerChannelLinks";
 import { usePlayerChannels } from "../usePlayerChannels";
 import { MmrImpactCells } from "../OpponentMmrImpact";
@@ -23,11 +25,39 @@ function rowCanOpen(event: MouseEvent<HTMLTableRowElement>) {
     && !(event.target as HTMLElement).closest("a,button,input,select,textarea") && !window.getSelection()?.toString();
 }
 
-export const OpponentRow = memo(function OpponentRow({ row: o, expanded, onToggle, onOpen, onPrefetch, channelsFor, columns, star }: {
+/**
+ * What a row's name cell holds: the name with its marks as `children`, and
+ * the row's buttons `before` and `after` it.
+ *
+ * A row that can carry an account label has a second line for its chip,
+ * under the name and between the buttons. The labels arrive after the list
+ * has drawn, and nothing may move when they land: both lines are there from
+ * the start, together no taller than a button, and a chip wider than the
+ * room held for it is cut rather than widening the column.
+ *
+ * Example: `<NameCell row={row} label={label} before={star}><OpponentLink opponent={row} onOpen={onOpen}>{row.name}</OpponentLink></NameCell>`
+ */
+function NameCell({ row, label, before, after, children }: {
+  row: Opp; label?: AccountLabel | null; before?: ReactNode; after?: ReactNode; children: ReactNode;
+}) {
+  if (!takesAccountLabel(row)) return <span className="flex min-w-0 items-center gap-1">{before}{children}{after}</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      {before}
+      <span className="flex min-w-[13rem] flex-col gap-0.5">
+        <span className="flex items-center gap-1">{children}</span>
+        <span className="flex min-h-[1.375rem] w-0 min-w-full"><AccountLabelChip label={label} /></span>
+      </span>
+      {after}
+    </span>
+  );
+}
+
+export const OpponentRow = memo(function OpponentRow({ row: o, expanded, onToggle, onOpen, onPrefetch, channelsFor, columns, star, label }: {
   row: OpponentGroup<Opp>; expanded: boolean; onToggle: (id: string) => void;
   onOpen: OpenOpponent; channelsFor: ReturnType<typeof usePlayerChannels>;
   onPrefetch: (id: string | null) => void;
-  columns: OpponentColumns; star?: ReactNode;
+  columns: OpponentColumns; star?: ReactNode; label?: AccountLabel | null;
 }) {
   return (
                     <tr
@@ -39,19 +69,7 @@ export const OpponentRow = memo(function OpponentRow({ row: o, expanded, onToggl
                         className="sticky left-0 z-10 bg-bg-surface px-2 py-1 text-text group-hover:bg-[color:color-mix(in_srgb,rgb(var(--accent))_10%,rgb(var(--bg-surface)))] group-hover:text-accent"
                         title={groupRowTitle(o)}
                       >
-                        <span className="flex min-w-0 items-center gap-1">
-                          {star}
-                          <OpponentLink opponent={o} onOpen={onOpen} className="min-w-[4rem] max-w-[12rem] truncate hover:underline">
-                            {o.name || (
-                              <span className="italic text-text-dim">unnamed</span>
-                            )}
-                          </OpponentLink>
-                          <RevealedChip
-                            name={o.revealedName}
-                            displayedName={o.name}
-                            confirmed={!!o.globalIdentity}
-                          />
-                          {opponentRegion(o) ? <span className="text-micro text-text-dim">{opponentRegion(o)}</span> : null}
+                        <NameCell row={o} label={label} before={star} after={<>
                           <PlayerChannelLinks channels={channelsFor(o) || o.identities.map(channelsFor).find(Boolean)} playerName={o.revealedName || o.name} compact />
                           <NotePreview previews={o.identities.map(notePreview).filter(Boolean)} />
                           {o.groupSize > 1 ? (
@@ -61,7 +79,15 @@ export const OpponentRow = memo(function OpponentRow({ row: o, expanded, onToggl
                               onToggle={() => onToggle(o.pulseId)}
                             />
                           ) : null}
-                        </span>
+                        </>}>
+                          <OpponentLink opponent={o} onOpen={onOpen} className="min-w-[4rem] max-w-[12rem] truncate hover:underline">
+                            {o.name || (
+                              <span className="italic text-text-dim">unnamed</span>
+                            )}
+                          </OpponentLink>
+                          <RevealedChip name={o.revealedName} displayedName={o.name} confirmed={!!o.globalIdentity} />
+                          {opponentRegion(o) ? <span className="text-micro text-text-dim">{opponentRegion(o)}</span> : null}
+                        </NameCell>
                       </td>
                       <td className="px-2 py-1"><OpponentRace row={o} /></td>
                       {columns.pulseId ? <PulseIdCell opp={o} /> : null}
@@ -138,7 +164,7 @@ export function AliasChip({
         e.stopPropagation();
         onToggle();
       }}
-      className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-0.5 rounded-full bg-accent/15 px-2 py-0.5 text-micro font-semibold text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg"
+      className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full bg-accent/15 px-2 py-0.5 text-micro font-semibold text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg"
     >
       +{extra} {extra === 1 ? "name" : "names"}
       <Chevron className="h-3 w-3" aria-hidden />
@@ -151,18 +177,9 @@ export function AliasChip({
  * breakdown. Clickable like a main row, opening THAT identity's deep
  * dive (each name keeps its own game history and profile).
  */
-export function IdentityRow({
-  identity,
-  channels,
-  onOpen,
-  onPrefetch,
-  columns,
-}: {
-  identity: Opp;
-  channels?: PlayerChannels;
-  onOpen: OpenOpponent;
-  onPrefetch: (id: string | null) => void;
-  columns: OpponentColumns;
+export function IdentityRow({ identity, channels, onOpen, onPrefetch, columns, label }: {
+  identity: Opp; channels?: PlayerChannels; onOpen: OpenOpponent;
+  onPrefetch: (id: string | null) => void; columns: OpponentColumns; label?: AccountLabel | null;
 }) {
   const revealedName = identity.globalIdentity?.displayName.trim() || identity.revealedName;
   return (
@@ -175,20 +192,17 @@ export function IdentityRow({
         className="sticky left-0 z-10 bg-[color:color-mix(in_srgb,rgb(var(--bg-elevated))_40%,rgb(var(--bg-surface)))] py-1 pl-5 pr-2 text-text-muted group-hover:bg-[color:color-mix(in_srgb,rgb(var(--accent))_10%,rgb(var(--bg-surface)))] group-hover:text-accent"
         title={identity.name || ""}
       >
-        <span className="flex min-w-0 items-center gap-1">
-          <CornerDownRight
-            className="h-3 w-3 flex-shrink-0 text-text-dim"
-            aria-hidden
-          />
+        <NameCell row={identity} label={label} before={<CornerDownRight className="h-3 w-3 flex-shrink-0 text-text-dim" aria-hidden />} after={<>
+          <PlayerChannelLinks channels={channels} playerName={revealedName || identity.name} compact />
+          <NotePreview previews={[notePreview(identity)].filter(Boolean)} />
+        </>}>
           <OpponentLink opponent={identity} onOpen={onOpen} className="min-w-[4rem] max-w-[12rem] truncate hover:underline">
             {identity.name || (
               <span className="italic text-text-dim">unnamed</span>
             )}
           </OpponentLink>
           <RevealedChip name={revealedName} displayedName={identity.name} confirmed={!!identity.globalIdentity} />
-          <PlayerChannelLinks channels={channels} playerName={revealedName || identity.name} compact />
-          <NotePreview previews={[notePreview(identity)].filter(Boolean)} />
-        </span>
+        </NameCell>
       </td>
       <td className="px-2 py-1"><OpponentRace row={identity} /></td>
       {columns.pulseId ? <PulseIdCell opp={identity} /> : null}

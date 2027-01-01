@@ -4,8 +4,10 @@ import { SWRConfig } from "swr";
 import type { ReactNode } from "react";
 import { channelIdentity, usePlayerChannels } from "../usePlayerChannels";
 
+const session = vi.hoisted(() => ({ userId: "owner-a" as string | null, token: "token" as string | null }));
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: session.userId, getToken: async () => session.token }) }));
 vi.mock("@/lib/clientApi", () => ({ API_BASE: "https://api.example.test" }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); Object.assign(session, { userId: "owner-a", token: "token" }); });
 const wrapper = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{children}</SWRConfig>;
 
 describe("shared player channel lookup", () => {
@@ -19,6 +21,19 @@ describe("shared player channel lookup", () => {
     const { result } = renderHook(() => usePlayerChannels([valid, contradictory]), { wrapper });
     await waitFor(() => expect(result.current(valid)?.youtube).toBeTruthy());
     expect(result.current(contradictory)).toBeUndefined();
+  });
+  it("sends the session, and asks again when somebody signs in", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({ players: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    Object.assign(session, { userId: null, token: null });
+    const players = [{ pulseCharacterId: "1" }];
+    const { rerender } = renderHook(() => usePlayerChannels(players), { wrapper });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ "content-type": "application/json" });
+    Object.assign(session, { userId: "owner-a", token: "token" });
+    rerender();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ "content-type": "application/json", authorization: "Bearer token" });
   });
   it("matches stable Pulse/toon identities and never turns a display name into an identity", () => {
     expect(channelIdentity({ pulseId: "Harstem" })).toEqual({});

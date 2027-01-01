@@ -20,10 +20,12 @@ import { apmGapLimit } from "./opponentFingerprintMetrics";
 import { MethodologyDetails } from "./OpponentIdentityMethodology";
 import { OpponentDatabaseSearchNotice } from "./OpponentDatabaseSearchNotice";
 import { LinkedCharacterName, linkedCharacterName } from "./LinkedCharacterName";
+import { EvidenceBadge } from "./OpponentIdentityEvidenceBadge";
+import { IdentityLinkBadge } from "./OpponentIdentityLinkBadge";
 import { formatNumber } from "@/lib/i18n/format";
 import styles from "./OpponentIdentityCandidates.module.css";
 
-import type { EvidenceMode, EvidenceConfidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
+import type { EvidenceMode, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 export type { IdentityMatchEligibility, IdentityMatchTarget, BuildOrderMatchEvidence, BehaviorMatchDimension, ControlGroupMatchEvidence, ControlGroupOpeningStep, ActionMatchEvidence, IdentityCandidate, OpponentIdentityCandidatesResponse, OpponentIdentityCandidatesProps } from "./OpponentIdentityCandidates.types";
 export type { IdentityNameSource, IdentityNameRecord, AssociatedIdentityName, IdentityNameMatch } from "./OpponentIdentityCandidates.types";
 
@@ -518,9 +520,7 @@ function CandidateCard({
   const detailId = `${baseId}-evidence`;
   const candidateRace = candidate.race ? coerceRace(candidate.race) : null;
   const tint = candidateRace ? raceTint(candidateRace) : null;
-  const displayRank = Number.isFinite(candidate.rank)
-    ? Math.max(1, Math.round(candidate.rank))
-    : 1;
+  const displayRank = Number.isFinite(candidate.rank) ? Math.max(1, Math.round(candidate.rank)) : 1;
   const databaseOnly = candidate.source === "community";
   const regions = linkedRegions(candidate);
   const canOpen = !databaseOnly || candidate.communityProfileAvailable === true;
@@ -571,6 +571,7 @@ function CandidateCard({
               <Badge variant={databaseOnly ? "accent" : "neutral"} size="sm">
                 {databaseOnly ? "Replay database" : candidate.sample.databaseGames ? "History + database" : "Your history"}
               </Badge>
+              {showNames ? <IdentityLinkBadge linkedBy={candidate.linkedBy} /> : null}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-text-muted">
               {candidateRace && tint ? (
@@ -672,24 +673,6 @@ function CandidateCard({
         ) : null}
       </div>
     </article>
-  );
-}
-
-function EvidenceBadge({ confidence }: { confidence: EvidenceConfidence }) {
-  const variant =
-    confidence === "high"
-      ? "cyan"
-      : confidence === "medium"
-        ? "accent"
-        : "warning";
-  return (
-    <Badge variant={variant} size="sm">
-      {confidence === "high"
-        ? "High evidence"
-        : confidence === "medium"
-          ? "Medium evidence"
-          : "Low evidence"}
-    </Badge>
   );
 }
 

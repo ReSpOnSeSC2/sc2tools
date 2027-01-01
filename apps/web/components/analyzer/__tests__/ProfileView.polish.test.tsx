@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const harness = vi.hoisted(() => ({ ownerId: "owner-a" as string | null, filters: {} as import("@/lib/filterContext").AnalyzerFilters, rev: 7, error: null as unknown, api: vi.fn(), retry: vi.fn(), refresh: vi.fn(async (_predicate?: unknown) => []), toast: vi.fn() }));
+const harness = vi.hoisted(() => ({ ownerId: "owner-a" as string | null, filters: {} as import("@/lib/filterContext").AnalyzerFilters, rev: 7, error: null as unknown, api: vi.fn(), retry: vi.fn(), refresh: vi.fn(async (_predicate?: unknown) => []), toast: vi.fn(), retried: {} as Record<string, unknown> }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: harness.ownerId, isLoaded: true, isSignedIn: !!harness.ownerId, getToken: async () => "token" }) }));
 vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate: harness.refresh }) }));
 vi.mock("@/lib/filterContext", async (load) => ({ ...await load<typeof import("@/lib/filterContext")>(), useFilters: () => ({ filters: harness.filters, seasons: [], dbRev: harness.rev }) }));
@@ -15,7 +15,7 @@ vi.mock("../OpponentIdentityCandidates", () => ({
 }));
 vi.mock("../OpponentIdentitySubmission", () => ({ OpponentIdentitySubmission: () => <p>Submit identity</p> }));
 vi.mock("../LadderContextCard", () => ({ LadderContextCard: () => null }));
-vi.mock("../OpponentDiagnosticsPanel", () => ({ OpponentDiagnosticsPanel: ({ onRetried }: { onRetried: (response: unknown) => void }) => <button onClick={() => onRetried({ resolvedPulseCharacterId: true })}>Finish Pulse retry</button> }));
+vi.mock("../OpponentDiagnosticsPanel", () => ({ OpponentDiagnosticsPanel: ({ onRetried }: { onRetried: (response: unknown) => void }) => <button onClick={() => onRetried(harness.retried)}>Finish Pulse retry</button> }));
 vi.mock("../StrategyTendencyChart", () => ({ StrategyTendencyChart: () => null }));
 vi.mock("../DossierAnalysisSection", () => ({ DossierAnalysisSection: ({ onSelect, path }: { onSelect: (value: unknown) => void; path: string }) => <button data-path={path} onClick={() => onSelect({ token: "SpawningPool", label: "Spawning Pool", source: "opp_build_log", gameIds: ["one"] })}>Select timing sample</button> }));
 vi.mock("../PredictedStrategiesList", () => ({ PredictedStrategiesList: () => null }));
@@ -88,6 +88,7 @@ it("keeps the brief's evidence inside the selected local cohort", async () => {
   expect(brief.textContent).not.toContain("River");
 });
 it("refreshes all of this opponent's resources and channels after Pulse retry", async () => {
+  harness.retried = { resolvedPulseCharacterId: false, pulseCharacterId: "123" };
   render(<ProfileView pulseId="target" onBack={() => undefined} />);
   fireEvent.click(screen.getByRole("link", { name: "Data looks wrong?" }));
   await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Finish Pulse retry" })));
@@ -97,6 +98,16 @@ it("refreshes all of this opponent's resources and channels after Pulse retry", 
   expect(predicate(["authenticated-api", "user", "/v1/opponents/other"])).toBe(false);
   expect(predicate(["player-channels", "identities"])).toBe(true);
   expect(harness.toast).toHaveBeenCalledWith("Pulse data refreshed");
+});
+it.each([
+  ["Still couldn't find their SC2Pulse profile", { pulseCharacterId: null }],
+  ["SC2Pulse can't be reached right now", { pulseCharacterId: "123", isUnavailable: true }],
+])("says %s after a Pulse retry", async (message, retried) => {
+  harness.retried = { resolvedPulseCharacterId: false, ...retried };
+  render(<ProfileView pulseId="target" onBack={() => undefined} />);
+  fireEvent.click(screen.getByRole("link", { name: "Data looks wrong?" }));
+  await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Finish Pulse retry" })));
+  expect(harness.toast.mock.calls).toEqual([[message]]);
 });
 
 it("keeps Show all time local and resets it for another opponent", () => {

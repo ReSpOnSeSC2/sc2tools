@@ -39,6 +39,8 @@ export type OpponentRetryPulseResp = {
   mmr: number | null;
   region: string | null;
   gamesRestamped: number;
+  /** SC2Pulse could not be asked who this is. */
+  isUnavailable?: boolean;
 };
 
 const PULSE_ID_STATUS: Record<string, string> = {
@@ -205,7 +207,7 @@ export function OpponentDiagnosticsPanel({
           ) : null}
 
           {retry.kind === "done" ? (
-            <p className="mt-3 rounded-md border border-success/40 bg-success/10 p-2 text-caption text-success">
+            <p className={`mt-3 rounded-md border p-2 text-caption ${retry.resp.isUnavailable ? "border-warning/40 bg-warning/10 text-warning" : "border-success/40 bg-success/10 text-success"}`}>
               {pulseRetrySummary(retry.resp)}
             </p>
           ) : retry.kind === "error" ? (
@@ -256,7 +258,8 @@ function SeverityDot({ severity }: { severity: "ok" | "warn" | "info" }) {
 }
 
 export function pulseRetrySummary(response: OpponentRetryPulseResp): string {
-  if (!response.resolvedPulseCharacterId) return "SC2Pulse doesn't list this player yet. Try again after they play a few ranked games.";
+  if (response.isUnavailable) return "SC2Pulse can't be reached right now. Try again in a minute.";
+  if (!response.pulseCharacterId) return "SC2Pulse doesn't list this player yet. Try again after they play a few ranked games.";
   if (response.mmr === null) return "Found their SC2Pulse profile, but they have no current ladder MMR.";
   return `Found their SC2Pulse profile · MMR ${formatNumber(response.mmr)}${response.region ? ` (${response.region})` : ""} · Updated ${response.gamesRestamped} past games`;
 }

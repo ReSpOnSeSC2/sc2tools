@@ -2,6 +2,7 @@
 
 import useSWR from "swr";
 import { useCallback, useMemo } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { API_BASE } from "@/lib/clientApi";
 import type { PlayerChannels } from "./PlayerChannelLinks";
 
@@ -19,20 +20,26 @@ export function channelIdentity(player: Identity): { pulseCharacterId?: string; 
   };
 }
 
-/** Batch public identities once per list; no per-row fetch or name matching. */
+/**
+ * Batch public identities once per list; no per-row fetch or name matching.
+ * The session goes along: without it the API gives only a channel listed for
+ * the very character, and none found through its Battle.net account.
+ */
 export function usePlayerChannels(players: readonly Identity[]) {
+  const { getToken, userId } = useAuth();
   const identities = Array.from(new Set(players.map(channelIdentity).filter((p) => Object.keys(p).length).map((p) => JSON.stringify(p)))).sort();
   const serialized = identities.length ? `[${identities.join(",")}]` : null;
-  const { data } = useSWR<ResolvedPlayer[]>(serialized ? ["player-channels", serialized] : null,
-    async ([, raw]: readonly [string, string]) => {
+  const { data } = useSWR<ResolvedPlayer[]>(serialized ? ["player-channels", userId ?? null, serialized] : null,
+    async ([, , raw]: readonly [string, string | null, string]) => {
       const input = JSON.parse(raw) as Identity[];
       const results: ResolvedPlayer[] = [];
       // One request at a time, at the API's 200-identity cap. A full 5,000-row
       // opponent history fits inside the public rate limit without fan-out.
       for (let offset = 0; offset < input.length; offset += 200) {
         const batch = input.slice(offset, offset + 200);
+        const token = await getToken();
         const response = await fetch(`${API_BASE}/v1/player-channels/resolve`, {
-          method: "POST", headers: { "content-type": "application/json" },
+          method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ players: batch }), cache: "no-store",
         });
         if (!response.ok) throw new Error("Player channels unavailable");

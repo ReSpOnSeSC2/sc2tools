@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { isBarcodeName } from "@/lib/barcodeName";
 import { useApi } from "@/lib/clientApi";
 import { useSessionPolicy } from "@/lib/session-policy";
 import { useCustomBuildCatalog } from "@/components/builds/useCustomBuildCatalog";
@@ -26,6 +27,9 @@ interface ApiOpp {
   pulseCharacterId?: string | null;
   /** Resolved sc2pulse display name; overrides barcode `name`. */
   displayName?: string | null;
+  /** The names the opponents list shows as "Revealed as" and "Confirmed as". */
+  revealedName?: string | null;
+  globalIdentity?: { displayName?: string | null } | null;
   name?: string;
   displayNameSample?: string;
   wins: number;
@@ -120,6 +124,33 @@ interface ApiMap {
   losses: number;
   total: number;
   winRate: number;
+}
+
+/**
+ * One row of the opponents list as Arcade modes read it. A barcode takes the
+ * readable name its row is confirmed or revealed as, where it has one. An
+ * opponent with a readable name keeps that name.
+ *
+ * Example: a row named `IIIIIIII` and revealed as `DemoNimbus` gives
+ * `{ name: "IIIIIIII", displayName: "DemoNimbus", … }`.
+ */
+export function normaliseOpponent(o: ApiOpp): ArcadeOpponent {
+  const total = o.wins + o.losses;
+  const userWr = o.winRate ?? (total > 0 ? o.wins / total : 0);
+  const name = o.name || o.displayNameSample || "(unknown)";
+  const known = isBarcodeName(name) ? o.globalIdentity?.displayName?.trim() || o.revealedName?.trim() : null;
+  return {
+    pulseId: o.pulseId,
+    pulseCharacterId: o.pulseCharacterId ?? null,
+    name,
+    displayName: o.displayName || known || null,
+    wins: o.wins,
+    losses: o.losses,
+    games: o.games ?? o.gameCount ?? total,
+    userWinRate: userWr,
+    opponentWinRate: total > 0 ? 1 - userWr : 0,
+    lastPlayed: o.lastPlayed || o.lastSeen || null,
+  };
 }
 
 /** /v1/maps groups by map under `name`; Arcade modes consume `map`. */
@@ -218,24 +249,7 @@ export function useArcadeData(): {
   const baseData = useMemo<ArcadeDataset | null>(() => {
     if (loading || error) return null;
     const oppRaw = Array.isArray(opp.data?.items) ? opp.data!.items : [];
-    const opps: ArcadeOpponent[] = oppRaw.map((o) => {
-      const total = o.wins + o.losses;
-      const userWr =
-        o.winRate ??
-        (total > 0 ? o.wins / total : 0);
-      return {
-        pulseId: o.pulseId,
-        pulseCharacterId: o.pulseCharacterId ?? null,
-        name: o.name || o.displayNameSample || "(unknown)",
-        displayName: o.displayName ?? null,
-        wins: o.wins,
-        losses: o.losses,
-        games: o.games ?? o.gameCount ?? total,
-        userWinRate: userWr,
-        opponentWinRate: total > 0 ? 1 - userWr : 0,
-        lastPlayed: o.lastPlayed || o.lastSeen || null,
-      };
-    });
+    const opps: ArcadeOpponent[] = oppRaw.map(normaliseOpponent);
     const buildsList: ArcadeBuild[] = Array.isArray(builds.data)
       ? builds.data
       : [];

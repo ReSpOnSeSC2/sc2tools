@@ -28,7 +28,7 @@ const article: HelpArticle = {
     "widget empty",
     "overlay",
   ],
-  updated: "2026-12-15",
+  updated: "2026-12-31",
   body: [
     {
       type: "paragraph",
@@ -62,7 +62,7 @@ const article: HelpArticle = {
       ],
     },
     { type: "heading", text: "Where the numbers come from" },
-    { type: "paragraph", text: "A rating supplied by the current match takes priority. For a barcode, the overlay skips name-based ladder searches. It can show a saved rating only when the live account and race match. If SC2 shows MMR on screen but leaves it out of the live feed, the widget may have no rating to show. An unavailable record means the account or its history could not be confirmed." },
+    { type: "paragraph", text: "A rating supplied by the current match takes priority. For a barcode, the overlay skips name-based ladder searches. It can show a saved rating only when the live account and race match. If SC2 shows MMR on screen but leaves it out of the live feed, the widget may have no rating to show. An unavailable record means the account or its history could not be confirmed. The **Account record from SC2Pulse** card, the Opponents list chips and the **Possible rematch** hint are private: they show on your signed-in pages only, and no overlay, chat message or stream title receives them." },
     {
       type: "list",
       items: [
@@ -75,7 +75,7 @@ const article: HelpArticle = {
     },
     { type: "heading", text: "Alternate accounts", anchor: "alternate-accounts" },
     { type: "paragraph", text: "Turn **Group same player** on or off in the Opponents list or dossier. This choice is saved to your signed-in account and also controls live scouting across devices. Grouping uses approved shared identities or an already-cached Battle.net account link, never a similar display name. Scouting does not start new Pulse lookups to discover alts. Missing or contradictory cached links keep the accounts separate." },
-    { type: "paragraph", text: "Up to 20 of your recorded accounts can contribute to one scouting group. The **also:** chip names other observed accounts. Record, recent meetings and forecast combine that group's games; your note still belongs to the exact current account and is never copied from a sibling. Turning grouping off returns to the current account. The next live update uses the saved choice." },
+    { type: "paragraph", text: "Up to 20 of your recorded accounts can contribute to one scouting group. The **also:** chip names other observed accounts. An opponent who plays under a barcode gets no such chip, and a barcode is never listed in one. Record, recent meetings and forecast combine that group's games; your note still belongs to the exact current account and is never copied from a sibling. Turning grouping off returns to the current account. The next live update uses the saved choice." },
     { type: "heading", text: "How the forecast works", anchor: "how-the-forecast-works" },
     { type: "list", items: [
       "**Recency:** the newest eligible observation has weight 1. Each following eligible observation has weight 2^(-age/8), so after eight observations it has half the weight. An unlabelled game keeps its share rather than inflating the known openings.",

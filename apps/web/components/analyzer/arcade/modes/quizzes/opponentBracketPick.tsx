@@ -2,8 +2,8 @@
 
 import { Fragment } from "react";
 import { pct1, wrColor } from "@/lib/format";
-import { isBarcodeName } from "@/lib/sc2pulse";
 import { rivalLabel } from "@/lib/sharePrivacy";
+import { namedOpponents, printedName } from "../../namedOpponents";
 import { QuizAnswerButton, QuizCard } from "../../shells/QuizCard";
 import { IconFor } from "../../icons";
 import {
@@ -68,34 +68,13 @@ type A = number;
 const ID = "opponent-bracket-pick";
 registerMode(ID, "multi-entity");
 
-/** Display name for a candidate — resolved sc2pulse name beats raw. */
-function displayNameFor(c: Pick<Candidate, "name" | "displayName">): string {
-  const resolved = c.displayName?.trim();
-  if (resolved && resolved.length > 0) return resolved;
-  return c.name;
-}
-
-/**
- * Eligible-opponent filter: drop entries that are unresolved barcodes
- * (smurf-name masking). Barcodes whose pulseCharacterId is set still
- * get through because we can show their resolved displayName instead
- * of the masked raw name.
- */
-function eligibleForCandidatePool(o: ArcadeOpponent): boolean {
-  if (o.games < 3) return false;
-  const hasResolvedId =
-    typeof o.pulseCharacterId === "string" && o.pulseCharacterId.trim().length > 0;
-  if (hasResolvedId) return true;
-  // No resolved id => keep only if the raw name reads as a human handle.
-  return !isBarcodeName(o.name);
-}
-
 async function generate(input: GenerateInput): Promise<GenerateResult<Q>> {
-  const eligible = input.data.opponents.filter(eligibleForCandidatePool);
+  // An SC2Pulse id alone gives a barcode no name the player could pick it by.
+  const eligible = namedOpponents(input.data.opponents.filter((o) => o.games >= 3));
   if (eligible.length < 4) {
     return {
       ok: false,
-      reason: "Need ≥4 opponents you've played at least 3 times each.",
+      reason: "Need ≥4 opponents with a readable name you've played at least 3 times each.",
       cta: { label: "Play more games", href: "/" },
     };
   }
@@ -156,11 +135,11 @@ function score(q: Q, a: A): ScoreResult {
   };
   const missNote: Record<OpponentBracketVariant, string> = {
     "highest-wr-vs-you": `Their WR vs you was ${pct1(c.opponentWinRate)} (${c.losses}-${c.wins}).`,
-    "most-faced": `It was ${displayNameFor(c)} with ${c.games} games played.`,
-    "last-beaten": `It was ${displayNameFor(c)} — your most recent win.`,
-    "last-loss-to": `It was ${displayNameFor(c)} — your most recent loss.`,
-    "broke-their-streak": `It was ${displayNameFor(c)} — you ended their longest run against you.`,
-    "they-broke-yours": `It was ${displayNameFor(c)} — they ended your longest run against them.`,
+    "most-faced": `It was ${printedName(c)} with ${c.games} games played.`,
+    "last-beaten": `It was ${printedName(c)} — your most recent win.`,
+    "last-loss-to": `It was ${printedName(c)} — your most recent loss.`,
+    "broke-their-streak": `It was ${printedName(c)} — you ended their longest run against you.`,
+    "they-broke-yours": `It was ${printedName(c)} — they ended your longest run against them.`,
   };
   return {
     raw: correct ? 1 : 0,
@@ -499,7 +478,7 @@ function OpponentBracketRender({
             key={c.pulseId}
             className="flex items-center justify-between rounded border border-border bg-bg-surface px-2 py-1"
           >
-            <span className="truncate text-text">{displayNameFor(c)}</span>
+            <span className="truncate text-text">{printedName(c)}</span>
             <span
               className="font-mono tabular-nums"
               style={
@@ -550,7 +529,7 @@ function OpponentBracketRender({
               shows only the opponent's display name. All per-candidate
               metrics surface in the reveal after answering. */}
           <span className="truncate text-body font-medium text-text">
-            {displayNameFor(c)}
+            {printedName(c)}
           </span>
         </QuizAnswerButton>
       ))}
