@@ -266,11 +266,8 @@ def _strip_clan_tag(name: str) -> str:
 
 
 def is_barcode_name(name: Optional[str]) -> bool:
-    """Mirror the web and API barcode glyphs, ignoring clan tags and #IDs."""
-    if not isinstance(name, str):
-        return False
-    stem = _strip_clan_tag(name.strip()).partition("#")[0].strip()
-    return is_barcode_like_name(stem)
+    """Whether a live name is a barcode. The shared rule ignores clan tags and #IDs."""
+    return is_barcode_like_name(name)
 
 
 class _Cache:
