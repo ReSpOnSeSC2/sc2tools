@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AuthContextLink } from "@/components/auth/AuthContextLink";
 import { buttonClassName } from "@/components/ui/buttonStyles";
@@ -159,6 +159,11 @@ function AppChromeShell({ children }: { children: ReactNode }) {
   }, []);
   const tabBarRef = useRef<HTMLElement>(null);
   useChromeBottomInset(tabBarRef);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The shell persists between routes. Leave filter-only URL changes alone.
+    if (chrome?.widePhone && contentRef.current) contentRef.current.scrollTop = 0;
+  }, [pathname, chrome?.widePhone]);
 
   // useApi gates on isSignedIn internally and SWR dedupes it against the
   // rest of the app, so this costs nothing extra and is a no-op for
@@ -272,7 +277,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div ref={contentRef} data-app-scroll={chrome?.widePhone || undefined} className="flex min-w-0 flex-1 flex-col">
         {/* pt: in the installed iOS app the status bar overlays the page
             (black-translucent), so the bar starts below the notch. */}
         <header className="app-context-bar glass sticky top-0 z-30 border-b border-border pt-[env(safe-area-inset-top)]">

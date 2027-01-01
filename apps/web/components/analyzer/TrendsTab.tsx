@@ -96,7 +96,9 @@ export function TrendsTabView({ overview }: { overview: TrendsOverview }) {
         const heading = rootRef.current.querySelector<HTMLElement>(`#${groupHeadingId(id)}`);
         if (heading && heading.getBoundingClientRect().top <= offset) current = id;
       }
-      if (window.scrollY > 0 && rootRef.current.getBoundingClientRect().bottom <= window.innerHeight + 2) current = groups[groups.length - 1][0];
+      const scroller = rootRef.current.closest("[data-app-scroll]");
+      const bottom = scroller?.getBoundingClientRect().bottom ?? window.innerHeight;
+      if ((scroller?.scrollTop ?? window.scrollY) > 0 && rootRef.current.getBoundingClientRect().bottom <= bottom + 2) current = groups[groups.length - 1][0];
       setActiveGroup(current);
     };
     const schedule = () => {
@@ -104,13 +106,13 @@ export function TrendsTabView({ overview }: { overview: TrendsOverview }) {
       if (typeof window.requestAnimationFrame === "function") frame = window.requestAnimationFrame(update);
       else update();
     };
-    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
     window.addEventListener("resize", schedule);
     const stop = watchSize(rootRef.current, schedule);
     schedule();
     return () => {
       retired = true;
-      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
       stop();
       if (frame !== null) window.cancelAnimationFrame(frame);

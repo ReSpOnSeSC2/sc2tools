@@ -24,6 +24,40 @@ async function tapVisible(control: Locator) {
   await control.page().touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+// A real finger drag pans a scaled visual viewport before scrolling the
+// document. Calling scrollTo alone misses that phase of the gesture.
+async function checkTabBarDuringSwipes(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  const tabs = page.getByRole("navigation", { name: "Quick sections" });
+  const measure = () => tabs.evaluate(bar => {
+    const view = window.visualViewport!;
+    const rect = bar.getBoundingClientRect();
+    return {
+      top: rect.top,
+      gap: view.height + view.offsetTop - rect.bottom,
+      content: document.querySelector("main")!.getBoundingClientRect().top - view.offsetTop,
+    };
+  });
+  const initial = await measure();
+  for (const direction of [-1, 1]) {
+    const start = direction === -1 ? 610 : 210;
+    const touch = (y: number) => [{ x: 175, y }];
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touch(start) });
+    const before = await measure();
+    for (let step = 1; step <= 10; step++) {
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touch(start + direction * 40 * step) });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      const current = await measure();
+      expect(Math.abs(current.gap)).toBeLessThan(1);
+      // Even between frames the bar must not need a scroll-driven correction.
+      expect(Math.abs(current.top - initial.top)).toBeLessThan(1);
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    expect(((await measure()).content - before.content) * direction).toBeGreaterThan(100);
+  }
+  await session.detach();
+}
+
 async function checkPhone(page: Page) {
   const tabs = page.getByRole("navigation", { name: "Quick sections" });
   const more = tabs.getByRole("button", { name: "More", exact: true });
@@ -62,8 +96,17 @@ async function checkPhone(page: Page) {
   await sort.selectOption("name");
   await expect(sort).toHaveValue("name");
   await history.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  const scroller = page.locator("[data-app-scroll], body:not(:has([data-app-scroll]))");
+  const position = () => history.evaluate(list => list.getBoundingClientRect().top);
+  const before = await position();
   await tapVisible(more);
-  await fits(page.getByRole("dialog", { name: "More sections" }), true);
+  const menu = page.getByRole("dialog", { name: "More sections" });
+  await fits(menu, true);
+  await expect(scroller).toHaveCSS("overflow-y", "hidden");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(scroller).not.toHaveCSS("overflow-y", "hidden");
+  await expect.poll(position).toBeCloseTo(before, 0);
 }
 
 for (const [name, width, viewport, size] of [
@@ -80,6 +123,22 @@ for (const [name, width, viewport, size] of [
       const evidence = await openOpponentsFixture(page, "light", viewport);
       if (size !== "100") await page.locator("html").evaluate((root, value) => root.setAttribute("data-text-size", value), size);
       await checkPhone(page);
+      expect(evidence.errors).toEqual([]);
+      expect(evidence.unexpectedRequests).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const viewport of ["width=device-width,initial-scale=1", "width=980,initial-scale=0.67"]) {
+  test(`Bottom tabs stay anchored during swipes with ${viewport}`, async ({ browser, browserName }, info) => {
+    test.skip(info.project.name !== "mobile-360" || browserName !== "chromium", "Requires Chromium touch emulation");
+    const context = await browser.newContext({ viewport: { width: 412, height: 804 }, isMobile: true, hasTouch: true });
+    try {
+      const page = await context.newPage();
+      const evidence = await openOpponentsFixture(page, "light", viewport);
+      await checkTabBarDuringSwipes(page);
       expect(evidence.errors).toEqual([]);
       expect(evidence.unexpectedRequests).toEqual([]);
     } finally {

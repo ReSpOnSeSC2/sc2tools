@@ -297,7 +297,12 @@ export function OpponentsTab({
     setVisibleCount(Math.max(100, Math.min(8000, stored.renderWindow)));
     setExpandedGroups(new Set(stored.expandedGroups));
     let second = 0;
-    const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => window.scrollTo(0, Math.max(0, stored.scrollY))); });
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const scroller = document.querySelector("[data-app-scroll]") ?? window;
+        scroller.scrollTo(0, Math.max(0, stored.scrollY));
+      });
+    });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [isLoading, isLoadingMore, rawItems.length, groupByPlayer, isPulseLinksLoading]);
   const open: OpenOpponent = useCallback((id: string, fromLink = false) => {

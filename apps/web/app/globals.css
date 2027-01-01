@@ -287,17 +287,29 @@ body {
 html:has([data-wide-phone]) { font-size: max(100%, calc(var(--phone-initial-width, 100vw) * .04)); }
 html[data-text-size="112.5"]:has([data-wide-phone]) { font-size: max(112.5%, calc(var(--phone-initial-width, 100vw) * .045)); }
 html[data-text-size="125"]:has([data-wide-phone]) { font-size: max(125%, calc(var(--phone-initial-width, 100vw) * .05)); }
+/* A swipe must scroll only the page content. Panning the whole 980px
+   document would make the tab bar wait for a JS scroll event every frame. */
 [data-wide-phone] {
-  width: var(--phone-width, 100%);
-  margin-left: var(--phone-left, 0px);
-}
-[data-wide-phone] .app-context-bar { top: var(--phone-top, 0px); }
-[data-wide-phone] .app-tab-bar {
-  width: var(--phone-width, 100%);
+  position: fixed;
+  top: var(--phone-top, 0px);
   left: var(--phone-left, 0px);
-  top: var(--phone-bottom, 100%);
-  bottom: auto;
-  transform: translateY(-100%);
+  width: var(--phone-width, 100%);
+  height: calc(var(--phone-bottom, 100dvh) - var(--phone-top, 0px));
+  min-height: 0;
+  flex-direction: column;
+}
+[data-app-scroll] {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: calc(3rem + env(safe-area-inset-top, 0px));
+}
+body[data-scroll-locked] [data-app-scroll] { overflow-y: hidden; }
+[data-app-scroll] > main { padding-bottom: 1.25rem; }
+[data-wide-phone] .app-tab-bar {
+  position: relative;
+  flex: none;
+  touch-action: pan-x pinch-zoom;
 }
 [data-wide-phone] :is(.admin-page-header, .opponents-heading) { flex-direction: column; align-items: flex-start; }
 /* The cookie banner, update prompt, toasts and Save bar can live outside the shell. */
