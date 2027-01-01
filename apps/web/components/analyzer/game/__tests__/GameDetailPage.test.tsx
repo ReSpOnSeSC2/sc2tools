@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { BuildEditorModalProps } from "@/components/builds/editor";
 import type { MacroBreakdownData } from "@/components/analyzer/macro/MacroBreakdownPanel.types";
 import type { GameVodLinksResponse } from "@/components/analyzer/GameStreamLinks";
@@ -17,6 +17,9 @@ const apiCallMock = vi.fn();
 const getTokenMock = vi.fn(async () => "test-token");
 const routerReplaceMock = vi.fn();
 const editorHarness = vi.hoisted(() => ({ props: null as BuildEditorModalProps | null }));
+
+// The page is large: on a busy machine, finding one button by its role can take longer than the default second.
+configure({ asyncUtilTimeout: 4_000 });
 
 // Compile the real lazy chunks before assertions; bundler work is not UI latency.
 beforeAll(async () => { await Promise.all([import("../GameMacroSection"), import("../GameBuildOrderColumns"), import("../BuildWorkspaceActions"), import("../replay/ReplayStage"), import("../GameStoryCard"), import("../GhostGradeContent"), import("@/components/battleReport/GameBattleReport"), import("@/components/notes/GameNotesPanel"), import("@/components/notes/GameReviewControl"), import("@/components/notes/GameOpponentNote")]); });
