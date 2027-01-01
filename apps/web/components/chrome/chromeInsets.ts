@@ -1,6 +1,46 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+
+/**
+ * Some phone browsers keep a tablet-sized layout viewport even in portrait.
+ * Only in that case, fit the shell and fixed tabs to the visible part of it.
+ * A pinch on a normal phone or tablet never changes the layout breakpoint.
+ */
+export function useWidePhoneLayout(): boolean {
+  const [widePhone, setWidePhone] = useState(false);
+  useLayoutEffect(() => {
+    const media = window.matchMedia?.("(pointer: coarse) and (max-device-width: 600px) and (min-width: 768px) and (max-width: 1023px) and (orientation: portrait)");
+    if (!media) return;
+    const change = () => setWidePhone(media.matches);
+    change();
+    media.addEventListener?.("change", change);
+    return () => media.removeEventListener?.("change", change);
+  }, []);
+
+  useLayoutEffect(() => {
+    const view = window.visualViewport;
+    if (!widePhone || !view) return;
+    const { style } = document.documentElement;
+    // A later pinch must magnify text, not shrink the root font to fit.
+    style.setProperty("--phone-initial-width", `${view.width}px`);
+    const fit = () => {
+      style.setProperty("--phone-width", `${view.width}px`);
+      style.setProperty("--phone-left", `${view.offsetLeft}px`);
+      style.setProperty("--phone-top", `${view.offsetTop}px`);
+      style.setProperty("--phone-bottom", `${view.offsetTop + view.height}px`);
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+      for (const key of ["initial-width", "width", "left", "top", "bottom"]) style.removeProperty(`--phone-${key}`);
+    };
+  }, [widePhone]);
+  return widePhone;
+}
 
 /**
  * The custom property AppChrome sets on <html> while it is mounted: the

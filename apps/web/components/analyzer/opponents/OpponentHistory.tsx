@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { fmtAgo, pct1 } from "@/lib/format";
 import type { OpponentGroup } from "@/lib/opponentGroups";
 import { opponentRowWindow } from "@/lib/opponentRivalries";
 import { OPPONENT_DETAIL_COLUMNS, OPPONENT_EXTRA_COLUMNS, opponentRegion, type OpponentColumns } from "@/lib/opponentPresentation";
 import { useMediaQuery } from "@/lib/useChartTheme";
+import { useChromeContext } from "@/components/chrome/ChromeContext";
+import { popoverPlacement } from "@/lib/a11y/popoverPlacement";
 import { SortableTh, type SortState } from "@/components/ui/SortableTh";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
@@ -32,6 +34,8 @@ function useColumnPickerPosition() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
+    const view = window.visualViewport;
+    const header = document.querySelector(".app-context-bar");
     let frame = 0;
     const place = () => {
       frame = 0;
@@ -40,29 +44,39 @@ function useColumnPickerPosition() {
       const anchor = details.querySelector("summary")!.getBoundingClientRect();
       const rootStyle = getComputedStyle(document.documentElement);
       const chromeBottom = Math.max(0, parseFloat(rootStyle.getPropertyValue("--chrome-bottom")) || 0);
-      const edge = innerHeight - chromeBottom;
-      const above = Math.max(0, Math.min(anchor.top, edge) - 8), below = Math.max(0, edge - Math.max(anchor.bottom, 8) - 8);
-      const desired = Math.min(innerHeight * .7, 34 * (parseFloat(rootStyle.fontSize) || 16), panel.scrollHeight);
-      const upward = below < desired && above > below;
-      panel.style.top = upward ? "auto" : `calc(100% + ${Math.max(4, 8 - anchor.bottom)}px)`;
-      panel.style.bottom = upward ? `calc(100% + ${Math.max(4, anchor.top - edge + 4)}px)` : "auto";
-      panel.style.maxHeight = `min(70dvh,34rem,${upward ? above : below}px)`;
+      const rem = parseFloat(rootStyle.fontSize) || 16;
+      const height = view?.height ?? innerHeight;
+      const top = view?.offsetTop ?? 0;
+      const chromeTop = Math.max(0, (header?.getBoundingClientRect().bottom ?? 0) - top);
+      const desired = Math.min(height * .7, 34 * rem, panel.scrollHeight);
+      const bounds = popoverPlacement(anchor, desired, {
+        top: top + chromeTop, left: view?.offsetLeft, width: view?.width ?? innerWidth,
+        height: Math.max(0, height - chromeTop - chromeBottom),
+      }, 18 * rem);
+      panel.style.top = `${bounds.top - anchor.top}px`;
+      panel.style.right = `${anchor.right - bounds.left - bounds.width}px`;
+      panel.style.width = `${bounds.width}px`;
+      panel.style.maxHeight = `${Math.min(desired, bounds.maxHeight)}px`;
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
     place();
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
+    view?.addEventListener("resize", schedule);
+    view?.addEventListener("scroll", schedule);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
+      view?.removeEventListener("resize", schedule);
+      view?.removeEventListener("scroll", schedule);
     };
   }, [open]);
   return { ref, setOpen };
 }
 export function OpponentColumnPicker({ columns, onChange, onReset }: { columns: OpponentColumns; onChange: (key: keyof OpponentColumns, checked: boolean) => void; onReset: () => void }) {
   const position = useColumnPickerPosition();
-  return <details ref={position.ref} className="relative" onToggle={event => position.setOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="flex min-h-11 cursor-pointer items-center rounded-lg border border-border-strong px-3 text-caption hover:bg-bg-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Columns</summary><fieldset className="absolute right-0 z-30 max-h-[min(70dvh,34rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-bg-elevated p-3 shadow-hard"><legend className="sr-only">Opponent columns</legend><p className="mb-3 text-caption text-text-muted">Saved automatically in this browser.</p>{Array.from(new Set(OPPONENT_EXTRA_COLUMNS.map(column => column.group))).map(group => <div key={group} className="mb-3"><p className="text-micro font-bold uppercase tracking-wide text-text-dim">{group}</p>{OPPONENT_EXTRA_COLUMNS.filter(column => column.group === group).map(column => <label key={column.key} className="flex min-h-11 items-center gap-2 text-caption"><input type="checkbox" checked={!!columns[column.key]} onChange={event => onChange(column.key, event.target.checked)} />{column.label}</label>)}</div>)}<Button size="sm" variant="ghost" onClick={onReset}>Reset columns</Button></fieldset></details>;
+  return <details ref={position.ref} className="relative ml-auto" onToggle={event => position.setOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary className="flex min-h-11 cursor-pointer items-center rounded-lg border border-border-strong px-3 text-caption hover:bg-bg-subtle/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">Columns</summary><fieldset className="absolute right-0 z-30 min-w-0 max-h-[min(70dvh,34rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-bg-elevated p-3 shadow-hard"><legend className="sr-only">Opponent columns</legend><p className="mb-3 text-caption text-text-muted">Saved automatically in this browser.</p>{Array.from(new Set(OPPONENT_EXTRA_COLUMNS.map(column => column.group))).map(group => <div key={group} className="mb-3"><p className="text-micro font-bold uppercase tracking-wide text-text-dim">{group}</p>{OPPONENT_EXTRA_COLUMNS.filter(column => column.group === group).map(column => <label key={column.key} className="flex min-h-11 items-center gap-2 text-caption"><input type="checkbox" checked={!!columns[column.key]} onChange={event => onChange(column.key, event.target.checked)} />{column.label}</label>)}</div>)}<Button size="sm" variant="ghost" onClick={onReset}>Reset columns</Button></fieldset></details>;
 }
 
 export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, columns, onToggle, onOpen, onPrefetch, channelsFor, star, loading, busy }: {
@@ -70,12 +84,25 @@ export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, c
   onToggle: (id: string) => void; onOpen: OpenOpponent; onPrefetch: (id: string | null) => void; channelsFor: ReturnType<typeof usePlayerChannels>;
   star: (row: OpponentGroup<Opp>) => ReactNode; loading: boolean; busy: boolean;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const widePhone = useChromeContext()?.widePhone;
+  const mobile = useMediaQuery("(max-width: 767px)") || widePhone;
+  const sortId = useId();
   const { window: rows, total } = opponentRowWindow(items, expanded, visibleCount);
   const extra = Object.values(columns).filter(Boolean).length;
   return <div className="overflow-hidden rounded-2xl border border-line bg-bg-surface shadow-card">
     {mobile ? <>
-      <label className="flex items-center gap-3 p-3 text-caption">Sort opponents<Select aria-label="Sort opponents" value={MOBILE_SORTS.some(option => option.key === sort.sortBy) ? sort.sortBy : "lastPlayed"} onChange={event => sort.setSortExplicit(event.target.value, ["name", "race", "region", "map", "myBuild", "opponentBuild", "lastResult"].includes(event.target.value) ? "asc" : "desc")} className="min-h-11 flex-1">{MOBILE_SORTS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}</Select><Button variant="ghost" aria-label="Reverse sort direction" onClick={() => sort.setSortExplicit(sort.sortBy, sort.sortDir === "asc" ? "desc" : "asc")}>{sort.sortDir === "asc" ? "↑" : "↓"}</Button></label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3 text-caption">
+        <label htmlFor={sortId} className="col-span-full">Sort opponents</label>
+        <Select
+          id={sortId}
+          value={MOBILE_SORTS.some(option => option.key === sort.sortBy) ? sort.sortBy : "lastPlayed"}
+          onChange={event => sort.setSortExplicit(event.target.value, ["name", "race", "region", "map", "myBuild", "opponentBuild", "lastResult"].includes(event.target.value) ? "asc" : "desc")}
+          className="min-h-11"
+        >
+          {MOBILE_SORTS.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+        </Select>
+        <Button variant="ghost" aria-label="Reverse sort direction" onClick={() => sort.setSortExplicit(sort.sortBy, sort.sortDir === "asc" ? "desc" : "asc")}>{sort.sortDir === "asc" ? "↑" : "↓"}</Button>
+      </div>
       <ul aria-label="Opponent history" aria-busy={busy || undefined} className="divide-y divide-line">
         {loading ? <li className="p-3"><Skeleton rows={8} /></li> : rows.map(entry => <li key={`${entry.kind}:${entry.row.pulseId}`} className={entry.kind === "identity" ? "border-l-4 border-l-accent/30 bg-bg-elevated p-3 pl-6" : "p-3"}>
           <MobileOpponent row={entry.row} onOpen={onOpen} onPrefetch={onPrefetch} />

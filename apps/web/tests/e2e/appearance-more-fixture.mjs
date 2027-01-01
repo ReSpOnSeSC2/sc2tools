@@ -16,7 +16,7 @@ const adapters = {
   "next/link": `import React from'react';import{useRouter}from'next/navigation';export default React.forwardRef(function Link({href,children,prefetch,scroll,replace,onClick,onNavigate,target,...props},ref){const router=useRouter();return <a ref={ref} href={href} target={target} {...props} onClick={event=>{onClick?.(event);if(!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&(!target||target==='_self')&&String(href).startsWith('/')){event.preventDefault();let cancelled=false;onNavigate?.({preventDefault(){cancelled=true}});if(!cancelled)router.push(href)}}}>{children}</a>});`,
   "next/image": `import React from'react';export default function Image({priority,unoptimized,fill,...props}){return <img {...props}/>}`,
   "next/dynamic": `import React from'react';export default function dynamic(loader,options){const Lazy=React.lazy(()=>Promise.resolve(loader()).then(value=>typeof value==='function'?{default:value}:value));return props=><React.Suspense fallback={options?.loading?.()||null}><Lazy {...props}/></React.Suspense>}`,
-  "@clerk/nextjs": `import React,{useSyncExternalStore}from'react';const CloseMenu=React.createContext(()=>{});let signedIn=true;const sub=f=>{addEventListener('fixture-auth',f);return()=>removeEventListener('fixture-auth',f)};window.fixtureAuth=value=>{signedIn=value;dispatchEvent(new Event('fixture-auth'))};export function useAuth(){const active=useSyncExternalStore(sub,()=>signedIn);return{isLoaded:true,isSignedIn:active,userId:active?'more-fixture-owner':null,getToken:async()=>null}}export const SignedIn=({children})=>useAuth().isSignedIn?children:null,SignedOut=({children})=>useAuth().isSignedIn?null:children,ClerkLoading=()=>null;export function UserButton({children}){const[open,setOpen]=React.useState(false);return <CloseMenu.Provider value={()=>setOpen(false)}><div className="relative"><button type="button" aria-label="Fixture account" aria-expanded={open} onClick={()=>setOpen(!open)}>Account</button><div hidden={!open} className="absolute right-0 top-full z-50 rounded-lg border border-border bg-bg-surface p-3 text-text">{children}</div></div></CloseMenu.Provider>}UserButton.MenuItems=({children})=><ul aria-label="Fixture account menu">{children}</ul>;UserButton.Link=({label,href})=><li><a href={href}>{label}</a></li>;UserButton.Action=({label,onClick})=>{const close=React.useContext(CloseMenu);if(label==='Appearance')window.fixtureAppearance=onClick;return <li>{onClick?<button type="button" className="min-h-11" onClick={()=>{close();onClick();}}>{label}</button>:<span>{label}</span>}</li>};`,
+  "@clerk/nextjs": `import React,{useSyncExternalStore}from'react';const CloseMenu=React.createContext(()=>{});let signedIn=true;const getToken=async()=>signedIn?'synthetic-local-token':null;const sub=f=>{addEventListener('fixture-auth',f);return()=>removeEventListener('fixture-auth',f)};window.fixtureAuth=value=>{signedIn=value;dispatchEvent(new Event('fixture-auth'))};export function useAuth(){const active=useSyncExternalStore(sub,()=>signedIn);return{isLoaded:true,isSignedIn:active,userId:active?'more-fixture-owner':null,getToken}}export const SignedIn=({children})=>useAuth().isSignedIn?children:null,SignedOut=({children})=>useAuth().isSignedIn?null:children,ClerkLoading=()=>null;export function UserButton({children}){const[open,setOpen]=React.useState(false);return <CloseMenu.Provider value={()=>setOpen(false)}><div className="relative"><button type="button" aria-label="Fixture account" aria-expanded={open} onClick={()=>setOpen(!open)}>Account</button><div hidden={!open} className="absolute right-0 top-full z-50 rounded-lg border border-border bg-bg-surface p-3 text-text">{children}</div></div></CloseMenu.Provider>}UserButton.MenuItems=({children})=><ul aria-label="Fixture account menu">{children}</ul>;UserButton.Link=({label,href})=><li><a href={href}>{label}</a></li>;UserButton.Action=({label,onClick})=>{const close=React.useContext(CloseMenu);if(label==='Appearance')window.fixtureAppearance=onClick;return <li>{onClick?<button type="button" className="min-h-11" onClick={()=>{close();onClick();}}>{label}</button>:<span>{label}</span>}</li>};`,
   "@/lib/clientApi": `
     const me={userId:'more-fixture-owner',isAdmin:location.pathname==='/admin/users',games:{total:1,latest:null}},coaching={role:'none'};
     const users={items:[{userId:'synthetic-user',email:'long.synthetic.administrator@example.test',clerkUserId:'user_abcdefghijklmnopqrstuvwxyz',
@@ -41,16 +41,21 @@ const adapters = {
   "@/components/feedback/LazyReportIssueModal": `import React from'react';import{Modal}from'@/components/ui/Modal';export function LazyReportIssueModal({open,onClose,prefill}){return <Modal open={open} onClose={onClose} title="Local report form"><p className="text-body text-text">Synthetic {prefill?.type} form boundary. No submission is available.</p><button type="button" className="min-h-11 text-accent" onClick={onClose}>Close local form</button></Modal>}`,
 };
 
-let assets;
-function fixtureAssets() {
-  return assets ??= (async () => {
+const assets = new Map();
+function fixtureAssets(source, realClient) {
+  const key = JSON.stringify([source, realClient]);
+  if (assets.has(key)) return assets.get(key);
+  const bundle = (async () => {
+    const modules = { ...adapters };
+    if (realClient) delete modules["@/lib/clientApi"];
     const cwd = process.cwd();
-    const result = await build({ stdin: { contents: SOURCE, loader: "tsx", resolveDir: cwd }, bundle: true, write: false,
+    const result = await build({ stdin: { contents: source, loader: "tsx", resolveDir: cwd }, bundle: true, write: false,
       minify: true, format: "iife", platform: "browser", jsx: "automatic", tsconfig: "tsconfig.json",
-      define: { "process.env": "{}", "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_GUIDES_ENABLED": '"on"' },
+      define: { "process.env": "{}", "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_GUIDES_ENABLED": '"on"',
+        "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify(ORIGIN) },
       plugins: [{ name: "more-appearance-synthetic-boundaries", setup(builder) {
-        builder.onResolve({ filter: /.*/ }, args => adapters[args.path] ? { path: args.path, namespace: "more-adapter" } : undefined);
-        builder.onLoad({ filter: /.*/, namespace: "more-adapter" }, args => ({ contents: adapters[args.path], loader: "tsx", resolveDir: cwd }));
+        builder.onResolve({ filter: /.*/ }, args => modules[args.path] ? { path: args.path, namespace: "more-adapter" } : undefined);
+        builder.onLoad({ filter: /.*/, namespace: "more-adapter" }, args => ({ contents: modules[args.path], loader: "tsx", resolveDir: cwd }));
       } }],
     });
     const cssRoot = path.join(cwd, ".next/static/css");
@@ -64,6 +69,8 @@ function fixtureAssets() {
       + ":root{--font-sans:MoreHanken;--font-display:MoreBricolage;--font-serif:MoreFraunces;}";
     return { script: result.outputFiles[0].text, css: css + fontCss, cssNames, fonts, logo: await readFile(path.join(cwd, "public/logo-64.webp")) };
   })();
+  assets.set(key, bundle);
+  return bundle;
 }
 
 /** Actual AppChrome, More, Appearance and optional Admin Users page. Auth,
@@ -74,7 +81,15 @@ function fixtureAssets() {
  * @param {'/settings'|'/admin/users'} [pathname]
  */
 export async function openMoreAppearanceFixture(page, theme, pathname = "/settings") {
-  const { script, css, cssNames, fonts, logo } = await fixtureAssets();
+  const evidence = await openAppChromeFixture(page, theme, { pathname, source: SOURCE });
+  await page.getByRole("heading", { name: pathname === "/admin/users" ? "Users" : "Local navigation example", exact: true }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return evidence;
+}
+
+// Pages can exercise the real client API against a local, read-only response map.
+export async function openAppChromeFixture(page, theme, { pathname, source, api, viewport = "width=device-width,initial-scale=1" }) {
+  const { script, css, cssNames, fonts, logo } = await fixtureAssets(source, !!api);
   const errors = [], unexpectedRequests = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -84,6 +99,10 @@ export async function openMoreAppearanceFixture(page, theme, pathname = "/settin
   }, theme);
   await page.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
+    if (api && url.origin === ORIGIN) {
+      const response = api.get(`${request.method()} ${url.pathname}`);
+      if (response) return route.fulfill({ json: response });
+    }
     if (url.origin !== ORIGIN || request.method() !== "GET") {
       unexpectedRequests.push(`${request.method()} ${url.origin}${url.pathname}`); return route.abort();
     }
@@ -91,12 +110,10 @@ export async function openMoreAppearanceFixture(page, theme, pathname = "/settin
     if (url.pathname === "/fixture.css") return route.fulfill({ contentType: "text/css", body: css });
     if (url.pathname === "/logo-64.webp") return route.fulfill({ contentType: "image/webp", body: logo });
     if (url.pathname.startsWith("/fonts/") && fonts.has(url.pathname.slice(7))) return route.fulfill({ contentType: "font/woff2", body: fonts.get(url.pathname.slice(7)) });
-    if (url.pathname === "/icons/sc2/races/protoss.svg") return route.fulfill({ path: "public/icons/sc2/races/protoss.svg", contentType: "image/svg+xml" });
-    if (url.pathname === pathname) return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="en" data-theme="${theme}" data-theme-mode="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local More navigation proof</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>` });
+    if (/^\/icons\/sc2\/races\/(protoss|terran|zerg)\.svg$/.test(url.pathname)) return route.fulfill({ path: "public" + url.pathname, contentType: "image/svg+xml" });
+    if (url.pathname === pathname) return route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="en" data-theme="${theme}" data-theme-mode="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="${viewport}"><title>Local navigation proof</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>` });
     unexpectedRequests.push(`${request.method()} ${url.pathname}`); return route.fulfill({ status: 404, body: "Unknown fixture resource" });
   });
   await page.goto(ORIGIN + pathname);
-  await page.getByRole("heading", { name: pathname === "/admin/users" ? "Users" : "Local navigation example", exact: true }).waitFor();
-  await page.evaluate(() => document.fonts.ready);
   return { errors, unexpectedRequests, cssNames };
 }
