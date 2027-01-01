@@ -282,14 +282,31 @@ body {
   font-feature-settings: "kern", "calt";
 }
 
-/* Some phone browsers fit a wide layout viewport onto a much smaller
-   screen. Size admin controls for about 25rem across in that case.
-   Keep normal tablets, native phone widths and pinch zoom unaffected. */
-@media (pointer: coarse) and (max-device-width: 600px) and (min-width: 768px) and (max-width: 1023px) {
-  html:has(.admin-shell) { font-size: max(100%, 4vw); }
-  html[data-text-size="112.5"]:has(.admin-shell) { font-size: max(112.5%, 4.5vw); }
-  html[data-text-size="125"]:has(.admin-shell) { font-size: max(125%, 5vw); }
-  .admin-shell .admin-page-header { flex-direction: column; align-items: flex-start; }
+/* A phone can display only part of a 980px page. Size rem controls for
+   roughly 25rem across the visible area and keep both bars in that area. */
+html:has([data-wide-phone]) { font-size: max(100%, calc(var(--phone-initial-width, 100vw) * .04)); }
+html[data-text-size="112.5"]:has([data-wide-phone]) { font-size: max(112.5%, calc(var(--phone-initial-width, 100vw) * .045)); }
+html[data-text-size="125"]:has([data-wide-phone]) { font-size: max(125%, calc(var(--phone-initial-width, 100vw) * .05)); }
+[data-wide-phone] {
+  width: var(--phone-width, 100%);
+  margin-left: var(--phone-left, 0px);
+}
+[data-wide-phone] .app-context-bar { top: var(--phone-top, 0px); }
+[data-wide-phone] .app-tab-bar {
+  width: var(--phone-width, 100%);
+  left: var(--phone-left, 0px);
+  top: var(--phone-bottom, 100%);
+  bottom: auto;
+  transform: translateY(-100%);
+}
+[data-wide-phone] :is(.admin-page-header, .opponents-heading) { flex-direction: column; align-items: flex-start; }
+/* The cookie banner, update prompt, toasts and Save bar can live outside the shell. */
+html:has([data-wide-phone]) .bottom-above-chrome {
+  bottom: calc(100% - var(--phone-bottom, 100%) + var(--chrome-bottom, 0px) + .75rem);
+  left: calc(var(--phone-left, 0px) + 1rem);
+  right: auto;
+  width: calc(var(--phone-width, 100%) - 2rem);
+  transform: none;
 }
 
 /* Thin, on-palette scrollbars everywhere (the replay stage keeps its own). */

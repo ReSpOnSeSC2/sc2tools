@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Search,
   X,
@@ -88,6 +88,8 @@ export function OpponentsTab({
   const [quick, setQuick] = useState<QuickOpponentView>("all");
   const [columnOverrides, setColumnOverrides] = useLocalStorageState<Partial<OpponentColumns>>("analyzer.opponents.columns", {}, isOpponentColumnOverrides);
   const searchRef = useRef<HTMLInputElement>(null);
+  const impactId = useId();
+  const notesId = useId();
   const deferredSearch = useDeferredValue(search);
   const [visibleCount, setVisibleCount] = useState(100);
   const [minGames, setMinGames] = useLocalStoragePositiveInt(LS_MIN_OPP, 1);
@@ -353,7 +355,7 @@ export function OpponentsTab({
           follow, and the column picker closes the row. */}
       <div role="group" aria-label="Opponent list controls" className="glass space-y-3 rounded-2xl border border-line p-2 sm:p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 basis-full sm:basis-80">
+          <div className="relative min-w-0 flex-1 basis-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-dim" aria-hidden />
             <Input
               ref={searchRef}
@@ -370,18 +372,17 @@ export function OpponentsTab({
           {!onExportAction ? <Button variant="secondary" disabled={exportDisabled} title={`Export all ${formatNumber(items.length)} matching ${groupByPlayer ? "players" : "accounts"}, including rows outside the render window`} onClick={exportRows}>Export CSV</Button> : null}
           <OpponentColumnPicker columns={columns} onChange={(key, checked) => setColumnOverrides({ ...columnOverrides, [key]: checked })} onReset={() => setColumnOverrides({})} />
         </div>
-        <div className="-mx-1 overflow-x-auto p-1 sm:mx-0 sm:overflow-visible sm:p-0">
-          <div className="flex min-w-max items-center gap-2 sm:min-w-0 sm:flex-wrap" role="group" aria-label="Quick opponent views">
-            <OpponentQuickViews quick={quick} onChange={setQuick} sort={sort} rivalCount={rivals.keys.length} />
-          </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:px-3 max-sm:[&>button]:text-caption" role="group" aria-label="Quick opponent views">
+          <OpponentQuickViews quick={quick} onChange={setQuick} sort={sort} rivalCount={rivals.keys.length} />
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2">
           <MinGamesPicker value={minGames} onChange={setMinGames} />
-          <label className="flex min-h-11 items-center gap-2">
+          <label htmlFor={impactId} className="flex min-h-11 items-center gap-2">
             <span className="whitespace-nowrap text-micro uppercase tracking-wider text-text-dim">
               MMR impact
             </span>
             <Select
+              id={impactId}
               value={mmrImpactFilter}
               onChange={(event) =>
                 setMmrImpactFilter(event.target.value as MmrImpactFilter)
@@ -395,7 +396,7 @@ export function OpponentsTab({
               <option value="net-loss">They gained overall</option>
             </Select>
           </label>
-          <label className="flex min-h-11 items-center gap-2 text-caption text-text-muted"><Toggle checked={hasNotes} onChange={setHasNotes} label="Has notes" /><span>Has notes</span></label>
+          <label htmlFor={notesId} className="flex min-h-11 items-center gap-2 text-caption text-text-muted"><Toggle id={notesId} checked={hasNotes} onChange={setHasNotes} label="Has notes" /><span>Has notes</span></label>
           <GroupingPreference preference={grouping} />
           {changed ? <Button variant="ghost" size="sm" onClick={reset}>Reset</Button> : null}
           <div className="ml-auto flex w-full flex-col gap-1 sm:w-auto sm:items-end">

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CalendarRange, ChevronDown, X } from "lucide-react";
 import { LazyHelpLink } from "@/components/help/LazyHelpLink";
+import { useChromeContext } from "@/components/chrome/ChromeContext";
 import {
   ANALYZER_REGIONS,
   PTR_REGION,
@@ -38,17 +39,19 @@ const SEASONS_TO_SHOW = 16;
 
 export function FilterBar({ globalTrends = false }: { globalTrends?: boolean } = {}) {
   const { filters, seasons } = useFilters();
-  const [desktop, setDesktop] = useState(false);
+  const [wide, setWide] = useState(false);
+  const widePhone = useChromeContext()?.widePhone;
+  const desktop = wide && !widePhone;
   useEffect(() => {
     const media = window.matchMedia?.("(min-width: 768px)");
-    const update = () => setDesktop(media?.matches ?? true);
+    const update = () => setWide(media?.matches ?? true);
     update(); media?.addEventListener?.("change", update);
     return () => media?.removeEventListener?.("change", update);
   }, []);
   const extra = <>{globalTrends ? null : <AccountFilterPicker />}<MapPoolToggle /><GameSizeToggle /><GameLengthFilter /><ExcludeTooShortToggle /><LazyHelpLink slug="analyzer-filters">How filters work</LazyHelpLink></>;
   return <div className="space-y-3">
-    <div className="flex items-center gap-3">
-      <p className="min-w-0 flex-1 text-caption text-text-muted" role="note" aria-label="Current filters">{summarizeFilters(filters, seasons)}</p>
+    <div className="flex flex-wrap items-center gap-3">
+      <p className={`min-w-0 text-caption text-text-muted ${desktop ? "flex-1" : "basis-full"}`} role="note" aria-label="Current filters">{summarizeFilters(filters, seasons)}</p>
       {globalTrends ? null : <AnalyzerViewsButton />}
       {desktop ? <MoreFiltersPopover count={describeActiveFilters(filters, { seasons }).length}>{extra}</MoreFiltersPopover> : <FilterSheet><DateFilter stageCustom={globalTrends} /><MatchupPicker /><RegionToggleRow />{extra}</FilterSheet>}
     </div>

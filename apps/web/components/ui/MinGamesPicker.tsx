@@ -85,7 +85,7 @@ export function MinGamesPicker({
       <div
         role="radiogroup"
         aria-label="Minimum games preset"
-        className="inline-flex gap-0.5 rounded-full border border-line bg-bg/60 p-1"
+        className="inline-flex max-w-full gap-0.5 rounded-full border border-line bg-bg/60 p-1"
       >
         {steps.map((n) => {
           const active = !isCustom && value === n;
@@ -97,7 +97,7 @@ export function MinGamesPicker({
               aria-checked={active}
               onClick={() => pickStep(n)}
               title={`Show only rows with at least ${n} game${n === 1 ? "" : "s"}`}
-              className={`min-h-11 min-w-11 rounded-full px-2.5 sm:min-h-8 sm:min-w-8 text-xs tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`min-h-11 min-w-[44px] rounded-full px-2.5 sm:min-h-8 sm:min-w-8 text-xs tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 active
                   ? "bg-accent-cyan/15 text-text shadow-card ring-1 ring-accent-cyan/50"
                   : "text-text-muted hover:text-text"

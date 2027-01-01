@@ -56,7 +56,7 @@ export function MmrImpactLeaders({
           Respects global filters
         </span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
         {loading ? (
           <>
             <div className="h-24 animate-pulse rounded-xl border border-line bg-bg-surface" />
@@ -65,12 +65,12 @@ export function MmrImpactLeaders({
         ) : unavailable ? (
           <div
             role="alert"
-            className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning sm:col-span-2 ring-1 ring-warning/40"
+            className="col-span-full rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning ring-1 ring-warning/40"
           >
             The verified MMR impact is temporarily unavailable.
           </div>
         ) : incomplete ? (
-          <div className="rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted sm:col-span-2">
+          <div className="col-span-full rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted">
             Grouped MMR leaders need the complete opponent history. Narrow the global filters to see them.
           </div>
         ) : mostWon || mostLost ? (
@@ -87,7 +87,7 @@ export function MmrImpactLeaders({
             />
           </>
         ) : (
-          <div className="rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted sm:col-span-2">
+          <div className="col-span-full rounded-xl border border-line bg-bg-surface px-4 py-3 text-sm text-text-muted">
             No verified opponent MMR pairs match the current filters yet.
           </div>
         )}
