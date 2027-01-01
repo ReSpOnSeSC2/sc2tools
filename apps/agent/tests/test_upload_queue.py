@@ -7,6 +7,7 @@ import queue
 import threading
 import time
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
@@ -2540,6 +2541,7 @@ def test_upload_passes_job_inside_filter(tmp_path: Path) -> None:
         tmp_path, "inside.SC2Replay",
         date_iso="2026-05-07T10:00:00Z",
     )
+    started_at = datetime.now(timezone.utc)
     q.start()
     try:
         q.submit(inside)
@@ -2547,10 +2549,10 @@ def test_upload_passes_job_inside_filter(tmp_path: Path) -> None:
     finally:
         q.stop()
     assert len(api.calls) == 1
-    # Marker is a real ISO timestamp (not "filtered" / "rejected").
-    marker = state.uploaded[str(inside.file_path)]
-    assert marker not in ("filtered", "rejected", "skipped")
-    assert marker.startswith("2026-")
+    # The marker records the upload time, independent of the replay's season.
+    uploaded_at = datetime.fromisoformat(state.uploaded[str(inside.file_path)])
+    assert uploaded_at.tzinfo == timezone.utc
+    assert started_at <= uploaded_at <= datetime.now(timezone.utc)
     # Sanity: the SyncFilter would also accept this date, just
     # double-checking the test setup matches the production filter.
     f = sf.SyncFilter.from_state(

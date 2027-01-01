@@ -59,14 +59,16 @@ def test_real_abstract_table_model_inserts_incrementally_and_caps_two_hundred(re
 
 def test_column_values_and_absolute_time_tooltip_describe_the_actual_game(recent):
     widget, events = recent
-    widget.append(example(1))
+    played_at = datetime(2025, 12, 31, 23, 59, 58, tzinfo=timezone.utc)
+    widget.append(example(1, dateIso=played_at.isoformat()))
     model = widget.model
     assert model.columnCount() == 8
     assert [model.headerData(column, QtCore.Qt.Horizontal) for column in range(8)] == [
         "When", "Result", "Matchup", "Opponent", "Map", "Length", "MMR", "Status"]
     assert [model.data(model.index(0, column)) for column in range(1, 8)] == [
         "Victory", "PvZ", "Opponent", "Alcyone LE", "11:15", "5321", "Uploaded"]
-    assert "2026" in model.data(model.index(0, 0), QtCore.Qt.ToolTipRole)
+    tooltip = model.data(model.index(0, 0), QtCore.Qt.ToolTipRole)
+    assert tooltip == played_at.astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
     widget.table.doubleClicked.emit(model.index(0, 0))
     assert events == [("game", "game-1")]
 
