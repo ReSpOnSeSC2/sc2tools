@@ -10,14 +10,15 @@ import { isBarcodeName } from "@/lib/sc2pulse";
 
 /**
  * While the game before is still uploading: the wait before asking again, and how many times each time the brief opens.
- * That is as long as the API waits for the replay: the first five minutes of this game.
+ * That is as long as the API waits for the replay: the first five minutes of this game. A request that fails counts too,
+ * and one that the API refuses (403 or 404) is the last.
  */
 const RETRY_MS = 6_000;
 const MAX_RETRIES = 50;
 /** Room for the longest text from 320 px up, at every text size, kept from the start so the brief below never moves. The line's own width decides, not the window's. */
 const BOX = "mt-2 [container-type:inline-size]";
 const NORMAL = "min-h-20 text-caption [@container(min-width:36rem)]:min-h-16";
-const LARGE = "min-h-[8.75rem] text-body-lg [@container(min-width:36rem)]:min-h-[5.5rem]";
+const LARGE = "min-h-[8.75rem] text-body-lg [@container(min-width:36rem)]:min-h-16";
 
 type Live = LiveGameEnvelope & { isObserver?: boolean };
 type Answer = { status: "pending" | "none" } | { status: "possible"; minutesAgo: number; pulseId: string | null };
@@ -83,8 +84,9 @@ function rematchAnswer(data: unknown, gameKey: string): Answer | null {
  *
  * It has one line for the whole game: that it is checking, that there is a
  * possible rematch, that there is no sign of one, or that it could not
- * check. The last is for a failed or unexpected answer, and for a game
- * before whose replay is still missing after five minutes.
+ * check. The last is for a first request that failed, for one that was
+ * refused, for an unexpected answer, and for a game before whose replay is
+ * still missing after five minutes.
  *
  * Example: `<LiveRematchHint key={`rematch:${userId}:${live.gameKey}`} live={live} large={large} />`.
  */
@@ -103,7 +105,9 @@ function PossibleRematch({ path, gameKey, large }: { path: string; gameKey: stri
     refreshInterval: 0, dedupingInterval: 30_000, shouldRetryOnError: false,
   }, { timeoutMs: 15_000 });
   const [retries, setRetries] = useState(0);
-  const answer = isPreviousData || error ? null : rematchAnswer(data, gameKey);
+  // A request that fails later leaves the last answer in place, so the wait goes on. One that is refused takes it away.
+  const isRefused = error?.status === 403 || error?.status === 404;
+  const answer = isPreviousData || isRefused ? null : rematchAnswer(data, gameKey);
   const pending = answer?.status === "pending" && retries < MAX_RETRIES;
   useEffect(() => {
     if (!pending || isValidating) return;

@@ -50,6 +50,8 @@ const STATUS_LINES: Readonly<Record<UnresolvedAccountRecord["status"] | "unsuppo
   // An older game's page: this barcode's newest game with the player has another name, or none.
   not_barcode: { lead: "Last seen under another name", why: "Open the opponent's page to see its newest name." },
 };
+// The same on the opponent's own page. Its heading is from the newest game on the accounts the player chose to see.
+const NAME_FILTERED_OUT: Line = { ...STATUS_LINES.not_barcode, why: "Clear the Accounts filter to see its newest name." };
 // One sentence for everything else there is no record for. A profile that was
 // removed after a report must read exactly like a request that failed.
 const NO_RECORD: Line = { lead: "Account details are not available." };
@@ -86,11 +88,11 @@ function rating(value: number): string {
  * checking. A withheld record, an unexpected answer and
  * a failed or refused request all read the same. A record already on screen
  * stays when a later re-request fails, unless the API then refuses it (403
- * or 404).
+ * or 404). `onDossier` says that the card is on the opponent's own page.
  *
  * Example: `<OpponentAccountEvidence pulseId="2-S2-1-7700001" name="IIIIIIIIIIII" />`
  */
-export function OpponentAccountEvidence({ pulseId, name }: { pulseId: string; name: string }) {
+export function OpponentAccountEvidence({ pulseId, name, onDossier = false }: { pulseId: string; name: string; onDossier?: boolean }) {
   const barcode = isBarcodeName(name);
   const response = useApi<unknown>(barcode ? accountRecordPath(pulseId) : null, ACCOUNT_REQUEST, ACCOUNT_DEADLINE);
   const { data, error } = response;
@@ -101,7 +103,7 @@ export function OpponentAccountEvidence({ pulseId, name }: { pulseId: string; na
   const checking = usePartialRefetch(incomplete, () => response.mutate(), pulseId);
   if (!barcode) return null;
   const waiting = !record && (response.isLoading === true || (data === undefined && !error));
-  const line = closedLine(record, waiting, checking);
+  const line = onDossier && record?.status === "not_barcode" ? NAME_FILTERED_OUT : closedLine(record, waiting, checking);
   return (
     <Card padded={false} aria-label={TITLE} aria-busy={waiting || undefined} className="min-w-0 max-w-full [container-type:inline-size]">
       <Card.Header><h2 className="text-caption font-semibold text-text">{TITLE}</h2></Card.Header>

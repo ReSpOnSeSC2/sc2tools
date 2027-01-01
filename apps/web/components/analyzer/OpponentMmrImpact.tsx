@@ -185,9 +185,8 @@ function MmrLeaderCard({
           {name}
         </span>
         <BarcodeNameLine row={{ ...opponent, name, pulseId: openId ?? "" }} labels={labels} />
-        <span className="block text-xs tabular-nums text-text-dim">
-          {opponent.pairs} verified{" "}
-          {opponent.pairs === 1 ? "pair" : "pairs"}
+        <span className="block truncate text-xs tabular-nums text-text-dim">
+          {opponent.pairs} {opponent.pairs === 1 ? "pair" : "pairs"}
         </span>
       </span>
       <span

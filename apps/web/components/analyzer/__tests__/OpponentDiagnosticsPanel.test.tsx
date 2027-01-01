@@ -1,13 +1,19 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-const h = vi.hoisted(() => ({ call: vi.fn(), mutate: vi.fn(async () => undefined) }));
+const h = vi.hoisted(() => ({ call: vi.fn(), mutate: vi.fn(async () => undefined), findings: [] as { code: string; severity: string; message: string }[] }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ getToken: async () => "token" }) }));
 vi.mock("@/lib/clientApi", () => ({ apiCall: (...args: unknown[]) => h.call(...args), useApi: () => ({ data: {
   pulseIdStatus: "unresolved", mmrStatus: "missing", mmr: null, region: "EU", inReplayMmrCount: 12, gameCount: 30,
-  pulseCharacterId: null, toonHandle: "2-S2-1-123", findings: [],
+  pulseCharacterId: null, toonHandle: "2-S2-1-123", findings: h.findings,
 }, isLoading: false, mutate: h.mutate }) }));
 import { OpponentDiagnosticsPanel, pulseRetrySummary } from "../OpponentDiagnosticsPanel";
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); h.findings = []; });
+it.each([["pulse_resolve_no_ladder", true], ["pulse_resolve_attempted", false]])("with the finding %s Retry being off is %s", (code, isOff) => {
+  h.findings = [{ code, severity: "info", message: "What was found out." }];
+  render(<OpponentDiagnosticsPanel diagnosticsPath="/diagnostics" retryPath="/retry" />);
+  expect(screen.getByText("What was found out.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Retry SC2Pulse" }) as HTMLButtonElement).disabled).toBe(isOff);
+});
 it("uses a controlled accessible disclosure, plain summary, and a loading retry button", async () => {
   let finish!: (response: unknown) => void;
   h.call.mockReturnValue(new Promise((resolve) => { finish = resolve; }));

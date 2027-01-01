@@ -426,7 +426,7 @@ describe("OpponentsTab MMR impact", () => {
     for (const [kind, value, pairs] of [["won", "+140", 17], ["lost", "-130", 11]] as const) {
       const card = screen.getByRole("button", { name: new RegExp(`most net MMR ${kind}$`) });
       expect(within(card).getByText(value)).toBeTruthy();
-      expect(within(card).getByText(`${pairs} verified pairs`)).toBeTruthy();
+      expect(within(card).getByText(`${pairs} pairs`)).toBeTruthy();
       const row = within(table).getByText(value, { selector: "span" }).closest("tr")!;
       fireEvent.click(card);
       const cardTarget = onOpen.mock.lastCall?.[0];
@@ -437,7 +437,7 @@ describe("OpponentsTab MMR impact", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Group same player" }));
     const mostWon = screen.getByRole("button", { name: "Open StimPacker, most net MMR won" });
     expect(within(mostWon).getByText("+115")).toBeTruthy();
-    expect(within(mostWon).getByText("11 verified pairs")).toBeTruthy();
+    expect(within(mostWon).getByText("11 pairs")).toBeTruthy();
     expect(within(screen.getByRole("button", { name: "Open papito, most net MMR lost" })).getByText("-111")).toBeTruthy();
     expect(within(table).queryByText("+140")).toBeNull();
   });
@@ -476,7 +476,7 @@ describe("OpponentsTab MMR impact", () => {
     expect(useAllNetMmrOpponentsMock).toHaveBeenLastCalledWith(narrowerFilters, 8);
     const card = screen.getByRole("button", { name: "Open StimPacker, most net MMR won" });
     expect(within(card).getByText("+12")).toBeTruthy();
-    expect(within(card).getByText("1 verified pair")).toBeTruthy();
+    expect(within(card).getByText("1 pair")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /most net MMR lost$/ })).toBeNull();
   });
 
@@ -555,7 +555,7 @@ describe("OpponentsTab MMR impact", () => {
     render(<OpponentsTab onOpen={() => {}} />);
     const mostLost = screen.getByRole("button", { name: "Open Beta, most net MMR lost" });
     expect(within(mostLost).getByText("-10")).toBeTruthy();
-    expect(within(mostLost).getByText("5 verified pairs")).toBeTruthy();
+    expect(within(mostLost).getByText("5 pairs")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /most net MMR won$/ })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: /Show the 2 names this player uses/i }),

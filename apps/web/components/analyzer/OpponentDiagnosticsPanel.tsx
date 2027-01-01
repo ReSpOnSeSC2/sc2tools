@@ -116,6 +116,8 @@ export function OpponentDiagnosticsPanel({
   }
 
   if (error && error.status === 404) return null;
+  // The finding says so, and another try could not change it.
+  const hasNoLadder = data?.findings.some((finding) => finding.code === "pulse_resolve_no_ladder") === true;
 
   return (
     <Card padded>
@@ -136,7 +138,7 @@ export function OpponentDiagnosticsPanel({
           </h2>
         )}
         {open ? (
-          <Button variant="secondary" size="sm" disabled={isLoading} loading={retry.kind === "busy"}
+          <Button variant="secondary" size="sm" disabled={isLoading || hasNoLadder} loading={retry.kind === "busy"}
             iconLeft={<RefreshCcw className="h-4 w-4" aria-hidden />} onClick={runRetry}>
             {retry.kind === "busy" ? "Retrying…" : "Retry SC2Pulse"}
           </Button>
@@ -150,9 +152,9 @@ export function OpponentDiagnosticsPanel({
       ) : (
         <div id={contentId}>
           <p className="mt-1 text-caption text-text-muted">
-            Why the Pulse ID or MMR is missing for this opponent. Inferred from
-            stored fields — Retry forces a fresh SC2Pulse lookup, bypassing the
-            usual throttle window.
+            Why the Pulse ID or MMR is missing for this opponent, inferred from
+            stored fields. Retry asks SC2Pulse again now, and tells you when it
+            can&apos;t be reached.
           </p>
 
           {isLoading && !data ? (

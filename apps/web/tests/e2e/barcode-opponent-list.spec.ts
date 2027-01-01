@@ -61,17 +61,18 @@ async function listFaults(page: Page, phone: boolean) {
   }, { chips: CHIPS, phone });
 }
 
-/** Anywhere on the page: a chip that wraps, spills, is cut without an ellipsis, or leaves the card it stands in. Two rivalries
- *  share a phone's width, so a chip may take a second line there, and its short label must be whole. */
+/** Anywhere on the page: a chip that wraps, spills, is cut although its label is short or without an ellipsis, or leaves the card
+ *  it stands in. In a card with less than 12rem for its text, like two side by side on a phone, a chip may take a second line. */
 async function chipFaults(page: Page) {
   return page.locator("main").evaluate((main, chips) => {
-    const faults: string[] = [];
+    const faults: string[] = [], rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     for (const chip of Array.from(main.querySelectorAll<HTMLElement>(chips))) {
       const inner = chip.getBoundingClientRect(), text = chip.firstElementChild as HTMLElement;
       const outer = chip.closest("article,button,li,td,[aria-label=Rivalries] a")?.getBoundingClientRect(), named = text.textContent?.slice(0, 30);
-      const rivalry = chip.closest("[aria-label=Rivalries]") !== null;
-      if (inner.height > (rivalry ? 40 : 28)) faults.push(`${named}: wraps`);
-      if (rivalry && (text.textContent ?? "").length < 30 && (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth)) faults.push(`${named}: cut in its rivalry`);
+      const card = chip.closest<HTMLElement>("[class*=container-type]");
+      const isNarrow = card !== null && card.clientWidth - 2 * parseFloat(getComputedStyle(card).paddingLeft) <= 12 * rem;
+      if (inner.height > (isNarrow ? 2.5 : 1.75) * rem) faults.push(`${named}: wraps`);
+      if ((text.textContent ?? "").length < 30 && (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth)) faults.push(`${named}: cut although it is short`);
       if (chip.scrollWidth > chip.clientWidth + 1) faults.push(`${named}: spills out of the chip`);
       if (text.scrollWidth > text.clientWidth && getComputedStyle(text).textOverflow !== "ellipsis") faults.push(`${named}: cut without an ellipsis`);
       if (!outer || inner.left < outer.left - 0.5 || inner.right > outer.right + 0.5 || inner.bottom > outer.bottom + 0.5) faults.push(`${named}: leaves its card`);
@@ -121,6 +122,26 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Barcode opponent list: the labels are whole on a phone that lays the page out 980 px wide", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile-360", "Phones only.");
+  // The app's shell tells the list about such a phone. Without a shell here, the list's own question is answered instead.
+  await page.addInitScript(() => {
+    const ask = window.matchMedia.bind(window);
+    window.matchMedia = query => (query === "(max-width: 767px)" ? ask("all") : ask(query));
+  });
+  const fixture = await openBarcodeOpponentListFixture(page);
+  await page.setViewportSize({ width: 980, height: 2120 });
+  // The shell's text size there: 4% of the width, and 5% with the largest text (globals.css, data-wide-phone).
+  for (const percent of [4, 5]) {
+    await fixture.showState("labelled");
+    await page.addStyleTag({ content: `html { font-size: ${9.8 * percent}px !important; }` });
+    await expect(page.locator(CHIPS)).toHaveCount(chipCount);
+    await expect(rows(page, true)).toHaveCount(expected.length);
+    expect(await chipFaults(page), `${percent}%`).toEqual([]);
+  }
+  expect(fixture.errors).toEqual([]);
+});
+
 /** Where every part of the page sits, apart from the chips themselves. */
 const places = (page: Page) => page.locator("main").evaluate((main, chips) => Array.from(main.querySelectorAll<HTMLElement>("*"))
   .filter(part => !part.closest(chips))
@@ -155,7 +176,8 @@ const answers: Array<[string, RegExp]> = [
 test("Barcode opponent list: the list stays put from the first paint to the last answer, whatever it is", async ({ page }, info) => {
   test.setTimeout(120_000);
   const fixture = await openBarcodeOpponentListFixture(page);
-  const widths = { "mobile-360": [320, 360, 390], "tablet-768": [768, 820] }[info.project.name] ?? [1024, 1280];
+  // From 640 px two leaders stand side by side, in their narrowest cards.
+  const widths = { "mobile-360": [320, 360, 390], "tablet-768": [640, 768, 820] }[info.project.name] ?? [1024, 1280];
   for (const width of widths) for (const state of ["labelled", "readable"]) for (const size of ["100", "125"]) {
     const label = `${width}px ${state} at ${size}%`;
     await page.setViewportSize({ width, height: 900 });

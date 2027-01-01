@@ -53,7 +53,7 @@ const all=groupOpponentsByPlayer(readableOnly?rows.filter(row=>row.name==='${ROW
 const open=new Set(all.filter(item=>item.groupSize>1).map(item=>item.pulseId));
 const sort={sortBy:'lastPlayed',sortDir:'desc',setSort(){},setSortExplicit(){},sortRows:list=>list};
 const nothing=()=>undefined,star=row=><RivalStar name={row.name} starred={false} onToggle={nothing}/>;
-const leader=(pulseId,netMmr)=>{const row=readableOnly?all[0]:all.find(item=>item.pulseId===pulseId);return row&&{...row,netMmr,pairs:3}};
+const leader=(pulseId,netMmr,pairs)=>{const row=readableOnly?all[0]:all.find(item=>item.pulseId===pulseId);return row&&{...row,netMmr,pairs}};
 /** The page's own places for a name, all on one answer, as the Opponents page has it. */
 function Opponents(){
   // First nothing is in, then the first page of the list, then the rest of the history and the MMR answer, whatever that is.
@@ -65,7 +65,7 @@ function Opponents(){
     <main className="mx-auto min-w-0 max-w-7xl space-y-4 p-4">
       <h1 className="text-h2 font-semibold text-text">Opponents</h1>
       <RivalriesStrip rows={items} onOpen={()=>true} labels={labels} incomplete={!complete} recentAvailable={complete}/>
-      <MmrImpactLeaders mostWon={loaded==='no leaders'?null:leader('${ROW.long.pulseId}',64)} mostLost={loaded==='both leaders'?leader('${ROW.revealed.pulseId}',-51):null}
+      <MmrImpactLeaders mostWon={loaded==='no leaders'?null:leader('${ROW.long.pulseId}',1240,112)} mostLost={loaded==='both leaders'?leader('${ROW.revealed.pulseId}',-51,3):null}
         loading={!complete} unavailable={loaded==='no answer'} incomplete={loaded==='capped'} stillLoading={!complete} labels={labels} onOpen={nothing}/>
       <OpponentHistory items={items} expanded={open} visibleCount={50} onMore={nothing} sort={sort} columns={opponentColumns({},false)}
         onToggle={nothing} onOpen={()=>true} onPrefetch={nothing} channelsFor={nothing} labels={labels} star={star} loading={loaded==='nothing'} busy={false}/>

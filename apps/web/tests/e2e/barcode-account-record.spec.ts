@@ -163,6 +163,8 @@ test("Barcode account record: every text size leaves room for the longest line",
   };
   await fixture.showState("waiting");
   const room = await heights();
+  // Two small lines of text on a phone, one where the card is wide enough for it.
+  expect([room["390px at 100%"], room["768px at 100%"]]).toEqual([72, 60]);
   for (const { state } of specimens) {
     await fixture.showState(state);
     expect(await heights(), state).toEqual(room);

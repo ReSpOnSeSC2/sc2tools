@@ -219,13 +219,36 @@ test("it stops asking when the game is over", async () => {
   expect(line()).toBeUndefined();
 });
 
-test("a failed re-ask ends the wait: no rematch is shown and nothing more is asked", async () => {
-  answer(PENDING, Response.json({ error: { code: "internal_error" } }, { status: 500 }), possible());
+test("a failed re-ask does not end the wait: it goes on checking and then shows the hint", async () => {
+  answer(PENDING, Response.json({ error: { code: "internal_error" } }, { status: 503 }), possible());
   await show(live());
   await tick(6_000);
   expect(asks()).toHaveLength(2);
-  await tick(300_000);
-  expect(asks()).toHaveLength(2);
+  expect(line()).toBe(CHECKING);
+  await tick(6_000);
+  expect(asks()).toHaveLength(3);
+  expect(said()).toBe(words("2 min"));
+});
+
+test("a re-ask that is refused ends the wait at once: that game is not played any more, or not by this player", async () => {
+  for (const status of [403, 404]) {
+    fetchMock.mockClear();
+    answer(PENDING, Response.json({ error: { code: "not_found" } }, { status }), possible());
+    await show(live());
+    await tick(6_000);
+    expect(asks()).toHaveLength(2);
+    expect(line()).toBe(NOT_CHECKED);
+    await tick(300_000);
+    expect(asks()).toHaveLength(2);
+    cleanup();
+  }
+});
+
+test("a failed re-ask counts: with nothing but failures it stops after fifty and says so", async () => {
+  answer(PENDING, Response.json({ error: { code: "internal_error" } }, { status: 503 }));
+  await show(live());
+  await tick(900_000);
+  expect(asks()).toHaveLength(51);
   expect(line()).toBe(NOT_CHECKED);
 });
 

@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); onOpen.mockReset(); });
 test("a leader opens its dossier, and a side without one says so under the same heading", () => {
   render(leaders());
   const won = screen.getByRole("button", { name: "Open DemoQuill, most net MMR won" });
-  expect(won.textContent).toBe(`${HEADINGS[0]}DemoQuill1 verified pair+42`);
+  expect(won.textContent).toBe(`${HEADINGS[0]}DemoQuill1 pair+42`);
   fireEvent.click(won);
   expect(onOpen).toHaveBeenCalledWith(WON.pulseId);
   expect(screen.getByText("No net MMR losses in this range.").closest(".group")?.textContent).toBe(`${HEADINGS[1]}No net MMR losses in this range.`);

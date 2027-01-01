@@ -140,6 +140,20 @@ test("an opponent whose newest name is readable is said to have another name, an
   expect(mutate).not.toHaveBeenCalled();
 });
 
+test("on the opponent's own page that line says which filter hides the newest name, and nothing else is different", () => {
+  const onDossier = <OpponentAccountEvidence pulseId={HANDLE} name={BARCODE} onDossier />;
+  answerWith({ data: { status: "not_barcode" } });
+  render(onDossier);
+  expect(closedText()).toBe("Last seen under another nameClear the Accounts filter to see its newest name.");
+  for (const answer of [{ data: readyRecord() }, { error: failure(503) }, { isLoading: true }]) {
+    cleanup();
+    answerWith(answer);
+    const here = render(onDossier).container.textContent;
+    cleanup();
+    expect(here).toBe(render(evidence()).container.textContent);
+  }
+});
+
 test.each<[string, Answer]>([
   ["the first answer is on its way", { isLoading: true }],
   ["the request has not started yet", {}],
