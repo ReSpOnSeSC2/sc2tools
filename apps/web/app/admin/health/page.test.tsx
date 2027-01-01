@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminHealthPage from "./page";
+import type { OutboundBandwidth } from "../components/adminTypes";
 import { StatusTile } from "../components/StatusTile";
 const mocks = vi.hoisted(() => ({ healthRetry: vi.fn(), infrastructureRetry: vi.fn(),
   data: null as Record<string, unknown> | null,
@@ -38,6 +39,66 @@ function health(snapshot?: unknown) {
     runtime: { replayFilesStore: "r2", gameDetailsStore: "mongo", nodeVersion: "fixture" },
     uptime: { uptimeSeconds: 60, startedAt: "2026-10-01T00:00:00Z" } };
 }
+
+const bandwidth: OutboundBandwidth = {
+  startedAt: "2026-10-01T00:00:00Z", windowStart: "2026-10-01T01:00:00Z", measuredAt: "2026-10-01T02:00:00Z",
+  sentBytes: 10_000_000, receivedBytes: 100_000_000,
+  destinations: [
+    { destination: "Cloudflare R2", sentBytes: 2_000_000, receivedBytes: 99_000_000, connections: 3, activeConnections: 0 },
+    { destination: "MongoDB Atlas", sentBytes: 8_000_000, receivedBytes: 1_000_000, connections: 1, activeConnections: 1 },
+  ],
+};
+
+describe("outbound bandwidth", () => {
+  it("ranks destinations by sent bytes and separates received bytes in the same rolling window", () => {
+    mocks.error = null; mocks.data = { ...health(), outboundBandwidth: bandwidth };
+    render(<AdminHealthPage />);
+    const panel = screen.getByRole("region", { name: "Outbound bandwidth" });
+    expect(panel.textContent).toContain("Rolling hour");
+    expect(Array.from(panel.querySelectorAll("time"), time => time.dateTime)).toEqual([bandwidth.windowStart, bandwidth.measuredAt]);
+    expect(panel.textContent).toContain("10.0 MB sent · 100 MB received");
+    const rows = within(panel).getByRole("table", { name: "Bandwidth by destination" }).querySelectorAll<HTMLTableRowElement>("tbody tr");
+    expect(Array.from(rows, row => Array.from(row.cells, cell => cell.textContent))).toEqual([
+      ["MongoDB Atlas", "8.00 MB", "80%", "1.00 MB"], ["Cloudflare R2", "2.00 MB", "20%", "99.0 MB"],
+    ]);
+    expect(within(rows[0]).getByTitle("8,000,000 bytes")).toBeTruthy();
+    expect(panel.textContent).toContain("exclude replies to clients");
+  });
+
+  it("keeps small transfers visible beside a dominant destination", () => {
+    mocks.error = null;
+    mocks.data = { ...health(), outboundBandwidth: { ...bandwidth, destinations: [
+      { ...bandwidth.destinations[0], destination: "Other", sentBytes: 1 },
+      { ...bandwidth.destinations[1], sentBytes: bandwidth.sentBytes - 1 },
+    ] } };
+    render(<AdminHealthPage />);
+    const table = within(screen.getByRole("table", { name: "Bandwidth by destination" }));
+    expect(table.getByText("<0.1%")).toBeTruthy();
+    expect(table.getByText(">99.9%")).toBeTruthy();
+  });
+
+  it("shows the shorter coverage after restart and handles inbound-only traffic", () => {
+    mocks.error = null;
+    mocks.data = { ...health(), outboundBandwidth: { ...bandwidth, startedAt: bandwidth.windowStart,
+      measuredAt: "2026-10-01T01:01:00Z", sentBytes: 0, destinations: bandwidth.destinations.map(row => ({ ...row, sentBytes: 0 })) } };
+    render(<AdminHealthPage />);
+    const panel = screen.getByRole("region", { name: "Outbound bandwidth" });
+    expect(panel.textContent).toContain("Since startup");
+    expect(panel.textContent).toContain("0 B sent · 100 MB received");
+    expect(panel.textContent).not.toMatch(/NaN|Infinity|%/);
+  });
+
+  it("distinguishes an idle window from an incomplete report", () => {
+    mocks.error = null;
+    mocks.data = { ...health(), outboundBandwidth: { ...bandwidth, destinations: [] } };
+    const { rerender } = render(<AdminHealthPage />);
+    expect(screen.getByText("Bandwidth measurements are unavailable.")).toBeTruthy();
+    mocks.data = { ...health(), outboundBandwidth: { ...bandwidth, destinations: [], sentBytes: 0, receivedBytes: 0 } };
+    rerender(<AdminHealthPage />);
+    expect(screen.getByText("No traffic recorded in this window.")).toBeTruthy();
+  });
+});
+
 describe("independent infrastructure states", () => {
   it("keeps the header, provider section and backups during a failed health probe", () => {
     render(<AdminHealthPage />);
@@ -55,7 +116,7 @@ describe("independent infrastructure states", () => {
     expect(screen.getByText(`Status: ${label}`)).toBeTruthy();
   });
   it("shows OFF from the existing health answer and retains only the existing refresh sources", () => {
-    mocks.error = null; mocks.data = health({ enabled: false, counters: null });
+    mocks.error = null; mocks.data = { ...health({ enabled: false, counters: null }), outboundBandwidth: bandwidth };
     render(<AdminHealthPage />);
     expect(screen.getByRole("region", { name: "Personal chart cache" }).textContent).toContain("Off");
     expect(screen.queryByText("Cache hits")).toBeNull();
@@ -70,12 +131,15 @@ describe("independent infrastructure states", () => {
     render(<AdminHealthPage />);
     const cache = screen.getByRole("region", { name: "Personal chart cache" });
     expect(cache.textContent).toContain("Not reported"); expect(cache.textContent).not.toContain("Disabled");
+    expect(screen.getByText("Bandwidth measurements are unavailable.")).toBeTruthy();
   });
-  it.each([500, 403])("withholds cached cache-status claims when health fails with %s", status => {
-    mocks.data = health({ enabled: true, counters: { hit: 3, miss: 4, entries: 2, bytes: 1000, reserved_bytes: 512 } });
+  it.each([500, 403])("withholds stale cache and bandwidth data when health fails with %s", status => {
+    mocks.data = { ...health({ enabled: true, counters: { hit: 3, miss: 4, entries: 2, bytes: 1000, reserved_bytes: 512 } }),
+      outboundBandwidth: bandwidth };
     mocks.error = { status, message: "Probe unavailable", requestId: "health-ref" };
     render(<AdminHealthPage />);
     expect(screen.queryByRole("region", { name: "Personal chart cache" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Outbound bandwidth" })).toBeNull();
     expect(screen.queryByText("Cache hits")).toBeNull();
     if (status === 500) expect(screen.getByText("Provider capacity still visible")).toBeTruthy();
   });

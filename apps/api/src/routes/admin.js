@@ -63,6 +63,7 @@ const {
  *   pairings?: import("../services/devicePairings").DevicePairingsService,
  *   agentVersion?: Pick<import("../services/agentVersion").AgentVersionService, "latest">,
  *   userCache?: import("../middleware/userCache").UserCache,
+ *   outboundBandwidth?: Pick<import("../services/outboundBandwidth").OutboundBandwidth, "snapshot">,
  *   replayArchiveEnabled?: boolean,
  *   replaySync?: import("../services/replaySyncPlanner").ReplaySyncPlanner,
  *   protectedAdminIds?: string[],
@@ -521,7 +522,11 @@ function buildAdminRouter(deps) {
           { maxAgeMs: ADMIN_STATUS_MAX_AGE_MS },
         ),
       });
-      res.json({ ...health, personalChartCache: readPersonalChartCache(deps.userCache) });
+      res.json({
+        ...health,
+        personalChartCache: readPersonalChartCache(deps.userCache),
+        outboundBandwidth: deps.outboundBandwidth?.snapshot(),
+      });
     } catch (err) {
       next(err);
     }

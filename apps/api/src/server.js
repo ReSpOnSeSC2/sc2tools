@@ -34,6 +34,7 @@ const {
 const { buildMmrExpectationRecomputeJob } = require("./jobs/mmrExpectationRecomputeJob");
 const { buildClassifierQualityJob } = require("./jobs/classifierQualityJob");
 const { FingerprintCatalog } = require("./services/fingerprintCatalog");
+const { OutboundBandwidth } = require("./services/outboundBandwidth");
 const {
   buildFingerprintPopulationCalibrationRecomputeJob,
 } = require("./jobs/fingerprintPopulationCalibrationRecomputeJob");
@@ -93,6 +94,8 @@ function startGuideJobs(stats, videos, cache, config) {
 async function main() {
   const config = loadConfig();
   const logger = pino({ level: config.logLevel });
+  const outboundBandwidth = new OutboundBandwidth({ logger, r2Endpoint: config.r2?.endpoint });
+  outboundBandwidth.start();
   // Initialise Sentry early so anything thrown during bootstrap is
   // captured. Log the resolved state once — "I set SENTRY_DSN, why is
   // Sentry empty?" is only debuggable from Render logs.
@@ -160,6 +163,7 @@ async function main() {
     config,
     io,
     runtimeCapacityRegistry,
+    outboundBandwidth,
   }));
   httpServer.on("request", app);
   // Admin allowlist shared by the REST gate (built inside buildApp
@@ -561,6 +565,7 @@ async function main() {
     await services.gameStatsWrites.stopAndDrain();
     logger.info({ protocolVersion: PROTOCOL_VERSION, maintenanceVersion: MAINTENANCE_VERSION }, "game_stats_writers_drained");
     await db.close();
+    outboundBandwidth.stop();
     logger.info("shutdown_complete");
     process.exit(0);
   }

@@ -11,6 +11,7 @@ const { findAssignmentTiming } = require("./opponentAssignmentTiming");
 const { shortQuery, openingSignal, openingContext, adjustOpening } = require("./opponentShortOpening");
 const { FingerprintIndex, PackedProfile } = require("./fingerprintIndex");
 const { FingerprintScreenCache } = require("./fingerprintScreenCache");
+const { orderedFingerprintRows } = require("./fingerprintScan");
 const { replayRating, ratingPeriods, replayContextBonus } = require("./opponentReplayContext");
 
 /** @typedef {Record<string, any>} Row */
@@ -333,11 +334,9 @@ class CommunityFingerprints {
   async *observations(side, races, toons, catalog) {
     const self = side.id === "myToonHandle";
     const { projection, stamp, hint } = sourceFields(side);
-    const cursor = this.db.games.find(filter(side, races, toons), {
-      // The compound indexes supply character order. Atlas Flex does not
-      // support disk spill options on find or aggregation commands.
+    const cursor = orderedFingerprintRows(this.db.games, side, filter(side, races, toons), {
       projection: catalog ? { ...projection, stamp } : projection, maxTimeMS: 120000, batchSize: toons ? 32 : 128,
-      sort: { [side.id]: 1 }, hint,
+      hint,
     });
     let scanned = 0;
     for await (const game of cursor) {
@@ -486,9 +485,9 @@ class CommunityFingerprints {
    * @param {Map<string,string>} [stamps] */
   async seatStamps(side, races, toons, stamps = new Map()) {
     const { stamp, hint } = sourceFields(side);
-    const cursor = this.db.games.find(filter(side, races, toons), {
+    const cursor = orderedFingerprintRows(this.db.games, side, filter(side, races, toons), {
       projection: { _id: 0, toon: "$" + side.id, stamp },
-      hint, sort: { [side.id]: 1 }, batchSize: 1024, maxTimeMS: 120000,
+      hint, batchSize: 1024, maxTimeMS: 120000,
     });
     // Keep only the current character's row tokens in memory, as on
     // the initial pass. The seat is encoded in each token.

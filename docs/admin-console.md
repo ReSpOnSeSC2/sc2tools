@@ -245,6 +245,30 @@ failures can require rotating an expired service-account secret. For recovery,
 follow [Restore database](runbooks/restore-database.md), preserving logged wipe
 date ranges after a restore.
 
+### Outbound bandwidth
+
+Open **Admin → Infrastructure → Outbound bandwidth** (`/admin/health`).
+Check **Sent** and **Share of sent** first. A large database read can show up
+under **Received** even if the API sent only a small query. The panel refreshes
+with the existing admin health check and shows the actual window for the API
+instance that answered. It covers up to one hour in minute intervals and
+starts over when that process restarts.
+
+The API measures application bytes on TCP connections it opens, including
+pooled connections. Known destinations are grouped by service. Unknown
+hosts appear under **Other** or **Other (port 27017)**. The meter does not
+record hostnames, IP addresses, credentials, request paths or payloads.
+HTTP and WebSocket replies to clients, other processes, UDP and network
+overhead are outside these counters. Render's billing figures can differ.
+
+For longer comparisons, filter API logs on `outbound_bandwidth`. Sum the
+per-destination `sentBytes` in the non-overlapping `intervalStart` to
+`intervalEnd` records across instances for the same UTC period. Idle
+intervals are omitted. The top-level totals already include the destination
+rows. Compare with Render's server-initiated traffic over the same time
+range. Dashboard snapshots overlap, so adding snapshots will count traffic
+more than once. No historical breakdown is available before deployment.
+
 ### Personal chart cache
 
 Under Operational health, Personal chart cache reports the setting of the API

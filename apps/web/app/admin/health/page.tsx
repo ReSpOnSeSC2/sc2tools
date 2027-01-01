@@ -9,6 +9,7 @@ import { StatusTile, type Tone } from "../components/StatusTile";
 import { formatDuration, timeSince } from "../components/format";
 import { ForbiddenCard } from "../components/AdminFragments";
 import { InfrastructureOverview } from "../components/InfrastructureOverview";
+import { OutboundBandwidthPanel } from "../components/OutboundBandwidthPanel";
 import { AdminDatabaseStorage } from "../components/AdminDatabaseStorage";
 import { BackgroundJobs } from "../components/BackgroundJobs";
 import { DatabaseBackupsCard } from "../components/DatabaseBackupsCard";
@@ -57,13 +58,14 @@ export default function AdminHealthPage() {
   if (health.error?.status === 403 || infrastructure.error?.status === 403) return <ForbiddenCard />;
   return (
     <div className="space-y-6">
-      <PageHeader anchor="infrastructure" eyebrow="Admin" title="Infrastructure" description="Provider costs, capacity, backups and operational health."
+      <PageHeader anchor="infrastructure" eyebrow="Admin" title="Infrastructure" description="Provider costs, capacity, bandwidth, backups and operational health."
         actions={<Button variant="secondary" loading={health.isValidating || infrastructure.isValidating}
           onClick={() => { void Promise.allSettled([health.mutate(), infrastructure.mutate()]); }}>Refresh now</Button>} />
       <p className="text-caption text-text-dim">{lastSuccess === null ? "Operational checks have not completed yet." : "Operational checks updated " + Math.max(0, Math.floor((now - lastSuccess) / 1000)) + "s ago"}</p>
       {!infrastructure.data && data ? <CredentialExpiryWarning credential={data.mongo.atlas.credential} /> : null}
       <InfrastructureOverview data={infrastructure.data ?? null} error={infrastructure.error ?? null}
         isLoading={infrastructure.isLoading} onRetry={() => infrastructure.mutate()} />
+      {data && !health.error ? <OutboundBandwidthPanel snapshot={data.outboundBandwidth} /> : null}
       <DatabaseBackupsCard />
       <DonationLedgerCard />
       <BackgroundJobs />

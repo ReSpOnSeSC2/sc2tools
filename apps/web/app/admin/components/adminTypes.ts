@@ -235,9 +235,25 @@ export type PersonalChartCacheHealth =
   | { enabled: false; counters: null }
   | { enabled: true; counters: { hit: number; miss: number; entries: number; bytes: number; reserved_bytes: number } };
 
+export type OutboundBandwidth = {
+  startedAt: string;
+  windowStart: string;
+  measuredAt: string;
+  sentBytes: number;
+  receivedBytes: number;
+  destinations: {
+    destination: string;
+    sentBytes: number;
+    receivedBytes: number;
+    connections: number;
+    activeConnections: number;
+  }[];
+};
+
 export type HealthResp = {
   /** Optional during API/web deployment skew; null means not reported. */
   personalChartCache?: PersonalChartCacheHealth | null;
+  outboundBandwidth?: OutboundBandwidth | null;
   mongo: {
     ok: boolean;
     latencyMs: number | null;

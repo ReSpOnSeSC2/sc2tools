@@ -133,6 +133,19 @@ An ambiguous name alone cannot identify an account.
   the saved fingerprint before reusing it, including older games outside
   the recent sample. A new barcode game can affect the next search even
   while the job is still processing its other participant.
+- Both player positions use indexed reads for each spelling of a race.
+  MongoDB merges the results in character order. If it rejects the sort
+  before the first row, the API merges the ordered streams itself. A failed
+  partial scan cannot publish a new fingerprint. Both paths keep the same
+  eligibility rules, full histories and scoring thresholds.
+- The catalog writes changed profiles before publishing their references
+  in a single version-checked update. Duplicate queue work can be acknowledged
+  without rewriting the catalog. An unchanged verification sweep updates
+  metadata only. Initial builds, repairs and large changes can still publish
+  a full catalog. Check `fingerprint_catalog_ready` in the API logs for
+  `published`, `verified` or `unchanged` by race. Repeated sort failures
+  log `fingerprint_catalog_deferred` with the race and retry delay. They
+  leave pending work queued and preserve the original expiry.
 - Repeat searches can reuse gameplay scores only for the same race
   snapshot, barcode, source measurements and set of direct opponents.
   Recent reports, visibility, moderation, names, account links and the

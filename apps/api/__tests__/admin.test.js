@@ -93,10 +93,20 @@ describe("/v1/admin", () => {
     r2: null,
   };
 
+  const bandwidth = {
+    startedAt: "2027-01-01T00:00:00.000Z",
+    windowStart: "2027-01-01T00:00:00.000Z",
+    measuredAt: "2027-01-01T00:01:00.000Z",
+    sentBytes: 137, receivedBytes: 293,
+    destinations: [{ destination: "MongoDB Atlas", sentBytes: 137, receivedBytes: 293,
+      connections: 2, activeConnections: 1 }],
+  };
+
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     db = await connect({ uri: mongo.getUri(), dbName: config.mongoDb });
     const built = buildApp({
+      outboundBandwidth: { snapshot: () => bandwidth },
       userBackupsStore: require("./helpers/userBackupsStore").createBackupStore(),
       db,
       logger: pino({ level: "silent" }),
@@ -778,6 +788,7 @@ describe("/v1/admin", () => {
     expect(res.status).toBe(200);
     expect(res.headers["cache-control"]).toBe("private, no-store");
     expect(res.body.personalChartCache).toEqual({ enabled: false, counters: null });
+    expect(res.body.outboundBandwidth).toEqual(bandwidth);
     expect(res.body.mongo.ok).toBe(true);
     expect(typeof res.body.mongo.latencyMs).toBe("number");
     expect(res.body.runtime.gameDetailsStore).toBe("mongo");

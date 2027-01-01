@@ -15,6 +15,7 @@ const { COLLECTIONS } = require("../config/constants");
 const SCHEMA = "fp1:";
 const MAX_PROFILES = 60_000;
 const CHUNK = 64;
+const MAX_PATCH = 1024;
 const TOON = /^\d+-S2-\d+-\d+$/;
 /** @param {string} race */
 const key = race => SCHEMA + race;
@@ -39,6 +40,35 @@ function valid(head, race) {
       && /^[\w-]{43}$/.test(item[1]) && Number.isSafeInteger(item[2]) && item[2] > 0
       && (bytes += item[2]) <= SINGLE_RACE_LIMIT;
   }) && bytes === head.bytes && head.digest === digest(head.profiles);
+}
+
+/** The fp1 checksum includes field order. Mongo can sort dotted $set paths
+ * differently from insertion order. Delete removed keys and merge a literal
+ * document instead: existing keys stay in place and new keys append in the
+ * same order as the writer's copy. Full rebuilds may reorder existing keys.
+ * @param {Snapshot} prior @param {Snapshot} head */
+function manifestPatch(prior, head) {
+  const { profiles, version, verifiedAt, bytes, digest } = head;
+  const metadata = stampVersion({ version, verifiedAt, bytes, digest }, COLLECTIONS.FINGERPRINT_PROFILES);
+  if (prior.digest === digest) return { $set: metadata };
+  const edits = /** @type {Manifest} */ ({});
+  const removed = [];
+  const keys = Object.keys(profiles);
+  let index = 0;
+  for (const id of Object.keys(prior.profiles)) {
+    if (!profiles[id]) removed.push("profiles." + id);
+    else if (keys[index++] !== id) return null;
+  }
+  for (const id of keys) {
+    const old = prior.profiles[id], next = profiles[id];
+    if (!old || old[0] !== next[0] || old[1] !== next[1] || old[2] !== next[2]) edits[id] = next;
+  }
+  const count = Object.keys(edits).length;
+  if (count + removed.length > MAX_PATCH) return null;
+  return [
+    ...(removed.length ? [{ $unset: removed }] : []),
+    { $set: { ...metadata, ...(count ? { profiles: { $mergeObjects: ["$profiles", { $literal: edits }] } } : {}) } },
+  ];
 }
 
 /** Immutable compressed records are written before a single race pointer
@@ -126,9 +156,20 @@ class FingerprintStore {
         if (!isDuplicateKey(err)) throw err;
       }
     } else {
-      const result = await this.collection.replaceOne({ _id: head._id,
-        version: prior.version }, head, { timeoutMS: 10000 });
-      if (result.matchedCount) return head;
+      const filter = { _id: head._id, version: prior.version };
+      const options = { timeoutMS: 10000 };
+      const trusted = valid(prior, race);
+      if (trusted && prior.digest === head.digest && prior.verifiedAt === verifiedAt) {
+        // Duplicate queue tokens still require the version fence before
+        // acknowledgment. Avoid rotating every other instance's hot cache.
+        if (await this.collection.findOne(filter, { ...options, projection: { _id: 1 } })) return prior;
+      } else {
+        const patch = trusted ? manifestPatch(prior, head) : null;
+        const result = patch
+          ? await this.collection.updateOne(filter, patch, options)
+          : await this.collection.replaceOne(filter, head, options);
+        if (result.matchedCount) return head;
+      }
     }
     throw new Error("fingerprint_snapshot_superseded");
   }

@@ -2,6 +2,7 @@
 
 const { buildJobLock } = require("../util/jobLock");
 const { FingerprintStore, valid } = require("./fingerprintStore");
+const { isSortMemoryLimit } = require("./fingerprintScan");
 const { PackedProfile, REFRESH_MS } = require("./fingerprintIndex");
 const { raceVariants } = require("./opponentIdentityMatcher");
 
@@ -19,6 +20,7 @@ const COALESCE_MS = 20_000;
 const PATCH_LIMIT = 8 * 1024 * 1024;
 const BATCH = 64;
 const LEASE_MS = 5 * 60_000;
+const RETRY_MS = 60_000;
 /** @type {Race[]} */
 const RACES = ["T", "P", "Z"];
 
@@ -35,6 +37,8 @@ class FingerprintCatalog {
     this.index = community.index;
     this.logger = logger;
     this.repair = new Set();
+    /** @type {Map<Race,{until:number,sortDelay:number}>} */
+    this.retry = new Map();
     /** @type {WeakMap<Entry[],Pick<Snapshot,"version"|"verifiedAt">>} */
     this.loaded = new WeakMap();
     /** @type {WeakMap<Entry[],Promise<void>>} */
@@ -208,7 +212,9 @@ class FingerprintCatalog {
     if (sweep) await this.store.prune(race, profiles, check);
     else if (previous) await this.store.retire(race, previous, profiles, pending.map(row => row.pulseId));
     if (firstVisit && !initial && !hot) await this.prewarm(race, next);
-    this.logger?.info?.({ race, sweep, patched: delta.size, profiles: Object.keys(profiles).length,
+    const publication = next.version === previous?.version ? "unchanged"
+      : !initial && previous?.digest === next.digest ? "verified" : "published";
+    this.logger?.info?.({ race, sweep, publication, patched: delta.size, profiles: Object.keys(profiles).length,
       ms: Date.now() - started }, "fingerprint_catalog_ready");
   }
 
@@ -302,9 +308,24 @@ class FingerprintCatalog {
     }
     for (let i = 0; i < RACES.length; i++) {
       const race = RACES[this.turn++ % RACES.length];
+      const retry = this.retry.get(race);
+      if (retry && retry.until > Date.now()) continue;
       const head = this.current.get(race);
       if (head && head.verifiedAt + CHECK_MS > Date.now() && !this.repair.has(race) && !ready.includes(race)) continue;
-      await this.sync(race, cutoff);
+      try {
+        await this.sync(race, cutoff);
+        this.retry.delete(race);
+      } catch (error) {
+        // Keep the queue and the original expiry intact. A failed race
+        // must not slow down healthy races or trigger a costly scan on
+        // every rotation. Never log the Mongo error or any character IDs.
+        const sortDelay = isSortMemoryLimit(error)
+          ? Math.min(REFRESH_MS, Math.max(RETRY_MS, 2 * (retry?.sortDelay || 0))) : 0;
+        const retryMs = sortDelay || RETRY_MS;
+        this.retry.set(race, { until: Date.now() + retryMs, sortDelay });
+        if (!this.stopped) this.logger?.warn?.({ race, retryMs, reason: sortDelay ? "sort_memory_limit" : "sync" },
+          "fingerprint_catalog_deferred");
+      }
       break;
     }
   }
@@ -317,7 +338,7 @@ class FingerprintCatalog {
         this.timer = undefined;
         let delay = TICK_MS;
         this.running = this.tick(true).catch(() => {
-          delay = 60_000;
+          delay = RETRY_MS;
           if (!this.stopped) this.logger?.warn?.("fingerprint_catalog_deferred");
         }).finally(() => {
           this.running = undefined;

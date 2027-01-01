@@ -163,6 +163,97 @@ test("a queued change arriving mid-publication survives the previous token's ack
   expect(await queue()).toBeNull();
 });
 
+test("unchanged queued profiles are acknowledged without writing records or rotating the generation", async () => {
+  const writer = instance(), reader = instance(), row = game(A);
+  await db.games.insertOne(row);
+  await writer.sync();
+  const old = await writer.head(), hot = await reader.rows();
+  const bulk = jest.spyOn(db.fingerprintProfiles, "bulkWrite");
+  const patch = jest.spyOn(db.fingerprintProfiles, "updateOne");
+  const replace = jest.spyOn(db.fingerprintProfiles, "replaceOne");
+  await markFingerprintChanges(db, row, game(B));
+  await writer.sync();
+  await reader.sync();
+  expect(await writer.head()).toEqual(old);
+  expect(await reader.rows()).toBe(hot);
+  expect(await db.fingerprintChanges.countDocuments({ race: "P" })).toBe(0);
+  expect(bulk).not.toHaveBeenCalled();
+  expect(patch).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
+  expect(writer.logger.info).toHaveBeenLastCalledWith(expect.objectContaining({ publication: "unchanged" }),
+    "fingerprint_catalog_ready");
+});
+
+test("an unchanged verification sweep advances freshness with a fenced metadata-only update", async () => {
+  const api = instance();
+  await db.games.insertOne(game(A));
+  await api.sync();
+  const old = await api.head(), hot = await api.rows();
+  await db.fingerprintProfiles.updateOne({ _id: old._id }, { $set: { verifiedAt: Date.now() - 13 * 60_000 } });
+  const patch = jest.spyOn(db.fingerprintProfiles, "updateOne");
+  const replace = jest.spyOn(db.fingerprintProfiles, "replaceOne");
+  await api.sync();
+  const next = await api.head();
+  expect(next.version).not.toBe(old.version);
+  expect(next.verifiedAt).toBeGreaterThanOrEqual(old.verifiedAt);
+  expect(next.profiles).toEqual(old.profiles);
+  expect(await api.rows()).toBe(hot);
+  expect(api.catalog.index.races.get("P")?.expires).toBe(next.verifiedAt + REFRESH_MS);
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(patch.mock.calls[0][0]).toEqual({ _id: old._id, version: old.version });
+  expect(JSON.stringify(patch.mock.calls[0][1])).not.toContain(A);
+  expect(replace).not.toHaveBeenCalled();
+  expect(api.logger.info).toHaveBeenLastCalledWith(expect.objectContaining({ publication: "verified" }),
+    "fingerprint_catalog_ready");
+});
+
+test("a mixed manifest patch sends only changed keys and keeps fp1 read order across instances", async () => {
+  const api = instance();
+  const keep = Array.from({ length: 50 }, (_, i) => game("1-S2-1-" + (80000 + i)));
+  await db.games.insertMany([game(A), game(B), ...keep]);
+  await api.sync();
+  const previous = await api.head();
+  const patch = jest.spyOn(db.fingerprintProfiles, "updateOne");
+  const replace = jest.spyOn(db.fingerprintProfiles, "replaceOne");
+  const additions = [game("3-S2-1-123"), game(C), game("1-S2-1-2")];
+  const extra = game(A, 2);
+  await db.games.insertMany([...additions, extra]);
+  await db.games.deleteOne({ "opponent.pulseId": B });
+  // Make the new keys arrive in a different order than lexical path sorting.
+  await markFingerprintChanges(db, ...additions, game(B), extra);
+  await db.fingerprintChanges.updateOne({ _id: "P:3-S2-1-123" }, { $set: { changedAt: new Date(0) } });
+  await api.sync();
+  expect(replace).not.toHaveBeenCalled();
+  expect(patch).toHaveBeenCalledTimes(1);
+  const [filter, update] = patch.mock.calls[0];
+  expect(filter).toEqual({ _id: previous._id, version: previous.version });
+  const sent = JSON.stringify(update);
+  for (const id of [A, B, ...additions.map(g => g.opponent.pulseId)]) expect(sent).toContain(id);
+  for (const row of keep) expect(sent).not.toContain(row.opponent.pulseId);
+  expect(sent.length).toBeLessThan(JSON.stringify(previous).length / 4);
+  const reader = instance();
+  const rebuild = jest.spyOn(reader.community, "streamFingerprints");
+  expect(counts(await reader.rows())).toEqual(counts(await api.rows()));
+  expect(rebuild).not.toHaveBeenCalled();
+  await expect(api.catalog.store.publish("P", previous, { ...previous.profiles, [C]: previous.profiles[A] },
+    previous.verifiedAt)).rejects.toThrow("fingerprint_snapshot_superseded");
+});
+
+test("removing the last profile leaves a restorable empty generation and no orphaned record", async () => {
+  const api = instance(), row = game(A);
+  await db.games.insertOne(row);
+  await api.sync();
+  await db.games.deleteMany({});
+  await markFingerprintChanges(db, row);
+  await api.sync();
+  expect(await api.head()).toMatchObject({ profiles: {}, bytes: 0 });
+  expect(await db.fingerprintProfiles.countDocuments({ data: { $exists: true } })).toBe(0);
+  const reader = instance();
+  const rebuild = jest.spyOn(reader.community, "streamFingerprints");
+  expect(await reader.rows()).toEqual([]);
+  expect(rebuild).not.toHaveBeenCalled();
+});
+
 test("periodic verification detects missed updates, including a same-version signature replacement", async () => {
   const api = instance();
   await db.games.insertMany([game(A), game(B)]);
@@ -234,6 +325,74 @@ test("queue processing stays bounded, rotates to other races and never drops exc
   expect(await db.fingerprintChanges.countDocuments({})).toBe(0);
   expect(stream.mock.calls.map(([races, part]) => [races[0], part?.length])).toEqual([["P", 64], ["Z", 1], ["P", 1]]);
   expect(await instance().rows()).toHaveLength(65);
+});
+
+test("a sort failure leaves its queue and expiry intact while other races keep publishing", async () => {
+  const api = instance();
+  await db.games.insertOne(game(A));
+  await api.sync();
+  const previous = await api.head(), hot = await api.rows();
+  const extra = game(A, 2);
+  await db.games.insertOne(extra);
+  await markFingerprintChanges(db, extra);
+  const stream = jest.spyOn(api.community, "streamFingerprints")
+    .mockRejectedValueOnce(Object.assign(new Error("private-game"), { code: 292 }));
+  api.catalog.turn = 1;
+  await api.catalog.tick();
+  expect(await api.head()).toEqual(previous);
+  expect(await api.rows()).toBe(hot);
+  expect(api.catalog.index.races.get("P")?.expires).toBe(previous.verifiedAt + REFRESH_MS);
+  expect(await db.fingerprintChanges.countDocuments({ race: "P" })).toBe(1);
+  expect(api.logger.warn).toHaveBeenCalledWith({ race: "P", reason: "sort_memory_limit", retryMs: 60_000 },
+    "fingerprint_catalog_deferred");
+  await api.catalog.tick();
+  await api.catalog.tick();
+  await api.catalog.tick();
+  expect(await api.catalog.store.head("Z")).toBeTruthy();
+  expect(await api.catalog.store.head("T")).toBeTruthy();
+  expect(stream.mock.calls.map(([races]) => races[0])).toEqual(["P", "Z", "T"]);
+  expect(await api.head()).toEqual(previous);
+  api.catalog.retry.clear();
+  await api.catalog.tick();
+  expect(counts(await api.rows())).toEqual([[A, 2]]);
+  expect(await db.fingerprintChanges.countDocuments({ race: "P" })).toBe(0);
+});
+
+test("repeated sort memory errors back off per race, reset on success and never log raw failures", async () => {
+  const { catalog, logger } = instance();
+  jest.spyOn(catalog.queue, "distinct").mockResolvedValue(["P"]);
+  const legacy = [
+    Object.assign(new Error("private-name"), { code: 16819 }),
+    new Error("Sort exceeded memory limit of 33554432 bytes, private-name"),
+  ];
+  const sync = jest.spyOn(catalog, "sync").mockImplementation(async race => {
+    if (race === "P") throw legacy.shift() || Object.assign(new Error("private-name"), { code: 292 });
+  });
+  jest.useFakeTimers();
+  try {
+    for (const retryMs of [60_000, 120_000, 240_000, 480_000, REFRESH_MS, REFRESH_MS]) {
+      catalog.turn = 1;
+      await catalog.tick();
+      expect(logger.warn).toHaveBeenLastCalledWith({ race: "P", reason: "sort_memory_limit", retryMs },
+        "fingerprint_catalog_deferred");
+      jest.advanceTimersByTime(retryMs - 1);
+      catalog.turn = 1;
+      await catalog.tick();
+      expect(sync).toHaveBeenLastCalledWith("Z", undefined);
+      jest.advanceTimersByTime(1);
+    }
+    sync.mockResolvedValueOnce(undefined);
+    catalog.turn = 1;
+    await catalog.tick();
+    expect(sync).toHaveBeenLastCalledWith("P", undefined);
+    catalog.turn = 1;
+    await catalog.tick();
+    expect(logger.warn).toHaveBeenLastCalledWith({ race: "P", reason: "sort_memory_limit", retryMs: 60_000 },
+      "fingerprint_catalog_deferred");
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("private-name");
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a new worker preloads a published race with queued updates and does not evict the active race", async () => {
