@@ -13,10 +13,14 @@
  *   - any other 404, and an answer that is not a list of characters, is a
  *     failed request: nothing is remembered and the call says ``partial``
  *   - a character that SC2Pulse knew before and does not return any more is
- *     on no account from then on, and is asked about again after a day. The
- *     account it was on is kept apart for a month, so that a removal on that
- *     account still reaches it
+ *     on no account from then on and has no handle, and is asked about again
+ *     after a day. The account it was on and its handle are kept apart for a
+ *     month, so that a removal on that account still reaches it. The same goes
+ *     for the account of a character that moved to another one
  *   - an entry that names no character makes nobody unknown
+ *   - rows that could not be read are not written over
+ *   - a row says whether SC2Pulse withholds the account. An older one that
+ *     does not is asked for again by a caller that shows who somebody is
  */
 
 const { MongoMemoryServer } = require("mongodb-memory-server");
@@ -80,35 +84,40 @@ test.each([
 
 const row = (pulseCharacterId) => db.pulseCharacterLinks.findOne({ pulseCharacterId }, { projection: { _id: 0, _schemaVersion: 0, updatedAt: 0 } });
 const HANDLE = "2-S2-1-5550001";
+/** All that a row holds when it remembers no other account. */
+const FIELDS = ["accountId", "fetchedAt", "proId", "proNickname", "pulseCharacterId", "toonHandle", "withheldAt"];
+
+let clock;
+let known;
+let fetchImpl;
+let links;
+
+/** The character 444 was last asked about a month ago, and was on account 9101. */
+async function knownAMonthAgo() {
+  clock = Date.UTC(2026, 11, 1);
+  known = [entry({ id: 444, handle: HANDLE, accountId: 9101, pro: { id: 42, nickname: "Emberfall" } })];
+  fetchImpl = jest.fn(async (url) => {
+    const rows = known.filter((each) => valuesOf(url).includes(String(each.members.character.id)));
+    return rows.length ? ok(rows) : none();
+  });
+  links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => clock });
+  await links.getLinks(["444"]);
+  clock += 31 * DAY;
+}
 
 describe("a character SC2Pulse does not return any more", () => {
-  let clock;
-  let known;
-  let fetchImpl;
-  let links;
-
-  beforeEach(async () => {
-    clock = Date.UTC(2026, 11, 1);
-    known = [entry({ id: 444, handle: HANDLE, accountId: 9101, pro: { id: 42, nickname: "Emberfall" } })];
-    fetchImpl = jest.fn(async (url) => {
-      const rows = known.filter((each) => valuesOf(url).includes(String(each.members.character.id)));
-      return rows.length ? ok(rows) : none();
-    });
-    links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => clock });
-    await links.getLinks(["444"]);
-    clock += 31 * DAY;
-  });
+  beforeEach(knownAMonthAgo);
 
   test("is on no account and has no name from then on, and its account is kept apart", async () => {
     expect(await row("444")).toMatchObject({ accountId: "9101", proId: "42", toonHandle: HANDLE });
     known = [];
     const goneAt = new Date(clock);
     expect((await links.getLinks(["444", "555"])).links.size).toBe(0);
-    const kept = { pulseCharacterId: "444", accountId: null, proId: null, proNickname: null, toonHandle: HANDLE, pastAccountId: "9101", goneAt };
+    const nothing = { accountId: null, proId: null, proNickname: null, toonHandle: null, withheldAt: null };
+    const kept = { pulseCharacterId: "444", ...nothing, pastAccountId: "9101", pastToonHandle: HANDLE, goneAt };
     expect(await row("444")).toEqual({ ...kept, fetchedAt: goneAt });
     const unknown = await row("555");
-    expect(unknown).toMatchObject({ accountId: null, toonHandle: null });
-    expect(Object.keys(unknown)).not.toEqual(expect.arrayContaining(["pastAccountId", "goneAt"]));
+    expect(unknown).toEqual({ pulseCharacterId: "555", ...nothing, fetchedAt: goneAt });
     // It is asked about again after a day, and stays gone since the first time.
     clock += DAY + 1;
     await links.getLinks(["444"]);
@@ -123,11 +132,48 @@ describe("a character SC2Pulse does not return any more", () => {
     known = all;
     clock += DAY + 1;
     expect((await links.getLinks(["444"])).links.get("444")).toEqual({ accountId: "9101", proId: "42", proNickname: "Emberfall" });
-    expect(Object.keys(await row("444")).sort())
-      .toEqual(["accountId", "fetchedAt", "proId", "proNickname", "pulseCharacterId", "toonHandle"]);
+    expect(Object.keys(await row("444")).sort()).toEqual(FIELDS);
   });
 
-  test("the account it was on is forgotten after a month, and nothing else is", async () => {
+  test("its handle is no longer claimed by its row, so the id SC2Pulse gives the handle next stands alone", async () => {
+    known = [entry({ id: 999, handle: HANDLE, accountId: 9101 })];
+    await links.getLinks(["444", "999"]);
+    const claims = await db.pulseCharacterLinks.find({ toonHandle: HANDLE }, { projection: { _id: 0, pulseCharacterId: 1 } }).toArray();
+    expect(claims).toEqual([{ pulseCharacterId: "999" }]);
+  });
+
+  test("one that is on another account now keeps the one it was on apart, through every refresh, until it moves again", async () => {
+    const at = (accountId) => [entry({ id: 444, handle: HANDLE, accountId })];
+    known = at(9555);
+    const goneAt = new Date(clock);
+    const moved = { accountId: "9555", toonHandle: HANDLE, pastAccountId: "9101", pastToonHandle: HANDLE, goneAt };
+    for (let refresh = 0; refresh < 2; refresh += 1) {
+      await links.getLinks(["444"]);
+      expect(await row("444")).toMatchObject(moved);
+      clock += 8 * DAY;
+    }
+    known = at(9101);
+    await links.getLinks(["444"]);
+    expect(await row("444")).toMatchObject({ accountId: "9101", pastAccountId: "9555", pastToonHandle: HANDLE, goneAt: new Date(clock) });
+  });
+});
+
+describe("the account that a character left", () => {
+  beforeEach(knownAMonthAgo);
+
+  test("is not lost when the rows could not be read: nothing is written over them", async () => {
+    const before = await row("444");
+    known = [];
+    const warn = jest.fn();
+    const find = jest.spyOn(db.pulseCharacterLinks, "find").mockImplementation(() => { throw new Error("offline"); });
+    const failing = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => clock, logger: { warn } });
+    expect((await failing.getLinks(["444"])).links.size).toBe(0);
+    find.mockRestore();
+    expect(warn.mock.calls.map(([, event]) => event)).toEqual(["pulse_links_cache_read_failed"]);
+    expect(await row("444")).toEqual(before);
+  });
+
+  test("is forgotten after a month, and nothing else is", async () => {
     await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "444" }, { $set: { withheldAt: new Date(clock) } });
     await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "777", accountId: "9103", withheldAt: new Date(0), fetchedAt: new Date(0) });
     known = [];
@@ -138,9 +184,17 @@ describe("a character SC2Pulse does not return any more", () => {
     expect(await row("444")).toMatchObject({ pastAccountId: "9101", withheldAt: expect.any(Date) });
     clock += 1;
     await forget();
-    expect(Object.keys(await row("444")).sort())
-      .toEqual(["accountId", "fetchedAt", "proId", "proNickname", "pulseCharacterId", "toonHandle"]);
+    expect(Object.keys(await row("444")).sort()).toEqual(FIELDS);
+    expect(await row("444")).toMatchObject({ withheldAt: null });
     expect(await row("777")).toMatchObject({ accountId: "9103", withheldAt: new Date(0) });
+  });
+
+  test("goes alone when the mark is about the account the character is on now", async () => {
+    known = [entry({ id: 444, handle: HANDLE, accountId: 9555, hidden: true })];
+    await links.getLinks(["444"]);
+    await forgetPastAccounts(db.pulseCharacterLinks, { now: () => clock + 31 * DAY });
+    expect(Object.keys(await row("444")).sort()).toEqual(FIELDS);
+    expect(await row("444")).toMatchObject({ accountId: "9555", withheldAt: new Date(clock) });
   });
 });
 
@@ -161,9 +215,26 @@ describe("that SC2Pulse withholds an account", () => {
       expect(links.get("444")).toEqual({ accountId: "9101", proId: null, proNickname: null });
       expect(await row("444")).toMatchObject({ accountId: "9101", withheldAt: new Date(at) });
       await read(answer({}), at + 31 * DAY);
-      expect(Object.keys(await row("444"))).not.toContain("withheldAt");
+      expect(await row("444")).toMatchObject({ withheldAt: null });
     },
   );
+
+  test("is asked for again once when a fresh row does not say it, by a caller that shows who somebody is", async () => {
+    const at = Date.UTC(2026, 11, 1);
+    await read(answer({ pro: { id: 42, nickname: "Emberfall" } }), at);
+    const fetchImpl = answer({ hidden: true });
+    const links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => at + DAY });
+    const proId = async () => (await links.getLinks(["444"], { includeIdentity: true })).links.get("444").proId;
+    expect(await proId()).toBe("42");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    // As a row was written before.
+    await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "444" }, { $unset: { withheldAt: "" } });
+    await links.getLinks(["444"]);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await proId()).toBeNull();
+    await proId();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 
   test("stays when SC2Pulse does not return the character any more", async () => {
     const at = Date.UTC(2026, 11, 1);

@@ -394,8 +394,8 @@ function pendingCandidate(row) {
 async function stampCandidate(context, candidate, owner, races, summary) {
   const mmr = selectRaceMmr(races, candidate.race);
   const leagueId = selectRaceLeagueId(races, candidate.race);
-  const mmrResult = candidate.needsMmr ? await stampMissingField(context, owner, candidate.id, "mmr", mmr) : null;
-  const leagueResult = candidate.needsLeague ? await stampMissingField(context, owner, candidate.id, "league", leagueId) : null;
+  const mmrResult = candidate.needsMmr ? await stampMissingField(context, owner, candidate, "mmr", mmr) : null;
+  const leagueResult = candidate.needsLeague ? await stampMissingField(context, owner, candidate, "league", leagueId) : null;
   if (leagueResult?.matched && leagueId !== null) summary.leagueEnriched += 1;
   return stampStatus(mmrResult, leagueResult, mmr, leagueId);
 }
@@ -431,20 +431,21 @@ function stampStatus(mmrResult, leagueResult, mmr, league) {
 
 /**
  * Stamp one server-owned field without overwriting a concurrent replay
- * re-upload. Attempt markers are independent so an existing MMR never blocks
- * league repair (and vice versa).
+ * re-upload, nor on a game whose opponent got another character id meanwhile.
+ * Attempt markers are independent so an existing MMR never blocks league
+ * repair (and vice versa).
  *
  * @param {any} context
  * @param {import('../services/gameStatsWrites').GameStatsOwner} owner
- * @param {any} rowId
+ * @param {{id: any, pulseId: string}} candidate
  * @param {"mmr"|"league"} field
  * @param {number|null} value
  * @returns {Promise<{matched: boolean, failed: boolean}>}
  */
-async function stampMissingField(context, owner, rowId, field, value) {
+async function stampMissingField(context, owner, candidate, field, value) {
   try {
     const res = await gameWrite(context.userRevision, owner.userId, () => context.gameStatsWrites.write(owner,
-      { kind: "pulseGameStamp", id: rowId, field, value }));
+      { kind: "pulseGameStamp", id: candidate.id, field, value, pulseCharacterId: candidate.pulseId }));
     return { matched: (res.matchedCount || 0) > 0, failed: false };
   } catch {
     return { matched: false, failed: true };

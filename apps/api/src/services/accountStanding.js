@@ -21,15 +21,20 @@
  * account (pulseIdentityStore.js). So a handle without a row of its own is
  * found on the list of another character. Nothing is requested: a character
  * that no row and no list names cannot be taken into account.
+ *
+ * The older record is asked for again after a week at the latest when its
+ * character is met. What it says about withholding ends after a month, like
+ * the rest of what is remembered here: nobody has asked since.
  */
 
 const { removedProfiles } = require("./communityFingerprints");
 const { TOON_RE } = require("./pulseCharacterRecords");
 
 const READ_MAX_TIME_MS = 2000;
+const LINK_MARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ROW_FIELDS = {
-  _id: 0, pulseCharacterId: 1, toonHandle: 1, accountId: 1, pastAccountId: 1, withheldAt: 1, "identity.toonHandle": 1,
-  "identity.accountId": 1, "identity.kin": 1, "identity.withheldAt": 1, "identity.rosterAt": 1,
+  _id: 0, pulseCharacterId: 1, toonHandle: 1, accountId: 1, pastAccountId: 1, pastToonHandle: 1, withheldAt: 1,
+  "identity.toonHandle": 1, "identity.accountId": 1, "identity.kin": 1, "identity.withheldAt": 1, "identity.rosterAt": 1,
 };
 
 /**
@@ -156,6 +161,8 @@ async function ownRows(db, handles) {
   }).toArray();
   return linkRows(db, [
     { toonHandle: { $in: handles } }, { "identity.toonHandle": { $in: handles } }, { "identity.kin": { $in: handles } },
+    // The index on the account finds the few rows that remember one.
+    { pastAccountId: { $exists: true }, pastToonHandle: { $in: handles } },
     { pulseCharacterId: { $in: ids.map((row) => row.pulseCharacterId) }, toonHandle: null },
   ]);
 }
@@ -167,7 +174,7 @@ async function linkRows(db, filters) {
   }).toArray();
   // An account record always holds its handle. An older row can be about any of
   // the handles on record for its id, and a doubt must hide, so all of them count.
-  const handles = await handlesById(db, rows.filter((row) => !row.identity?.toonHandle));
+  const handles = await handlesById(db, rows.filter((row) => !row.identity?.toonHandle && !row.pastToonHandle));
   return rows.map((row) => fromRow(row, handles.get(row.pulseCharacterId)));
 }
 
@@ -211,14 +218,16 @@ const texts = (/** @type {unknown[]} */ values) => /** @type {string[]} */ ([...
   .filter((value) => typeof value === "string" && value));
 
 /** @param {Record<string, any>} row @param {string[]} [older] handles on record for its id @returns {Known} */
-function fromRow({ pulseCharacterId, toonHandle, accountId, pastAccountId, withheldAt, identity }, older = []) {
+function fromRow({ pulseCharacterId, toonHandle, accountId, pastAccountId, pastToonHandle, withheldAt, identity }, older = []) {
   /** @param {unknown} id @param {unknown} at @returns {Said[]} */
   const said = (id, at) => (at instanceof Date ? [{ accountId: texts([id])[0] || null, at: at.getTime() }] : []);
+  const linkMarks = said(accountId || pastAccountId, withheldAt).filter((mark) => Date.now() - mark.at < LINK_MARK_TTL_MS);
   return {
     id: pulseCharacterId || null,
-    handles: texts([toonHandle, identity?.toonHandle, ...older]), accounts: texts([accountId, pastAccountId, identity?.accountId]),
+    handles: texts([toonHandle, pastToonHandle, identity?.toonHandle, ...older]),
+    accounts: texts([accountId, pastAccountId, identity?.accountId]),
     kin: Array.isArray(identity?.kin) ? texts(identity.kin) : [],
-    marks: [...said(accountId || pastAccountId, withheldAt), ...said(identity?.accountId, identity?.withheldAt)],
+    marks: [...linkMarks, ...said(identity?.accountId, identity?.withheldAt)],
     lists: said(identity?.accountId, identity?.rosterAt),
   };
 }

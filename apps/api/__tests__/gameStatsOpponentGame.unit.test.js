@@ -74,6 +74,13 @@ test("patch fields must be present strings, and are never trimmed or coerced", (
   expect(immutableOpponentGameMutation(identity({ region: " eu ", pulseCharacterId: "007" }))).toMatchObject({ region: " eu ", pulseCharacterId: "007" });
 });
 
+test("own ids are a list of strings that comes with a character id, and the issued copy cannot be changed", () => {
+  for (const ownIds of [undefined, null, "76", [76], ["76", null], new Set(["76"])]) reject(identity({ ownIds }));
+  const alone = identity({ ownIds: ["76"] }); delete alone.pulseCharacterId; reject(alone);
+  const ownIds = ["76"], issued = immutableOpponentGameMutation(identity({ ownIds })); ownIds.push("99");
+  expect(issued.ownIds).toEqual(["76"]); expect(Object.isFrozen(issued.ownIds)).toBe(true);
+});
+
 test("non-empty options reject, even for an issued descriptor", () => {
   const issued = immutableOpponentGameMutation(region());
   for (const options of [{ fenceId: uuid() }, { session: {} }, Object.create(null), null]) {
@@ -111,15 +118,16 @@ test("the region body is the original filter and $set with an explicit no-upsert
 });
 
 test.each([[{ pulseCharacterId: undefined }, { "opponent.region": "EU" }], [{ region: undefined }, { "opponent.pulseCharacterId": "77" }],
-  [{}, { "opponent.region": "EU", "opponent.pulseCharacterId": "77" }]])("the identity body is one fixed updateMany %#", async (drop, set) => {
-  const db = fakeDb(), owner = { userId, id: new ObjectId(), compatibility: false }, input = identity({ pulseId: "" });
+  [{}, { "opponent.region": "EU", "opponent.pulseCharacterId": "77" }],
+  [{}, { "opponent.region": "EU", "opponent.pulseCharacterId": "77" }, { ownIds: ["76"] }]])("the identity body is one fixed updateMany %#", async (drop, set, own = {}) => {
+  const db = fakeDb(), owner = { userId, id: new ObjectId(), compatibility: false }, input = identity({ pulseId: "", ...own });
   for (const key of Object.keys(drop)) delete input[key];
   await applyOpponentGameMutation(db, owner, immutableOpponentGameMutation(input));
   const written = { $set: Object.fromEntries(Object.entries(set).map(([field, value]) => [field, { $literal: value }])) };
   const [[filter, update, options]] = db.games.updateMany.mock.calls, stages = original(update), removals = stages.slice(0, -1);
   expect(db.games.updateMany.mock.calls).toEqual([[{ userId, "opponent.pulseId": "" }, stamped([...removals, written]), { upsert: false }]]);
-  // Only a write with an id has the stage before it. That one gives no value: it keeps a field or removes it.
-  expect(removals).toHaveLength(set["opponent.pulseCharacterId"] ? 1 : 0);
+  // Only a write with SC2Pulse's own word has the stage before it. That one gives no value: it keeps a field or removes it.
+  expect(removals).toHaveLength(own.ownIds ? 1 : 0);
   for (const { $set: rating } of removals) expect(Object.entries(rating).map(([field, { $cond: [, then, otherwise] }]) => [field, then, otherwise]))
     .toEqual(["mmr", "mmrSource", "leagueId", "mmrLookupAttempted", "leagueLookupAttempted"].map(field => [`opponent.${field}`, "$$REMOVE", `$opponent.${field}`]));
   expect(JSON.stringify([filter, stages.at(-1), options])).not.toMatch(/mmr|league|LookupAttempted|_schemaVersion|date|"userId":"(?!opponent-game-owner)/);

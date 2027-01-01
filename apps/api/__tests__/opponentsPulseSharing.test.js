@@ -90,7 +90,7 @@ describe("cross-user SC2Pulse sharing via the directory", () => {
     const a = await opponents.recordGame("userA", game({ gameId: "a1" }));
     expect(a.mmr).toBe(5200);
     expect(calls.getCurrentMmrForAny).toBe(1);
-    const cached = await directory.getFreshMmr({ toonHandle: TOON });
+    const cached = await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "267727" });
     expect(cached.mmr).toBe(5200);
 
     // User B runs into the SAME account. No additional SC2Pulse call —
@@ -150,7 +150,7 @@ describe("cross-user SC2Pulse sharing via the directory", () => {
     const breakdown = await opponents.getPulseRaceBreakdown("userA", TOON);
     expect(breakdown.topMmr).toBe(5200);
     expect(calls.getRaceBreakdown).toBe(1);
-    const shared = await directory.getFreshMmr({ toonHandle: TOON });
+    const shared = await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "267727" });
     expect(shared.mmr).toBe(hasCurrentMmr ? 4800 : null);
     expect(shared.races).toHaveLength(2);
 
@@ -200,7 +200,7 @@ describe("cross-user SC2Pulse sharing via the directory", () => {
 
     // …and the fresh value must be written through so EVERY user now
     // sees 5000 from the shared cache.
-    const shared = await directory.getFreshMmr({ toonHandle: TOON });
+    const shared = await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "267727" });
     expect(shared.mmr).toBe(5000);
     expect(currentMmrCalls).toBeGreaterThan(0);
     // Admin Retry refreshes opponent-profile MMR only. Per-race calls

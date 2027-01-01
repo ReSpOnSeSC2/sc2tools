@@ -64,7 +64,7 @@ class PlayerIdentitiesService {
     const displayName = link.proNickname || ch.name;
     if (typeof displayName !== "string" || !displayName.trim()) throw identityError(503, "SC2Pulse returned an incomplete profile. Please try again shortly.");
     const identity = playerIdentity({ pulseCharacterId: id, toonHandle: link.toonHandle, displayName, region: ch.region });
-    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now }, COLLECTIONS.PULSE_CHARACTER_LINKS), $unset: { pastAccountId: "", goneAt: "" } }, { upsert: true });
+    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now }, COLLECTIONS.PULSE_CHARACTER_LINKS), $unset: { pastAccountId: "", pastToonHandle: "", goneAt: "" } }, { upsert: true });
     await this.directory.record(identity);
     return { player: identity };
   }

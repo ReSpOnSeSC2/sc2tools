@@ -72,7 +72,7 @@ beforeEach(async () => {
 });
 
 test.each([["region", () => region(), { q: { userId, gameId: "g1" }, u: { $set: { "opponent.region": "EU" } }, upsert: false }],
-  ["identity", () => identity(), { q: { userId, "opponent.pulseId": "p1" }, u: stamped([{ $set: expect.any(Object) },
+  ["identity", () => identity("p1", { region: "EU", pulseCharacterId: "77", ownIds: ["76"] }), { q: { userId, "opponent.pulseId": "p1" }, u: stamped([{ $set: expect.any(Object) },
     { $set: { "opponent.region": { $literal: "EU" }, "opponent.pulseCharacterId": { $literal: "77" } } }]), multi: true, upsert: false }]])("%s claims the owner first and sends one fixed game command in the same transaction", async (_name, input, statement) => {
   await seed(); const owner = await writer.capture(userId); commands.length = 0;
   await writer.write(owner, input());
@@ -108,9 +108,10 @@ test("fixed bodies keep the original scope without visibility predicates, MMR wr
 describe("a game that gets another character id", () => {
   const LOOKED_UP = { mmrLookupAttempted: true, leagueLookupAttempted: true }, FROM_PULSE = { mmr: 5600, mmrSource: "pulse", leagueId: 6, ...LOOKED_UP };
   const FROM_REPLAY = { mmr: 3400, mmrSource: "replay", leagueId: 4 }, before = new Date(0);
-  const written = async (opponent, id = "77") => {
+  // ``ownIds``: every id that SC2Pulse has given for the handle. Null when the new id is not from SC2Pulse itself.
+  const written = async (opponent, id = "77", ownIds = [id]) => {
     await seed([{ gameId: "g1", updatedAt: before, opponent: { pulseId: "p1", ...opponent } }]);
-    await writer.write(await writer.capture(userId), identity("p1", { pulseCharacterId: id }));
+    await writer.write(await writer.capture(userId), identity("p1", { pulseCharacterId: id, ...(ownIds && { ownIds }) }));
     const game = await db.games.findOne({ gameId: "g1" });
     delete game.opponent.pulseId;
     return { after: game.opponent, isStamped: game.updatedAt > before };
@@ -131,10 +132,20 @@ describe("a game that gets another character id", () => {
     expect(await written(opponent)).toEqual({ after: opponent, isStamped: false });
   });
 
-  test("loses them too when nobody has the handle, and an id with a $ is only text", async () => {
-    expect((await written({ pulseCharacterId: "99", ...FROM_PULSE }, "")).after).toEqual({ pulseCharacterId: "" });
-    await db.users.deleteMany({}); await db.games.deleteMany({});
-    expect((await written({ pulseCharacterId: "99", ...FROM_PULSE }, "$opponent.pulseCharacterId")).after).toEqual({ pulseCharacterId: "$opponent.pulseCharacterId" });
+  test.each([
+    ["the old id was the player's own too", "77", ["99", "77"]],
+    ["SC2Pulse once gave the old id for the handle, and has nobody now", "", ["99"]],
+    ["the new id is not SC2Pulse's own word", "77", null],
+  ])("keeps all it has when %s", async (_label, id, ownIds) => {
+    expect((await written({ pulseCharacterId: "99", ...FROM_PULSE }, id, ownIds)).after).toEqual({ pulseCharacterId: id, ...FROM_PULSE });
+  });
+
+  test.each([
+    ["when nobody has the handle", "", []],
+    ["for an id with a $, which is only text", "$opponent.pulseCharacterId", undefined],
+    ["when such an id was the player's own", "77", ["$opponent.pulseCharacterId"]],
+  ])("loses them too %s", async (_label, id, ownIds) => {
+    expect((await written({ pulseCharacterId: "99", ...FROM_PULSE }, id, ownIds)).after).toEqual({ pulseCharacterId: id });
   });
 });
 

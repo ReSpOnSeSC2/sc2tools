@@ -142,7 +142,8 @@ test.each(["recordGame", "refreshMetadata"])("a %s call that cannot stamp perfor
     expect(await h.service[method](userId, game(extra))).toEqual(expected);
     expect(capture).not.toHaveBeenCalled(); expect(h.users.findOne).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
     expect(h.games.updateOne).not.toHaveBeenCalled(); expect(h.users.updateOne).not.toHaveBeenCalled();
-    expect(h.opponents.updateOne).toHaveBeenCalledTimes(1); expect(h.logger.warn).not.toHaveBeenCalled();
+    // The row, and then the rating onto the id it was fetched for.
+    expect(h.opponents.updateOne).toHaveBeenCalledTimes(2); expect(h.logger.warn).not.toHaveBeenCalled();
   }
 });
 
@@ -152,7 +153,7 @@ test.each([["floor unavailable", "game_stats_read_floor_unavailable"], ["transac
     const h = harness(), write = jest.spyOn(h.writer, "write").mockRejectedValue(failure);
     const result = method === "recordGame" ? await h.service.recordGame(userId, game()) : await h.service.backfillPulseCharacterId(userId, { limit: 5 });
     expect(result).toEqual(method === "recordGame" ? { upgraded: false, from: null, to: null, mmr: 4100, region: "EU" } : { scanned: 3, resolved: 3, updated: 3, skipped: 0 });
-    expect(write).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3); expect(h.opponents.updateOne).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3);
+    expect(write).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3); expect(h.opponents.updateOne).toHaveBeenCalledTimes(method === "recordGame" ? 2 : 3);
     expect(h.logger.warn.mock.calls.map(call => call[0].err)).toEqual(Array(method === "recordGame" ? 1 : 3).fill(failure));
   }
 });

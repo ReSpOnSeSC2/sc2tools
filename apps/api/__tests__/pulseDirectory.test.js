@@ -173,6 +173,33 @@ describe("PulseDirectoryService", () => {
     }
   });
 
+  const RACES = [{ race: "Zerg", mmr: 5600, games: 9, league: "Grandmaster", region: "NA" }];
+
+  test.each([
+    ["a rating takes the race table of the old id away", { races: RACES }, { mmr: 3400, region: "NA" }, ["races", "racesFetchedAt"]],
+    ["a race table takes the rating of the old id away", { mmr: 5600, region: "NA", leagueId: 6 }, { races: [{ ...RACES[0], mmr: 3400 }] }, ["mmr", "mmrFetchedAt", "leagueId"]],
+  ])("under another id, %s", async (_label, old, next, gone) => {
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", ...old });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", ...next });
+    const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
+    expect(row.pulseCharacterId).toBe("640001");
+    for (const field of gone) expect(row).not.toHaveProperty(field);
+  });
+
+  test("an id from the time of the name search is nobody's word: it is not served, and keeps no rating out", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "111" });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { resolutionVersion: "" } });
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" })).toBe(true);
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "640001" })).mmr).toBe(3400);
+    // SC2Pulse's own word makes it count again.
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+    expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
+  });
+
   test("forgetResolution drops the id and its ratings, and nothing else", async () => {
     await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001", displayName: "Nimbus", region: "NA" });
     await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400 });

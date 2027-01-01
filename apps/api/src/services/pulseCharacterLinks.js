@@ -50,7 +50,7 @@ const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // gets ranked (or revealed) later still shows up.
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
 // How long a row remembers the account of a character SC2Pulse no longer
-// returns.
+// returns, or returns on another account.
 const PAST_ACCOUNT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const NOOP_LOGGER = {
@@ -67,8 +67,8 @@ const NOOP_LOGGER = {
  *   proNickname: string | null,
  *   toonHandle?: string | null,
  *   withheldAt?: Date | null,
- * }} CharacterLink ``withheldAt`` is when SC2Pulse said that it withholds the account or the character. It
- *   stays in the row, for accountStanding.js
+ * }} CharacterLink ``withheldAt`` is when SC2Pulse said that it withholds the account or the character, or null
+ *   when it does not. It stays in the row, for accountStanding.js
  */
 
 class PulseCharacterLinkService {
@@ -126,7 +126,8 @@ class PulseCharacterLinkService {
    * Never throws.
    *
  * @param {Array<string|number>} characterIds
-   * @param {{includeIdentity?:boolean}} [opts]
+   * @param {{includeIdentity?:boolean}} [opts] with ``includeIdentity`` a row from before handles were stored,
+   *   or from before it said whether SC2Pulse withholds the account, is asked for again
    * @returns {Promise<{ links: Map<string, CharacterLink>, partial: boolean }>}
    */
   async getLinks(characterIds, opts = {}) {
@@ -135,12 +136,14 @@ class PulseCharacterLinkService {
     const ids = sanitizeIds(characterIds);
     if (ids.length === 0) return { links, partial: false };
 
-    const cachedById = await this._readCache(ids);
+    const stored = await this._readCache(ids);
+    const cachedById = stored || new Map();
     /** @type {string[]} */
     const needFetch = [];
     for (const id of ids) {
       const doc = cachedById.get(id);
-      if (doc && this._isFresh(doc) && (!opts.includeIdentity || doc.toonHandle || !doc.accountId)) {
+      const isComplete = !opts.includeIdentity || !doc?.accountId || (doc.toonHandle && doc.withheldAt !== undefined);
+      if (doc && this._isFresh(doc) && isComplete) {
         appendLink(links, doc);
       } else {
         needFetch.push(id);
@@ -168,7 +171,7 @@ class PulseCharacterLinkService {
           if (doc) appendLink(links, doc);
         }
       }
-      for (const doc of await this._persistBatch(answered, found, cachedById)) {
+      for (const doc of await this._persistBatch(answered, found, stored)) {
         appendLink(links, doc);
       }
     }
@@ -176,13 +179,12 @@ class PulseCharacterLinkService {
   }
 
   /**
-   * Cached rows for a set of ids, keyed by character id. A read
-   * failure degrades to an empty map — indistinguishable from a full
-   * cache miss, so the live fetch still runs.
+   * Cached rows for a set of ids, keyed by character id, or ``null``
+   * when they cannot be read. The live fetch still runs then.
    *
    * @private
    * @param {string[]} ids
-   * @returns {Promise<Map<string, any>>}
+   * @returns {Promise<Map<string, any>|null>}
    */
   async _readCache(ids) {
     /** @type {Map<string, any>} */
@@ -201,6 +203,7 @@ class PulseCharacterLinkService {
             fetchedAt: 1,
             withheldAt: 1,
             pastAccountId: 1,
+            pastToonHandle: 1,
             goneAt: 1,
           },
         },
@@ -212,6 +215,7 @@ class PulseCharacterLinkService {
       }
     } catch (err) {
       this.logger.warn({ err }, "pulse_links_cache_read_failed");
+      return null;
     }
     return cachedById;
   }
@@ -219,20 +223,20 @@ class PulseCharacterLinkService {
   /**
    * Write-through one fetched batch: every answered id gets a row —
    * ids absent from the SC2Pulse response become negative rows (null
-   * linkage) so the miss TTL applies to them. Which account such a
-   * character was on moves to ``pastAccountId``, which nobody follows: a
-   * removal on that account still has to reach it (accountStanding.js).
-   * Returns the docs (hit AND miss) for the caller's links map. A write
-   * failure is logged and swallowed; the data is still served this call
-   * and refetched next time.
+   * linkage) so the miss TTL applies to them. Which account a character
+   * was on before moves to ``pastAccountId`` (pastOf). Returns the docs
+   * (hit AND miss) for the caller's links map. A write failure is logged
+   * and swallowed; the data is still served this call and refetched next
+   * time. So is an answer for rows that could not be read: writing it
+   * would erase what they remember.
    *
    * @private
    * @param {string[]} batch
    * @param {Map<string, CharacterLink>} fetched
-   * @param {Map<string, any>} cachedById the rows as they were
+   * @param {Map<string, any>|null} stored the rows as they were, or null when they could not be read
    * @returns {Promise<Array<CharacterLink & {pulseCharacterId: string, fetchedAt: Date}>>}
    */
-  async _persistBatch(batch, fetched, cachedById) {
+  async _persistBatch(batch, fetched, stored) {
     const writeAt = new Date(this.now());
     /** @type {Array<CharacterLink & {pulseCharacterId: string, fetchedAt: Date}>} */
     const docs = [];
@@ -240,18 +244,16 @@ class PulseCharacterLinkService {
     const writes = [];
     for (const id of batch) {
       const entry = fetched.get(id) || null;
-      const before = entry ? null : cachedById.get(id);
+      const before = stored?.get(id);
       const doc = {
         pulseCharacterId: id,
         accountId: entry ? entry.accountId : null,
         proId: entry ? entry.proId : null,
         proNickname: entry ? entry.proNickname : null,
-        toonHandle: (entry || before)?.toonHandle || null,
+        toonHandle: entry?.toonHandle || null,
         fetchedAt: writeAt,
       };
-      const withheldAt = (entry || before)?.withheldAt || null;
-      const pastAccountId = before?.accountId || before?.pastAccountId || null;
-      const goneAt = pastAccountId ? before.goneAt || writeAt : null;
+      const past = pastOf(before, doc.accountId, writeAt);
       docs.push(doc);
       writes.push({
         updateOne: {
@@ -266,21 +268,18 @@ class PulseCharacterLinkService {
               proId: doc.proId,
               proNickname: doc.proNickname,
               toonHandle: doc.toonHandle,
+              withheldAt: (entry || before)?.withheldAt || null,
               fetchedAt: writeAt,
               updatedAt: writeAt,
-              ...(withheldAt && { withheldAt }),
-              ...(pastAccountId && { pastAccountId, goneAt }),
+              ...past,
             },
-            $unset: {
-              ...(!withheldAt && { withheldAt: "" }),
-              ...(!pastAccountId && { pastAccountId: "", goneAt: "" }),
-            },
+            ...(!past && { $unset: { pastAccountId: "", pastToonHandle: "", goneAt: "" } }),
           },
           upsert: true,
         },
       });
     }
-    if (writes.length > 0) {
+    if (stored && writes.length > 0) {
       try {
         await this.col.bulkWrite(writes, { ordered: false });
       } catch (err) {
@@ -366,8 +365,26 @@ class PulseCharacterLinkService {
 }
 
 /**
- * Forget the accounts that characters were on which SC2Pulse has not
- * returned for a month. Never throws.
+ * What a row remembers of the account its character was on, once SC2Pulse
+ * returns the character on another account, or not at all. Nobody follows
+ * it to the account or from the handle: it is there so that a removal on
+ * that account still reaches the character (accountStanding.js).
+ *
+ * @param {any} before the row as it was, if there was one
+ * @param {string|null} accountId the account the character is on now
+ * @param {Date} at
+ * @returns {{pastAccountId: string, pastToonHandle: string|null, goneAt: Date}|null}
+ */
+function pastOf(before, accountId, at) {
+  if (before?.accountId && before.accountId !== accountId) {
+    return { pastAccountId: before.accountId, pastToonHandle: before.toonHandle || null, goneAt: at };
+  }
+  if (!before?.pastAccountId || before.pastAccountId === accountId) return null;
+  return { pastAccountId: before.pastAccountId, pastToonHandle: before.pastToonHandle || null, goneAt: before.goneAt || at };
+}
+
+/**
+ * Forget the accounts that characters left a month ago. Never throws.
  *
  * @param {import('mongodb').Collection} collection the shared ``pulse_character_links`` collection
  * @param {{now?: () => number, logger?: {warn: Function}}} [opts]
@@ -377,8 +394,11 @@ async function forgetPastAccounts(collection, { now = Date.now, logger = NOOP_LO
   const cutoff = new Date(now() - PAST_ACCOUNT_TTL_MS);
   try {
     // ``$exists`` lets the sparse index on that field find the few rows.
-    await collection.updateMany({ pastAccountId: { $exists: true }, goneAt: { $lt: cutoff } },
-      { $unset: { pastAccountId: "", goneAt: "", withheldAt: "" } }, { maxTimeMS: 3000 });
+    await collection.updateMany({ pastAccountId: { $exists: true }, goneAt: { $lt: cutoff } }, [
+      // On a character that is on an account now, this mark is about that one.
+      { $set: { withheldAt: { $cond: [{ $ifNull: ["$accountId", false] }, "$withheldAt", null] } } },
+      { $unset: ["pastAccountId", "pastToonHandle", "goneAt"] },
+    ], { maxTimeMS: 3000 });
   } catch (err) {
     logger.warn({ err: String(err) }, "pulse_links_forget_failed");
   }

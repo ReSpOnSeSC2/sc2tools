@@ -261,7 +261,7 @@ describe("OpponentsService.retryPulseResolution", () => {
     const res = await opponents.retryPulseResolution("u1", "1-S2-1-6");
     expect(res.resolvedPulseCharacterId).toBe(false);
     expect(res.pulseCharacterId).toBeNull();
-    expect(pulseMmr.getCurrentMmrByToon).toHaveBeenCalledWith("1-S2-1-6");
+    expect(pulseMmr.getCurrentMmrByToon).toHaveBeenCalledWith("1-S2-1-6", expect.objectContaining({ throwOnError: true }));
     expect(res.mmr).toBe(4300);
   });
 });

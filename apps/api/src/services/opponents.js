@@ -21,7 +21,7 @@ const { prepareReplayCsv } = require("./replayCsv");
 const { eraForGame } = require("../util/patchEra");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 const { isBarcodeName: isBarcodeLikeName } = require("../util/barcodeName");
-const { takeUploadedId, checkCharacterIds } = require("./opponentCharacterCheck");
+const { takeUploadedId, checkCharacterIds, ownIdsOf } = require("./opponentCharacterCheck");
 const { TOON_RE } = require("./pulseCharacterRecords");
 const { OPPONENT_RACES, OPPONENT_RACE_LETTER } = require("../util/opponentRaceHistory");
 const {
@@ -2017,7 +2017,7 @@ class OpponentsService {
       { userId, pulseId: game.pulseId },
       {
         projection: {
-          pulseCharacterId: 1, pulseIdConfirmedAt: 1, lastSeen: 1,
+          pulseCharacterId: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1, lastSeen: 1,
           mmr: 1,
           mmrFetchedAt: 1,
           region: 1,
@@ -2129,8 +2129,8 @@ class OpponentsService {
       const key = `openings.${sanitizeKey(game.opening)}`;
       inc[key] = 1;
     }
-    // The game was stored with another id than the confirmed one on the row.
-    if (uploaded.isOverruled) await this._backfillGameIdentity(userId, game.pulseId, { pulseCharacterId: storedId || "" }, admission);
+    // The game was stored with another id than the confirmed one on the row. Where that is none, the sweep sees to it.
+    if (uploaded.isOverruled && storedId) await this._backfillGameIdentity(userId, game.pulseId, { pulseCharacterId: storedId }, admission, ownIdsOf(prior));
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
       { userId, pulseId: game.pulseId },
       {
@@ -2449,7 +2449,7 @@ class OpponentsService {
       { userId, pulseId: game.pulseId },
       {
         projection: {
-          pulseCharacterId: 1, pulseIdConfirmedAt: 1, lastSeen: 1,
+          pulseCharacterId: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1, lastSeen: 1,
           mmr: 1,
           mmrFetchedAt: 1,
           region: 1,
@@ -2506,7 +2506,7 @@ class OpponentsService {
     if (game.pulseLookupAttempted === true) {
       set.pulseResolveAttemptedAt = new Date();
     }
-    if (uploaded.isOverruled) await this._backfillGameIdentity(userId, game.pulseId, { pulseCharacterId: storedId || "" }, admission);
+    if (uploaded.isOverruled && storedId) await this._backfillGameIdentity(userId, game.pulseId, { pulseCharacterId: storedId }, admission, ownIdsOf(prior));
     // updateOne (NOT upsert: true) — we only refresh rows that
     // already exist. If the opponent row is missing entirely, the
     // ingest path's ``created`` check already determined this was
@@ -2572,16 +2572,17 @@ class OpponentsService {
    * @param {Record<string, any>} set What the opponents row gets.
    * @param {import('./opponentGameStamps').GameStampAdmission} [admission]
    *        The producer's single admission; this helper never captures.
+   * @param {string[]} [ownIds] Only with an id that SC2Pulse itself gave for the
+   *        handle: every one it has given so far (gameStatsOpponentGame.js).
    * @returns {Promise<number>}
    */
-  async _backfillGameIdentity(userId, pulseId, set, admission) {
-    /** @type {{ region?: string, pulseCharacterId?: string }} */
+  async _backfillGameIdentity(userId, pulseId, set, admission, ownIds) {
+    /** @type {{ region?: string, pulseCharacterId?: string, ownIds?: string[] }} */
     const update = {};
-    if (typeof set.region === "string") {
-      update.region = set.region;
-    }
+    if (typeof set.region === "string") update.region = set.region;
     if (typeof set.pulseCharacterId === "string") {
       update.pulseCharacterId = set.pulseCharacterId;
+      if (ownIds) update.ownIds = ownIds;
     }
     if (Object.keys(update).length === 0) return 0;
     try {
@@ -2649,11 +2650,12 @@ class OpponentsService {
    *   is consulted here, for the freshness window.
    * @param {string|null} [preferredRegion]
    * @param {string|null} [toonHandle]
-   * @param {{ forceFresh?: boolean }} [opts] when ``forceFresh`` is set
+   * @param {{ forceFresh?: boolean, throwOnError?: boolean }} [opts] when ``forceFresh`` is set
    *   (the admin "Retry" button) we skip the shared-cache READ and the
    *   per-row freshness window so the pull genuinely hits SC2Pulse — but
    *   still write the fresh result THROUGH to the shared cache so every
-   *   user gets the refreshed value.
+   *   user gets the refreshed value. With ``throwOnError`` a failed pull
+   *   of a known id throws, and null means that there is no rating.
    * @returns {Promise<{mmr: number, region: string|null, revealedName?: string|null}|null>}
    *   ``revealedName`` is only present on a live SC2Pulse pull — the
    *   shared-directory fast path returns just ``mmr`` / ``region``, and
@@ -2715,13 +2717,13 @@ class OpponentsService {
         ) {
           result = await this.pulseMmr.getCurrentMmrForAny(
             [charId],
-            { preferredRegion: pulseRegion },
+            { preferredRegion: pulseRegion, throwOnError: opts.throwOnError },
           );
         } else {
-          result = await this.pulseMmr.getCurrentMmr(charId);
+          result = await this.pulseMmr.getCurrentMmr(charId, opts);
         }
       } else if (typeof this.pulseMmr.getCurrentMmrByToon === "function") {
-        result = await this.pulseMmr.getCurrentMmrByToon(toon);
+        result = await this.pulseMmr.getCurrentMmrByToon(toon, opts);
       }
       if (!result) return null;
       const mmr = Number(result.mmr);
@@ -2749,7 +2751,8 @@ class OpponentsService {
         region: keepPtrRegion ? null : region,
         revealedName,
       };
-    } catch {
+    } catch (err) {
+      if (opts.throwOnError) throw err;
       return null;
     }
   }
@@ -2886,7 +2889,7 @@ class OpponentsService {
         projection: {
           _id: 0, pulseId: 1,
           toonHandle: 1,
-          displayNameSample: 1, pulseIdConfirmedAt: 1,
+          displayNameSample: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
         },
       })
       .sort({ pulseResolveAttemptedAt: 1 })
@@ -2978,8 +2981,8 @@ class OpponentsService {
       // Heal stable identity metadata only. Current Pulse MMR never
       // back-stamps prior games; the recent-row enrichment job owns
       // that bounded, race-correct write from this deploy forward.
-      if (isResolved || (isAnswered && await this._gamesLackId(userId, row.pulseId, ""))) {
-        await this._backfillGameIdentity(userId, row.pulseId, set, admission);
+      if (isResolved || (check.ownIds && await this._gamesLackId(userId, row.pulseId, ""))) {
+        await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
       // Not onto a barcode that got an id from an upload meanwhile: the daily pass checks that one.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
@@ -3055,7 +3058,7 @@ class OpponentsService {
           _id: 0,
           pulseId: 1,
           pulseCharacterId: 1,
-          toonHandle: 1, displayNameSample: 1, pulseIdConfirmedAt: 1,
+          toonHandle: 1, displayNameSample: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
           region: 1, mmrFetchedAt: 1,
           revealedName: 1,
         },
@@ -3068,8 +3071,9 @@ class OpponentsService {
     const checks = await checkCharacterIds(this.pulseResolver, rows, new Date());
     for (const [i, row] of rows.entries()) {
       const check = checks[i];
-      if (!check) {
-        // SC2Pulse refuses that lookup for now. The row is due again in an hour: until then others have their turn.
+      if (!check || check.isOpen) {
+        // SC2Pulse did not say whose the handle is, so the id may be another player's, and nothing is asked about it.
+        // The row is due again in an hour: until then others have their turn.
         await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
           { userId, pulseId: row.pulseId, pulseCharacterId: row.pulseCharacterId },
           { $set: { revealedNameCheckedAt: new Date(cutoff.getTime() + REFUSED_RECHECK_MS) } }));
@@ -3116,8 +3120,8 @@ class OpponentsService {
         if (typeof pulseFetched.revealedName === "string") set.revealedName ??= pulseFetched.revealedName;
       }
       // A stored game can have another id, or none, also when the row's is right by now.
-      if (check.isAnswered && await this._gamesLackId(userId, row.pulseId, charId)) {
-        await this._backfillGameIdentity(userId, row.pulseId, set, admission);
+      if (check.ownIds && await this._gamesLackId(userId, row.pulseId, charId)) {
+        await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
       // Not onto a row that got another id meanwhile: it is due again.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
@@ -3301,7 +3305,7 @@ class OpponentsService {
           "warn",
           `SC2Pulse was queried (last ${fetchedAt.toISOString()}) but returned no current 1v1 team — the opponent likely hasn't played ranked 1v1 this season, or the lookup was rate-limited.`,
         );
-      } else {
+      } else if (charId || TOON_RE.test(toon || "")) {
         add(
           "mmr_pulse_not_fetched",
           "info",
@@ -3348,7 +3352,7 @@ class OpponentsService {
    *   region: string|null,
    *   gamesRestamped: number,
    *   isUnavailable: boolean,
-   * }>} ``isUnavailable``: SC2Pulse could not be asked whose the handle is
+   * }>} ``isUnavailable``: SC2Pulse could not be asked whose the handle is, or for the rating
    */
   async retryPulseResolution(userId, pulseId, options) {
     if (!userId) throw new Error("userId required");
@@ -3361,7 +3365,7 @@ class OpponentsService {
           _id: 0, pulseId: 1,
           toonHandle: 1,
           pulseCharacterId: 1,
-          displayNameSample: 1, mmrFetchedAt: 1,
+          displayNameSample: 1, mmrFetchedAt: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
         },
       },
     );
@@ -3411,8 +3415,10 @@ class OpponentsService {
       }
     }
 
-    // While SC2Pulse is left alone after an outage nothing was asked, and the row stays due.
-    const isUnavailable = !check || (!charId && this.pulseResolver?.isPaused?.() === true);
+    // Nothing more is asked while SC2Pulse is left alone after an outage, nor for a barcode whose handle it did not
+    // settle. A row that has no id yet stays due then.
+    const isOpen = !resolvedNow && (!check || check.isOpen);
+    let isUnavailable = isOpen || this.pulseResolver?.isPaused?.() === true;
     if (charId || !isUnavailable) set.pulseResolveAttemptedAt = now;
     const derivedRegion = regionFromToonHandle(toon);
     if (derivedRegion) set.region = derivedRegion;
@@ -3425,14 +3431,15 @@ class OpponentsService {
     // id if we have one, else the toon-handle fallback.
     let pulseFetched = null;
     try {
-      pulseFetched = await this._fetchOpponentMmrFromPulse(
+      pulseFetched = isUnavailable ? null : await this._fetchOpponentMmrFromPulse(
         charId,
         null,
         derivedRegion,
         toon,
-        { forceFresh: true },
+        { forceFresh: true, throwOnError: true },
       );
     } catch (err) {
+      isUnavailable = true;
       this.logger.warn(
         { err, userId, pulseId, pulseCharacterId: charId },
         "opponent_pulse_retry_mmr_fetch_failed",
@@ -3444,9 +3451,11 @@ class OpponentsService {
 
     // Step 3 — heal stable game identity metadata only. A manual admin
     // retry may refresh the opponent profile's current MMR, but it must
-    // not turn into an unbounded historical game-MMR backfill.
-    const identity = { region: fetched?.region || set.region, pulseCharacterId: isAnswered ? check.id : charId };
-    const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission);
+    // not turn into an unbounded historical game-MMR backfill. An id that
+    // may be another player's is not spread either.
+    const idForGames = isAnswered ? check.ownIds && check.id : !isOpen && charId;
+    const identity = { region: fetched?.region || set.region, pulseCharacterId: idForGames };
+    const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission, check?.ownIds);
 
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, { $set: set }));
     await this._storeFetched(userId, pulseId, charId, set, fetched);

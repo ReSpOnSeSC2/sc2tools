@@ -6,12 +6,15 @@ const { COLLECTIONS } = require("../config/constants");
 const TOON = /^\d+-S2-\d+-\d+$/;
 const CID = /^[1-9]\d{0,19}$/;
 
+/** @param {any} row @returns {string} */
+const nameOf = (row) => String(row.revealedName || row.displayName || row.displayNameSample || "").slice(0, 80);
+
 /** Stable public character metadata only; never copy tenant statistics or notes. @param {any} row */
 function playerIdentity(row) {
   const toonHandle = TOON.test(row.toonHandle || "") ? row.toonHandle : TOON.test(row.pulseId || "") ? row.pulseId : null;
   const pulseCharacterId = CID.test(String(row.pulseCharacterId || "")) ? String(row.pulseCharacterId) : null;
   if (!toonHandle && !pulseCharacterId) return null;
-  const displayName = String(row.revealedName || row.displayName || row.displayNameSample || "Unnamed player").slice(0, 80);
+  const displayName = nameOf(row) || "Unnamed player";
   return { key: toonHandle ? `toon:${toonHandle}` : `pulse:${pulseCharacterId}`, pulseId: toonHandle || pulseCharacterId, pulseCharacterId, toonHandle, displayName, race: row.race || null, region: row.region || null };
 }
 
@@ -41,11 +44,13 @@ class PlayerIdentityDirectory {
   writeFor(row) {
     const identity = playerIdentity(row);
     if (!identity) return null;
-    const names = [identity.displayName, row.displayNameSample, row.displayName, row.revealedName].filter((name) => typeof name === "string" && name.trim()).flatMap((name) => [name.trim().toLowerCase(), ...name.trim().toLowerCase().split(/\s+/)]);
+    const names = [nameOf(row), row.displayNameSample, row.displayName, row.revealedName].filter((name) => typeof name === "string" && name.trim()).flatMap((name) => [name.trim().toLowerCase(), ...name.trim().toLowerCase().split(/\s+/)]);
     // A channel seed often knows only a toon. It must not erase a CID/race
-    // previously learned from an actual replay or Pulse response.
-    const set = stampVersion(Object.fromEntries(Object.entries({ ...identity, updatedAt: new Date() }).filter(([, value]) => value !== null)), COLLECTIONS.PLAYER_IDENTITY_DIRECTORY);
-    return { updateOne: { filter: { key: identity.key }, update: { $set: set, $addToSet: { searchNames: { $each: [...new Set(names)] }, identityKeys: { $each: exactKeys(identity) } } }, upsert: true } };
+    // previously learned from an actual replay or Pulse response. Nor does
+    // a row without a name erase the name.
+    const { displayName, ...known } = identity, named = nameOf(row) ? { $set: { displayName } } : { $setOnInsert: { displayName } };
+    const set = stampVersion(Object.fromEntries(Object.entries({ ...known, updatedAt: new Date() }).filter(([, value]) => value !== null)), COLLECTIONS.PLAYER_IDENTITY_DIRECTORY);
+    return { updateOne: { filter: { key: identity.key }, update: { ...named, $set: { ...set, ...named.$set }, $addToSet: { searchNames: { $each: [...new Set(names)] }, identityKeys: { $each: exactKeys(identity) } } }, upsert: true } };
   }
 
   /** Stream the initial backfill, then only changed source rows. No full player list in memory. */

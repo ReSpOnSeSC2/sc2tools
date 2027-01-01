@@ -222,8 +222,8 @@ test("repair claim and retirement use exactly the fenced authority and never car
   const compat = harness({ compatibility: true }), cr = repair(compat);
   await writeOpponentGameIdentityRepair(compat.writer, cr.context, identity());
   expect(compat.users.updateOne.mock.calls[0]).toEqual([fenced(cr), RETIRE, { upsert: false }]);
-  expect(compat.games.updateMany.mock.calls[0]).toEqual([{ userId, "opponent.pulseId": "p1" }, stamped([{ $set: expect.any(Object) },
-    { $set: { "opponent.region": { $literal: "EU" }, "opponent.pulseCharacterId": { $literal: "77" } } }]), { upsert: false }]);
+  expect(compat.games.updateMany.mock.calls[0]).toEqual([{ userId, "opponent.pulseId": "p1" },
+    stamped([{ $set: { "opponent.region": { $literal: "EU" }, "opponent.pulseCharacterId": { $literal: "77" } } }]), { upsert: false }]);
 });
 
 test("generic write() never accepts an issued repair mutation", async () => {

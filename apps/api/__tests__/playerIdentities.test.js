@@ -148,13 +148,13 @@ describe("reviewed global player identities", () => {
   });
 
   test("an imported character is no longer one that SC2Pulse had lost", async () => {
-    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "99", accountId: null, pastAccountId: "70", goneAt: new Date() });
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "99", accountId: null, pastAccountId: "70", pastToonHandle: "2-S2-1-998", goneAt: new Date() });
     const character = { id: 99, name: "NewPlayer", region: "EU", realm: 1, battlenetId: 999 };
     service.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: 77 } } }]) });
     await service.importPulse("99");
     const row = await db.pulseCharacterLinks.findOne({ pulseCharacterId: "99" });
     expect(row.accountId).toBe("77");
-    for (const field of ["pastAccountId", "goneAt"]) expect(row).not.toHaveProperty(field);
+    for (const field of ["pastAccountId", "pastToonHandle", "goneAt"]) expect(row).not.toHaveProperty(field);
   });
 
   test("approved aliases inherit channels without altering replay identities", async () => {
@@ -182,6 +182,15 @@ describe("reviewed global player identities", () => {
     await restarted.directory.ensureFresh();
     expect(find.mock.calls[0][0].lastSeen.$gte).toBeInstanceOf(Date);
     find.mockRestore();
+  });
+
+  test("a row without a name does not erase a known one, and is not found by the words that stand in for it", async () => {
+    const [known, nameless] = ["2-S2-1-901", "2-S2-1-902"];
+    await service.directory.record({ toonHandle: known, displayName: "Nimbus" });
+    for (const toonHandle of [known, nameless]) await service.directory.record({ toonHandle, pulseCharacterId: toonHandle.slice(7), displayNameSample: "" });
+    expect(await service.directory.get(`toon:${known}`)).toMatchObject({ displayName: "Nimbus", pulseCharacterId: "901" });
+    expect((await service.directory.get(`toon:${nameless}`)).displayName).toBe("Unnamed player");
+    for (const word of ["unnamed", "player"]) expect((await service.directory.search(word)).items).toEqual([]);
   });
 
   test("the review queue is oldest-first and evidence paginates without duplicates", async () => {

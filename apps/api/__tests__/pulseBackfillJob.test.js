@@ -174,12 +174,15 @@ describe("pulseBackfillJob — heals a stuck row in one cycle", () => {
     expect(await accountRecords()).toEqual(["9001"]);
   });
 
-  test("so does the past account of a character that SC2Pulse has lost", async () => {
+  test.each([["that SC2Pulse has lost", null], ["that is on another account now", "8000"]])("so does the past account of a character %s", async (_what, accountId) => {
+    await db.pulseCharacterLinks.deleteMany({});
     await db.pulseCharacterLinks.insertMany([29, 31].map((days) => ({
-      pulseCharacterId: `90${days}`, accountId: null, pastAccountId: `70${days}`, goneAt: new Date(Date.now() - days * DAY_MS),
+      pulseCharacterId: `90${days}`, accountId, pastAccountId: `70${days}`, pastToonHandle: `2-S2-1-90${days}`, goneAt: new Date(Date.now() - days * DAY_MS),
     })));
     await job.runOnce();
-    expect(await db.pulseCharacterLinks.distinct("pastAccountId")).toEqual(["7029"]);
+    const left = await Promise.all(["pastAccountId", "pastToonHandle"].map((field) => db.pulseCharacterLinks.distinct(field)));
+    expect(left).toEqual([["7029"], ["2-S2-1-9029"]]);
+    expect(await db.pulseCharacterLinks.countDocuments({ accountId })).toBe(2);
   });
 
   test.each([

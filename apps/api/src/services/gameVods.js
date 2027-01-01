@@ -92,6 +92,7 @@ class GameVodsService {
    *   users: {getPreferences: (userId: string, type: string) => Promise<Record<string, any>>},
    *   pulseIntel?: {getIntel: (pulseCharacterId: string|number) => Promise<object|null>} | null,
    *   playerChannels?: {resolve: (players:any[]) => Promise<{players:any[]}>} | null,
+   *   withheldAccounts?: (players: any[][]) => Promise<boolean[]>,
    *   platformIntegrations?: {
    *     getYoutubeConnectionRevision?: (userId:string) => Promise<string>,
    *     resolveYoutubeGameVods: (
@@ -108,7 +109,7 @@ class GameVodsService {
    *   log?: {warn?: Function,info?: Function} | null,
    *   cacheTtlMs?: number,
    *   now?: () => number,
-   * }} opts
+   * }} opts ``withheldAccounts`` is the check of accountStanding.js. Without it every linked pro counts as withheld
    */
   constructor(opts) {
     if (!opts || !opts.users || typeof opts.users.getPreferences !== "function") {
@@ -117,6 +118,7 @@ class GameVodsService {
     this.users = opts.users;
     this.pulseIntel = opts.pulseIntel || null;
     this.playerChannels = opts.playerChannels || null;
+    this.withheldAccounts = opts.withheldAccounts || (async (/** @type {any[][]} */ players) => players.map(() => true));
     this.platformIntegrations = opts.platformIntegrations || null;
     this.publicYoutube = opts.publicYoutube || null;
     this.fetchImpl = opts.fetchImpl || globalThis.fetch;
@@ -339,9 +341,7 @@ class GameVodsService {
     const byCharacter = new Map();
     for (const game of games) {
       if (game.startMs === null || directoryOpponents.has(game.gameId)) continue;
-      const characterId = cleanPulseCharacterId(
-        game.raw?.opponent?.pulseCharacterId,
-      );
+      const characterId = cleanPulseCharacterId(game.raw?.opponent?.pulseCharacterId);
       if (!characterId) continue;
       if (!byCharacter.has(characterId)) {
         if (byCharacter.size >= MAX_OPPONENT_IDENTITIES) continue;
@@ -358,12 +358,7 @@ class GameVodsService {
       async (characterId) => {
         try {
           const intel = await this.pulseIntel?.getIntel(characterId);
-          intelByCharacter.set(
-            characterId,
-            intel && typeof intel === "object"
-              ? /** @type {Record<string, any>} */ (intel)
-              : null,
-          );
+          intelByCharacter.set(characterId, intel && typeof intel === "object" ? /** @type {Record<string, any>} */ (intel) : null);
         } catch (err) {
           this._warn(err, "pulse", { pulseCharacterId: characterId });
           intelByCharacter.set(characterId, null);
@@ -371,11 +366,15 @@ class GameVodsService {
       },
     );
 
+    const linked = [...byCharacter].filter(([characterId]) => publicProLinks(intelByCharacter.get(characterId)?.pro?.links).length > 0);
+    // Of a player who was removed, or whose account SC2Pulse withholds, no channel it lists is followed.
+    const isWithheld = linked.length > 0 ? await this.withheldAccounts(linked.map(([pulseCharacterId, rows]) => (
+      rows.map(({ game }) => ({ pulseCharacterId, toonHandle: game.opponent?.toonHandle || game.opponent?.pulseId }))))) : [];
     const opponentYoutubeChannels = new Set([...sourcesByGame.values()].flat().filter((source) => source.perspective === "opponent" && source.channel.platform === "youtube").map((source) => providerKey(source.channel)));
-    for (const [characterId, rows] of byCharacter.entries()) {
+    for (const [index, [characterId, rows]] of linked.entries()) {
+      if (isWithheld[index]) continue;
       const intel = intelByCharacter.get(characterId);
       const links = publicProLinks(intel?.pro?.links);
-      if (links.length === 0) continue;
       for (const row of rows) {
         const playerName = cleanPlayerName(row.game?.opponent?.displayName)
           || cleanPlayerName(intel?.pro?.nickname)

@@ -447,11 +447,11 @@ class GamesService {
       _opponentBuildOrderWriteLease: "",
     };
     for (const k of HEAVY_FIELDS) unset[k] = "";
-    // Patch opponent fields individually. Server-owned enrichment
-    // fields (notably mmrLookupAttempted) are absent from agent
-    // re-uploads and must survive them; $setting the whole parent
-    // object would erase the marker and retry Pulse misses forever.
-    const slimSet = buildSlimSet(doc);
+    // Patch opponent fields individually: server-owned enrichment fields (notably mmrLookupAttempted) are absent from
+    // agent re-uploads and must survive them, or Pulse misses are retried forever. A league that is sent is the
+    // replay's own, and no longer one that was looked up.
+    const slimSet = buildSlimSet(doc), leagueMark = "opponent.leagueLookupAttempted";
+    if (slimSet["opponent.leagueId"] !== undefined && slimSet[leagueMark] === undefined) unset[leagueMark] = "";
     // Older team parsers picked the first other slot, sometimes a teammate.
     // A new parse keeps that gameId but can now identify the real opponent.
     const teamPulseId = teamRoster ? slimSet["opponent.pulseId"] : null;

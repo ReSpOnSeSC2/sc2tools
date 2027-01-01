@@ -9,7 +9,8 @@
  *     whichever row, id or list the database knows that they belong together
  *   - it still counts after SC2Pulse took an answer back or withheld it
  *   - one row that SC2Pulse marked as withheld counts for the whole account,
- *     until that same account is listed again
+ *     until that same account is listed again, and in an older link row for
+ *     a month
  *   - each account is judged by itself, and a removal that was reversed
  *     later does not count
  *   - a read that fails is an error, never "nothing is known"
@@ -60,7 +61,9 @@ afterEach(() => { jest.restoreAllMocks(); });
 const decide = (targetId, resolution = "remove", at = 100) =>
   db.communityReports.insertOne({ targetType: "opponent", targetId, resolution, resolvedAt: new Date(at) });
 /** The link row of a character SC2Pulse does not return any more (pulseCharacterLinks.js). */
-const vanished = (toonHandle, pastAccountId) => ({ ...link(toonHandle, null), pastAccountId, goneAt: new Date() });
+const vanished = (toonHandle, pastAccountId) => ({ ...link(toonHandle, null), toonHandle: null, ...left(toonHandle, pastAccountId) });
+/** What a link row keeps of the account its character was on. */
+const left = (pastToonHandle, pastAccountId) => ({ pastAccountId, pastToonHandle, goneAt: new Date() });
 /** An older link row written before handles were stored. */
 const unnamed = (pulseCharacterId, accountId) => ({ pulseCharacterId, accountId, fetchedAt: new Date() });
 const mapped = (toonHandle, pulseCharacterId) => ({ toonHandle, pulseCharacterId });
@@ -102,6 +105,8 @@ describe("a removed character counts for the others on its account when", () => 
     ["a handle has two link rows", () => [link(BARCODE, "9100"), { ...link(BARCODE, "9101"), pulseCharacterId: "77" }, link(MAIN, "9101")]],
     ["SC2Pulse does not know the barcode any more, and says so in the older link row", () => [vanished(BARCODE, "9101"), link(MAIN, "9101")]],
     ["SC2Pulse does not know the removed character any more", () => [link(BARCODE, "9101"), vanished(MAIN, "9101")]],
+    ["the barcode is on another account now", () => [{ ...link(BARCODE, "9104"), ...left(BARCODE, "9101") }, link(MAIN, "9101")]],
+    ["the removed character is on another account now", () => [link(BARCODE, "9101"), { ...link(MAIN, "9104"), ...left(MAIN, "9101") }]],
   ])("%s", async (_how, rows) => { await expectTied(rows()); });
 
   test.each([
@@ -146,15 +151,29 @@ test("the record that says so can be another character's, which lists the handle
 });
 
 test.each([
-  ["newer", 1, [BARCODE]],
-  ["older", -1, []],
-])("another character's mark that is %s than the list of the account decides accordingly", async (_age, days, hidden) => {
+  ["newer than", 1, [BARCODE]],
+  ["older than", -1, []],
+  // The list is asked for after the characters, so at the same moment it is the later word.
+  ["as old as", 0, []],
+])("another character's mark that is %s the list of the account decides accordingly", async (_age, days, hidden) => {
   const listedAt = Date.UTC(2026, 11, 20);
   await db.pulseCharacterLinks.insertMany([
     storedRecord(BARCODE, { accountId: "9101", others: [MAIN], at: new Date(listedAt) }),
     storedRecord(MAIN, { accountId: "9101", accountTag: "hidden", at: new Date(listedAt + days * DAY) }),
   ]);
   expect(await accountStanding(db, [BARCODE])).toEqual({ removed: new Set(), hidden: new Set(hidden) });
+});
+
+test.each([
+  ["a link row's own mark", (withheldAt) => [{ ...link(BARCODE, "9101"), withheldAt }]],
+  ["the mark in the link row of another character", (withheldAt) => [link(BARCODE, "9101"), { ...link(MAIN, "9101"), withheldAt }]],
+])("%s counts for a month", async (_which, rowsWith) => {
+  const ago = (ms) => new Date(Date.now() - ms);
+  for (const [withheldAt, hidden] of [[ago(30 * DAY - 60_000), [BARCODE]], [ago(30 * DAY + 60_000), []]]) {
+    await db.pulseCharacterLinks.deleteMany({});
+    await db.pulseCharacterLinks.insertMany(rowsWith(withheldAt));
+    expect(await accountStanding(db, [BARCODE])).toEqual({ removed: new Set(), hidden: new Set(hidden) });
+  }
 });
 
 describe("a mark and a list of two different accounts", () => {

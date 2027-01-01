@@ -296,6 +296,35 @@ function pulseFake(responses = {}) {
     expect(row.opponent.leagueLookupAttempted).toBe(true);
   });
 
+  test("a league that is sent with a game is its replay's own, and no longer one that was looked up", async () => {
+    const send = (opponent) => new GamesService(db).upsert("user-1", {
+      gameId: "league-552", date: new Date(NOW_MS - 60_000), result: "Victory", myRace: "Zerg", map: "Amygdala LE",
+      opponent: { pulseCharacterId: "552", race: "Protoss", ...opponent },
+    });
+    await send({});
+    await db.games.updateOne({}, { $set: { "opponent.mmrLookupAttempted": true, "opponent.leagueLookupAttempted": true } });
+    await send({ leagueId: 4 });
+    const { opponent } = await db.games.findOne({});
+    expect(opponent).toMatchObject({ leagueId: 4, mmrLookupAttempted: true });
+    expect(opponent).not.toHaveProperty("leagueLookupAttempted");
+  });
+
+  test("a game whose opponent gets another character id meanwhile waits for that one's rating", async () => {
+    await db.games.insertOne(game("moved-601", { pulseCharacterId: "601" }));
+    const pulse = pulseFake({
+      601: [{ race: "PROTOSS", mmr: 5600, league: "Master" }], 602: [{ race: "PROTOSS", mmr: 3400, league: "Gold" }],
+    });
+    const answer = pulse.getRaceBreakdown.getMockImplementation();
+    pulse.getRaceBreakdown.mockImplementationOnce(async (ids) => {
+      await db.games.updateOne({}, { $set: { "opponent.pulseCharacterId": "602" } });
+      return answer(ids);
+    });
+    await build(pulse).runOnce();
+    expect((await db.games.findOne({})).opponent).toEqual({ pulseCharacterId: "602", race: "Protoss" });
+    await build(pulse).runOnce();
+    expect((await db.games.findOne({})).opponent).toMatchObject({ mmr: 3400, leagueId: 2 });
+  });
+
   test("honors the per-tick cap and processes the remainder next cycle", async () => {
     await db.games.insertMany([
       game("cap-601", { pulseCharacterId: "601" }),

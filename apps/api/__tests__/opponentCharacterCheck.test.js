@@ -40,9 +40,9 @@ const memberOf = ({ id, battlenetId, proNickname, hidden, restrictions }) => ({
   ...(restrictions === undefined ? {} : { restrictions }),
 });
 
-/** SC2Pulse's answers about the two. ``exact`` replaces the one for handles. A player who is not
- * ``ranked`` has no team this season. */
-function sc2pulse({ own = OWN, exact } = {}) {
+/** SC2Pulse's answers about the two. ``exact`` replaces the one for handles, ``teams`` the one for
+ * ratings. A player who is not ``ranked`` has no team this season. */
+function sc2pulse({ own = OWN, exact, teams } = {}) {
   const players = [own, MATE];
   return jest.fn(async (url) => {
     const { pathname, searchParams } = new URL(url);
@@ -54,6 +54,7 @@ function sc2pulse({ own = OWN, exact } = {}) {
       return json(found.map((player) => ({ members: memberOf(player), totalGamesPlayed: 200 })));
     }
     if (pathname.endsWith("/group/team")) {
+      if (teams) return teams();
       const ids = searchParams.getAll("characterId");
       return json(players.filter((player) => ids.includes(String(player.id)) && player.ranked !== false).map((player) => ({
         id: player.id, rating: player.rating, region: "EU", lastPlayed: "2026-12-30T10:00:00Z", members: [memberOf(player)],
@@ -124,6 +125,11 @@ const addRow = (row) => db.opponents.insertOne({
   pulseCharacterId: "9001", gameCount: 1, ...row,
 });
 const storedRow = (pulseId = HANDLE) => db.opponents.findOne({ userId: "u1", pulseId });
+const dueInHours = async (pulseId) => ((await storedRow(pulseId)).revealedNameCheckedAt.getTime() + DAY_MS - Date.now()) / HOUR_MS;
+/** The dates of the check on the first player's row get older. */
+const hoursPass = (hours) => db.opponents.updateOne({ userId: "u1", pulseId: HANDLE }, [{ $set: Object.fromEntries(
+  ["pulseIdConfirmedAt", "pulseResolveAttemptedAt", "revealedNameCheckedAt"].map((field) => [field, { $subtract: [`$${field}`, hours * HOUR_MS] }]),
+) }]);
 const idsOfGames = async () => (await db.games.find({ userId: "u1" }).sort({ _id: 1 }).toArray()).map((game) => game.opponent.pulseCharacterId);
 
 describe("the daily pass puts another player's id right", () => {
@@ -151,8 +157,10 @@ describe("the daily pass puts another player's id right", () => {
     const row = await storedRow();
     expect(row).toMatchObject({ pulseCharacterId: "", mmr: null, mmrFetchedAt: null, revealedName: "" });
     expect(row.pulseIdConfirmedAt).toBeInstanceOf(Date);
-    expect(await idsOfGames()).toEqual([""]);
     expect(await new PulseDirectoryService(db).getFreshResolution(HANDLE)).toBeNull();
+    // The games wait until SC2Pulse says it again. The sweep asks in six hours.
+    expect(row.pulseResolveAttemptedAt).toEqual(row.pulseIdConfirmedAt);
+    expect(await idsOfGames()).toEqual(["9002"]);
   });
 
   test("a rating that came from the replay stays", async () => {
@@ -191,11 +199,14 @@ describe("how the daily pass asks", () => {
 
   test("nothing is concluded from an answer that cannot be read", async () => {
     await seed();
-    await serviceWith(sc2pulse({ exact: () => new Response("<html></html>") })).backfillRevealedNames("u1");
+    const fetchImpl = sc2pulse({ exact: () => new Response("<html></html>") });
+    await serviceWith(fetchImpl).backfillRevealedNames("u1");
     const row = await storedRow();
     expect(row).toMatchObject({ pulseCharacterId: "9002", revealedName: "Talonveil" });
-    expect(row.revealedNameCheckedAt).toBeInstanceOf(Date);
     expect(row).not.toHaveProperty("pulseIdConfirmedAt");
+    // No rating is asked for either, under an id that may be another player's. The row is due again in an hour.
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(await dueInHours(HANDLE)).toBeCloseTo(1, 1);
     expect(await idsOfGames()).toEqual(["9002"]);
   });
 
@@ -206,7 +217,6 @@ describe("how the daily pass asks", () => {
     const fetchImpl = sc2pulse({ exact: isDown });
     await serviceWith(fetchImpl).backfillRevealedNames("u1");
     expect(exactRequests(fetchImpl)).toBe(1);
-    const dueInHours = async (pulseId) => ((await storedRow(pulseId)).revealedNameCheckedAt.getTime() + DAY_MS - Date.now()) / HOUR_MS;
     for (const pulseId of [HANDLE, MATES_HANDLE]) expect(await dueInHours(pulseId)).toBeCloseTo(1, 1);
     expect(await dueInHours("2-S2-1-5550003")).toBeCloseTo(24, 1);
     // Nothing was learned about them.
@@ -260,7 +270,7 @@ describe("which rows the daily pass asks about", () => {
   test("a resolver without the check changes nothing", async () => {
     const row = { pulseCharacterId: "9002", toonHandle: HANDLE, displayNameSample: BARCODE };
     for (const resolver of [null, { resolve: jest.fn() }]) {
-      expect(await checkCharacterIds(resolver, [row], new Date())).toEqual([{ id: "9002", isAnswered: false, wasWrong: false, set: {} }]);
+      expect(await checkCharacterIds(resolver, [row], new Date())).toEqual([{ id: "9002", isAnswered: false, isOpen: false, wasWrong: false, set: {} }]);
     }
   });
 });
@@ -294,7 +304,7 @@ describe("the sweep for rows without an id", () => {
     await seed({ pulseCharacterId: "", mmr: 4100 });
     expect(await sweep(withNobody())).toEqual({ scanned: 1, resolved: 0, updated: 1, skipped: 0 });
     expect(await storedRow()).toMatchObject({ ...RIGHT, pulseCharacterId: "", mmr: 4100, pulseResolveAttemptedAt: expect.any(Date) });
-    expect(await idsOfGames()).toEqual([""]);
+    expect(await idsOfGames()).toEqual(["9002"]);
   });
 
   test("while SC2Pulse is down every row keeps its turn, and nothing more is asked", async () => {
@@ -347,16 +357,14 @@ describe("the stored games", () => {
     expect(await idsOfGames()).toEqual(["9001"]);
   });
 
-  test.each([
-    ["the daily pass", {}, pass],
-    ["the sweep for rows without an id", { pulseCharacterId: "" }, (service) => service.backfillPulseCharacterId("u1", { force: true })],
-  ])("lose their id where SC2Pulse has nobody with the handle, also after %s could not write them", async (_label, row, run) => {
-    await seed(row);
+  test("keep the rating SC2Pulse gave for an earlier id of the same player, however late they get the new one", async () => {
+    await seed({ pulseCharacterId: "9005", confirmedPulseIds: ["9005"] }, { pulseCharacterId: "9005", mmr: 3400, mmrSource: "pulse" });
     jest.spyOn(db.games, "updateMany").mockRejectedValueOnce(new Error("timed out"));
-    await run(serviceWith(withNobody()));
-    expect(await idsOfGames()).toEqual(["9002"]);
-    await serviceWith(withNobody()).backfillPulseCharacterId("u1", { force: true });
-    expect(await idsOfGames()).toEqual([""]);
+    for (const id of ["9005", "9001"]) {
+      await pass();
+      expect(await storedRow()).toMatchObject({ ...RIGHT, confirmedPulseIds: ["9005", "9001"] });
+      expect((await db.games.findOne({ userId: "u1" })).opponent).toMatchObject({ pulseCharacterId: id, mmr: 3400, mmrSource: "pulse" });
+    }
   });
 
   test("lose the rating and the league SC2Pulse gave for the other player, and keep what their replay says", async () => {
@@ -379,6 +387,72 @@ describe("the stored games", () => {
     const write = jest.spyOn(db.games, "updateMany");
     await pass();
     expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("the stored games of a handle that SC2Pulse has nobody with", () => {
+  const ASKED = [
+    ["the daily pass", {}, (service) => service.backfillRevealedNames("u1")],
+    ["the sweep for rows without an id", { pulseCharacterId: "" }, (service) => service.backfillPulseCharacterId("u1")],
+    ["Retry", {}, (service) => service.retryPulseResolution("u1", HANDLE)],
+  ];
+  const sweep = (fetchImpl = withNobody()) => serviceWith(fetchImpl).backfillPulseCharacterId("u1");
+  const gameWith = (pulseCharacterId, mmr) => ({ pulseCharacterId, mmr, mmrSource: "pulse", mmrLookupAttempted: true });
+  const storedGame = async () => (await db.games.findOne({ userId: "u1" })).opponent;
+  const MATES_GAME = gameWith("9002", 5600), OWN_GAME = gameWith("9001", 3400);
+
+  test.each(ASKED)("lose another player's id and rating when it says so again, six hours after %s", async (_label, row, ask) => {
+    await seed(row, MATES_GAME);
+    await ask(serviceWith(withNobody()));
+    await hoursPass(5.9);
+    await sweep();
+    expect(await storedGame()).toMatchObject(MATES_GAME);
+    await hoursPass(0.2);
+    await sweep();
+    const game = await storedGame();
+    delete game.region;
+    expect(game).toEqual({ pulseId: HANDLE, displayName: BARCODE, pulseCharacterId: "" });
+  });
+
+  test("are tried again when they could not be written", async () => {
+    await seed({ pulseCharacterId: "" });
+    await sweep();
+    jest.spyOn(db.games, "updateMany").mockRejectedValueOnce(new Error("timed out"));
+    for (const id of ["9002", ""]) {
+      await hoursPass(7);
+      await sweep();
+      expect(await idsOfGames()).toEqual([id]);
+    }
+  });
+
+  test("keep all they have through two quick Retries, which are one answer", async () => {
+    await seed({}, MATES_GAME);
+    const retry = () => serviceWith(withNobody()).retryPulseResolution("u1", HANDLE);
+    for (let click = 1; click <= 2; click += 1) expect(await retry()).toMatchObject({ pulseCharacterId: null, isUnavailable: false });
+    expect(await storedGame()).toMatchObject(MATES_GAME);
+    await hoursPass(6);
+    await retry();
+    expect((await storedGame()).pulseCharacterId).toBe("");
+    expect(await storedGame()).not.toHaveProperty("mmr");
+  });
+
+  test.each(ASKED)("lose nothing to a hiccup: the next answer gives the right id again (%s)", async (_label, row, ask) => {
+    await seed({ pulseCharacterId: "9001", mmr: 3400, ...row }, OWN_GAME);
+    await ask(serviceWith(withNobody()));
+    expect((await storedRow()).pulseCharacterId).toBe("");
+    await hoursPass(7);
+    await sweep(sc2pulse());
+    expect(await storedRow()).toMatchObject({ ...RIGHT, confirmedPulseIds: ["9001"] });
+    expect(await storedGame()).toMatchObject(OWN_GAME);
+  });
+
+  test("keep the rating when SC2Pulse once gave their id for this very handle", async () => {
+    await seed({ pulseCharacterId: "9001", confirmedPulseIds: ["9001"] }, OWN_GAME);
+    await serviceWith(withNobody()).backfillRevealedNames("u1");
+    await hoursPass(7);
+    await sweep();
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "", confirmedPulseIds: ["9001"] });
+    expect(await storedGame()).toMatchObject({ ...OWN_GAME, pulseCharacterId: "" });
   });
 });
 
@@ -407,7 +481,8 @@ describe("an uploaded id", () => {
     await service.backfillRevealedNames("u1");
     await service[method]("u1", game);
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "", mmr: null, revealedName: "" });
-    expect(await idsOfGames()).toEqual([""]);
+    // The sweep sees to the games, once SC2Pulse has said it again.
+    expect(await idsOfGames()).toEqual(["9002"]);
 
     // A day later it is, but the next pass looks at the row before any other.
     await db.opponents.updateOne({ userId: "u1" }, { $set: { pulseIdConfirmedAt: new Date(Date.now() - NOBODY_FOR_MS) } });
@@ -553,14 +628,15 @@ describe("the admin's Retry", () => {
     expect(await storedRow()).toMatchObject(RIGHT);
   });
 
-  test("clears an id SC2Pulse does not tie to the handle, on the games too", async () => {
+  test("clears an id SC2Pulse does not tie to the handle", async () => {
     await seed();
     const result = await serviceWith(withNobody()).retryPulseResolution("u1", HANDLE);
     expect(result).toMatchObject({ resolvedPulseCharacterId: false, pulseCharacterId: null, mmr: null });
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "", mmr: null, revealedName: "" });
-    expect(await idsOfGames()).toEqual([""]);
   });
+});
 
+describe("the admin's Retry while SC2Pulse cannot answer", () => {
   test("during a pause leaves the row due and says so: SC2Pulse was not asked", async () => {
     await seed({ pulseCharacterId: "" });
     const retry = (fetchImpl) => serviceWith(fetchImpl).retryPulseResolution("u1", HANDLE);
@@ -585,6 +661,38 @@ describe("the admin's Retry", () => {
     const row = await storedRow();
     expect(row).toMatchObject({ pulseCharacterId: "9002", revealedName: "Talonveil" });
     expect(row).not.toHaveProperty("pulseIdConfirmedAt");
+  });
+
+  describe.each([["with a handle", {}], ["without a handle", { toonHandle: null }]])("for a row %s", (_row, row) => {
+    test.each([
+      ["an outage while the rating is asked for is said", isDown, true],
+      ["a player without a team this season is no outage", () => new Response("", { status: 404 }), false],
+    ])("%s, and the stored rating stays", async (_what, teams, isUnavailable) => {
+      await seed({ pulseCharacterId: "9001", mmr: 3400, revealedName: "", ...row });
+      const result = await serviceWith(sc2pulse({ teams })).retryPulseResolution("u1", HANDLE);
+      expect(result).toMatchObject({ pulseCharacterId: "9001", mmr: null, isUnavailable });
+      expect(await storedRow()).toMatchObject({ pulseCharacterId: "9001", mmr: 3400 });
+    });
+  });
+
+  test.each([["with a handle", {}], ["without one", { toonHandle: null }]])(
+    "an outage is said although the rating came a minute ago (a row %s)", async (_label, row) => {
+      await seed({ pulseCharacterId: "9001", ...row });
+      const answers = sc2pulse();
+      let isOut = false;
+      const service = serviceWith((url) => (isOut && url.includes("/group/team") ? isDown() : answers(url)));
+      const retry = () => service.retryPulseResolution("u1", HANDLE);
+      expect(await retry()).toMatchObject({ mmr: 3400, isUnavailable: false });
+      isOut = true;
+      expect(await retry()).toMatchObject({ mmr: null, isUnavailable: true });
+      expect((await storedRow()).mmr).toBe(3400);
+    });
+
+  test("an outage right after the id was put right is said too: its rating is still to come", async () => {
+    await seed();
+    const result = await serviceWith(sc2pulse({ teams: isDown })).retryPulseResolution("u1", HANDLE);
+    expect(result).toMatchObject({ resolvedPulseCharacterId: true, pulseCharacterId: "9001", mmr: null, isUnavailable: true });
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "9001", mmr: null, revealedName: "" });
   });
 });
 

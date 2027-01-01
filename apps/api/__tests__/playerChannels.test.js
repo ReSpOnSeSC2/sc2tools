@@ -148,8 +148,20 @@ describe("shared player channels", () => {
     expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
     expect(await twitchOf(own)).toBe("https://www.twitch.tv/siblingdemo");
     await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "123" }, { $set: { pulseCharacterId: "122" } });
-    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $set: { pulseCharacterId: "123", resolvedAt: new Date() } });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $set: { pulseCharacterId: "123", resolvedAt: new Date(), resolutionVersion: 1 } });
     expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
+    // A date alone is from before ids were looked up by handle: then it could be a team mate's.
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { resolutionVersion: "" } });
+    expect(await twitchOf({ toonHandle: TOON })).toBeUndefined();
+  });
+
+  test("another player's id next to a handle gives nothing, and one stored for it hides nothing listed for the handle", async () => {
+    const { entry } = await service.saveAdmin(input({ pulseCharacterIds: [], toonHandles: [TOON] }), "admin");
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "456", toonHandle: "1-S2-1-7301001" });
+    expect((await service.resolve([{ pulseCharacterId: "456", toonHandle: TOON }])).players[0].channels).toEqual({});
+    await db.pulseAccounts.insertOne({ toonHandle: TOON, pulseCharacterId: "456" });
+    await db.users.insertOne({ userId: "owner", pulseIds: [TOON], displayName: "Owner" });
+    expect((await service.getSelf("owner")).identities).toEqual([{ toonHandle: TOON, entryId: entry.id }]);
   });
 
   test("a handle whose rating is kept without an id does not hide the channel of the id asked about", async () => {

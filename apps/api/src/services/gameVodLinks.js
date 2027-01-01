@@ -13,9 +13,9 @@ class GameVodLinksService {
    * @param {{
    *   archives: {resolveForGames(userId: string, games: any[], opts?: object): Promise<any>},
    *   pulseMatches?: {resolveForGames(games: any[]): Promise<any>} | null,
-   *   withheldAccounts?: ((players: any[][]) => Promise<boolean[]>) | null,
+   *   withheldAccounts?: (players: any[][]) => Promise<boolean[]>,
    *   log?: {warn?: Function} | null,
-   * }} deps ``withheldAccounts`` is the check of accountStanding.js
+   * }} deps ``withheldAccounts`` is the check of accountStanding.js. Without it every account counts as withheld
    */
   constructor(deps) {
     if (!deps || !deps.archives) {
@@ -23,7 +23,7 @@ class GameVodLinksService {
     }
     this.archives = deps.archives;
     this.pulseMatches = deps.pulseMatches || null;
-    this.withheldAccounts = deps.withheldAccounts || null;
+    this.withheldAccounts = deps.withheldAccounts || (async (/** @type {any[][]} */ players) => players.map(() => true));
     this.log = deps.log || null;
   }
 
@@ -62,9 +62,14 @@ class GameVodLinksService {
       if (gameId) linksByGameId[gameId] = [];
     }
     mergeLinks(linksByGameId, archiveResult?.linksByGameId);
+    const archived = new Set(Object.values(linksByGameId).flat());
     mergeLinks(linksByGameId, pulseResult?.linksByGameId);
-    for (const gameId of await this._withheldGames(candidates, linksByGameId)) {
-      linksByGameId[gameId] = linksByGameId[gameId].filter((link) => link.perspective !== "opponent");
+    // A barcode's side says who plays it. What only SC2Pulse's match index has of a player came through the account
+    // too. For a readable name gameVods.js has asked about the rest already.
+    const isTold = (/** @type {any} */ game, /** @type {any} */ link) => link.perspective === "opponent"
+      && (isBarcodeName(game?.opponent?.displayName) || !archived.has(link));
+    for (const { game, gameId } of await this._withheldGames(candidates, linksByGameId, isTold)) {
+      linksByGameId[gameId] = linksByGameId[gameId].filter((link) => !isTold(game, link));
     }
     for (const links of Object.values(linksByGameId)) {
       links.sort(compareLinks);
@@ -73,21 +78,21 @@ class GameVodLinksService {
   }
 
   /**
-   * A recording of a barcode's side of a game says who plays it. These are
-   * the games where that has to stay unsaid, because of a removal or because
-   * SC2Pulse withholds the account.
+   * The games with a recording that has to stay unsaid, because the
+   * opponent was removed or SC2Pulse withholds the account.
    *
    * @param {any[]} games @param {Record<string, any[]>} linksByGameId
-   * @returns {Promise<string[]>} their ids
+   * @param {(game: any, link: any) => boolean} isTold whether a link of a game is such a recording
+   * @returns {Promise<{game: any, gameId: string}[]>}
    */
-  async _withheldGames(games, linksByGameId) {
-    const told = games.filter((game) => isBarcodeName(game?.opponent?.displayName)
-      && linksByGameId[cleanGameId(game.gameId) || ""]?.some((link) => link.perspective === "opponent"));
-    if (told.length === 0 || !this.withheldAccounts) return [];
-    const isWithheld = await this.withheldAccounts(told.map(({ opponent }) => [
-      { toonHandle: opponent.toonHandle || opponent.pulseId, pulseCharacterId: opponent.pulseCharacterId },
+  async _withheldGames(games, linksByGameId, isTold) {
+    const told = games.map((game) => ({ game, gameId: cleanGameId(game?.gameId) || "" }))
+      .filter(({ game, gameId }) => linksByGameId[gameId]?.some((link) => isTold(game, link)));
+    if (told.length === 0) return [];
+    const isWithheld = await this.withheldAccounts(told.map(({ game: { opponent } }) => [
+      { toonHandle: opponent?.toonHandle || opponent?.pulseId, pulseCharacterId: opponent?.pulseCharacterId },
     ]));
-    return told.filter((_game, index) => isWithheld[index]).map((game) => cleanGameId(game.gameId) || "");
+    return told.filter((_game, index) => isWithheld[index]);
   }
 
   /** @param {unknown} err @param {string} source */

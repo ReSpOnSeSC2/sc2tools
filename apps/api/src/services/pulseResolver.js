@@ -95,7 +95,8 @@ const REJECTED_LIMIT = 6;
  * and may be about this handle. ``pauseMs`` says how long to leave
  * SC2Pulse alone, because it is down, busy or refuses; 0 means it did
  * answer, so the name search may still be tried. ``isRejected`` says that
- * it did not take the batch, and may take a smaller one.
+ * it did not take the batch, or not all of its answer can be read, and a
+ * smaller batch may do better.
  *
  * Example: ``resolveExact(client, ["1-S2-1-7301001"])`` →
  * ``{ answers: Map(1) {"1-S2-1-7301001" => {id: "640001", revealedName: ""}}, pauseMs: 0, isRejected: false }``.
@@ -122,7 +123,7 @@ async function resolveExact(client, handles) {
   // No handle or id here: these lines say how the lookup went, not for whom.
   if (found > 0) client.logger.info({ asked: handles.length, found }, "pulse_resolver_resolved_exact");
   if (!answer.isWhole) client.logger.warn({ asked: handles.length, found }, "pulse_resolver_unreadable_entry");
-  return { answers, pauseMs: 0, isRejected: false };
+  return { answers, pauseMs: 0, isRejected: !answer.isWhole && handles.length > 1 };
 }
 
 /**
@@ -250,7 +251,8 @@ function buildPulseResolver(opts = {}) {
    * Ask SC2Pulse now which characters have these handles, whatever is
    * remembered about them, and put the answers in place of what is. A batch
    * it rejects goes again in halves, so that one handle it does not take
-   * costs no other its answer.
+   * costs no other its answer. So do the handles left open by an answer with
+   * an entry nobody can read.
    *
    * @param {string[]} toonHandles
    * @returns {Promise<Map<string, CharacterOfHandle>>} by handle. One that SC2Pulse could not be asked
@@ -266,8 +268,10 @@ function buildPulseResolver(opts = {}) {
     for (let i = 0; i < askable.length; i += MAX_BATCH.toonHandle) batches.push(askable.slice(i, i + MAX_BATCH.toonHandle));
     for (const batch of batches) {
       const { answers, isRejected } = await ask(batch);
-      const half = Math.ceil(batch.length / 2);
-      if (isRejected && batch.length > 1) batches.push(batch.slice(0, half), batch.slice(half));
+      if (isRejected && batch.length > 1) {
+        const open = batch.filter((handle) => !answers.has(handle)), half = Math.ceil(open.length / 2);
+        batches.push(...[open.slice(0, half), open.slice(half)].filter((part) => part.length > 0));
+      }
       for (const [toonHandle, answer] of answers) {
         confirmed.set(toonHandle, answer);
         rememberHere(toonHandle, answer.id);

@@ -185,9 +185,10 @@ class PulseMmrService {
    *     available.
    *
    * @param {string|null|undefined} pulseId
+   * @param {{throwOnError?: boolean}} [opts] as for ``getCurrentMmrForAny``
    * @returns {Promise<{mmr: number, region: string|null, characterId: string|null, revealedName: string|null, league: string|null, tier: number|null}|null>}
    */
-  async getCurrentMmr(pulseId) {
+  async getCurrentMmr(pulseId, opts = {}) {
     const id = normalisePulseId(pulseId);
     if (!id) {
       // Permissive fallback: a streamer who pasted their raw toon
@@ -200,7 +201,7 @@ class PulseMmrService {
     }
     const cached = this._cache.get(id);
     const now = this.now();
-    if (cached && now - cached.fetchedAt < this.cacheTtlMs) {
+    if (cached && !opts.throwOnError && now - cached.fetchedAt < this.cacheTtlMs) {
       return {
         mmr: cached.mmr,
         region: cached.region,
@@ -210,7 +211,7 @@ class PulseMmrService {
         tier: cached.tier ?? null,
       };
     }
-    const fetched = await this._fetchTeams(id);
+    const fetched = await this._fetchTeams(id, { throwOnError: opts.throwOnError });
     if (fetched) {
       const entry = { ...fetched, fetchedAt: now };
       this._setMmrCache(id, entry);
@@ -225,7 +226,7 @@ class PulseMmrService {
     }
     // Stale-while-error: a network blip shouldn't strip the streamer's
     // MMR off the overlay if we already had a value cached.
-    if (cached) {
+    if (cached && !opts.throwOnError) {
       return {
         mmr: cached.mmr,
         region: cached.region,
@@ -257,10 +258,10 @@ class PulseMmrService {
    *   - SC2Pulse doesn't recognise the account.
    *   - The character has no team in the active season for any region.
    *
-   * @param {string|null|undefined} toonHandle
+   * @param {string|null|undefined} toonHandle @param {{throwOnError?: boolean}} [opts] for the rating
    * @returns {Promise<{mmr: number, region: string|null, characterId: string|null, revealedName: string|null, league: string|null, tier: number|null}|null>}
    */
-  async getCurrentMmrByToon(toonHandle) {
+  async getCurrentMmrByToon(toonHandle, opts = {}) {
     const handle = normaliseToonHandle(toonHandle);
     if (!handle) return null;
     const cacheKey = `toon:${handle}`;
@@ -270,7 +271,7 @@ class PulseMmrService {
       // Cached toon→id mapping is still valid. Recurse into the numeric
       // path so the same TTL-aware cache + stale-while-error semantics
       // apply for the team scan.
-      const fresh = await this.getCurrentMmr(mappedId.characterId);
+      const fresh = await this.getCurrentMmr(mappedId.characterId, opts);
       if (fresh) return fresh;
     }
     const characterId = await this._resolveCharacterIdFromToon(handle);
@@ -285,7 +286,7 @@ class PulseMmrService {
       region: null,
       fetchedAt: now,
     });
-    return this.getCurrentMmr(characterId);
+    return this.getCurrentMmr(characterId, opts);
   }
 
   /**
@@ -391,10 +392,10 @@ class PulseMmrService {
    * post-game session fan-out uses it once after a newly-finished replay
    * lands; otherwise the widget can keep showing the pre-game rating for
    * the full five-minute cache TTL. A failed forced fetch still falls
-   * back to the cached value (stale-while-error).
-   *
+   * back to the cached value (stale-while-error). With ``throwOnError``
+   * nothing comes from the cache: a failed fetch throws, ``null`` means no team.
    * @param {Array<string|null|undefined>|null|undefined} ids
-   * @param {{preferredRegion?: string, forceRefresh?: boolean}} [opts]
+   * @param {{preferredRegion?: string, forceRefresh?: boolean, throwOnError?: boolean}} [opts]
    * @returns {Promise<{mmr: number, region: string|null, revealedName: string|null, league: string|null, tier: number|null}|null>}
    */
   async getCurrentMmrForAny(ids, opts = {}) {
@@ -420,7 +421,7 @@ class PulseMmrService {
     const now = this.now();
     const cached = this._cache.get(cacheKey);
     if (
-      !opts.forceRefresh &&
+      !opts.forceRefresh && !opts.throwOnError &&
       cached &&
       now - cached.fetchedAt < this.cacheTtlMs
     ) {
@@ -434,7 +435,7 @@ class PulseMmrService {
     }
     const fetched = await this._fetchTeams(
       numericIds.slice().sort(),
-      { preferredRegion },
+      { preferredRegion, throwOnError: opts.throwOnError },
     );
     if (fetched) {
       this._setMmrCache(cacheKey, { ...fetched, fetchedAt: now });
@@ -442,7 +443,7 @@ class PulseMmrService {
     }
     // Stale-while-error: same contract as the single-id path. A network
     // blip shouldn't strip a previously-good MMR off the overlay.
-    if (cached) {
+    if (cached && !opts.throwOnError) {
       return {
         mmr: cached.mmr,
         region: cached.region,
@@ -484,12 +485,12 @@ class PulseMmrService {
   /**
    * @private
    * @param {string|string[]} pulseIdOrIds
-   * @param {{preferredRegion?: string|null}} [opts]
+   * @param {{preferredRegion?: string|null, throwOnError?: boolean}} [opts]
    * @returns {Promise<{mmr: number, region: string|null, revealedName: string|null, league: string|null, tier: number|null}|null>}
    */
   async _fetchTeams(pulseIdOrIds, opts = {}) {
     const ids = Array.isArray(pulseIdOrIds) ? pulseIdOrIds : [pulseIdOrIds];
-    const candidates = await this._collectTeamCandidates(ids);
+    const candidates = await this._collectTeamCandidates(ids, { throwOnError: opts.throwOnError, isNoneOn404: true });
     if (candidates.length === 0) return null;
     // Region preference: if the caller pinned a region (from the
     // streamer's most recent game), candidates from that region win
@@ -545,7 +546,7 @@ class PulseMmrService {
    *
    * @private
    * @param {string[]} ids numeric SC2Pulse character ids
-   * @param {{onlyRegion?: string|null, throwOnError?: boolean}} [opts] when ``onlyRegion`` maps
+   * @param {{onlyRegion?: string|null, throwOnError?: boolean, isNoneOn404?: boolean}} [opts] when ``onlyRegion`` maps
    *   to a known SC2Pulse region, query ONLY that region's current
    *   season. A characterId belongs to exactly one region, so when the
    *   caller knows the opponent's region this is one HTTP call instead
@@ -615,8 +616,10 @@ class PulseMmrService {
         `?season=${seasonId}` +
         `&queue=${PULSE_QUEUE}` +
         `&${idsParam}`;
-      const teams = await this._getJson(url, {
-        throwOnError: opts.throwOnError === true,
+      const teams = await this._getJson(url, { throwOnError: opts.throwOnError === true }).catch((err) => {
+        // How SC2Pulse says that none of the characters has a team in the season.
+        if (opts.isNoneOn404 && err?.status === 404) return [];
+        throw err;
       });
       if (!Array.isArray(teams)) {
         if (opts.throwOnError) throw new Error("SC2Pulse team response malformed");
@@ -1105,7 +1108,7 @@ class PulseMmrService {
       });
       if (!res || !res.ok) {
         const status = res && typeof res.status === "number" ? res.status : "unknown";
-        throw new Error(`SC2Pulse request failed (${status})`);
+        throw Object.assign(new Error(`SC2Pulse request failed (${status})`), { status });
       }
       return await readBoundedJson(res, this.responseMaxBytes);
     } finally {

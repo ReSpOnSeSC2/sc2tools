@@ -82,6 +82,13 @@ test("opponent identity and pulse writes stamp only when they change a corpus fi
   expect(fresh((await row("g1")).updatedAt, since)).toBe(true);
   await pin("g1"); since = new Date(); await applyPulseStamp(db, owner, { field: "mmr", id, value: 4200 });
   expect(fresh((await row("g1")).updatedAt, since)).toBe(true);
+  // SC2Pulse's own word, once with the id that the rating was given for and once without.
+  const check = (ownIds) => applyOpponentGameMutation(db, owner, { kind: "opponentGameIdentity", pulseId: "p1", pulseCharacterId: "", ownIds });
+  await check(["77"]); expect((await row("g1")).opponent).toMatchObject({ pulseCharacterId: "", mmr: 4200 });
+  await pin("g1"); await check([]); expect((await row("g1")).updatedAt).toEqual(OLD);
+  await applyOpponentGameMutation(db, owner, { kind: "opponentGameIdentity", pulseId: "p1", pulseCharacterId: "78" });
+  await pin("g1"); since = new Date(); await check([]);
+  expect((await row("g1")).opponent).not.toHaveProperty("mmr"); expect(fresh((await row("g1")).updatedAt, since)).toBe(true);
 });
 
 test("an unchanged corpus keeps the stamp and reports no modification, and a $-leading value stays literal", async () => {

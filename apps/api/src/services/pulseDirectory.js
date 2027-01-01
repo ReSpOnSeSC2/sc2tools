@@ -55,9 +55,12 @@ const MMR_TTL_MS = 60 * 60 * 1000;
 // Earlier writers also stored the highest-rated race in the scalar slot.
 // Only values written under the current-team contract are safe to reuse.
 const CURRENT_MMR_VERSION = 1;
+// Earlier writers also dated an id that a search by name had settled on, and for
+// a barcode that could be a team mate's.
+const RESOLUTION_VERSION = 1;
 // What a row says about the character its handle resolved to.
 const CHARACTER_FIELDS = [
-  "pulseCharacterId", "resolvedAt", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
+  "pulseCharacterId", "resolvedAt", "resolutionVersion", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
 ];
 
 const NOOP_LOGGER = {
@@ -76,6 +79,9 @@ const NOOP_LOGGER = {
  *   region: string | null,
  * }} RaceRow
  */
+
+/** @param {any} row @returns {boolean} whether SC2Pulse itself said that the row's id is the handle's */
+const isResolved = (row) => row?.resolvedAt instanceof Date && row.resolutionVersion === RESOLUTION_VERSION;
 
 class PulseDirectoryService {
   /**
@@ -123,7 +129,7 @@ class PulseDirectoryService {
     try {
       const row = await this.col.findOne(
         { toonHandle: toon },
-        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1 } },
+        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1, resolutionVersion: 1 } },
       );
       if (!row) return null;
       const cid =
@@ -131,10 +137,7 @@ class PulseDirectoryService {
           ? row.pulseCharacterId
           : null;
       if (!cid) return null;
-      const resolvedAt =
-        row.resolvedAt instanceof Date ? row.resolvedAt.getTime() : null;
-      if (resolvedAt === null) return null;
-      if (this.now() - resolvedAt >= maxAgeMs) return null;
+      if (!isResolved(row) || this.now() - row.resolvedAt.getTime() >= maxAgeMs) return null;
       return cid;
     } catch (err) {
       this.logger.warn({ err, toonHandle: toon }, "pulse_directory_resolution_read_failed");
@@ -170,7 +173,7 @@ class PulseDirectoryService {
     /** @type {Record<string, any>} */
     const set = {
       pulseCharacterId: cid,
-      resolvedAt: now,
+      resolvedAt: now, resolutionVersion: RESOLUTION_VERSION,
       resolveAttemptedAt: now,
       updatedAt: now,
     };
@@ -236,13 +239,13 @@ class PulseDirectoryService {
           races: 1,
           mmrFetchedAt: 1,
           racesFetchedAt: 1,
-          currentMmrVersion: 1, resolvedAt: 1,
+          currentMmrVersion: 1, resolvedAt: 1, resolutionVersion: 1,
         },
       });
       if (!row) return null;
       const now = this.now();
       const isOwn = args.pulseCharacterId ? row.pulseCharacterId === args.pulseCharacterId
-        : row.resolvedAt instanceof Date && now - row.resolvedAt.getTime() < OWN_ID_MS;
+        : isResolved(row) && now - row.resolvedAt.getTime() < OWN_ID_MS;
       if (row.pulseCharacterId && !isOwn) return null;
       const mmrFetchedAt =
         row.mmrFetchedAt instanceof Date ? row.mmrFetchedAt.getTime() : null;
@@ -273,7 +276,8 @@ class PulseDirectoryService {
    * no-op. Keyed by toon handle when available (so the row coincides
    * with the resolution row), else by a synthetic character-id key. A
    * rating is not kept when the handle resolved to another character than
-   * the one it was asked for within ``OWN_ID_MS``.
+   * the one it was asked for within ``OWN_ID_MS``. After that time it is,
+   * and all that the row holds for the other character goes.
    *
    * @param {{
    *   toonHandle?: string | null,
@@ -300,6 +304,7 @@ class PulseDirectoryService {
     if (mmr === null && races.length === 0) return false;
     const resolved = toon && cid ? await this.getFreshResolution(toon, OWN_ID_MS) : null;
     if (resolved && resolved !== cid) return false;
+    if (toon && cid) await this.forgetResolution(toon, cid);
     const now = new Date(this.now());
     /** @type {Record<string, any>} */
     const set = { updatedAt: now };
@@ -453,6 +458,6 @@ function sanitizeRaces(raw) {
 }
 
 module.exports = {
-  PulseDirectoryService,
+  PulseDirectoryService, isResolved,
   __internal: { sanitizeRaces, normaliseToon, RESOLUTION_TTL_MS, MMR_TTL_MS, OWN_ID_MS },
 };

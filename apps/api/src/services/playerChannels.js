@@ -4,6 +4,7 @@ const { randomUUID } = require("crypto");
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
 const { withheldAccounts, readWithheldAccounts } = require("./accountStanding");
+const { isResolved } = require("./pulseDirectory");
 
 const MAX_PLAYERS = 200;
 const NUMERIC_ID = /^[1-9]\d{0,19}$/;
@@ -214,10 +215,10 @@ class PlayerChannelsService {
    */
   async expandIdentities(players, opts = {}) {
     const toons = players.map((p) => p.toonHandle).filter(Boolean);
-    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1, resolvedAt: 1 } }).toArray() : [];
+    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1, resolvedAt: 1, resolutionVersion: 1 } }).toArray() : [];
     const cachedToons = toons.length ? await this.db.pulseCharacterLinks.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1 } }).toArray() : [];
-    // An id without a date came with an upload (pulseDirectory.js) and can be another player's. So SC2Pulse's word replaces it.
-    const byToon = new Map([...accounts.filter((row) => !row.resolvedAt), ...cachedToons, ...accounts.filter((row) => row.resolvedAt)]
+    // An id that came with an upload or from a search by name (pulseDirectory.js) can be another player's. So SC2Pulse's word replaces it.
+    const byToon = new Map([...accounts.filter((row) => !isResolved(row)), ...cachedToons, ...accounts.filter(isResolved)]
       .filter((row) => row.pulseCharacterId).map((row) => [row.toonHandle, row.pulseCharacterId]));
     const ids = [...new Set(players.flatMap((p) => [p.pulseCharacterId, byToon.get(p.toonHandle)]).filter((id) => typeof id === "string" && NUMERIC_ID.test(id)))];
     // getLinks is already bounded, persistent and stale-while-error; one batch for a UI page.

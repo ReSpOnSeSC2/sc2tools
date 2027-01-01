@@ -4,6 +4,7 @@
 const { GameVodLinksService } = require("../src/services/gameVodLinks");
 
 const GAMES = [{ gameId: "g1" }, { gameId: "g2" }];
+const nobodyWithheld = async (players) => players.map(() => false);
 
 function twitch(perspective, id, name = "Player") {
   return {
@@ -58,7 +59,7 @@ describe("GameVodLinksService", () => {
         },
       })),
     };
-    const service = new GameVodLinksService({ archives, pulseMatches });
+    const service = new GameVodLinksService({ archives, pulseMatches, withheldAccounts: nobodyWithheld });
 
     const result = await service.resolveForGames("u1", GAMES, {
       includeOpponent: true,
@@ -99,6 +100,27 @@ describe("GameVodLinksService", () => {
     expect(withheldAccounts).not.toHaveBeenCalled();
   });
 
+  test("a readable name keeps its own channel's recording where the account may not be followed, and not SC2Pulse's", async () => {
+    const opponent = { displayName: "Nimbus", toonHandle: "2-S2-1-3", pulseCharacterId: "93" };
+    const own = twitch("me", "11"), listed = twitch("opponent", "22"), indexed = twitch("opponent", "33");
+    const linksWith = async (withheldAccounts) => {
+      const service = new GameVodLinksService({
+        archives: { resolveForGames: async () => ({ linksByGameId: { g1: [own, listed], g2: [own] } }) },
+        pulseMatches: { resolveForGames: async () => ({ linksByGameId: { g1: [indexed], g2: [indexed] } }) },
+        withheldAccounts,
+      });
+      const { linksByGameId } = await service.resolveForGames("u1", [{ gameId: "g1", opponent }, { gameId: "g2", opponent }], { includeOpponent: true });
+      return { ...linksByGameId };
+    };
+    expect(await linksWith(nobodyWithheld)).toEqual({ g1: [own, listed], g2: [own, indexed] });
+    const withheldAccounts = jest.fn(async () => [true]);
+    expect(await linksWith(withheldAccounts)).toEqual({ g1: [own, listed], g2: [own] });
+    // Asked only where SC2Pulse's index has something that no archive had.
+    expect(withheldAccounts.mock.calls).toEqual([[[[{ toonHandle: "2-S2-1-3", pulseCharacterId: "93" }]]]]);
+    // Without the check nobody is vouched for.
+    expect(await linksWith(undefined)).toEqual({ g1: [own, listed], g2: [own] });
+  });
+
   test("does not query SC2Pulse when opponent enrichment was not requested", async () => {
     const archives = {
       resolveForGames: jest.fn(async () => ({ linksByGameId: {} })),
@@ -126,6 +148,7 @@ describe("GameVodLinksService", () => {
     const service = new GameVodLinksService({
       archives,
       pulseMatches,
+      withheldAccounts: nobodyWithheld,
       log: logger,
     });
 

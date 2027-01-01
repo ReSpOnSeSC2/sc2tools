@@ -23,6 +23,13 @@
  * handle, an upload cannot add one for ``NOBODY_FOR_MS``. The pass also
  * looks for a stored game that has another id than the row, or none, and
  * puts the row's on the games.
+ *
+ * A game loses another player's rating with that player's id, and an old
+ * game's rating cannot be had again. So two things make sure that it was
+ * another player's. ``confirmedPulseIds`` on the row keeps every id that
+ * SC2Pulse gave for the handle. And "nobody" can be a hiccup on SC2Pulse's
+ * side: the row gets over that with the next answer, and the games wait
+ * until SC2Pulse has said it twice, ``NOBODY_AGAIN_MS`` apart.
  */
 
 const { TOON_RE } = require("./pulseCharacterRecords");
@@ -32,6 +39,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CONFIRMED_FOR_MS = 30 * DAY_MS;
 // Short, because a player can appear on SC2Pulse any day.
 const NOBODY_FOR_MS = DAY_MS;
+// As long as the sweep waits before it asks about a row again.
+const NOBODY_AGAIN_MS = 6 * 60 * 60 * 1000;
+// SC2Pulse hardly ever gives a player another id. This only keeps the row small.
+const MAX_CONFIRMED_IDS = 10;
 
 /**
  * @typedef {Record<string, any>} Row
@@ -39,13 +50,17 @@ const NOBODY_FOR_MS = DAY_MS;
  *   confirm?: (toonHandles: string[]) => Promise<Map<string, import("./pulseResolver").CharacterOfHandle>>,
  *   isPaused?: () => boolean,
  * }} Resolver
- * @typedef {{ id: string, isAnswered: boolean, wasWrong: boolean, set: Row }} Check ``id`` is the one the row has
- *   from now on, ``""`` when SC2Pulse has nobody with the handle; ``isAnswered`` says that SC2Pulse settled it;
- *   ``set`` is what to change on the row
+ * @typedef {{ id: string, isAnswered: boolean, isOpen: boolean, wasWrong: boolean, ownIds?: string[], set: Row }} Check
+ *   ``id`` is the one the row has from now on, ``""`` when SC2Pulse has nobody with the handle; ``isAnswered`` says
+ *   that SC2Pulse settled it, ``isOpen`` that it was asked and did not; ``ownIds`` comes with an answer that the
+ *   stored games get too: every id SC2Pulse has given for the handle so far; ``set`` is what to change on the row
  */
 
 /** @param {Row|null} row @returns {string} */
 const idOf = (row) => (typeof row?.pulseCharacterId === "string" ? row.pulseCharacterId : "");
+
+/** @param {Row|null} row @returns {string[]} every id SC2Pulse has given for the row's handle */
+const ownIdsOf = (row) => (Array.isArray(row?.confirmedPulseIds) ? row.confirmedPulseIds : []);
 
 /** @param {Row|null} row @returns {boolean} whether the row's own id outweighs an uploaded one */
 function isConfirmed(row) {
@@ -108,8 +123,9 @@ async function checkCharacterIds(resolver, rows, now) {
   return rows.map((row) => {
     const answer = answers.get(row.toonHandle);
     if (answer) return checked(row, answer, now);
-    if (resolver?.isPaused?.() && handles.includes(row.toonHandle)) return null;
-    return { id: idOf(row), isAnswered: false, wasWrong: false, set: {} };
+    const isOpen = Boolean(resolver?.confirm) && handles.includes(row.toonHandle);
+    if (isOpen && resolver?.isPaused?.()) return null;
+    return { id: idOf(row), isAnswered: false, isOpen, wasWrong: false, set: {} };
   });
 }
 
@@ -117,10 +133,23 @@ async function checkCharacterIds(resolver, rows, now) {
 function checked(row, answer, now) {
   const id = answer.id || "";
   const old = idOf(row);
-  // The id goes with its date, so that a date never vouches for an id another request wrote.
-  const set = { pulseCharacterId: id, pulseIdConfirmedAt: now, revealedName: answer.revealedName };
-  // A row without an id has its rating from its own handle.
-  return { id, isAnswered: true, wasWrong: id !== old, set: old && id !== old ? { ...goesWithId(row), ...set } : set };
+  const ownIds = [...ownIdsOf(row).filter((own) => own !== id), ...(id ? [id] : [])].slice(-MAX_CONFIRMED_IDS);
+  // The id goes with its date, so that a date never vouches for an id another request wrote. Where there is none, the
+  // sweep for rows without an id asks again.
+  const set = {
+    pulseCharacterId: id, pulseIdConfirmedAt: now, revealedName: answer.revealedName,
+    ...(id ? { confirmedPulseIds: ownIds } : { pulseResolveAttemptedAt: now }),
+  };
+  return {
+    id, isAnswered: true, isOpen: false, wasWrong: id !== old, ...(id || isNobodyAgain(row, now) ? { ownIds } : {}),
+    // A row without an id has its rating from its own handle.
+    set: old && id !== old ? { ...goesWithId(row), ...set } : set,
+  };
 }
 
-module.exports = { takeUploadedId, checkCharacterIds, CONFIRMED_FOR_MS, NOBODY_FOR_MS };
+/** @param {Row} row @param {Date} now @returns {boolean} whether SC2Pulse had nobody with the handle a while ago too */
+function isNobodyAgain(row, now) {
+  return !idOf(row) && row.pulseIdConfirmedAt instanceof Date && now.getTime() - row.pulseIdConfirmedAt.getTime() >= NOBODY_AGAIN_MS;
+}
+
+module.exports = { takeUploadedId, checkCharacterIds, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };

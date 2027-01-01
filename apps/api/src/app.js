@@ -668,6 +668,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     users,
     pulseIntel,
     playerChannels,
+    withheldAccounts: (players) => withheldAccounts(deps.db, players),
     platformIntegrations,
     log: deps.logger,
   });

@@ -429,8 +429,32 @@ describe("buildPulseResolver — confirming many handles of which one is odd", (
     const resolver = buildPulseResolver({ fetchImpl, directory, logger });
     expect([...(await resolver.confirm(handles.slice(0, 3))).keys()]).toEqual([handles[0]]);
     expect(directory.forgetResolution).not.toHaveBeenCalled();
-    expect(logger.warn.mock.calls).toEqual([[{ asked: 3, found: 1 }, "pulse_resolver_unreadable_entry"]]);
+    // The two left open were asked again, each on its own.
+    expect(logger.warn.mock.calls.map(([counts]) => counts)).toEqual([{ asked: 3, found: 1 }, { asked: 1, found: 0 }, { asked: 1, found: 0 }]);
     expect(resolver._internal.lookupCache.get(handles[1])).toBeUndefined();
+    expect(resolver.isPaused()).toBe(false);
+  });
+
+  test("an entry nobody can read costs only its own handle the answer", async () => {
+    const readable = (handle) => (handle === odd ? { members: { character: { name: "no id" } } } : rowOf(handle));
+    const fetchImpl = jest.fn(async (url) => jsonResponse(asked(url).map(readable)));
+    const answers = await buildPulseResolver({ fetchImpl }).confirm(handles);
+    expect([...answers.keys()].sort()).toEqual(handles.filter((handle) => handle !== odd));
+    // Without a character for some of them, each half says so itself.
+    const known = new Set(handles.slice(0, 20));
+    fetchImpl.mockClear().mockImplementation(async (url) => jsonResponse(asked(url).filter((handle) => known.has(handle)).map(readable)));
+    const resolver = buildPulseResolver({ fetchImpl });
+    expect((await resolver.confirm(handles)).size).toBe(39);
+    expect(resolver.isPaused()).toBe(false);
+    expect(fetchImpl.mock.calls.length).toBeLessThan(handles.length / 2);
+  });
+
+  test("when no answer can be read in full, little is asked and the rest waits", async () => {
+    const fetchImpl = jest.fn(async () => jsonResponse([{ members: {} }]));
+    const resolver = buildPulseResolver({ fetchImpl });
+    expect(await resolver.confirm(handles)).toEqual(new Map());
+    expect(fetchImpl).toHaveBeenCalledTimes(REJECTED_LIMIT);
+    expect(resolver.isPaused()).toBe(true);
   });
 });
 
