@@ -6,6 +6,10 @@ characters who played the same race. It can suggest a player, withhold a
 lead when the evidence conflicts, or report insufficient information.
 A suggestion never creates an account link.
 
+What counts as a barcode, and the separate private card with what
+SC2Pulse lists for its exact Battle.net character, are described in
+[barcode-account-evidence.md](barcode-account-evidence.md).
+
 ## Replay name history
 
 **Also seen on this character** lists readable replay names by the exact
@@ -24,6 +28,10 @@ After ranking, the server checks the names of visible candidates and their
 recorded aliases against the two lists. It ignores clan tags, case and
 Unicode compatibility differences. These annotations cannot change scores,
 ranks, confidence or the decision to withhold a lead.
+
+A visible candidate that those link records tie to the barcode is marked
+**Same account** or **Same player record**, an annotation like the names.
+See [The link mark](barcode-account-evidence.md#the-link-mark).
 
 ## Possible aliases on named opponents
 
@@ -181,8 +189,9 @@ An ambiguous name alone cannot identify an account.
   The same match can supply two different players' observations.
 - Duplicate game IDs, replay hashes, or exact participant pairs with the
   same end time cannot count twice in a comparison. The same match cannot
-  supply both the query and its competitor. A player who faced the barcode
-  in its eligible replay history is excluded even in a mirror matchup.
+  supply both the query and its competitor. A character that faced the
+  barcode on any race is excluded, and so are the caller's own, within the
+  limits under [The gameplay comparison](barcode-account-evidence.md#the-gameplay-comparison).
   A richer reprocessed copy can supply missing evidence. Pooled results exclude individual replay examples,
   notes, contributor identities and private dossier corrections.
 
@@ -375,6 +384,9 @@ The following checks apply to gameplay matches for barcodes.
   Sparse measurements, short openings, conflicting promotions and the
   middle range leave the result inconclusive. A previous name recorded on
   the same character remains a separate result.
+- A finalist that fails a live check (removed, hidden, without a readable
+  name or no longer verifiable) is not a rival: it is not listed, does not
+  count as compared and cannot prevent the missing-account verdict.
 
 These thresholds are scouting heuristics. In a local development replay
 check, 35 of 41 masked queries returned a linked profile first and 37

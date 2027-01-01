@@ -17,6 +17,7 @@ on:
       - 'apps/web/**'
       - 'apps/replay-engine/**'
       - 'apps/agent/sc2tools_agent/**'
+      - 'shared/fixtures/**'
       - '.github/workflows/web-ci.yml'
   push:
     branches: [main]

@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'apps/api/**'
+      - 'shared/fixtures/**'
       - '.github/workflows/api-ci.yml'
   push:
     branches: [main]

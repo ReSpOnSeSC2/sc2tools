@@ -105,6 +105,12 @@ counts per opponent so the opponents list page renders without joins.
   "firstSeen": ISODate,
   "lastSeen": ISODate,
   "openings": { "Pool_first": 3, "Hatch_first": 2 },
+  "toonHandle": "1-S2-1-7301001",   // the Battle.net handle from the replay
+  "pulseCharacterId": "640001",     // the SC2Pulse character with that handle
+  "pulseIdConfirmedAt": ISODate,    // a barcode only: when SC2Pulse last said whose the handle is. An id counts as confirmed for 30 days. null = ask again
+                                    // Also set with an empty pulseCharacterId: SC2Pulse knows nobody with the handle, which counts for a day
+  "revealedName": "Emberfall",      // SC2Pulse's pro nickname, the "Revealed as" name. "" = checked, and there is none
+  "revealedNameCheckedAt": ISODate, // the daily pass takes the rows that waited longest
   "_schemaVersion": 1
 }
 ```
@@ -254,6 +260,7 @@ randomizer write to it; the replay upload binds it to the game
   "hold": { "untilMs": 1717000006000, "released": false, "decidedAt": ISODate }, // OBS randomizer hold (6 s)
   "askClient": true,                // a device-authenticated `register` (the agent's check-in card) came in
   "loadingSeen": true,              // the agent saw this key's own loading screen (a key first seen mid-match is a re-key)
+  "endedAt": ISODate,               // only when the agent saw the game's end: a key made right after it is another game's
   "gameId": null,                   // set by the ingest bind
   "boundAt": null,
   "createdAt": ISODate,
@@ -643,6 +650,68 @@ committed snapshot + channel RSS sync + admin additions.
 | ---- | ------- |
 | `{youtubeId: 1}` unique | Upsert key |
 | `{publishedAt: -1}` | Newest-first reads |
+
+---
+
+## `pulse_character_links`
+
+What SC2Pulse lists for a character, asked for once and shared by every
+user. One document per SC2Pulse character id. It has two halves with
+different writers, so a document can hold either half alone.
+
+```jsonc
+{
+  "pulseCharacterId": "640001",
+  // services/pulseCharacterLinks.js and playerIdentities.js: which characters belong together
+  "accountId": "9101",              // SC2Pulse's own account number. null for an id SC2Pulse does not know
+  "proId": "42",                    // null for a hidden account, a restricted character and an id SC2Pulse does not know
+  "proNickname": "Emberfall",
+  "toonHandle": "1-S2-1-7301001",
+  "withheldAt": ISODate,            // only while SC2Pulse hides the account or restricts the character: when it last said so
+  "pastAccountId": "9101",          // only on an id SC2Pulse no longer knows: the account it was on. Never shown
+  "goneAt": ISODate,                // since when it is gone
+  "fetchedAt": ISODate,
+  "updatedAt": ISODate,
+  // services/pulseIdentityStore.js: the private account record of a barcode
+  "identity": {
+    "toonHandle": "1-S2-1-7301001",
+    "accountId": "9101",
+    "kin": ["1-S2-1-7301001", "2-S2-1-5550001"], // every handle ever listed on the account. Never shown
+    "withheldAt": ISODate | null,   // when SC2Pulse last withheld the account. A later list of it without a flag clears this
+    "at": ISODate,                  // when SC2Pulse was asked
+    "accountTag": "readable",       // the account's name: readable, barcode, placeholder or none. hidden = SC2Pulse withholds the account, and there are no names here
+    "name": "IIIIIIIIIIII",
+    "accountName": "Emberfall",     // the BattleTag without its number
+    "proNickname": null,
+    "games": 812, "ratingMax": 4700, "ratingNow": 4510, "leagueMax": 5, "race": "Zerg",
+    "roster": [ /* the account's other characters: handle, name, games, ratings, race */ ],
+    "rosterAt": ISODate
+  },
+  "_schemaVersion": 1
+}
+```
+
+Indexes:
+
+| Spec                                    | Purpose                                        |
+| --------------------------------------- | ---------------------------------------------- |
+| `{pulseCharacterId: 1}` unique          | One document per character                     |
+| `{accountId: 1}`, `{proId: 1}`, `{toonHandle: 1}` sparse | Every character of an account or a pro player |
+| `{updatedAt: -1}`                       | Most recently refreshed                        |
+| `{"identity.toonHandle": 1}`, `{"identity.accountId": 1}`, `{"identity.kin": 1}` sparse | The record of a handle, and the removal check for its account |
+| `{pastAccountId: 1}` sparse             | The removal check for an account with a character that is gone, and the clean-up |
+| `{"identity.at": 1}`, `{"identity.rosterAt": 1}` sparse | The clean-up |
+
+There is no TTL index. Names in `identity` are personal data: they are not
+served once they are 30 days old. The SC2Pulse job
+(`jobs/pulseBackfillJob.js`) removes the whole `identity` field 30 days
+after `identity.at`, and the whole document when it has no `fetchedAt`,
+that is, no other half. When SC2Pulse no longer returns the character, the
+names go at once; `accountId`, `kin` and `withheldAt` stay until then, so
+that a profile removed after a report keeps counting for the whole
+account. `pastAccountId` does the same for the other half, until 30 days
+after `goneAt`. See
+[`docs/barcode-account-evidence.md`](barcode-account-evidence.md).
 
 ---
 

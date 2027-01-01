@@ -114,8 +114,10 @@ Key behaviours:
    no cross-game payload pollution.
 4. **`gameKey` reconciles with replays.** Synthesised from sorted
    player names + match-start ms. The post-game replay parse
-   uploads its own gameId; the cloud reconciles by checking name
-   overlap + ±5 min timestamp proximity.
+   uploads its own gameId; the cloud gives the result the live key
+   when the opponent's name is the same and the replay ended after
+   that live game started
+   ([liveGameKeyBinding.js](../apps/api/src/services/liveGameKeyBinding.js)).
 
 ## 4. Transports
 

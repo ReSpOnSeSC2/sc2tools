@@ -28,3 +28,7 @@ All identity search and submission routes require authentication. Mutation and s
 - Admin-only `POST /v1/admin/player-identities/:id/review`
 
 This feature changes the cloud API and website only; it does not require a desktop agent version bump.
+
+## Related: account records for barcodes
+
+The **Account record from SC2Pulse** card on a barcode's dossier is not an identity. It lists what SC2Pulse has on record for the exact Battle.net character, and it never writes to `player_identities`, `player_identity_directory`, `player_identity_submissions` or an opponent row. See [barcode-account-evidence.md](barcode-account-evidence.md).
