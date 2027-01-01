@@ -102,7 +102,7 @@ const config: Config = {
       inset: {
         // `bottom-above-chrome`: where floating bottom surfaces sit. AppChrome
         // publishes the mobile tab bar's height (safe-area padding included)
-        // as --chrome-bottom; it is 0 on md+ where the bar is hidden, and
+        // as --chrome-bottom; it is 0 on lg+ where the bar is hidden, and
         // unset outside the app, where the safe area alone applies. Keep the
         // custom property name in sync with CHROME_BOTTOM_VAR
         // (components/chrome/chromeInsets.ts).

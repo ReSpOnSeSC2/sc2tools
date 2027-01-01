@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, ClipboardList, Bell, Users, Fingerprint, Tv, ShieldAlert, Globe, TrendingUp, BarChart3, BookOpen, Megaphone, Wrench, Server, ListOrdered, ScanSearch, Gamepad2, type LucideIcon } from "lucide-react";
 import { useApi } from "@/lib/clientApi";
+import { revealHorizontally } from "@/lib/a11y/revealHorizontally";
 import { useReducedMotion } from "@/lib/useChartTheme";
 import { useAdminEventsSocket } from "./useAdminEventsSocket";
 import { useAdminAttention } from "./useAdminAttention";
@@ -30,25 +31,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const reducedMotion = useReducedMotion();
   const mobile = useRef<HTMLElement>(null);
   useEffect(() => {
+    const strip = mobile.current;
+    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !current) return;
     const reduce = reducedMotion || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-    mobile.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    current.scrollIntoView?.({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    // Rotation, pinning the app rail or a text size change can reveal or
+    // resize the strip. Keep the active link in view without moving the page.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => revealHorizontally(strip, current));
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [pathname, reducedMotion]);
   const navLink = (entry: NavItem, desktop: boolean) => <AdminNavLink key={entry.href} item={entry} desktop={desktop}
     active={entry.href === active?.href} badge={badgeFor(entry.href, unread, queues)} notice={entry.href === "/admin/health" ? notice : null} />;
-  return <div className="flex flex-col gap-4 md:flex-row md:gap-6">
-    <nav ref={mobile} aria-label="Admin sections" className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:hidden">
+  return <div className="admin-shell"><div className="admin-layout">
+    <nav ref={mobile} aria-label="Admin sections" className="admin-sections -mx-4 items-center gap-2 overflow-x-auto px-4 pb-1">
       {NAV_GROUPS.map((group, index) => <div key={group.label} className={"flex shrink-0 items-center gap-1.5 " + (index ? "border-l border-border pl-2" : "")}>
         {group.items.map((entry) => navLink(entry, false))}
       </div>)}
     </nav>
-    <aside className="hidden w-64 flex-none md:sticky md:top-20 md:-mx-1 md:block md:max-h-[calc(100dvh-6rem)] md:self-start md:overflow-y-auto md:px-1" aria-label="Admin navigation">
+    <aside className="admin-sidebar sticky top-20 -mx-1 max-h-[calc(100dvh-6rem)] w-64 flex-none self-start overflow-y-auto px-1" aria-label="Admin navigation">
       <nav className="space-y-5">{NAV_GROUPS.map((group) => <div key={group.label}>
         <h2 id={"admin-nav-" + group.label.toLowerCase()} className="mb-1 px-3 text-micro font-semibold uppercase tracking-wider text-text-dim">{group.label}</h2>
         <ul aria-labelledby={"admin-nav-" + group.label.toLowerCase()} className="space-y-1">{group.items.map((entry) => <li key={entry.href}>{navLink(entry, true)}</li>)}</ul>
       </div>)}</nav>
     </aside>
     <div className="min-w-0 flex-1"><div className="space-y-6">{children}</div></div>
-  </div>;
+  </div></div>;
 }
 
 function AdminNavLink({ item, active, desktop, badge, notice }: { item: NavItem; active: boolean; desktop: boolean; badge: QueueBadge | null; notice: "watch" | "upgrade" | null }) {

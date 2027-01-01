@@ -466,7 +466,7 @@ for (const theme of ["light", "dark"] as const) {
     await mkdir(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, `more-${theme}-360.png`) });
     await info.attach("more-production-css", { body: JSON.stringify(evidence.cssNames), contentType: "application/json" });
-    // More remains available below 768px. The old responsive Modal centered at
+    // More remains available below 1024px. The old responsive Modal centered at
     // 640px; this consumer must remain a bottom sheet across that interval.
     await page.setViewportSize({ width: 700, height: 900 });
     await expect(sheet).toBeVisible(); await expect(sheet).toHaveAttribute("data-fixture-mounted", "same-more");

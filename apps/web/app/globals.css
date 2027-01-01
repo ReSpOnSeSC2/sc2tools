@@ -12,6 +12,26 @@
 }
 
 @layer components {
+  /* Measure the space left after the app rail and page padding. Pinning
+     the rail or increasing text size can change which admin layouts fit. */
+  .admin-shell { container: admin / inline-size; }
+  .admin-layout { display: flex; flex-direction: column; gap: 1rem; }
+  .admin-sections, .admin-mobile-sort { display: flex; }
+  .admin-sidebar, .admin-table-scroll { display: none; }
+
+  /* Keep cards and their sort control together through the phone layout. */
+  @container admin (min-width: 62rem) {
+    .admin-table-scroll { display: block; }
+    .admin-cards, .admin-mobile-sort { display: none; }
+  }
+
+  /* The second sidebar and gap take 17rem, leaving 55rem for the table. */
+  @container admin (min-width: 72rem) {
+    .admin-layout { flex-direction: row; gap: 1.5rem; }
+    .admin-sections { display: none; }
+    .admin-sidebar { display: block; }
+  }
+
   .sc2-series-score-root { container-type: inline-size; }
   .sc2-series-score-board {
     display: grid;
@@ -260,6 +280,16 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "kern", "calt";
+}
+
+/* Some phone browsers fit a wide layout viewport onto a much smaller
+   screen. Size admin controls for about 25rem across in that case.
+   Keep normal tablets, native phone widths and pinch zoom unaffected. */
+@media (pointer: coarse) and (max-device-width: 600px) and (min-width: 768px) and (max-width: 1023px) {
+  html:has(.admin-shell) { font-size: max(100%, 4vw); }
+  html[data-text-size="112.5"]:has(.admin-shell) { font-size: max(112.5%, 4.5vw); }
+  html[data-text-size="125"]:has(.admin-shell) { font-size: max(125%, 5vw); }
+  .admin-shell .admin-page-header { flex-direction: column; align-items: flex-start; }
 }
 
 /* Thin, on-palette scrollbars everywhere (the replay stage keeps its own). */

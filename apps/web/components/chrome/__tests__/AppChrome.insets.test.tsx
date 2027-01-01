@@ -47,7 +47,7 @@ vi.mock("@/lib/analytics/consent", () => ({
   subscribeConsent: () => () => {},
 }));
 
-/** The mobile tab bar's rendered height; 0 once md:hidden applies. */
+/** The mobile tab bar's rendered height; 0 once lg:hidden applies. */
 let tabBarHeight = 64;
 let resize: (() => void) | null = null;
 
@@ -89,12 +89,12 @@ describe("--chrome-bottom", () => {
     expect(chromeBottom()).toBeNull();
   });
 
-  it("follows the tab bar's size and is 0 on md+ where the bar is hidden", () => {
+  it("follows the tab bar's size and is 0 on lg+ where the bar is hidden", () => {
     render(<AppChrome>content</AppChrome>);
     tabBarHeight = 98; // home indicator padding added
     act(() => resize?.());
     expect(chromeBottom()).toBe("98px");
-    tabBarHeight = 0; // md:hidden
+    tabBarHeight = 0; // lg:hidden
     act(() => resize?.());
     expect(chromeBottom()).toBe("0px");
     expect(aboveChromeBottomPx(chromeBottom())).toBe(12);

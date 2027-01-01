@@ -14,14 +14,14 @@ export const CHROME_BOTTOM_VAR = "--chrome-bottom";
 /**
  * Keep `--chrome-bottom` equal to the rendered height of `ref`'s element.
  *
- * The tab bar is `md:hidden`, so on wider screens it measures 0 and the
+ * The tab bar is `lg:hidden`, so on wider screens it measures 0 and the
  * offset collapses to the safe area. The property is removed on unmount:
  * marketing pages have no tab bar and fall back to the safe area alone.
  *
  * Example:
  *   const tabBar = useRef<HTMLElement>(null);
  *   useChromeBottomInset(tabBar);
- *   <nav ref={tabBar} className="fixed bottom-0 md:hidden">…</nav>
+ *   <nav ref={tabBar} className="fixed bottom-0 lg:hidden">…</nav>
  */
 export function useChromeBottomInset(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {

@@ -130,14 +130,14 @@ describe("AppChrome navigation", () => {
       registerChrome: () => () => undefined, registerSettings: () => () => undefined }}><AppChrome>Content</AppChrome></CommandSearchContext.Provider>;
     harness.signedIn = false;
     const view = render(withSearch(null));
-    const phone = screen.getAllByRole("button", { name: "Search SC2 Tools" }).find((button) => button.className.includes("md:hidden"));
+    const phone = screen.getAllByRole("button", { name: "Search SC2 Tools" }).find((button) => button.className.includes("lg:hidden"));
     expect(phone).toBeTruthy();
     fireEvent.click(phone!);
     expect(open).toHaveBeenCalledWith({ returnFocus: phone });
     view.unmount();
     harness.signedIn = true;
     render(withSearch("clerk_u1"));
-    expect(screen.getAllByRole("button", { name: "Search SC2 Tools" }).some((button) => button.className.includes("md:hidden"))).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Search SC2 Tools" }).some((button) => button.className.includes("lg:hidden"))).toBe(false);
   });
   it("reserves navigation and account space while Clerk loads", () => {
     harness.loaded = false; render(<AppChrome>Content</AppChrome>);
@@ -700,7 +700,7 @@ describe("More bottom Sheet lifetimes", () => {
   it("checks the remaining modal at queued restoration time after desktop teardown", async () => {
     const callbacks = new Set<() => void>();
     const desktop = { matches: false, addEventListener: (_: string, callback: () => void) => callbacks.add(callback), removeEventListener: (_: string, callback: () => void) => callbacks.delete(callback) };
-    vi.stubGlobal("matchMedia", vi.fn((query: string) => query === "(min-width:768px)" ? desktop : { matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => query === "(min-width:1024px)" ? desktop : { matches: false, addEventListener() {}, removeEventListener() {} }));
     render(<AppChrome>Content</AppChrome>);
     const more = screen.getByRole("button", { name: "More" }); more.focus(); fireEvent.click(more);
     fireEvent.click(within(screen.getByRole("list", { name: "Account menu" })).getByRole("button", { name: "Appearance" }));

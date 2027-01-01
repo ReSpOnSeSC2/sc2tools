@@ -58,7 +58,7 @@ const PracticeChip = dynamic(() => import("@/components/practice/PracticeChip").
  * but keep the marketing Header/Footer: they are search landing pages,
  * not an app surface.)
  *
- *   - Desktop (md+): a 64px icon rail that expands to a labelled
+ *   - Desktop (lg+): a 64px icon rail that expands to a labelled
  *     overlay on hover / keyboard focus. One navigation system for the
  *     whole product — the marketing header's links live here now.
  *   - Mobile: a bottom tab bar with quick destinations and a More sheet
@@ -197,7 +197,8 @@ function AppChromeShell({ children }: { children: ReactNode }) {
     setSheetOpen(false);
   }, [pathname]);
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width:768px)");
+    // Match the rail and tab bar, including phones with a 980px layout viewport.
+    const media = window.matchMedia?.("(min-width:1024px)");
     const close = () => { if (media?.matches) setSheetOpen(false); };
     close(); media?.addEventListener("change", close);
     return () => media?.removeEventListener("change", close);
@@ -205,7 +206,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="app-rail-placeholder relative hidden w-16 shrink-0 md:block">
+      <aside className="app-rail-placeholder relative hidden w-16 shrink-0 lg:block">
         {/* The expanded rail overlays content rather than pushing it, so
             hovering never reflows a table mid-read. */}
         <nav
@@ -278,9 +279,9 @@ function AppChromeShell({ children }: { children: ReactNode }) {
             <Link
               href={isSignedIn ? "/app" : "/"}
               aria-label="SC2 Tools — home"
-              className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:hidden"
+              className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
             >
-              <LogoMark size={24} />
+              <LogoMark size={24} className="h-6 w-6" />
             </Link>
 
             {showBack ? (
@@ -302,9 +303,9 @@ function AppChromeShell({ children }: { children: ReactNode }) {
             />}
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <CommandSearchButton className="hidden md:inline-flex" />
+              <CommandSearchButton className="hidden lg:inline-flex" />
               {/* Signed in, phones search from the More sheet; visitors have no sheet. */}
-              <SignedOut><CommandSearchButton iconOnly className="inline-flex md:hidden" /></SignedOut>
+              <SignedOut><CommandSearchButton iconOnly className="inline-flex lg:hidden" /></SignedOut>
               <SignedIn>
                 <BuildCheckInAlert compact />
                 <CoachingBookingAlert compact />
@@ -315,7 +316,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
               <ClerkLoading><span aria-hidden className="h-8 w-8 rounded-full bg-bg-elevated motion-safe:animate-pulse" /></ClerkLoading>
               <SignedIn>
                 {/* Phones reach the same items from the More sheet. */}
-                <HelpMenu signedIn onReport={openReport} className="hidden md:block" />
+                <HelpMenu signedIn onReport={openReport} className="hidden lg:block" />
                 <span ref={accountRef} className="inline-flex"><UserButton
                   afterSignOutUrl="/"
                   appearance={{ elements: { avatarBox: "h-8 w-8" } }}
@@ -369,7 +370,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
           id="main-content"
           aria-busy={navPending || undefined}
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1680px] flex-1 px-4 pb-24 pt-5 sm:px-6 md:pb-10 lg:px-8"
+          className="mx-auto w-full max-w-[1680px] flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-10"
           data-testid="app-chrome-main"
         >
           {children}
@@ -381,7 +382,7 @@ function AppChromeShell({ children }: { children: ReactNode }) {
       <nav
         ref={tabBarRef}
         aria-label="Quick sections"
-        className="glass fixed inset-x-0 bottom-0 z-nav border-t border-border pb-[env(safe-area-inset-bottom,0px)] md:hidden"
+        className="glass fixed inset-x-0 bottom-0 z-nav border-t border-border pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
       >
         <div className="mx-auto flex max-w-lg items-stretch px-1 py-1.5 min-[375px]:px-2">
           <ClerkLoading>{Array.from({ length: MOBILE_TAB_KEYS.length + 1 }, (_, index) => <div key={index} aria-hidden className="flex flex-1 flex-col items-center gap-1 py-1.5"><span className="h-5 w-5 rounded bg-bg-elevated motion-safe:animate-pulse" /><span className="h-2 w-7 rounded bg-bg-elevated" /></div>)}</ClerkLoading>
