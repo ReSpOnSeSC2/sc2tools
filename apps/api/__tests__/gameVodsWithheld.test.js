@@ -107,8 +107,8 @@ test("a channel listed for exactly this character is still followed", async () =
   expect(await recordings()).toEqual(["me:555", "opponent:777"]);
 });
 
-test("nobody is vouched for when the check cannot be read, or is not there", async () => {
+test("nobody is vouched for when the check is not there, or cannot be read", async () => {
+  expect(await recordings({ check: null })).toEqual(["me:555"]);
   jest.spyOn(db.communityReports, "aggregate").mockImplementation(() => { throw new Error("offline"); });
   expect(await recordings()).toEqual(["me:555"]);
-  expect(await recordings({ check: undefined })).toEqual(["me:555"]);
 });

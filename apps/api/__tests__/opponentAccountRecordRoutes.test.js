@@ -16,6 +16,7 @@
  *   - the routes keep these promises on their own, without the app's
  *     defaults behind them: private answers, a limit per caller, and 503
  *     when the service is not wired
+ *   - the app gives the removal check to both services for recordings too
  */
 
 const express = require("express");
@@ -98,7 +99,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([db.opponents.deleteMany({}), db.pulseCharacterLinks.deleteMany({}), db.deviceTokens.deleteMany({})]);
+  await Promise.all([db.opponents, db.pulseCharacterLinks, db.deviceTokens, db.communityReports].map((each) => each.deleteMany({})));
   await db.opponents.insertMany([
     { userId, pulseId: BARCODE, pulseCharacterId: "70010", displayNameSample: "IIIIIIIIIIII", gameCount: 3, lastSeen: new Date() },
     { userId, pulseId: MAIN, pulseCharacterId: "70011", displayNameSample: "Smurf1", gameCount: 7, lastSeen: new Date() },
@@ -209,6 +210,14 @@ test("503s when the account-record service is not wired", async () => {
     const res = await ask(path);
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ error: { code: "feature_unavailable" } });
+  }
+});
+
+test("both services for recordings know who was removed", async () => {
+  await db.communityReports.insertOne({ targetType: "opponent", targetId: BARCODE, resolution: "remove", resolvedAt: new Date() });
+  const players = [[{ toonHandle: BARCODE }], [{ toonHandle: MAIN }]];
+  for (const service of [services.gameVods, services.gameVods.archives]) {
+    expect(await service.withheldAccounts(players)).toEqual([true, false]);
   }
 });
 

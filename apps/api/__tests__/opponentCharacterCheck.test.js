@@ -130,6 +130,7 @@ const dueInHours = async (pulseId) => ((await storedRow(pulseId)).revealedNameCh
 const hoursPass = (hours) => db.opponents.updateOne({ userId: "u1", pulseId: HANDLE }, [{ $set: Object.fromEntries(
   ["pulseIdConfirmedAt", "pulseResolveAttemptedAt", "revealedNameCheckedAt"].map((field) => [field, { $subtract: [`$${field}`, hours * HOUR_MS] }]),
 ) }]);
+const storedGame = async () => (await db.games.findOne({ userId: "u1" })).opponent;
 const idsOfGames = async () => (await db.games.find({ userId: "u1" }).sort({ _id: 1 }).toArray()).map((game) => game.opponent.pulseCharacterId);
 
 describe("the daily pass puts another player's id right", () => {
@@ -398,7 +399,6 @@ describe("the stored games of a handle that SC2Pulse has nobody with", () => {
   ];
   const sweep = (fetchImpl = withNobody()) => serviceWith(fetchImpl).backfillPulseCharacterId("u1");
   const gameWith = (pulseCharacterId, mmr) => ({ pulseCharacterId, mmr, mmrSource: "pulse", mmrLookupAttempted: true });
-  const storedGame = async () => (await db.games.findOne({ userId: "u1" })).opponent;
   const MATES_GAME = gameWith("9002", 5600), OWN_GAME = gameWith("9001", 3400);
 
   test.each(ASKED)("lose another player's id and rating when it says so again, six hours after %s", async (_label, row, ask) => {
@@ -446,9 +446,10 @@ describe("the stored games of a handle that SC2Pulse has nobody with", () => {
     expect(await storedGame()).toMatchObject(OWN_GAME);
   });
 
-  test("keep the rating when SC2Pulse once gave their id for this very handle", async () => {
-    await seed({ pulseCharacterId: "9001", confirmedPulseIds: ["9001"] }, OWN_GAME);
+  test("keep the rating when SC2Pulse once gave their id for this very handle, and the id through the first nobody", async () => {
+    await seed({ pulseCharacterId: "9001", confirmedPulseIds: ["9001"], pulseIdConfirmedAt: new Date(Date.now() - DAY_MS) }, OWN_GAME);
     await serviceWith(withNobody()).backfillRevealedNames("u1");
+    expect(await storedGame()).toMatchObject(OWN_GAME);
     await hoursPass(7);
     await sweep();
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "", confirmedPulseIds: ["9001"] });
@@ -654,14 +655,19 @@ describe("the admin's Retry while SC2Pulse cannot answer", () => {
     expect(await storedRow()).not.toHaveProperty("pulseResolveAttemptedAt");
   });
 
-  test("during a pause an id stays as it is, and nobody is told that it was checked", async () => {
-    await seed();
-    const result = await serviceWith(sc2pulse({ exact: isDown })).retryPulseResolution("u1", HANDLE);
-    expect(result).toMatchObject({ resolvedPulseCharacterId: false, pulseCharacterId: "9002", isUnavailable: true });
-    const row = await storedRow();
-    expect(row).toMatchObject({ pulseCharacterId: "9002", revealedName: "Talonveil" });
-    expect(row).not.toHaveProperty("pulseIdConfirmedAt");
-  });
+  test.each([["during a pause", isDown], ["when its answer cannot be read", () => json([{ members: {} }])]])(
+    "%s an id stays as it is, and nobody is told that it was checked", async (_when, exact) => {
+      await seed({}, { pulseCharacterId: "" });
+      const fetchImpl = sc2pulse({ exact });
+      const result = await serviceWith(fetchImpl).retryPulseResolution("u1", HANDLE);
+      expect(result).toMatchObject({ resolvedPulseCharacterId: false, pulseCharacterId: "9002", isUnavailable: true });
+      const row = await storedRow();
+      expect(row).toMatchObject({ pulseCharacterId: "9002", revealedName: "Talonveil" });
+      expect(row).not.toHaveProperty("pulseIdConfirmedAt");
+      // It can be another player's, so no game gets it and no rating is asked for.
+      expect(await idsOfGames()).toEqual([""]);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
 
   describe.each([["with a handle", {}], ["without a handle", { toonHandle: null }]])("for a row %s", (_row, row) => {
     test.each([

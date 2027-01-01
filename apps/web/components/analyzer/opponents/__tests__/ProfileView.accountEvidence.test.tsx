@@ -91,6 +91,12 @@ test("a grouped dossier goes by the selected character's own name, not the headi
   expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
 });
 
+test("a barcode that only a filter shows: the card names the filter that hides the newest name", () => {
+  serve({ name: BARCODE, displayNameSample: BARCODE }, { status: "not_barcode" });
+  render(<ProfileView pulseId={HANDLE} onBack={vi.fn()} />);
+  expect(screen.getByRole("region", { name: TITLE }).textContent).toContain("Clear the Accounts filter to see its newest name.");
+});
+
 test("nothing is asked for while the dossier itself is loading", () => {
   serve(undefined);
   render(<ProfileView pulseId={HANDLE} onBack={vi.fn()} />);
