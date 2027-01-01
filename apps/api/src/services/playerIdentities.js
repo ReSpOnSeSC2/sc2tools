@@ -6,6 +6,7 @@ const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
 const { isBarcodeLikeName } = require("./opponentIdentityMatcher");
 const { PlayerIdentityDirectory, playerIdentity, exactKeys } = require("./playerIdentityDirectory");
+const { linkOf } = require("./pulseCharacterLinks");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 
 /** @param {number} status @param {string} message */
@@ -59,12 +60,11 @@ class PlayerIdentitiesService {
     const member = Array.isArray(payload) ? payload.find((entry) => String(entry?.members?.character?.id) === id)?.members : null;
     if (!member?.character || !member.account?.id) throw identityError(404, "SC2Pulse could not find that character. Check the profile link or ID.");
     const ch = member.character;
-    const region = /** @type {Record<string,string>} */ ({ US: "1", NA: "1", EU: "2", KR: "3", CN: "5", SEA: "6" })[String(ch.region).toUpperCase()];
-    const toonHandle = region && /^\d+$/.test(String(ch.realm)) && /^\d+$/.test(String(ch.battlenetId)) ? `${region}-S2-${ch.realm}-${ch.battlenetId}` : null;
-    const displayName = member.proNickname || ch.name;
+    const now = new Date(), link = linkOf(member, now);
+    const displayName = link.proNickname || ch.name;
     if (typeof displayName !== "string" || !displayName.trim()) throw identityError(503, "SC2Pulse returned an incomplete profile. Please try again shortly.");
-    const identity = playerIdentity({ pulseCharacterId: id, toonHandle, displayName, region: ch.region });
-    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, accountId: String(member.account.id), proId: member.proId ? String(member.proId) : null, proNickname: member.proNickname || null, toonHandle, fetchedAt: new Date() }, COLLECTIONS.PULSE_CHARACTER_LINKS) }, { upsert: true });
+    const identity = playerIdentity({ pulseCharacterId: id, toonHandle: link.toonHandle, displayName, region: ch.region });
+    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now }, COLLECTIONS.PULSE_CHARACTER_LINKS), $unset: { pastAccountId: "", goneAt: "" } }, { upsert: true });
     await this.directory.record(identity);
     return { player: identity };
   }

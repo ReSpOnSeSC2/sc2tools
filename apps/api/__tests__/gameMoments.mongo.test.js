@@ -72,6 +72,13 @@ describe("durable owner/game moment processing", () => {
     await db.collection("games").insertOne(game({ result: "Defeat" })); const value = fixture();
     expect(await run(value.service, game({ result: "Victory" }))).toEqual([]); expect(value.events).toEqual([]);
   });
+  test("the channel lookup is told the opponent's name, which decides what a barcode's account may add", async () => {
+    const opponent = { pulseCharacterId: "77", toonHandle: "2-S2-1-5550001", displayName: "IIIIIIIIIIII" };
+    await db.collection("games").insertOne(game({ opponent }));
+    const value = fixture(); value.configure({ moments: { streamerOpponentWin: { enabled: true } } });
+    await run(value.service, game({ opponent: { ...opponent, displayName: "From the request" } }));
+    expect(value.deps.channels.forGame).toHaveBeenCalledWith(OWNER, expect.objectContaining({ opponent }));
+  });
   test.each([{ excluded: true }, { _deleted: true }, { _deletionPending: true }, { isResumedFromReplay: true }, { playerCount: 4 }])("noncontributing stored rows cannot emit: %j", async patch => {
     await db.collection("games").insertMany([game(patch), game({ userId: "foreign" })]); const value = fixture();
     expect(await run(value.service)).toEqual([]); expect(value.events).toEqual([]); expect(await db.collection("clips").countDocuments()).toBe(0);

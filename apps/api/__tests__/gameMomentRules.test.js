@@ -65,6 +65,12 @@ describe("recorded victory moment rules", () => {
     expect(kinds({ game: current, history: [previous] })).not.toContain("revengeWin");
     expect(kinds({ game: current, history: [prior({ ...previous, opponent: { pulseCharacterId: "77", pulseId: "1-S2-1-90" } })] })).toContain("revengeWin");
   });
+  test.each([["", ""], ["", "77"], ["77", ""]])("an empty Pulse ID (%j, then %j) says nothing, so the toon handles decide", (then, now) => {
+    const against = (/** @type {string} */ toonHandle) => kinds({ game: game({ opponent: { pulseCharacterId: now, toonHandle: "1-S2-1-90" } }),
+      history: [prior({ result: "Defeat", opponent: { pulseCharacterId: then, toonHandle } })] });
+    expect(against("1-S2-1-90")).toContain("revengeWin");
+    expect(against("1-S2-1-91")).not.toContain("revengeWin");
+  });
   test("giant killer requires a win and a replay rating gap of at least 200 MMR, and rounds the displayed gap", () => {
     const opponent = { pulseCharacterId: "77", mmr: 4201, mmrSource: "replay" };
     expect(kinds({ game: game({ opponent }), history: [] })).toContain("giantKiller");

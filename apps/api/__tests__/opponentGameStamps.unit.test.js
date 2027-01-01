@@ -30,7 +30,7 @@ function harness({ rows = ROWS, prior = { pulseId: "p1", toonHandle: TOON, displ
   const users = { findOne: jest.fn(log("users.findOne", () => ({ _id: ownerId }))), updateOne: jest.fn(log("users.updateOne", { acknowledged: true, matchedCount: 1 })) };
   const opponents = { findOne: jest.fn(log("opponents.findOne", () => prior && { ...prior })),
     updateOne: jest.fn(log("opponents.updateOne", { matchedCount: 1, modifiedCount: 1 })),
-    find: jest.fn(() => ({ limit: () => ({ toArray: log("opponents.find", () => rows.map(row => ({ ...row }))) }) })) };
+    find: jest.fn(() => ({ sort: () => ({ limit: () => ({ toArray: log("opponents.find", () => rows.map(row => ({ ...row }))) }) }) })) };
   const games = { findOne: jest.fn(log("games.findOne", null)), updateOne: jest.fn(log("games.updateOne", result)),
     updateMany: jest.fn(log("games.updateMany", result)) };
   const provider = jest.fn(log("provider", { mmr: 4100, region: "EU" }));

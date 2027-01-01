@@ -44,6 +44,10 @@ const { stampVersion } = require("../db/schemaVersioning");
 // cache so the shared layer doesn't serve a more-stale value than the
 // in-process one.
 const RESOLUTION_TTL_MS = 24 * 60 * 60 * 1000;
+// A rating asked for under another id than the handle's own is not kept
+// for this long after the handle resolved. A barcode's id is checked every
+// day (opponentCharacterCheck.js), so its own stays in force.
+const OWN_ID_MS = 30 * 24 * 60 * 60 * 1000;
 // Live ladder data TTL. Matches PulseMmrService's per-race cache — a
 // ladder rating barely moves within an hour and opponent profiles are
 // opened far more often than that.
@@ -51,6 +55,10 @@ const MMR_TTL_MS = 60 * 60 * 1000;
 // Earlier writers also stored the highest-rated race in the scalar slot.
 // Only values written under the current-team contract are safe to reuse.
 const CURRENT_MMR_VERSION = 1;
+// What a row says about the character its handle resolved to.
+const CHARACTER_FIELDS = [
+  "pulseCharacterId", "resolvedAt", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
+];
 
 const NOOP_LOGGER = {
   info: () => {},
@@ -106,9 +114,10 @@ class PulseDirectoryService {
    * retried instead of being blackholed by the shared layer.
    *
    * @param {string|null|undefined} toonHandle
+   * @param {number} [maxAgeMs] the resolution TTL unless given
    * @returns {Promise<string|null>}
    */
-  async getFreshResolution(toonHandle) {
+  async getFreshResolution(toonHandle, maxAgeMs = this.resolutionTtlMs) {
     const toon = normaliseToon(toonHandle);
     if (!toon) return null;
     try {
@@ -125,7 +134,7 @@ class PulseDirectoryService {
       const resolvedAt =
         row.resolvedAt instanceof Date ? row.resolvedAt.getTime() : null;
       if (resolvedAt === null) return null;
-      if (this.now() - resolvedAt >= this.resolutionTtlMs) return null;
+      if (this.now() - resolvedAt >= maxAgeMs) return null;
       return cid;
     } catch (err) {
       this.logger.warn({ err, toonHandle: toon }, "pulse_directory_resolution_read_failed");
@@ -139,7 +148,8 @@ class PulseDirectoryService {
    * Stamps ``resolvedAt`` only when a non-empty id is supplied;
    * ``displayNameSample`` is refreshed opportunistically because the
    * resolver needs a name term and a fresher one improves the next
-   * miss's recovery odds.
+   * miss's recovery odds. Ratings kept under another id go: they are
+   * another character's.
    *
    * @param {{
    *   toonHandle: string,
@@ -168,7 +178,27 @@ class PulseDirectoryService {
     if (name) set.displayNameSample = name;
     const region = cleanRegion(args.region);
     if (region) set.region = region;
+    await this.forgetResolution(toon, cid);
     return this._upsert(toon, set);
+  }
+
+  /**
+   * Forget which character a handle resolved to, and the ratings kept for
+   * it, unless it is ``exceptId``.
+   *
+   * @param {string} toonHandle
+   * @param {string} [exceptId]
+   * @returns {Promise<void>}
+   */
+  async forgetResolution(toonHandle, exceptId = "") {
+    try {
+      await this.col.updateOne(
+        { toonHandle: normaliseToon(toonHandle), pulseCharacterId: { $type: "string", $ne: exceptId } },
+        { $unset: Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, ""])) },
+      );
+    } catch (err) {
+      this.logger.warn({ err, toonHandle }, "pulse_directory_forget_failed");
+    }
   }
 
   /**
@@ -177,7 +207,11 @@ class PulseDirectoryService {
    * A race-table refresh cannot renew the scalar rating, or vice versa.
    * Returns null when neither is fresh. Looks up
    * by toon handle first (the natural key); falls back to the sparse
-   * ``pulseCharacterId`` index when only the numeric id is known.
+   * ``pulseCharacterId`` index when only the numeric id is known. What a
+   * handle's row holds for another character than the one asked for is
+   * not given. Nor, when only the handle is asked for, is a rating kept
+   * under an id that came with an upload: SC2Pulse has not said that the
+   * character is this handle's.
    *
    * @param {{ toonHandle?: string|null, pulseCharacterId?: string|null }} args
    * @returns {Promise<{
@@ -195,21 +229,25 @@ class PulseDirectoryService {
       const row = await this.col.findOne(filter, {
         projection: {
           _id: 0,
+          pulseCharacterId: 1,
           mmr: 1,
           region: 1,
           leagueId: 1,
           races: 1,
           mmrFetchedAt: 1,
           racesFetchedAt: 1,
-          currentMmrVersion: 1,
+          currentMmrVersion: 1, resolvedAt: 1,
         },
       });
       if (!row) return null;
+      const now = this.now();
+      const isOwn = args.pulseCharacterId ? row.pulseCharacterId === args.pulseCharacterId
+        : row.resolvedAt instanceof Date && now - row.resolvedAt.getTime() < OWN_ID_MS;
+      if (row.pulseCharacterId && !isOwn) return null;
       const mmrFetchedAt =
         row.mmrFetchedAt instanceof Date ? row.mmrFetchedAt.getTime() : null;
       const racesFetchedAt =
         row.racesFetchedAt instanceof Date ? row.racesFetchedAt.getTime() : null;
-      const now = this.now();
       const mmrFresh = row.currentMmrVersion === CURRENT_MMR_VERSION
         && mmrFetchedAt !== null && now - mmrFetchedAt < this.mmrTtlMs;
       const racesFresh = racesFetchedAt !== null
@@ -233,7 +271,9 @@ class PulseDirectoryService {
    * least one of ``mmr`` or a non-empty ``races`` array must be
    * present; otherwise there's nothing worth caching and the call is a
    * no-op. Keyed by toon handle when available (so the row coincides
-   * with the resolution row), else by a synthetic character-id key.
+   * with the resolution row), else by a synthetic character-id key. A
+   * rating is not kept when the handle resolved to another character than
+   * the one it was asked for within ``OWN_ID_MS``.
    *
    * @param {{
    *   toonHandle?: string | null,
@@ -258,6 +298,8 @@ class PulseDirectoryService {
         : null;
     const races = sanitizeRaces(args && args.races);
     if (mmr === null && races.length === 0) return false;
+    const resolved = toon && cid ? await this.getFreshResolution(toon, OWN_ID_MS) : null;
+    if (resolved && resolved !== cid) return false;
     const now = new Date(this.now());
     /** @type {Record<string, any>} */
     const set = { updatedAt: now };
@@ -412,5 +454,5 @@ function sanitizeRaces(raw) {
 
 module.exports = {
   PulseDirectoryService,
-  __internal: { sanitizeRaces, normaliseToon, RESOLUTION_TTL_MS, MMR_TTL_MS },
+  __internal: { sanitizeRaces, normaliseToon, RESOLUTION_TTL_MS, MMR_TTL_MS, OWN_ID_MS },
 };

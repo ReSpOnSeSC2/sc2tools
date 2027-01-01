@@ -654,7 +654,7 @@ describe("GameVodsService", () => {
   test.each(["removed", "missing", "unavailable"])("directory %s preserves the appropriate Pulse fallback", async (mode) => {
     const playerChannels = { resolve: jest.fn(async (players) => {
       if (mode === "unavailable") throw new Error("directory unavailable");
-      return { players: players.map((identity) => ({ ...identity, ...(mode === "removed" ? { id: "removed-entry" } : {}), channels: {} })) };
+      return { players: players.map((identity) => ({ ...identity, ...(mode === "removed" ? { isWithheld: true } : {}), channels: {} })) };
     }) };
     const pulseIntel = { getIntel: jest.fn(async () => ({ pro: { nickname: "Pro", links: { twitch: "https://www.twitch.tv/proplayer" } } })) };
     const fetchImpl = jest.fn(async () => jsonResponse(twitchPayload()));

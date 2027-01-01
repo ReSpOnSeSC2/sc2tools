@@ -8,6 +8,7 @@ const { publicArchiveOverview } = require("./publicReplaySummary");
 const { validPlayerSlug } = require("../util/publicPlayerConfig");
 const { isPublicReplayReference } = require("../util/publicReplayReference");
 const { approximateMmr } = require("../util/leagueBands");
+const { isBarcodeName } = require("../util/barcodeName");
 const { mountPublicReplayDownloads } = require("./publicReplayDownloads");
 
 const rateLimit =
@@ -517,14 +518,17 @@ function anonymizeOpponentVodUrl(url, platform) {
   return true;
 }
 
-/** @param {any} gameVods @param {string} userId @param {unknown} sourceGames */
+/** Recordings for a page anyone can open. One of a barcode's side of a game
+ * would say who plays it, so there is none.
+ * @param {any} gameVods @param {string} userId @param {unknown} sourceGames */
 async function resolveVods(gameVods, userId, sourceGames) {
+  const games = Array.isArray(sourceGames) ? sourceGames : [];
   try {
-    return await gameVods.resolveForGames(
-      userId,
-      Array.isArray(sourceGames) ? sourceGames : [],
-      { includeOpponent: true },
-    );
+    const vods = await gameVods.resolveForGames(userId, games, { includeOpponent: true });
+    for (const { gameId } of games.filter((game) => isBarcodeName(game?.opponent?.displayName))) {
+      vods.linksByGameId[gameId] = linksFor(vods, gameId).filter((link) => link?.perspective !== "opponent");
+    }
+    return vods;
   } catch {
     return { configuredPlatforms: [], linksByGameId: {} };
   }

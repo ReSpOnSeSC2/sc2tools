@@ -35,7 +35,7 @@ const MAX_ROWS = 20000;
 
 /** Barcode-style names ("IIlIlIII…") collide across distinct players,
  *  so per-opponent-name facts (nemesis, most-faced) exclude them. */
-const BARCODE_RE = /^[Il|]{4,}$/;
+const BARCODE_RE = { test: require("../util/barcodeName").isBarcodeName };
 
 class TickerFactsService {
   /**

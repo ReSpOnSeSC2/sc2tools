@@ -3,18 +3,34 @@
 /**
  * Cloud-side SC2Pulse resolver.
  *
- * Faithful port of ``reveal-sc2-opponent-main/core/pulse_resolver.py``
- * — same algorithm, same disambiguation flow, same input/output
- * contract — but invoked from Node so the cloud's backfill cron and
- * any future server-side enrichment can recover an opponent's
- * canonical SC2Pulse character id without needing the agent in the
- * loop.
+ * Recovers an opponent's canonical SC2Pulse character id from a
+ * Battle.net toon handle, so the cloud's backfill cron and any
+ * server-side enrichment work without the agent in the loop.
  *
- *   parseToonHandle("1-S2-1-267727")  →  { region: 1, realm: 1, bnid: 267727 }
+ * The handle is asked for directly first: ``group/character/full
+ * ?toonHandle=…`` answers with the exact character in one request,
+ * whatever it is called. That matters most for barcodes, where a name
+ * search returns hundreds of accounts sharing one spelling. Only when
+ * SC2Pulse answers that request with something unreadable, and the name
+ * is not a barcode, does the resolver fall back to the older flow ported
+ * from ``reveal-sc2-opponent-main/core/pulse_resolver.py``: a name search
+ * in the current season, then one ``/teams`` request per namesake until
+ * the Battle.net id matches. A name with more than ``MAX_NAMESAKES``
+ * namesakes is left alone.
+ *
+ * When SC2Pulse is down or busy it is left alone instead: nothing is
+ * asked for a minute, or for as long as its ``Retry-After`` says, and the
+ * misses of that time are not remembered.
+ *
+ * An id stored before handles were asked for directly can be another
+ * player's. ``confirm`` asks again, past every cache, whose handles they are.
+ *
+ *   parseToonHandle("1-S2-1-7301001")  →  { region: 1, realm: 1, bnid: 7301001 }
  *   resolver.resolve({
- *     toonHandle: "1-S2-1-267727",
- *     displayName: "ReSpOnSe",
+ *     toonHandle: "1-S2-1-7301001",
+ *     displayName: "Nimbus",
  *   })  →  Promise<string|null>
+ *   resolver.confirm(["1-S2-1-7301001"])  →  Promise<Map<string, CharacterOfHandle>>
  *
  * Real outbound HTTP. No mocks, no stubs, no synthetic ids. The
  * external base URL is configurable for tests via
@@ -37,6 +53,10 @@
  * ``SC2TOOLS_API_PULSE_TIMEOUT_SEC`` (default 8 s).
  */
 
+const { fetchCharacterGroup, TOON_RE } = require("./pulseCharacterRecords");
+const { MAX_BATCH } = require("./pulseGroupRequests");
+const { isBarcodeName } = require("../util/barcodeName");
+
 const PULSE_API_ROOT = "https://sc2pulse.nephest.com/sc2/api";
 const QUEUE_1V1 = "LOTV_1V1";
 /** @type {Readonly<Record<number, string>>} */
@@ -51,6 +71,59 @@ const NEGATIVE_TTL_MS = 30 * 60 * 1000;
 const SEASON_TTL_MS = 6 * 60 * 60 * 1000;
 const LRU_MAX_ENTRIES = 5000;
 const DEFAULT_TIMEOUT_MS = 8000;
+// The name search reads one roster per namesake. A name shared by more
+// characters than this is left alone.
+const MAX_NAMESAKES = 10;
+// How long SC2Pulse is left alone after it failed or refused to answer.
+const OUTAGE_PAUSE_MS = 60 * 1000;
+const REFUSALS = new Set([401, 403, 408, 429]);
+// Finding the one value a batch is rejected for takes a few requests, with
+// answers between them. So many rejections in a row are a refusal.
+const REJECTED_LIMIT = 6;
+
+/**
+ * @typedef {{ id: string|null, revealedName: string }} CharacterOfHandle what SC2Pulse says of one handle:
+ *   the character's id, or null when it has no character with the handle, and the nickname of the pro
+ *   profile on the account: ``""`` when there is none, or SC2Pulse withholds the account
+ */
+
+/**
+ * Ask SC2Pulse which characters have exactly these Battle.net handles.
+ *
+ * Each of the ``answers`` is final. A handle without one could not be
+ * settled: the request failed, or an entry of the answer cannot be read
+ * and may be about this handle. ``pauseMs`` says how long to leave
+ * SC2Pulse alone, because it is down, busy or refuses; 0 means it did
+ * answer, so the name search may still be tried. ``isRejected`` says that
+ * it did not take the batch, and may take a smaller one.
+ *
+ * Example: ``resolveExact(client, ["1-S2-1-7301001"])`` →
+ * ``{ answers: Map(1) {"1-S2-1-7301001" => {id: "640001", revealedName: ""}}, pauseMs: 0, isRejected: false }``.
+ *
+ * @param {{fetchImpl: typeof fetch, baseUrl: string, userAgent: string, logger: {info: Function, warn: Function}, timeoutMs: number}} client
+ * @param {string[]} handles
+ * @returns {Promise<{answers: Map<string, CharacterOfHandle>, pauseMs: number, isRejected: boolean}>}
+ */
+async function resolveExact(client, handles) {
+  const answer = await fetchCharacterGroup(client, "toonHandle", handles);
+  if (!answer.records) {
+    const { status, retryAfterMs: asked = 0 } = answer;
+    const isOutage = status === null || status >= 500 || REFUSALS.has(status);
+    return { answers: new Map(), pauseMs: isOutage ? Math.max(OUTAGE_PAUSE_MS, asked) : 0, isRejected: status === 400 };
+  }
+  const known = new Map(answer.records.map((record) => [record.toonHandle, record]));
+  const settled = handles.filter((handle) => answer.isWhole || known.has(handle));
+  const answers = new Map(settled.map((handle) => {
+    const record = known.get(handle);
+    const name = record && record.accountTag !== "hidden" ? record.proNickname : null;
+    return [handle, { id: record ? record.pulseCharacterId : null, revealedName: name || "" }];
+  }));
+  const found = handles.filter((handle) => known.has(handle)).length;
+  // No handle or id here: these lines say how the lookup went, not for whom.
+  if (found > 0) client.logger.info({ asked: handles.length, found }, "pulse_resolver_resolved_exact");
+  if (!answer.isWhole) client.logger.warn({ asked: handles.length, found }, "pulse_resolver_unreadable_entry");
+  return { answers, pauseMs: 0, isRejected: false };
+}
 
 /**
  * Build a resolver bound to the given fetch implementation. The
@@ -89,6 +162,8 @@ function buildPulseResolver(opts = {}) {
   // variants of the same opponent) would double-call SC2Pulse.
   /** @type {Map<string, Promise<string|null>>} */
   const inFlight = new Map();
+  let pausedUntil = 0;
+  let rejectedInARow = 0;
 
   /**
    * Resolve a toon → pulseCharacterId. ``forceRefresh: true`` skips
@@ -145,11 +220,9 @@ function buildPulseResolver(opts = {}) {
           }
         }
         const result = await doResolve(parsed, displayName);
-        const ttl = result === null ? NEGATIVE_TTL_MS : POSITIVE_TTL_MS;
-        lookupCache.set(toonHandle, {
-          value: result,
-          expiresAt: Date.now() + ttl,
-        });
+        // Nothing was learned: the next call gets another shot.
+        if (result === undefined) return null;
+        rememberHere(toonHandle, result);
         // Write-through so the NEXT user who faces this opponent reuses
         // the resolution instead of re-hitting SC2Pulse. Best-effort.
         if (directory && result !== null) {
@@ -168,18 +241,88 @@ function buildPulseResolver(opts = {}) {
     return promise;
   }
 
+  /** @param {string} toonHandle @param {string|null} id keep an answer for this process */
+  function rememberHere(toonHandle, id) {
+    lookupCache.set(toonHandle, { value: id, expiresAt: Date.now() + (id === null ? NEGATIVE_TTL_MS : POSITIVE_TTL_MS) });
+  }
+
   /**
+   * Ask SC2Pulse now which characters have these handles, whatever is
+   * remembered about them, and put the answers in place of what is. A batch
+   * it rejects goes again in halves, so that one handle it does not take
+   * costs no other its answer.
+   *
+   * @param {string[]} toonHandles
+   * @returns {Promise<Map<string, CharacterOfHandle>>} by handle. One that SC2Pulse could not be asked
+   *   about, or gave no readable answer for, is left out: nothing was learned about it
+   */
+  async function confirm(toonHandles) {
+    /** @type {Map<string, CharacterOfHandle>} */
+    const confirmed = new Map();
+    // One handle SC2Pulse cannot read would spoil the answer for all the others.
+    const askable = [...new Set(toonHandles)].filter((handle) => TOON_RE.test(handle));
+    /** @type {string[][]} */
+    const batches = [];
+    for (let i = 0; i < askable.length; i += MAX_BATCH.toonHandle) batches.push(askable.slice(i, i + MAX_BATCH.toonHandle));
+    for (const batch of batches) {
+      const { answers, isRejected } = await ask(batch);
+      const half = Math.ceil(batch.length / 2);
+      if (isRejected && batch.length > 1) batches.push(batch.slice(0, half), batch.slice(half));
+      for (const [toonHandle, answer] of answers) {
+        confirmed.set(toonHandle, answer);
+        rememberHere(toonHandle, answer.id);
+        if (!directory) continue;
+        if (answer.id === null) await directory.forgetResolution(toonHandle);
+        else await safeDirectoryPut(directory, { toonHandle, pulseCharacterId: answer.id }, logger);
+      }
+    }
+    return confirmed;
+  }
+
+  /** @returns {boolean} whether SC2Pulse is being left alone after an outage, so that nothing is asked */
+  function isPaused() {
+    return Date.now() < pausedUntil;
+  }
+
+  /**
+   * One request for the handles, unless SC2Pulse is being left alone.
+   *
+   * @param {string[]} handles
+   * @returns {Promise<{answers: Map<string, CharacterOfHandle>, isRejected: boolean}>}
+   */
+  async function ask(handles) {
+    if (isPaused()) return { answers: new Map(), isRejected: false };
+    const client = { fetchImpl, baseUrl, userAgent: USER_AGENT, logger, timeoutMs };
+    const { answers, pauseMs, isRejected } = await resolveExact(client, handles);
+    rejectedInARow = isRejected ? rejectedInARow + 1 : 0;
+    const pause = rejectedInARow >= REJECTED_LIMIT ? OUTAGE_PAUSE_MS : pauseMs;
+    // Another request's answer may have asked for a longer pause.
+    if (pause > 0) pausedUntil = Math.max(pausedUntil, Date.now() + pause);
+    return { answers, isRejected };
+  }
+
+  /**
+   * The id, null for a miss worth remembering, or undefined when SC2Pulse
+   * could not be asked and nothing was learned.
+   *
    * @param {{ region: number, realm: number, bnid: number }} parsed
    * @param {string} displayName
-   * @returns {Promise<string|null>}
+   * @returns {Promise<string|null|undefined>}
    */
   async function doResolve(parsed, displayName) {
-    const { region, bnid } = parsed;
+    const { region, realm, bnid } = parsed;
+    const handle = `${region}-S2-${realm}-${bnid}`;
+    const exact = (await ask([handle])).answers.get(handle);
+    if (exact) return exact.id;
+    if (isPaused()) return undefined;
+    // A barcode spelling is shared by hundreds of accounts: searching for
+    // it costs a request per namesake and can settle on the wrong one.
+    if (isBarcodeName(displayName)) return null;
     const seasonId = await getLatestSeason(region);
     if (seasonId === null) {
       // Transient outage during the season lookup — surface a miss
       // but DON'T cache it; the next call gets another shot.
-      return null;
+      return undefined;
     }
     if (!displayName) {
       // The advanced search endpoint requires a name term. Empty
@@ -188,24 +331,15 @@ function buildPulseResolver(opts = {}) {
       // candidate list; treat as a cacheable miss.
       return null;
     }
-    const candidates = await searchCandidates({
-      region,
-      seasonId,
-      name: displayName,
-    });
-    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const candidates = await searchCandidates({ region, seasonId, name: displayName });
+    if (!Array.isArray(candidates) || candidates.length === 0 || candidates.length > MAX_NAMESAKES) return null;
     for (const cid of candidates) {
       const cidInt = Number.parseInt(String(cid), 10);
       if (!Number.isFinite(cidInt) || cidInt <= 0) continue;
-      const matched = await confirmByBnid({
-        candidateId: cidInt,
-        region,
-        expectedBnid: bnid,
-      });
-      if (matched) {
+      if (await isCharacter(cidInt, parsed)) {
         const resolvedId = String(cidInt);
         logger.info(
-          { region, bnid, pulseCharacterId: resolvedId },
+          { region, pulseCharacterId: resolvedId },
           "pulse_resolver_resolved",
         );
         return resolvedId;
@@ -262,29 +396,24 @@ function buildPulseResolver(opts = {}) {
   }
 
   /**
-   * @param {{ candidateId: number, region: number, expectedBnid: number }} args
+   * Whether a namesake is the character with this handle. The search gives
+   * bare ids, so its teams are read. They hold its team mates too, and a
+   * team mate with the handle is not the namesake.
+   *
+   * @param {number} candidateId
+   * @param {{ region: number, realm: number, bnid: number }} parsed
    * @returns {Promise<boolean>}
    */
-  async function confirmByBnid({ candidateId, region, expectedBnid }) {
-    const regionName = REGION_CODE_TO_NAME[region];
-    if (!regionName) return false;
+  async function isCharacter(candidateId, { region, realm, bnid }) {
     const body = await fetchJson(
       `${baseUrl}/character/${encodeURIComponent(String(candidateId))}/teams`,
     );
     if (!Array.isArray(body)) return false;
-    for (const team of body) {
-      if (!team || typeof team !== "object") continue;
-      const members = Array.isArray(team.members) ? team.members : [];
-      for (const member of members) {
-        if (!member || typeof member !== "object") continue;
-        const ch = member.character || {};
-        const chRegion = typeof ch.region === "string" ? ch.region.toUpperCase() : "";
-        if (chRegion === regionName.toUpperCase() && ch.battlenetId === expectedBnid) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return body.flatMap((team) => (Array.isArray(team?.members) ? team.members : [])).some((member) => {
+      const ch = member?.character || {};
+      return ch.id === candidateId && ch.battlenetId === bnid && ch.realm === realm
+        && String(ch.region).toUpperCase() === REGION_CODE_TO_NAME[region];
+    });
   }
 
   /**
@@ -353,6 +482,8 @@ function buildPulseResolver(opts = {}) {
 
   return {
     resolve,
+    confirm,
+    isPaused,
     parseToonHandle,
     /** @internal — exposed for tests */
     _internal: { lookupCache, seasonCache },
@@ -513,5 +644,5 @@ module.exports = {
   buildPulseResolver,
   parseToonHandle,
   // Exported for tests.
-  __internal: { LruCache, retryAfterMs, clampTimeoutMs },
+  __internal: { LruCache, retryAfterMs, clampTimeoutMs, MAX_NAMESAKES, OUTAGE_PAUSE_MS, REJECTED_LIMIT },
 };

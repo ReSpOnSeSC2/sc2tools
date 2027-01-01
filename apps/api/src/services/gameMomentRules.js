@@ -26,7 +26,8 @@ function sameOpponent(a, b) {
   const validToon = (/** @type {unknown} */ value) => typeof value === "string" && /^[1-9][0-9]?-S2-[1-9][0-9]?-[0-9]{1,20}$/i.test(value);
   // A known account mismatch wins over a stale/shared numeric profile ID.
   if (validToon(toon) && validToon(other) && toon.toUpperCase() !== other.toUpperCase()) return false;
-  if (first.pulseCharacterId != null && second.pulseCharacterId != null) return /^[1-9][0-9]{0,31}$/.test(String(first.pulseCharacterId)) && String(first.pulseCharacterId) === String(second.pulseCharacterId);
+  // An empty id says that SC2Pulse knows nobody with the handle: the handles decide then.
+  if (first.pulseCharacterId && second.pulseCharacterId) return /^[1-9][0-9]{0,31}$/.test(String(first.pulseCharacterId)) && String(first.pulseCharacterId) === String(second.pulseCharacterId);
   return validToon(toon) && validToon(other) && toon.toUpperCase() === other.toUpperCase();
 }
 /** Ties don't break a decided streak; unknown outcomes prevent a claim.

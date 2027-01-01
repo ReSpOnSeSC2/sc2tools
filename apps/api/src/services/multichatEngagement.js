@@ -498,7 +498,7 @@ class MultichatEngagementService {
    * result — called from the post-game overlay emit.
    *
    * @param {string[]} tokens
-   * @param {{gameKey?: string, result: "win" | "loss"}} game
+   * @param {{gameKey?: string, result: "win" | "loss", date?: unknown, durationSec?: unknown}} game
    */
   async settlePrediction(tokens, game) {
     if (game.result !== "win" && game.result !== "loss") return;

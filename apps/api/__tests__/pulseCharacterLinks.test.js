@@ -133,6 +133,20 @@ describe("PulseCharacterLinkService", () => {
     expect(negative.accountId).toBeNull();
   });
 
+  test("a hidden account and a restricted character keep their account link, but are not named", async () => {
+    const pro = { accountId: 900, name: "Main#1", proId: 55, proNickname: "Emberfall" };
+    const entries = [1, 2, 3, 4].map((id) => fullEntry({ ...pro, id }));
+    entries[0].members.account.hidden = true;
+    entries[1].members.restrictions = true;
+    Object.assign(entries[2].members, { restrictions: false, account: { ...entries[2].members.account, hidden: null } });
+    const svc = build({ fetchImpl: async () => jsonResponse(entries) });
+    const { links } = await svc.getLinks(["1", "2", "3", "4"]);
+    const unnamed = { accountId: "900", proId: null, proNickname: null };
+    const named = { accountId: "900", proId: "55", proNickname: "Emberfall" };
+    expect(["1", "2", "3", "4"].map((id) => links.get(id))).toEqual([unnamed, unnamed, named, named]);
+    expect(await db.pulseCharacterLinks.findOne({ pulseCharacterId: "1" })).toMatchObject(unnamed);
+  });
+
   test("serves the cache without upstream traffic on the second call", async () => {
     let fetches = 0;
     const fetchImpl = async () => {

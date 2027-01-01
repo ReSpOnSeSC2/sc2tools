@@ -10,7 +10,7 @@ const { regionalPair } = require("../src/services/opponentRegionalPair");
 
 jest.mock("../src/services/opponentIdentityNames", () => {
   const names = jest.requireActual("../src/services/opponentIdentityNames");
-  return { targetNameHistory: jest.fn(names.targetNameHistory), annotateCandidates: jest.fn(names.annotateCandidates) };
+  return { ...names, targetNameHistory: jest.fn(names.targetNameHistory), annotateCandidates: jest.fn(names.annotateCandidates) };
 });
 jest.mock("../src/services/opponentRegionalPair", () => ({
   regionalPair: jest.fn(jest.requireActual("../src/services/opponentRegionalPair").regionalPair),

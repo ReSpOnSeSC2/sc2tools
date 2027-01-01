@@ -1596,7 +1596,8 @@ function teamRaceAndGames(team) {
  * ``members: {..}`` (legacy) shapes, same as ``teamRaceAndGames``.
  *
  * @param {any} team
- * @returns {string|null} sanitised pro nickname, or null when absent.
+ * @returns {string|null} sanitised pro nickname, null when absent, or "" when SC2Pulse
+ *   hides the account or restricts the character: a nickname kept earlier goes then.
  */
 function teamProNickname(team) {
   const members = team && team.members;
@@ -1604,9 +1605,8 @@ function teamProNickname(team) {
   if (Array.isArray(members) && members.length) m = members[0];
   else if (members && typeof members === "object") m = members;
   if (!m || typeof m !== "object") return null;
-  const raw = m.proNickname;
-  if (typeof raw !== "string") return null;
-  const tag = raw.trim();
+  if (m.restrictions === true || m.account?.hidden === true) return "";
+  const tag = typeof m.proNickname === "string" ? m.proNickname.trim() : "";
   // Cap length defensively so a malformed payload can't bloat the
   // opponents row / overlay payload. 80 mirrors the BattleTag cap.
   if (!tag || tag.length > 80) return null;
@@ -1614,7 +1614,7 @@ function teamProNickname(team) {
 }
 
 /**
- * First non-null ``revealedName`` across a candidate list. The pro
+ * First ``revealedName`` across a candidate list. The pro
  * nickname is character-bound, so any team carrying it identifies the
  * same revealed player regardless of which team we ultimately pick for
  * MMR — surface it even when the highest-MMR / most-recent team's
@@ -1625,12 +1625,8 @@ function teamProNickname(team) {
  */
 function pickRevealedName(candidates) {
   if (!Array.isArray(candidates)) return null;
-  for (const c of candidates) {
-    if (c && typeof c.revealedName === "string" && c.revealedName) {
-      return c.revealedName;
-    }
-  }
-  return null;
+  const names = candidates.map((c) => c?.revealedName).filter((name) => typeof name === "string");
+  return names.find(Boolean) ?? names[0] ?? null;
 }
 
 module.exports = { PulseMmrService };

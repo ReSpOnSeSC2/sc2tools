@@ -115,9 +115,14 @@ test.each([[{ pulseCharacterId: undefined }, { "opponent.region": "EU" }], [{ re
   const db = fakeDb(), owner = { userId, id: new ObjectId(), compatibility: false }, input = identity({ pulseId: "" });
   for (const key of Object.keys(drop)) delete input[key];
   await applyOpponentGameMutation(db, owner, immutableOpponentGameMutation(input));
-  expect(db.games.updateMany.mock.calls).toEqual([[{ userId, "opponent.pulseId": "" }, stamped({ $set: set }), { upsert: false }]]);
-  const [[filter, update, options]] = db.games.updateMany.mock.calls;
-  expect(JSON.stringify([filter, original(update), options])).not.toMatch(/mmr|league|LookupAttempted|_schemaVersion|date|"userId":"(?!opponent-game-owner)/);
+  const written = { $set: Object.fromEntries(Object.entries(set).map(([field, value]) => [field, { $literal: value }])) };
+  const [[filter, update, options]] = db.games.updateMany.mock.calls, stages = original(update), removals = stages.slice(0, -1);
+  expect(db.games.updateMany.mock.calls).toEqual([[{ userId, "opponent.pulseId": "" }, stamped([...removals, written]), { upsert: false }]]);
+  // Only a write with an id has the stage before it. That one gives no value: it keeps a field or removes it.
+  expect(removals).toHaveLength(set["opponent.pulseCharacterId"] ? 1 : 0);
+  for (const { $set: rating } of removals) expect(Object.entries(rating).map(([field, { $cond: [, then, otherwise] }]) => [field, then, otherwise]))
+    .toEqual(["mmr", "mmrSource", "leagueId", "mmrLookupAttempted", "leagueLookupAttempted"].map(field => [`opponent.${field}`, "$$REMOVE", `$opponent.${field}`]));
+  expect(JSON.stringify([filter, stages.at(-1), options])).not.toMatch(/mmr|league|LookupAttempted|_schemaVersion|date|"userId":"(?!opponent-game-owner)/);
   expect(db.games.updateOne).not.toHaveBeenCalled();
 });
 

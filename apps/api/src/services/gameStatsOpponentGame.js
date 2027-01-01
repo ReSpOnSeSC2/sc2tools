@@ -71,8 +71,8 @@ function validPatch(input) {
 }
 
 /** The original filters and $set paths, now with an explicit no-upsert option; the identity write also carries the
- * corpus change stamp, which moves only when the character id changes. No MMR, league, marker, game date,
- * membership or schema field is written.
+ * corpus change stamp, which moves only when a corpus field changes. No game date, membership or schema field is
+ * written, and no rating: one that SC2Pulse gave for another character is only removed (withoutOtherRating).
  * @param {import('../db/connect').DbContext} db @param {import('./gameStatsWrites').GameStatsOwner} owner
  * @param {Readonly<OpponentGameMutation>} mutation @param {import('mongodb').ClientSession|undefined} [session]
  * @returns {Promise<import('mongodb').UpdateResult>} */
@@ -82,8 +82,25 @@ function applyOpponentGameMutation(db, owner, mutation, session) {
     return db.games.updateOne({ userId: owner.userId, gameId: mutation.gameId },
       { $set: { "opponent.region": mutation.region } }, options);
   }
+  const set = Object.fromEntries(Object.entries(identitySet(mutation)).map(([field, value]) => [field, { $literal: value }]));
   return db.games.updateMany({ userId: owner.userId, "opponent.pulseId": mutation.pulseId },
-    withUpdatedAt({ $set: identitySet(mutation) }), options);
+    withUpdatedAt([...withoutOtherRating(mutation.pulseCharacterId), { $set: set }]), options);
+}
+
+/** A game that gets another character id loses the rating and the league SC2Pulse gave for the old one, and the
+ * marks that they were looked up, so that a recent game is looked up again. Neither counts in any kept statistic
+ * (gameStatsPulseNeutral.js), and what the replay itself says stays.
+ * @param {string|undefined} id the new one, if the write has one @returns {Record<string,any>[]} */
+function withoutOtherRating(id) {
+  if (id === undefined) return [];
+  const isOther = { $and: [{ $eq: [{ $type: "$opponent.pulseCharacterId" }, "string"] }, { $not: [{ $in: ["$opponent.pulseCharacterId", ["", { $literal: id }]] }] }] };
+  const gone = (/** @type {string} */ field, /** @type {any} */ from) => ({ $cond: [{ $and: [isOther, from] }, "$$REMOVE", `$opponent.${field}`] });
+  const isPulseRating = { $eq: ["$opponent.mmrSource", "pulse"] }, isLeagueLookedUp = { $eq: ["$opponent.leagueLookupAttempted", true] };
+  return [{ $set: {
+    "opponent.mmr": gone("mmr", isPulseRating), "opponent.mmrSource": gone("mmrSource", isPulseRating),
+    "opponent.leagueId": gone("leagueId", isLeagueLookedUp),
+    "opponent.mmrLookupAttempted": gone("mmrLookupAttempted", true), "opponent.leagueLookupAttempted": gone("leagueLookupAttempted", true),
+  } }];
 }
 
 /** @param {Readonly<OpponentGameIdentityMutation>} mutation */

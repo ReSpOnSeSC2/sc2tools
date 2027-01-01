@@ -268,6 +268,27 @@ describe("public replay archive routes", () => {
     );
   });
 
+  test("shows no recording of a barcode's side: it would say who plays it", async () => {
+    const deps = makeDeps();
+    const link = (/** @type {string} */ perspective, /** @type {number} */ id) => ({ platform: "twitch", perspective, playerName: "Emberfall", url: `https://www.twitch.tv/videos/${id}`, offsetSec: 90 });
+    const games = [["g1", "IIIIIIIIIIII"], ["g2", "Nimbus"], ["g3", "[oM] lIlIlIlI"]];
+    const sourceGames = games.map(([gameId, displayName]) => ({ gameId, opponent: { displayName } }));
+    const items = games.map(([gameId, displayName], i) => ({ gameId, publicReference: `r-0123456789abcdef0123456${i}`, opponent: { displayName } }));
+    deps.replayLibrary.list.mockResolvedValue({ items, sourceGames, hasMore: false, nextCursor: null });
+    deps.gameVods.resolveForGames.mockImplementation(async () => ({ linksByGameId: { g1: [link("me", 1), link("opponent", 2)], g2: [link("opponent", 3)] } }));
+    const app = makeApp(deps);
+    const list = (await request(app).get("/v1/public/replays/owner-1").expect(200)).body;
+    const sides = (/** @type {any} */ item) => item.streams.map((/** @type {any} */ stream) => stream.perspective);
+    expect(list.items.map(sides)).toEqual([["me"], ["opponent"], []]);
+
+    const seen = async (/** @type {number} */ index) => {
+      deps.replayLibrary.getDetail.mockResolvedValue({ game: items[index], sourceGame: sourceGames[index] });
+      const { body } = await request(app).get(`/v1/public/replays/owner-1/${items[index].publicReference}`).set("Authorization", "Bearer viewer").expect(200);
+      return JSON.stringify(body).match(/videos\/\d/g);
+    };
+    expect([await seen(0), await seen(1)]).toEqual([["videos/1"], ["videos/3"]]);
+  });
+
   test("requires sign-in for analysis and reads the shared owner's data", async () => {
     const deps = makeDeps();
     deps.replayLibrary.getDetail.mockResolvedValue({

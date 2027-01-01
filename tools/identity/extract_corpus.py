@@ -12,7 +12,6 @@ from collections import Counter, defaultdict
 import hashlib
 import io
 import json
-import re
 from itertools import islice
 from pathlib import Path
 import sys
@@ -20,6 +19,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps" / "agent"))
+from sc2tools_agent.opponent_identity import is_barcode_like_name  # noqa: E402
 from sc2tools_agent.replay_pipeline import _compute_opponent_play_signature  # noqa: E402
 import sc2reader  # noqa: E402
 from core.event_extractor import build_log_lines, extract_events  # noqa: E402
@@ -115,7 +115,7 @@ def full_library(args, extract_layout) -> None:
                         counts["missingSignatures"] += 1
                         continue
                     info = dict(label=digest(player.toon_handle), replayHash=sha, timestamp=time, race=player.play_race)
-                    barcode = bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))
+                    barcode = is_barcode_like_name(str(player.name))
                     row = dict(**info, signature=signature, facingRace=players[1-i].play_race,
                                durationSec=round(length), barcode=barcode)
                     if extract_layout:
@@ -266,7 +266,7 @@ def main() -> None:
                     **({"timeline": timeline} if timeline else {}),
                     "label": digest(toon), "replayHash": item["hash"],
                     **({"nameHash": digest(str(player.name)),
-                        "barcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip()))}
+                        "barcode": is_barcode_like_name(str(player.name))}
                        if args.public_tournament else {}),
                     "timestamp": item["timestamp"], "race": player.play_race,
                     "facingRace": players[1 - p_index].play_race,
@@ -276,7 +276,7 @@ def main() -> None:
                     observations.append({
                         "label": digest(toon), "replayHash": item["hash"], "race": player.play_race,
                         "timestamp": item["timestamp"], "inCorpus": True,
-                        "isBarcode": bool(re.fullmatch(r"[Il1i|ⅠΙＩｌｉ１｜]+", str(player.name).strip())),
+                        "isBarcode": is_barcode_like_name(str(player.name)),
                     })
             counters["replaysExtracted"] += 1
         except Exception as exc:

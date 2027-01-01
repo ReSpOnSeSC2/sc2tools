@@ -1,6 +1,9 @@
 "use strict";
 
 const { MATCHABLE_GAME, replayKeys, removedProfiles } = require("./communityFingerprints");
+// A previous name is a displayed replay name only. Never use a dossier alias,
+// uploader login, Pulse link, clan tag, placeholder or barcode as one.
+const { isBarcodeName, readablePlayerName: readable, shownPlayerName } = require("../util/barcodeName");
 
 /** @typedef {Pick<import("../db/connect").DbContext, "games"|"communityReports">} Database */
 /** @typedef {Record<string, any>} Row */
@@ -8,7 +11,6 @@ const { MATCHABLE_GAME, replayKeys, removedProfiles } = require("./communityFing
 /** @typedef {{keys:string[], name:string|null, time:number}} Match */
 /** @typedef {Map<string, Match>} Matches */
 const TOON = /^[1-9]\d{0,4}-S2-[1-9]\d{0,4}-[1-9]\d{0,19}$/;
-const BARCODE = /^[Il1i|ⅠΙＩｌｉ１｜]+$/u;
 const RACES = ["Terran", "Protoss", "Zerg"].flatMap(r =>
   [r, r.toLowerCase(), r.toUpperCase(), r[0], r[0].toLowerCase()]);
 // Bound the number of characters held at once, never the number of replays or names.
@@ -17,19 +19,6 @@ const PROJECTION = {
   _id: 0, date: 1, gameId: 1, playSignatureSha256: 1, "replayFile.sha256": 1,
   myToonHandle: 1, "opponent.pulseId": 1, "opponent.toonHandle": 1,
 };
-
-/** A displayed replay name only. Never use a dossier alias, uploader login,
- * Pulse link, clan tag, placeholder or barcode as a previous name.
- * @param {unknown} value */
-function readable(value) {
-  if (typeof value !== "string" || value.length > 80 || /[\p{C}\uFFFD]/u.test(value)) return null;
-  const name = value.trim().replace(/^\[[^\]]{1,24}\]\s*/, "");
-  const key = name.normalize("NFKC").replace(/\s+/gu, "");
-  if (!/\p{L}/u.test(key) || BARCODE.test(key)
-    || /^(?:anonymous|anonymi[sz]ed|anon|player|opponent|unknown|computer|barcode|redacted|hidden|private)[#_-]?\d*$/i.test(key)
-    || /^\d+-S2-\d+-\d+$/i.test(key) || /[<>\[\]]/.test(key)) return null;
-  return name;
-}
 
 /** @param {string} name */
 const normalizedName = name => name.normalize("NFKC").trim().toLowerCase();
@@ -118,13 +107,10 @@ async function scan(db, batch, self, legacyIndex = false) {
     const matches = batch.get(toon);
     if (!matches || !validObservation(row, toon, self)) continue;
     const raw = self ? row.myDisplayName : row.opponent.displayName;
-    const name = readable(raw);
+    const name = shownPlayerName(raw);
     // A barcode is evidence against a readable label on another copy of
     // this same game. An unknown or missing display name says nothing.
-    if (name || (typeof raw === "string" && raw.length <= 80
-      && BARCODE.test(raw.trim().replace(/^\[[^\]]{1,24}\]\s*/, "").normalize("NFKC").replace(/\s+/gu, "")))) {
-      observe(matches, row, name);
-    }
+    if (name || isBarcodeName(raw)) observe(matches, row, name);
   }
 }
 
@@ -190,7 +176,7 @@ async function nameHistories(db, toonHandles) {
 async function nameHistory(db, toonHandle, current) {
   const { histories, incomplete, removed } = await collectHistories(db, [toonHandle]);
   if (removed.has(toonHandle)) return { names: [], incomplete, removed: true };
-  const key = normalizedName(readable(current) || "");
+  const key = normalizedName(shownPlayerName(current) || "");
   const names = (histories.get(toonHandle) || []).filter(row => normalizedName(row.name) !== key);
   return { names, incomplete };
 }

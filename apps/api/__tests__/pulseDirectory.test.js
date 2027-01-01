@@ -16,7 +16,7 @@
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
-const { PulseDirectoryService } = require("../src/services/pulseDirectory");
+const { PulseDirectoryService, __internal: { OWN_ID_MS } } = require("../src/services/pulseDirectory");
 
 describe("PulseDirectoryService", () => {
   let mongo;
@@ -95,7 +95,7 @@ describe("PulseDirectoryService", () => {
     });
     expect(wrote).toBe(true);
 
-    const byToon = await directory.getFreshMmr({ toonHandle: TOON });
+    const byToon = await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "267727" });
     expect(byToon.mmr).toBe(5200);
     expect(byToon.region).toBe("NA");
     expect(byToon.races).toHaveLength(2);
@@ -116,6 +116,70 @@ describe("PulseDirectoryService", () => {
     const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
     expect(row.pulseCharacterId).toBe("267727");
     expect(row.mmr).toBe(5000);
+  });
+
+  test("a handle that resolves to another character loses the ratings kept for the old one", async () => {
+    await directory.recordMmr({
+      toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA", leagueId: 6,
+      races: [{ race: "Zerg", mmr: 5600, games: 9, league: "Grandmaster", region: "NA" }],
+    });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+    const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
+    for (const field of ["mmr", "mmrFetchedAt", "leagueId", "races", "racesFetchedAt"]) expect(row).not.toHaveProperty(field);
+
+    // The same character again keeps them, and they are given by handle alone.
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
+  });
+
+  test("a rating asked for under another id than the handle's is not kept", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(false);
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+
+    // A barcode's own id is checked every day. So it counts for a month, and not just while it need not be looked up.
+    now += OWN_ID_MS - 1;
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(false);
+    now += 1;
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(true);
+  });
+
+  test("a handle's rating is not given for another character than its own", async () => {
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    expect(await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "111" })).toBeNull();
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "640001" })).mmr).toBe(3400);
+    // A rating kept before the character was known is the handle's own.
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { pulseCharacterId: "" } });
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "111" })).mmr).toBe(3400);
+  });
+
+  test("by handle alone, a rating is given only for a character SC2Pulse itself gave the handle", async () => {
+    const byHandle = async () => (await directory.getFreshMmr({ toonHandle: TOON }))?.mmr;
+    const keep = () => directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    // The id came with somebody's upload: it can be another player's.
+    await keep();
+    expect(await byHandle()).toBeUndefined();
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await byHandle()).toBe(3400);
+    for (const [wait, mmr] of [[OWN_ID_MS - 1, 3400], [1, undefined]]) {
+      now += wait;
+      await keep();
+      expect(await byHandle()).toBe(mmr);
+    }
+  });
+
+  test("forgetResolution drops the id and its ratings, and nothing else", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001", displayName: "Nimbus", region: "NA" });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400 });
+    await directory.forgetResolution(TOON);
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await db.pulseAccounts.findOne({ toonHandle: TOON })).toMatchObject({ displayNameSample: "Nimbus", region: "NA" });
   });
 
   test("getFreshMmr misses once the MMR TTL elapses", async () => {

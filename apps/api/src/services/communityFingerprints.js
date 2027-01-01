@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { STATS_GAME_MATCH } = require("../util/gameVisibility");
+const { BARCODE_OR_BLANK_RE, NO_NAME_RE } = require("../util/barcodeName");
 const { screenVector, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { newFingerprint, recordFingerprint, finishFingerprint, fingerprint, population,
   incompatiblePace } = require("./opponentRaceFingerprint");
@@ -13,6 +14,8 @@ const { FingerprintIndex, PackedProfile } = require("./fingerprintIndex");
 const { FingerprintScreenCache } = require("./fingerprintScreenCache");
 const { orderedFingerprintRows } = require("./fingerprintScan");
 const { replayRating, ratingPeriods, replayContextBonus } = require("./opponentReplayContext");
+const { facedCharacters } = require("./opponentFacedCharacters");
+const { REPORTS, finalists, leaveOut, liveRivals } = require("./fingerprintFinalists");
 
 /** @typedef {Record<string, any>} Row */
 /** @typedef {{pulseId:string, name:string|null, pulseCharacterId:string|null, games:Row[], revision:string}} Profile */
@@ -23,7 +26,6 @@ const { replayRating, ratingPeriods, replayContextBonus } = require("./opponentR
 const TOON = /^\d+-S2-\d+-\d+$/;
 // Only supplemental recent-game breakdowns are bounded. Every eligible
 // profile gets the same full fingerprint score before this limit applies.
-const REPORTS = 64;
 const PROFILE_GAMES = 24;
 const INDEX_WAIT_MS = 750;
 const RECHECK_WAIT_MS = 3000;
@@ -200,7 +202,7 @@ function fromGames(games) {
   })));
 }
 
-/** @param {Database} db @param {string[]} toons */
+/** @param {Pick<Database, "communityReports">} db @param {string[]} toons */
 async function removedProfiles(db, toons) {
   const rows = await db.communityReports.aggregate([
     { $match: { targetType: "opponent", targetId: { $in: toons }, resolvedAt: { $ne: null } } },
@@ -274,7 +276,7 @@ class CommunityFingerprints {
           // A previously named reference can have 24 recent barcode games.
           // Keep only its newest readable observation as a fallback.
           ...(faced ? {} : { older: { $max: { $cond: [
-            { $regexMatch: { input: label, regex: /^[\sIl1i|ⅠΙＩｌｉ１｜]*$/ } },
+            { $or: [BARCODE_OR_BLANK_RE, NO_NAME_RE].map(regex => ({ $regexMatch: { input: label, regex } })) },
             null, { date: "$date", label },
           ] } } }),
           // Only the query needs this set. A direct opponent in any of
@@ -604,11 +606,14 @@ class CommunityFingerprints {
     // the barcode's entire history. Always read the query before scoring.
     const pending = this.index.preparation(races[0]) ? await this.readyEntries(races) : null;
     const faced = new Set(target.map(g => g.myToonHandle).filter(id => typeof id === "string" && TOON.test(id)));
+    /** @type {Set<string>} */
+    const others = new Set();
     // Read the entire barcode first. Never let an older cached query or a
-    // recent-sample limit erase assignments from earlier games.
-    const [fresh, samples] = await Promise.all([
-      this.targetProfile(races, pulseId), this.profiles(races, [pulseId], faced),
-    ]);
+    // recent-sample limit erase assignments from earlier games. A direct
+    // opponent on any race cannot be the barcode, and neither can the caller.
+    const [fresh, samples] = await Promise.all([this.targetProfile(races, pulseId),
+      this.profiles(races, [pulseId], faced), facedCharacters(this.db.games, MATCHABLE_GAME, pulseId, others, ownerId)]);
+    for (const id of faced) others.delete(id);
     const pooled = samples[0]?.games || [];
     const query = fresh?.fingerprint || fromGames(target);
     if (!query.games) return null;
@@ -616,8 +621,11 @@ class CommunityFingerprints {
     const entries = pending || await this.readyEntries(races);
     const ready = performance.now();
     const metrics = { compiled: 0, decoded: 0, reused: 0 };
+    // The others stay in the pool until every first-pass score is final, so
+    // leaving them out cannot change anyone else's score or rarity here.
     const { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched } =
-      await this.compare(entries, query, pulseId, faced, fresh?.stamp, metrics);
+      leaveOut(await this.compare(entries, query, pulseId, faced, fresh?.stamp, metrics), entries, others);
+    for (const id of others) faced.add(id);
     const screened = performance.now();
     const timed = matched && entries.find(entry => entry.pulseId === matched.id);
     const timing = matched && timed ? { profile: timed.fingerprint, evidence: matched.evidence } : null;
@@ -662,15 +670,17 @@ class CommunityFingerprints {
       } else ranks.delete(row.pulseId);
     }
     this.catalog?.afterSearch(races[0], entries);
+    const rivals = liveRivals(candidates, histories, shortlist, [ranks, bonuses]);
     // Reference equality also invalidates a cached match if a different
     // contribution set was rebuilt during the visibility/revision check.
+    const isTimed = rivals.some(p => histories.get(p.pulseId) === timing?.profile);
     return { profiles, games, pooled, faced, query, frequencies, ranks, histories,
-      routines, bonuses, timing, paceExcluded, contextBonuses,
+      routines, bonuses, timing: isTimed ? timing : null, paceExcluded, contextBonuses,
       timings: { ...metrics, targetMs: Math.round(prepared - started), indexMs: Math.round(ready - prepared),
         screenMs: Math.round(screened - ready), sampleMs: Math.round(fetched - screened),
         verifyMs: Math.round(performance.now() - fetched) },
       openingSeconds: context ? query.opening?.seconds : undefined,
-      candidates: candidates.filter(p => p.name && histories.has(p.pulseId)) };
+      candidates: rivals };
   }
 }
 
@@ -681,15 +691,13 @@ async function screenRace(entries, query, pulseId, faced, cache) {
   const surveys = cohort.map(row => row.survey);
   const frequencies = population(surveys);
   const routines = identifyRoutines(query, surveys);
-  const { ranks, shortlist, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
+  const { ranks, context, bonuses } = await compareAll(cohort, query, frequencies, routines);
   // The same assignment sequence can move to other group numbers. A
   // unique match can reserve a report even far below the usual cutoff.
   const match = context ? null : findAssignmentTiming(query, surveys);
   const timed = match && cohort.find(row => row.survey === match.profile)?.entry;
   const matched = match && timed ? { id: timed.pulseId, evidence: match.evidence } : null;
-  if (timed && ranks.has(timed.pulseId) && !shortlist.includes(timed.pulseId)) {
-    shortlist[REPORTS - 1] = timed.pulseId;
-  }
+  const shortlist = finalists(ranks, matched?.id);
   const compiled = cohort.reduce((n, row) => n + Number(!!row.reader), 0);
   const coverage = { compiled, decoded: cohort.length - compiled };
   return { profiles, games, paceExcluded, frequencies, routines, ranks, shortlist, context, bonuses, matched, coverage };
@@ -756,9 +764,7 @@ async function compareAll(cohort, query, frequencies, routines) {
       ranks.set(row.pulseId, value + bonus);
     }
   }
-  const shortlist = [...ranks].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, REPORTS).map(([id]) => id);
-  return { ranks, shortlist, context, bonuses };
+  return { ranks, context, bonuses };
 }
 
 module.exports = { CommunityFingerprints, MATCHABLE_GAME, distinctGames, replayKeys, poolGames, vectorFor, removedProfiles, fromGames };

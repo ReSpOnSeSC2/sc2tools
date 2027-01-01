@@ -900,11 +900,10 @@ async function ensureIndexes(ctx, opts = {}) {
 
   // Global SC2Pulse character → account/pro linkage cache
   // (services/pulseCharacterLinks.js). One row per character id; the
-  // unique index makes the batch write-through upsert atomic.
-  await ctx.pulseCharacterLinks.createIndex(
-    { pulseCharacterId: 1 },
-    { unique: true },
-  );
+  // unique index makes the batch write-through upsert atomic. The
+  // ``identity`` indexes serve services/pulseIdentityStore.js and accountStanding.js.
+  await ctx.pulseCharacterLinks.createIndex({ pulseCharacterId: 1 }, { unique: true });
+  for (const field of ["identity.toonHandle", "identity.kin", "identity.accountId", "identity.at", "identity.rosterAt", "pastAccountId"]) await ctx.pulseCharacterLinks.createIndex({ [field]: 1 }, { sparse: true });
   await ctx.pulseCharacterLinks.createIndex({ updatedAt: -1 });
   await ctx.pulseCharacterLinks.createIndex({ accountId: 1 }, { sparse: true });
   await ctx.pulseCharacterLinks.createIndex({ proId: 1 }, { sparse: true });

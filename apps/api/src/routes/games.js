@@ -3,6 +3,7 @@ const { sendSyncError } = require("./replaySync");
 const { FingerprintChanges } = require("../services/fingerprintChanges");
 const { lateCheckInGame } = require("../services/buildIntentGuards");
 const { captureSessionPublication } = require("../services/sessionPublication");
+const { pickGameKey } = require("../services/liveGameKeyBinding");
 
 const express = require("express");
 const { validateGameRecord } = require("../validation/gameRecord");
@@ -206,9 +207,9 @@ function analysisCorpusPage(analysisCorpusAdmission, prepare, load) {
  *   - ``overlay:live`` to the user's overlay tokens with a derived
  *     ``LiveGamePayload`` so every other widget renders the new game
  *     without the agent needing its own socket connection. The
- *     payload is stamped with ``gameKey`` (taken from the broker's
- *     latest envelope when it correlates by opponent name, falling
- *     back to ``game.gameId``) so the overlay client's
+ *     payload is stamped with ``gameKey`` (the broker's live key when
+ *     this replay is that game's own, see ``pickGameKey``; otherwise
+ *     ``game.gameId``) so the overlay client's
  *     ``useClearStalePostGameOnGameKeyChange`` effect can detect a
  *     match transition and drop stale ``live`` state.
  *
@@ -893,15 +894,7 @@ function buildGamesRouter(deps) {
             || (refreshResult && refreshResult.upgraded),
           );
           if (upgraded && req.log) {
-            req.log.info(
-              {
-                userId,
-                pulseId: game.opponent.pulseId,
-                gameId: game.gameId,
-                created,
-              },
-              "ingest_opponent_pulse_character_id_upgraded",
-            );
+            req.log.info({ userId, created }, "ingest_opponent_pulse_character_id_upgraded");
           }
         }
         // Auto-detect: backfill the user's own toon handle into their
@@ -1547,14 +1540,14 @@ async function deliverRemainingGameMoments(moments, userId, incoming, accepted, 
  * The payload is stamped with a ``gameKey`` field so the overlay
  * client can correlate against the agent's pre-game envelope:
  *
- *   * If the broker's latest envelope is for the SAME opponent we
- *     just ingested, reuse its ``gameKey`` — that way the post-game
- *     payload carries exactly the key the loading screen showed and
- *     the client treats them as one match.
- *   * Otherwise (agent offline at game-start, or a mismatched
- *     opponent because the agent missed the live phase entirely),
- *     fall back to ``game.gameId`` — still unique per game, just not
- *     name-derivable.
+ *   * If the broker's latest envelope is this replay's own live game
+ *     (the same opponent name string, and the replay ended after
+ *     that game started), reuse its ``gameKey``. The post-game
+ *     payload then carries exactly the key the loading screen showed
+ *     and the client treats them as one match.
+ *   * Otherwise (agent offline at game-start, another opponent, or
+ *     the previous game's replay arriving late), fall back to
+ *     ``game.gameId``: still unique per game, just not name-derivable.
  *
  * @param {import('socket.io').Server|undefined} io
  * @param {import('../services/overlayLive').OverlayLiveService|undefined} overlayLive
@@ -1597,6 +1590,8 @@ async function emitOverlayLive(
       await eng.settlePrediction(activeTokens, {
         gameKey: payload.gameKey,
         result: payload.result,
+        date: game.date,
+        durationSec: game.durationSec,
       });
       const streak = payload.streak;
       const reasons = [];
@@ -1649,51 +1644,6 @@ async function publishOverlayLive(io, overlayLive, overlayTokens, userId, game, 
     .map(item => item.token);
   for (const token of tokens) io.to(`overlay:${token}`).emit("overlay:live", payload);
   return { payload, tokens };
-}
-
-/**
- * Pick the gameKey to stamp on a freshly-derived ``overlay:live``
- * payload. Prefers the broker's current envelope key when the
- * envelope's opponent matches the ingested game's opponent (the
- * common case — agent ran through the whole match). Falls back to
- * ``game.gameId`` so every payload always carries SOME gameKey.
- *
- * @param {import('../services/liveGameBroker').LiveGameBroker|null} broker
- * @param {string} userId
- * @param {Record<string, any>} game
- * @param {Record<string, any>} payload
- * @returns {string}
- */
-function pickGameKey(broker, userId, game, payload) {
-  if (broker && typeof broker.latest === "function") {
-    try {
-      // ``latest()`` returns a loosely-typed ``Record<string, unknown>``
-      // envelope; view the two fields this correlation reads through a
-      // typed lens (runtime guards below stay unchanged).
-      const latest =
-        /** @type {{ gameKey?: unknown, opponent?: { name?: unknown } } | null} */ (
-          broker.latest(userId)
-        );
-      const latestKey =
-        latest && typeof latest.gameKey === "string" ? latest.gameKey : null;
-      const latestOppName =
-        latest
-        && latest.opponent
-        && typeof latest.opponent.name === "string"
-          ? latest.opponent.name.trim().toLowerCase()
-          : null;
-      const ingestOppName =
-        payload && typeof payload.oppName === "string"
-          ? payload.oppName.trim().toLowerCase()
-          : null;
-      if (latestKey && latestOppName && ingestOppName === latestOppName) {
-        return latestKey;
-      }
-    } catch {
-      /* fall through to gameId */
-    }
-  }
-  return String(game.gameId);
 }
 
 /** @param {unknown} raw @returns {number|undefined} */

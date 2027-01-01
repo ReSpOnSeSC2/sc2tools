@@ -121,6 +121,46 @@ test("resolved group identity is included in enrichment cache and preference inv
   expect([...live._enrichmentCache.keys()][0]).toContain("preference-off");
 });
 
+describe("a barcode on the same account as a named player", () => {
+  const BARCODE = "IIIIIIIIIIII";
+  const other = { ...alt, pulseId: "1-S2-1-303", pulseCharacterId: "303", displayNameSample: "Other" };
+  const shown = ({ alsoPlaysAs, mergedAccounts, headToHead }) => ({ alsoPlaysAs, mergedAccounts, headToHead });
+  const meet = (pulse, name) => live.buildFromOpponentName("owner", name, "Zerg", pulse.pulseCharacterId, "Protoss", pulse.pulseId);
+  beforeEach(async () => {
+    await db.opponents.updateOne({ pulseId: alt.pulseId }, { $set: { displayNameSample: BARCODE } });
+    await db.games.updateMany({ "opponent.pulseId": alt.pulseId }, { $set: { "opponent.displayName": BARCODE } });
+  });
+
+  test("is never named on stream, in the live game or after it, and its owner is not named beside it", async () => {
+    const all = { alsoPlaysAs: undefined, mergedAccounts: undefined, headToHead: { wins: 3, losses: 3 } };
+    expect(shown(await meet(main, "Main"))).toEqual(all);
+    expect(shown(await meet(alt, BARCODE))).toEqual(all);
+    expect(shown((await live.enrichEnvelope("owner", envelope())).streamerHistory)).toEqual(all);
+    const games = await db.games.find({}).sort({ date: -1 }).toArray();
+    for (const game of [games[0], games[5]]) expect(shown(await live.buildFromGame("owner", game))).toEqual(all);
+    expect(games.map(game => game.opponent.displayName)).toEqual(["Main", "Main", "Main", BARCODE, BARCODE, BARCODE]);
+    // The owner's own page still lists the whole group.
+    expect(await dossier.get("owner", main.pulseId, { mergeLinked: true })).toMatchObject({ mergedAccounts: 2, alsoPlaysAs: [BARCODE] });
+  });
+
+  test("does not hide the player's readable names, and is not counted among them", async () => {
+    await db.opponents.insertOne(other);
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "303", toonHandle: other.pulseId, accountId: "one" });
+    expect(await meet(main, "Main")).toMatchObject({ mergedAccounts: 2, alsoPlaysAs: ["Other"] });
+    expect(await meet(alt, BARCODE)).not.toHaveProperty("alsoPlaysAs");
+  });
+
+  test("counts as a barcode by the name of this game or by the one on record", async () => {
+    // It carried a readable name in a later game, and the strokes in this one. Then the other way round.
+    await db.opponents.updateOne({ pulseId: alt.pulseId }, { $set: { displayNameSample: "Alt" } });
+    expect(await meet(alt, BARCODE)).not.toHaveProperty("alsoPlaysAs");
+    expect(await meet(alt, "Alt")).toMatchObject({ alsoPlaysAs: ["Main"] });
+    await db.opponents.updateOne({ pulseId: alt.pulseId }, { $set: { displayNameSample: BARCODE } });
+    identities.clear();
+    expect(await meet(alt, "Alt")).not.toHaveProperty("alsoPlaysAs");
+  });
+});
+
 test("no own rating means no prior query and a true zero-personal prior-only forecast remains Low", async () => {
   await db.games.updateMany({}, { $unset: { myMmr: "" } });
   const payload = await live.buildFromOpponentName("owner", "Main", "Zerg", "101", "Protoss", main.pulseId);

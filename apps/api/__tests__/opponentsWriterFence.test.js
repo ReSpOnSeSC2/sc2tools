@@ -22,7 +22,7 @@ const count = list => list.reduce((counts, site) => ({ ...counts, [site.file]: (
 test("every in-process opponents write carries the owner's fence, and the inventory is exact", () => {
   const inProcess = sites.filter(site => !site.file.startsWith("db/migrations/"));
   expect(inProcess.filter(site => !site.text.includes(FENCE))).toEqual([]);
-  expect(count(inProcess)).toEqual({ "services/gdpr.js": 2, "services/opponentRecount.js": 2, "services/opponents.js": 9 });
+  expect(count(inProcess)).toEqual({ "services/gdpr.js": 2, "services/opponentRecount.js": 3, "services/opponents.js": 11 });
 });
 
 test("the only other direct writer is the out-of-band migration, and the one collection alias only reads", () => {
@@ -32,7 +32,7 @@ test("the only other direct writer is the out-of-band migration, and the one col
   expect(aliases).toEqual(["jobs/pulseBackfillJob.js"]);
   const job = sources.find(({ file }) => file === "jobs/pulseBackfillJob.js").text;
   // The collection variable, not the injected service (`deps.opponents.backfill...`).
-  expect([...job.matchAll(/(?<![\w.])opponents\s*\.\s*(\w+)\s*\(/g)].map(match => match[1])).toEqual(["aggregate", "aggregate"]);
+  expect([...job.matchAll(/(?<![\w.])opponents\s*\.\s*(\w+)\s*\(/g)].map(match => match[1])).toEqual(["aggregate"]);
 });
 
 // Snapshot restore and account erasure write whole collections through `(this.db)[key]` handles that the direct scan

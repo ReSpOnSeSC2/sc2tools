@@ -198,25 +198,22 @@ describe("services/tickerFacts", () => {
     expect(peak.text).toContain("542 away right now");
   });
 
-  test("barcode opponents are excluded from name facts but counted as trivia", async () => {
+  test.each(["IIllIIllIIll", "III", "l1l1l1", "[TAG] IIIIIIII"])("barcode opponents are excluded from name facts but counted as trivia: %s", async (barcode) => {
     const docs = [];
     for (let i = 0; i < 30; i += 1) {
       docs.push(
         game(i + 1, {
-          result: i % 2 === 0 ? "Victory" : "Defeat",
-          opponent: {
-            displayName: i < 12 ? "IIllIIllIIll".replace(/l/g, "l") : `Human${i}`,
-            race: "Terran",
-          },
+          result: i % 3 === 0 ? "Victory" : "Defeat",
+          opponent: { displayName: i < 12 ? barcode : `Human${i % 2}`, race: "Terran" },
         }),
       );
     }
-    // Make the barcode the most-frequent name — it must still never
-    // headline the most-faced fact.
+    // The barcode is the most frequent name after the readable ones are split
+    // in two, and the worst record — it must still never headline a name fact.
     await db.games.insertMany(docs);
     const facts = await svc().factsFor("u1");
-    const mostFaced = facts.find((f) => f.id === "most-faced");
-    if (mostFaced) expect(mostFaced.text).not.toContain("IIll");
+    for (const id of ["most-faced", "nemesis"]) expect(facts.find((f) => f.id === id).text).toContain("Human");
+    expect(facts.filter((f) => f.text.includes(barcode))).toEqual([]);
     const barcodes = facts.find((f) => f.id === "barcodes");
     expect(barcodes).toBeTruthy();
     expect(barcodes.text).toContain("12");

@@ -1,17 +1,22 @@
 "use strict";
 
+const { isEarlierLiveGame, isLaterLiveGame } = require("./liveGameKeyBinding");
+
+// The newest rounds looked at for a replay whose key matches none of them.
+const ROUNDS_READ = 20;
+
 /** Durable per-token lane, with one scalar receipt per viewer. A later lane
  * cannot start until every award in the preceding lane was acknowledged. */
 class VerifiedPredictionSettlement {
   /** @param {{predictions:import('mongodb').Collection,viewers:import('mongodb').Collection,studio:import('./multichatStudio').MultichatStudioService,now:()=>number,points:number,tally:(p:any)=>any,topOracles:(token:string)=>Promise<any[]>,emit:(token:string,msg:any)=>void}} deps */
   constructor(deps) { this.deps = deps; }
 
-  /** @param {string} token @param {{gameKey?:string,result:'win'|'loss'}} game */
+  /** @param {string} token @param {{gameKey?:string,result:'win'|'loss',date?:unknown,durationSec?:unknown}} game ``date`` is when the replay ended */
   async settle(token, game) {
     const { predictions } = this.deps;
     const exact = game.gameKey ? await predictions.findOne({ token, gameKey: game.gameKey }) : null;
     if (exact?.settled && (exact.resolution !== "verified" || exact.notifiedAt)) return;
-    const target = exact ?? await predictions.findOne({ token, settled: false }, { sort: { openedAt: -1 } });
+    const target = exact ?? await this.openRound(token, game);
     if (!target) return;
     for (let attempt = 0; attempt < 8; attempt += 1) {
       let state = await this.deps.studio.ensureCanonical(token);
@@ -29,6 +34,19 @@ class VerifiedPredictionSettlement {
       if (state.oraclePending.gameKey === target.gameKey) return;
     }
     throw Object.assign(new Error("verified settlement lane busy"), { code: "oracle_settlement_busy", status: 503 });
+  }
+
+  /** The round for a replay that carries no round's key, such as one played
+   * while the desktop app lost its live game: the newest one that can be its
+   * own. A later game's is passed over, because the previous game's replay can
+   * arrive during the next one and must not decide it. None when that round is
+   * closed already, or is of a game well before this one that stayed open.
+   * @param {string} token @param {{date?:unknown,durationSec?:unknown}} game */
+  async openRound(token, game) {
+    const rounds = await this.deps.predictions.find({ token }, { projection: { gameKey: 1, settled: 1 } })
+      .sort({ openedAt: -1 }).limit(ROUNDS_READ).toArray();
+    const round = rounds.find(({ gameKey }) => !isLaterLiveGame(game, gameKey));
+    return round && !round.settled && !isEarlierLiveGame(game, round.gameKey) ? round : null;
   }
 
   /** Recovery on the existing summary read, including after process restart.

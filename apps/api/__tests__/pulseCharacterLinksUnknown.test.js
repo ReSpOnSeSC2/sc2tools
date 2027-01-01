@@ -1,0 +1,186 @@
+// @ts-nocheck
+"use strict";
+
+/**
+ * PulseCharacterLinkService — how SC2Pulse says "none of these exist".
+ *
+ * A batch whose ids are all unknown is answered with HTTP 404 and the
+ * problem detail "Flattened character group is empty" (live 2026-12-31).
+ *
+ * Invariants:
+ *   - that answer is remembered: the ids are negative-cached and not
+ *     asked for again inside the miss TTL
+ *   - any other 404, and an answer that is not a list of characters, is a
+ *     failed request: nothing is remembered and the call says ``partial``
+ *   - a character that SC2Pulse knew before and does not return any more is
+ *     on no account from then on, and is asked about again after a day. The
+ *     account it was on is kept apart for a month, so that a removal on that
+ *     account still reaches it
+ *   - an entry that names no character makes nobody unknown
+ */
+
+const { MongoMemoryServer } = require("mongodb-memory-server");
+
+const { connect } = require("../src/db/connect");
+const { PulseCharacterLinkService, forgetPastAccounts } = require("../src/services/pulseCharacterLinks");
+
+const { entry, none, ok, valuesOf } = require("./helpers/pulseCharacterRows");
+
+const DAY = 24 * 60 * 60 * 1000;
+
+let mongo;
+let db;
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  db = await connect({ uri: mongo.getUri(), dbName: "sc2tools_test_pulse_links_unknown" });
+});
+
+afterAll(async () => {
+  if (db) await db.close();
+  if (mongo) await mongo.stop();
+});
+
+beforeEach(async () => {
+  await db.pulseCharacterLinks.deleteMany({});
+});
+
+test("an all-unknown batch is remembered instead of being asked for on every call", async () => {
+  const fetchImpl = jest.fn(async () => none());
+  const warn = jest.fn();
+  const links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, logger: { warn } });
+  const first = await links.getLinks(["444", "555"]);
+  expect(first.partial).toBe(false);
+  expect(first.links.size).toBe(0);
+  expect(warn).not.toHaveBeenCalled();
+  const rows = await db.pulseCharacterLinks.find({}, { projection: { _id: 0, pulseCharacterId: 1, accountId: 1 } })
+    .sort({ pulseCharacterId: 1 }).toArray();
+  expect(rows).toEqual([{ pulseCharacterId: "444", accountId: null }, { pulseCharacterId: "555", accountId: null }]);
+  await links.getLinks(["444", "555"]);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["another problem", JSON.stringify({ status: 404, detail: "No static resource sc2/api/group/character/full." })],
+  ["a page", "<html>Not Found</html>"],
+  ["nothing", ""],
+].map(([name, body]) => [`a 404 with ${name}`, 404, body]).concat([
+  ["an empty answer", 200, ""],
+  ["a page", 200, "<html>Maintenance</html>"],
+  ["an object", 200, JSON.stringify({ error: "maintenance" })],
+]))("%s is a failed request, not an answer", async (_name, status, body) => {
+  const fetchImpl = jest.fn(async () => ({ ok: status === 200, status, text: async () => body }));
+  const links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+  const { partial } = await links.getLinks(["444"]);
+  expect(partial).toBe(true);
+  expect(await db.pulseCharacterLinks.countDocuments({})).toBe(0);
+  await links.getLinks(["444"]);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+const row = (pulseCharacterId) => db.pulseCharacterLinks.findOne({ pulseCharacterId }, { projection: { _id: 0, _schemaVersion: 0, updatedAt: 0 } });
+const HANDLE = "2-S2-1-5550001";
+
+describe("a character SC2Pulse does not return any more", () => {
+  let clock;
+  let known;
+  let fetchImpl;
+  let links;
+
+  beforeEach(async () => {
+    clock = Date.UTC(2026, 11, 1);
+    known = [entry({ id: 444, handle: HANDLE, accountId: 9101, pro: { id: 42, nickname: "Emberfall" } })];
+    fetchImpl = jest.fn(async (url) => {
+      const rows = known.filter((each) => valuesOf(url).includes(String(each.members.character.id)));
+      return rows.length ? ok(rows) : none();
+    });
+    links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => clock });
+    await links.getLinks(["444"]);
+    clock += 31 * DAY;
+  });
+
+  test("is on no account and has no name from then on, and its account is kept apart", async () => {
+    expect(await row("444")).toMatchObject({ accountId: "9101", proId: "42", toonHandle: HANDLE });
+    known = [];
+    const goneAt = new Date(clock);
+    expect((await links.getLinks(["444", "555"])).links.size).toBe(0);
+    const kept = { pulseCharacterId: "444", accountId: null, proId: null, proNickname: null, toonHandle: HANDLE, pastAccountId: "9101", goneAt };
+    expect(await row("444")).toEqual({ ...kept, fetchedAt: goneAt });
+    const unknown = await row("555");
+    expect(unknown).toMatchObject({ accountId: null, toonHandle: null });
+    expect(Object.keys(unknown)).not.toEqual(expect.arrayContaining(["pastAccountId", "goneAt"]));
+    // It is asked about again after a day, and stays gone since the first time.
+    clock += DAY + 1;
+    await links.getLinks(["444"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(await row("444")).toEqual({ ...kept, fetchedAt: new Date(clock) });
+  });
+
+  test("is on its account again once SC2Pulse returns it", async () => {
+    const all = known;
+    known = [];
+    await links.getLinks(["444"]);
+    known = all;
+    clock += DAY + 1;
+    expect((await links.getLinks(["444"])).links.get("444")).toEqual({ accountId: "9101", proId: "42", proNickname: "Emberfall" });
+    expect(Object.keys(await row("444")).sort())
+      .toEqual(["accountId", "fetchedAt", "proId", "proNickname", "pulseCharacterId", "toonHandle"]);
+  });
+
+  test("the account it was on is forgotten after a month, and nothing else is", async () => {
+    await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "444" }, { $set: { withheldAt: new Date(clock) } });
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "777", accountId: "9103", withheldAt: new Date(0), fetchedAt: new Date(0) });
+    known = [];
+    await links.getLinks(["444"]);
+    const forget = () => forgetPastAccounts(db.pulseCharacterLinks, { now: () => clock });
+    clock += 30 * DAY;
+    await forget();
+    expect(await row("444")).toMatchObject({ pastAccountId: "9101", withheldAt: expect.any(Date) });
+    clock += 1;
+    await forget();
+    expect(Object.keys(await row("444")).sort())
+      .toEqual(["accountId", "fetchedAt", "proId", "proNickname", "pulseCharacterId", "toonHandle"]);
+    expect(await row("777")).toMatchObject({ accountId: "9103", withheldAt: new Date(0) });
+  });
+});
+
+test("a clean-up that fails is logged and passes", async () => {
+  const warn = jest.fn();
+  await forgetPastAccounts({ updateMany: async () => { throw new Error("timed out"); } }, { logger: { warn } });
+  expect(warn.mock.calls.map(([, event]) => event)).toEqual(["pulse_links_forget_failed"]);
+});
+
+describe("that SC2Pulse withholds an account", () => {
+  const answer = (flags) => jest.fn(async () => ok([entry({ id: 444, handle: HANDLE, accountId: 9101, ...flags })]));
+  const read = (fetchImpl, now) => new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => now }).getLinks(["444"]);
+
+  test.each([["hidden", { hidden: true }], ["restricted", { restrictions: true }]])(
+    "is kept with its time when it is %s, goes with the next clean answer, and is never returned", async (_flag, flags) => {
+      const at = Date.UTC(2026, 11, 1);
+      const { links } = await read(answer(flags), at);
+      expect(links.get("444")).toEqual({ accountId: "9101", proId: null, proNickname: null });
+      expect(await row("444")).toMatchObject({ accountId: "9101", withheldAt: new Date(at) });
+      await read(answer({}), at + 31 * DAY);
+      expect(Object.keys(await row("444"))).not.toContain("withheldAt");
+    },
+  );
+
+  test("stays when SC2Pulse does not return the character any more", async () => {
+    const at = Date.UTC(2026, 11, 1);
+    await read(answer({ hidden: true }), at);
+    await read(async () => none(), at + 31 * DAY);
+    expect(await row("444")).toMatchObject({ accountId: null, pastAccountId: "9101", withheldAt: new Date(at) });
+  });
+});
+
+test("with an entry that names no character, the ones it does not name keep what is known, and are asked about again", async () => {
+  const old = { proId: null, proNickname: null, toonHandle: "1-S2-1-5", fetchedAt: new Date(0) };
+  await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "555", accountId: "9102", ...old });
+  const fetchImpl = jest.fn(async () => ok([entry({ id: 444, handle: HANDLE, accountId: 9101 }), { members: { character: { name: "no id" } } }]));
+  const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+  const { links, partial } = await service.getLinks(["444", "555", "666"]);
+  expect(partial).toBe(true);
+  expect([...links].map(([id, { accountId }]) => [id, accountId]).sort()).toEqual([["444", "9101"], ["555", "9102"]]);
+  expect(await row("555")).toEqual({ pulseCharacterId: "555", accountId: "9102", ...old });
+  expect(await row("666")).toBeNull();
+});

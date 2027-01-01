@@ -4,13 +4,23 @@ const express = require("express");
 const rateLimitModule = require("express-rate-limit");
 const rateLimit = /** @type {any} */ (rateLimitModule).default || rateLimitModule;
 
+/** Uses a valid session and goes on without one: ``req.auth`` stays unset then.
+ * @param {import('express').RequestHandler} auth @returns {import('express').RequestHandler} */
+function withOrWithoutSession(auth) {
+  return (req, res, next) => auth(req, res, () => { res.removeHeader("Retry-After"); next(); });
+}
+
 /** @param {{playerChannels:import('../services/playerChannels').PlayerChannelsService,auth:import('express').RequestHandler,isAdmin:(req:import('express').Request)=>boolean}} deps */
 function buildPlayerChannelsRouter(deps) {
   const router = express.Router();
   const resolveLimit = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false, message: { error: { code: "player_channels_rate_limited", message: "Please wait a moment before looking up more player channels." } } });
-  // Deliberately public: links are the same for all users, with no tenant data.
-  router.post("/player-channels/resolve", resolveLimit, async (req, res, next) => {
-    try { res.set("Cache-Control", "no-store").json(await deps.playerChannels.resolve(req.body?.players)); } catch (err) { next(err); }
+  // Deliberately public, with no tenant data. Without a session it gives only a channel listed for the very character
+  // asked about: one found through the account would tell anybody who plays a barcode.
+  router.post("/player-channels/resolve", resolveLimit, withOrWithoutSession(deps.auth), async (req, res, next) => {
+    try {
+      const { players } = await deps.playerChannels.resolve(req.body?.players, req.auth ? {} : { onlyListed: true, cachedOnly: true });
+      res.set("Cache-Control", "no-store").json({ players: players.map(({ isWithheld: _isWithheld, ...player }) => player) });
+    } catch (err) { next(err); }
   });
   router.get("/me/player-channels", deps.auth, async (req, res, next) => {
     try { res.set("Cache-Control", "private, no-store").json(await deps.playerChannels.getSelf(/** @type {any} */ (req.auth).userId)); } catch (err) { next(err); }

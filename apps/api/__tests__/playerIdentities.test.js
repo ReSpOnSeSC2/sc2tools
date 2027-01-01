@@ -136,6 +136,27 @@ describe("reviewed global player identities", () => {
     expect(ctx.confirmed.groupKey).toBe("acct:77");
   });
 
+  test.each([
+    ["an open account", {}, { displayName: "KnownPro", proId: "42", proNickname: "KnownPro" }],
+    ["a hidden account", { account: { id: 77, hidden: true } }, { displayName: "NewPlayer", proId: null, proNickname: null }],
+    ["a restricted character", { restrictions: true }, { displayName: "NewPlayer", proId: null, proNickname: null }],
+  ])("an imported profile names the pro player only for %s", async (_what, flags, { displayName, ...pro }) => {
+    const character = { id: 99, name: "NewPlayer", region: "EU", realm: 1, battlenetId: 999 };
+    service.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: 77 }, proId: 42, proNickname: "KnownPro", ...flags } }]) });
+    expect((await service.importPulse("99")).player).toMatchObject({ displayName, toonHandle: "2-S2-1-999" });
+    expect(await db.pulseCharacterLinks.findOne({ pulseCharacterId: "99" })).toMatchObject({ accountId: "77", toonHandle: "2-S2-1-999", ...pro });
+  });
+
+  test("an imported character is no longer one that SC2Pulse had lost", async () => {
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "99", accountId: null, pastAccountId: "70", goneAt: new Date() });
+    const character = { id: 99, name: "NewPlayer", region: "EU", realm: 1, battlenetId: 999 };
+    service.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: 77 } } }]) });
+    await service.importPulse("99");
+    const row = await db.pulseCharacterLinks.findOne({ pulseCharacterId: "99" });
+    expect(row.accountId).toBe("77");
+    for (const field of ["pastAccountId", "goneAt"]) expect(row).not.toHaveProperty(field);
+  });
+
   test("approved aliases inherit channels without altering replay identities", async () => {
     const channels = new PlayerChannelsService(db, { seeds: [] }); channels.playerIdentities = service;
     await channels.saveAdmin({ displayName: "RealPlayer", toonHandles: [TARGET], channels: { twitch: "https://www.twitch.tv/realplayer" } }, "admin");

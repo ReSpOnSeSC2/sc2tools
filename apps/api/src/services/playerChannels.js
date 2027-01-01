@@ -3,6 +3,7 @@
 const { randomUUID } = require("crypto");
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
+const { withheldAccounts, readWithheldAccounts } = require("./accountStanding");
 
 const MAX_PLAYERS = 200;
 const NUMERIC_ID = /^[1-9]\d{0,19}$/;
@@ -99,6 +100,34 @@ function normalizeIdArray(raw, field) {
   return [...new Set(raw.map((value) => /** @type {any} */ (normalizeIdentity({ [field]: value }))[field]))];
 }
 
+/** Whether an entry names exactly this character, by an id or handle it was asked for with, and not just another one
+ * of the same account or player. What a player added to their own entry counts once it is approved.
+ * @param {any} entry @param {{pulseCharacterId?:string,toonHandle?:string}} identity */
+function lists(entry, { pulseCharacterId, toonHandle }) {
+  const named = [
+    ...(entry.pulseCharacterIds?.includes(pulseCharacterId) ? [`pulse:${pulseCharacterId}`] : []),
+    ...(entry.toonHandles?.includes(toonHandle) ? [`toon:${toonHandle}`] : []),
+  ];
+  return named.some((key) => entry.source !== "self" || entry.approvedIdentityKeys?.includes(key));
+}
+
+/** The entries found for each player. Where nothing may be said through the account (accountStanding.js), only the
+ * ones that name the character itself.
+ * @param {import('../db/connect').DbContext} db
+ * @param {{asked:any,player:any,keys:string[],entries:any[]}[]} found
+ * @returns {Promise<{entries:any[],isWithheld:boolean}[]>}
+ */
+async function withoutWithheld(db, found) {
+  const followed = found.filter(({ asked, entries }) => entries.some((entry) => !lists(entry, asked)));
+  const isWithheld = !followed.length ? [] : await withheldAccounts(db, followed.map(({ asked, player, keys }) => [
+    asked, player, ...keys.filter((key) => key.startsWith("toon:")).map((key) => ({ toonHandle: key.slice(5) })),
+  ]));
+  const withheld = new Set(followed.filter((_player, index) => isWithheld[index]));
+  return found.map((player) => (withheld.has(player)
+    ? { entries: player.entries.filter((entry) => lists(entry, player.asked)), isWithheld: true }
+    : { entries: player.entries, isWithheld: false }));
+}
+
 /** Shared public directory. Private ownership metadata never enters public DTOs. */
 class PlayerChannelsService {
   /** @param {import('../db/connect').DbContext} db @param {{pulseLinks?:import('./pulseCharacterLinks').PulseCharacterLinkService,fetchImpl?:typeof fetch,seeds?:any[]}} [opts] */
@@ -130,18 +159,23 @@ class PlayerChannelsService {
   }
 
   /** Direct reviewed identities only; deliberately bypass resolve/ensureSeeds.
-   * @param {any} identity @returns {Promise<Record<string,string>>}
+   * With ``onlyListed`` an entry saved for another character of the account does not count either, and it never
+   * counts when nothing may be said through the account (accountStanding.js). Rejects when that cannot be read.
+   * @param {any} identity @param {{onlyListed?:boolean}} [opts] @returns {Promise<Record<string,string>>}
    */
-  async resolveApprovedExact(identity) {
-    let keys;
-    try { keys = identityKeys(normalizeIdentity(identity)); } catch { return {}; }
+  async resolveApprovedExact(identity, { onlyListed = false } = {}) {
+    let player;
+    try { player = normalizeIdentity(identity); } catch { return {}; }
+    const keys = identityKeys(player);
     const rows = await this.col.find({ identityKeys: { $in: keys }, removed: { $ne: true } }, {
       maxTimeMS: 1000,
-      projection: { source: 1, identityKeys: 1, approvedIdentityKeys: 1, approvedAt: 1, channels: 1 },
+      projection: { source: 1, identityKeys: 1, approvedIdentityKeys: 1, approvedAt: 1, channels: 1, pulseCharacterIds: 1, toonHandles: 1 },
     }).limit(3).toArray();
-    const approved = rows.filter(row => ["admin", "curated", "sc2pulse"].includes(row.source)
-      || (row.source === "self" && row.approvedAt && row.approvedIdentityKeys?.some((/** @type {string} */ key) => keys.includes(key))));
+    const approved = rows.filter(row => (["admin", "curated", "sc2pulse"].includes(row.source)
+      || (row.source === "self" && row.approvedAt && row.approvedIdentityKeys?.some((/** @type {string} */ key) => keys.includes(key))))
+      && (!onlyListed || lists(row, player)));
     if (approved.length !== 1 || rows.length !== 1) return {};
+    if (!lists(approved[0], player) && (await readWithheldAccounts(this.db, [[player]]))[0]) return {};
     /** @type {Record<string,string>} */
     const out = {};
     for (const platform of PLATFORMS) {
@@ -180,9 +214,11 @@ class PlayerChannelsService {
    */
   async expandIdentities(players, opts = {}) {
     const toons = players.map((p) => p.toonHandle).filter(Boolean);
-    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1 } }).toArray() : [];
+    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1, resolvedAt: 1 } }).toArray() : [];
     const cachedToons = toons.length ? await this.db.pulseCharacterLinks.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1 } }).toArray() : [];
-    const byToon = new Map([...cachedToons, ...accounts].map((row) => [row.toonHandle, row.pulseCharacterId]));
+    // An id without a date came with an upload (pulseDirectory.js) and can be another player's. So SC2Pulse's word replaces it.
+    const byToon = new Map([...accounts.filter((row) => !row.resolvedAt), ...cachedToons, ...accounts.filter((row) => row.resolvedAt)]
+      .filter((row) => row.pulseCharacterId).map((row) => [row.toonHandle, row.pulseCharacterId]));
     const ids = [...new Set(players.flatMap((p) => [p.pulseCharacterId, byToon.get(p.toonHandle)]).filter((id) => typeof id === "string" && NUMERIC_ID.test(id)))];
     // getLinks is already bounded, persistent and stale-while-error; one batch for a UI page.
     const links = await this.readLinks(ids, opts);
@@ -194,9 +230,12 @@ class PlayerChannelsService {
       const keys = new Set(identityKeys(player));
       for (const cid of [player.pulseCharacterId, byToon.get(player.toonHandle)]) {
         if (!cid) continue;
-        keys.add(`pulse:${cid}`);
         const ownToon = siblings.find((row) => row.pulseCharacterId === cid)?.toonHandle;
-        if (player.toonHandle && player.pulseCharacterId === cid && ownToon && ownToon !== player.toonHandle) return [];
+        if (player.toonHandle && ownToon && ownToon !== player.toonHandle) {
+          if (player.pulseCharacterId === cid) return [];
+          continue;
+        }
+        keys.add(`pulse:${cid}`);
         if (ownToon) keys.add(`toon:${ownToon}`);
         const link = links.get(cid);
         if (link?.proId) keys.add(`pro:${link.proId}`);
@@ -226,7 +265,11 @@ class PlayerChannelsService {
     return new Map(cached.map((row) => [row.pulseCharacterId, row]));
   }
 
-  /** @param {any[]} raw @param {{cachedOnly?:boolean}} [opts] @returns {Promise<{players:any[]}>} */
+  /** With ``onlyListed`` a player gets a channel only from an entry that names the very character asked for.
+   * ``isWithheld`` on a player says that nothing may be said about it, and that nothing may be looked up in its
+   * place: its entry was removed, or its account is withheld (accountStanding.js). It must not leave the server.
+   * @param {any[]} raw @param {{cachedOnly?:boolean,onlyListed?:boolean}} [opts] @returns {Promise<{players:any[]}>}
+   */
   async resolve(raw, opts = {}) {
     if (!Array.isArray(raw) || raw.length > MAX_PLAYERS) throw channelError(400, "invalid_players", `Resolve at most ${MAX_PLAYERS} players at a time.`);
     const requestedPlayers = raw.map(normalizeIdentity);
@@ -242,17 +285,22 @@ class PlayerChannelsService {
     const expanded = await this.expandIdentities(unresolved.map(({ player }) => player), opts);
     unresolved.forEach(({ index }, i) => { keySets[index] = expanded[i]; });
     const entries = unresolved.length ? await this.col.find({ identityKeys: { $in: [...new Set(keySets.flat())] } }).toArray() : directEntries;
-    return { players: players.map((player, index) => {
-      const hits = entries.filter((entry) => {
+    const found = await withoutWithheld(this.db, players.map((player, index) => ({
+      asked: requestedPlayers[index], player, keys: keySets[index],
+      entries: entries.filter((entry) => {
         const keys = entry.source === "self" ? entry.approvedIdentityKeys || [] : entry.identityKeys;
         return keys.some((/** @type {string} */ key) => keySets[index].includes(key));
-      });
+      }),
+    })));
+    return { players: players.map((player, index) => {
+      const { entries: hits, isWithheld } = found[index], asked = requestedPlayers[index];
       // Explicit character/toon entries win over broader upstream account/pro aliases.
       const direct = hits.filter((entry) => entry.identityKeys.some((/** @type {string} */ key) => identityKeys(player).includes(key)));
       const candidates = direct.length ? direct : hits;
       // Conflicting aliases fail closed rather than advertising the wrong person's channel.
-      const entry = candidates.length === 1 ? candidates[0] : null;
-      return { ...requestedPlayers[index], channels: entry && !entry.removed ? publicChannels(entry.channels) : {}, ...(entry ? { id: entry.id, displayName: entry.source === "self" ? entry.approvedDisplayName || entry.displayName : entry.displayName } : {}) };
+      const entry = candidates.length === 1 && (!opts.onlyListed || lists(candidates[0], asked)) ? candidates[0] : null;
+      if (!entry || entry.removed) return { ...asked, channels: {}, ...(isWithheld || entry ? { isWithheld: true } : {}) };
+      return { ...asked, channels: publicChannels(entry.channels), id: entry.id, displayName: entry.source === "self" ? entry.approvedDisplayName || entry.displayName : entry.displayName };
     }) };
   }
 

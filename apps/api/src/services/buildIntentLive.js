@@ -120,6 +120,16 @@ function registrationFields(envelope) {
 }
 
 /**
+ * The key of a live game that one side has just won, else null.
+ * @param {unknown} envelope
+ * @returns {string|null}
+ */
+function endedGameKey(envelope) {
+  const env = /** @type {Record<string, any>} */ (envelope && typeof envelope === "object" ? envelope : {});
+  return env.phase === "match_ended" && env.isReplay !== true && isValidGameKey(env.gameKey) ? env.gameKey : null;
+}
+
+/**
  * @param {Record<string, any>|null|undefined} ref
  * @param {boolean} withVia
  */
@@ -196,13 +206,20 @@ class BuildIntentLive {
   /**
    * Register (or refresh) the live record of an agent envelope. Envelope
    * races and opponent name win over earlier values. Decides the randomizer
-   * hold once the matchup is concrete and a check-in client registered.
+   * hold once the matchup is concrete and a check-in client registered. The
+   * end of a game is noted on its record: a key made right after it is then
+   * another game's, not the same match keyed again (opponentLiveRematch.js).
    *
    * @param {string} userId
    * @param {unknown} envelope
    * @returns {Promise<Record<string, any>|null>}
    */
   async registerFromEnvelope(userId, envelope) {
+    const endedKey = endedGameKey(envelope);
+    if (endedKey) {
+      const now = new Date(this.now());
+      await this.collection.updateOne({ userId, gameKey: endedKey, gameId: null, endedAt: null }, { $set: { endedAt: now, updatedAt: now } });
+    }
     const fields = registrationFields(envelope);
     if (!fields) return null;
     const signature = JSON.stringify([fields.gameKey, fields.myRace, fields.oppRace, fields.oppName]);

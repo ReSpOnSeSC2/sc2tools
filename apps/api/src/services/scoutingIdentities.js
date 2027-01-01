@@ -1,6 +1,7 @@
 "use strict";
 
 const { OwnerRevisions } = require("../util/gameVisibility");
+const { isBarcodeName } = require("../util/barcodeName");
 const { playerIdentity, exactKeys } = require("./playerIdentityDirectory");
 
 const MAX_ACCOUNTS = 20;
@@ -25,6 +26,25 @@ function identityContext(doc, members = [doc], key = null) {
     wins: unique.reduce((n, row) => n + count(row.wins), 0), losses: unique.reduce((n, row) => n + count(row.losses), 0),
     gameCount: unique.reduce((n, row) => n + count(row.gameCount), 0),
   };
+}
+
+/**
+ * The opponent's other names for a payload that viewers can see: the stream
+ * overlay, the Dock and the live game. Next to a barcode they would say who
+ * is behind it, so a barcode gets none and is never one of them. The owner's
+ * own opponent pages show the whole group.
+ *
+ * Example: ``overlayAliases(linked, "Main")`` → ``{alsoPlaysAs: ["Alt"], mergedAccounts: 2}``,
+ * and ``{}`` when the only other name is ``"IIIIIIIIIIII"``.
+ *
+ * @param {{identities: any[]}|null|undefined} linked @param {unknown} playedAs the opponent's name in this game
+ * @returns {{alsoPlaysAs?: string[], mergedAccounts?: number}}
+ */
+function overlayAliases(linked, playedAs) {
+  const [own, ...others] = linked?.identities || [];
+  const named = others.filter(row => !isBarcodeName(name(row)));
+  if (!named.length || isBarcodeName(playedAs) || isBarcodeName(name(own))) return {};
+  return { alsoPlaysAs: [...new Set(named.map(name).filter(Boolean))].slice(0, 19), mergedAccounts: named.length + 1 };
 }
 
 /** Cache-only identity expansion. Never calls Pulse, corpus aggregates or detail storage. */
@@ -128,4 +148,4 @@ class ScoutingIdentitiesService {
   }
 }
 
-module.exports = { ScoutingIdentitiesService, identityContext, MAX_ACCOUNTS, TTL_MS, projection };
+module.exports = { ScoutingIdentitiesService, identityContext, overlayAliases, MAX_ACCOUNTS, TTL_MS, projection };

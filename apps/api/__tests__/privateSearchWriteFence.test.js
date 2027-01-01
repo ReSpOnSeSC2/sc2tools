@@ -32,7 +32,17 @@ test.each(["/v1/search/quick", "/v1/search/quick/", "/V1/SEARCH/QUICK?unknown=pr
   },
 );
 
+test.each(["/v1/player-channels/resolve", "/v1/player-channels/resolve/", "/v1/player-channels/resolve?unknown=private"])(
+  "the channel lookup POST %s only reads, and takes no mutation lease either", async path => {
+    const f = await exercise("POST", path);
+    expect(f.req.auth).toEqual({ userId: "owner", source: "device" });
+    expect(f.next).toHaveBeenCalledWith();
+    expect(f.users.updateOne).not.toHaveBeenCalled();
+  },
+);
+
 test.each([
+  ["POST", "/v1/player-channels/resolve/child"], ["POST", "/v1/me/player-channels/resolve"], ["PUT", "/v1/me/player-channels"],
   ["POST", "/v1/search/quick/child"], ["POST", "/v1/other/../search/quick"],
   ["PUT", "/v1/search/quick"], ["PATCH", "/v1/search/quick"],
   ["DELETE", "/v1/search/quick"], ["POST", "/v1/games"],

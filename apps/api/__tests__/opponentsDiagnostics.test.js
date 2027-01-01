@@ -85,8 +85,22 @@ describe("OpponentsService.diagnoseIdentity", () => {
     expect(codes).toContain("pulse_id_unresolved");
     expect(codes).toContain("pulse_resolve_attempted");
     expect(codes).toContain("pulse_resolve_barcode");
+    // What was done and what it can mean, without claiming more than is known.
+    const said = (code) => d.findings.find((finding) => finding.code === code);
+    expect(said("pulse_resolve_attempted")).toMatchObject({ severity: "info",
+      message: expect.stringMatching(/gave no character.*may have no ranked record.*may have been unreachable/) });
+    expect(said("pulse_resolve_barcode")).toMatchObject({ severity: "info",
+      message: expect.stringMatching(/only ever looked up by the exact handle, never by name/) });
     // No id was ever resolved and no fetch stamped → "not fetched yet".
     expect(codes).toContain("mmr_pulse_not_fetched");
+  });
+
+  test.each([["tried", { pulseResolveAttemptedAt: new Date() }], ["never tried", {}]])("a handle without a ladder (%s) has nothing to look up or to retry", async (_label, row) => {
+    const opponents = new OpponentsService(db, Buffer.alloc(32, 1));
+    await db.opponents.insertOne({ userId: "u1", pulseId: "98-S2-1-2", toonHandle: "98-S2-1-2", displayNameSample: "IIIIIIIII", ...row });
+    const { findings } = await opponents.diagnoseIdentity("u1", "98-S2-1-2");
+    const resolving = findings.filter(({ code }) => code.startsWith("pulse_resolve_")).map(({ code }) => code);
+    expect(resolving).toEqual(["pulse_resolve_no_ladder", "pulse_resolve_barcode"]);
   });
 
   test("counts in-replay MMR games and reports pulse-empty when fetched but blank", async () => {

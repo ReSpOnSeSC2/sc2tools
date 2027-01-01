@@ -47,7 +47,7 @@ describe("shared player channels", () => {
   });
   afterAll(async () => { if (db) await db.close(); if (mongo) await mongo.stop(); });
   beforeEach(async () => {
-    await Promise.all([db.playerChannels.deleteMany({}), db.pulseAccounts.deleteMany({}), db.pulseCharacterLinks.deleteMany({}), db.users.deleteMany({})]);
+    await Promise.all([db.playerChannels.deleteMany({}), db.pulseAccounts.deleteMany({}), db.pulseCharacterLinks.deleteMany({}), db.users.deleteMany({}), db.communityReports.deleteMany({})]);
     service = new PlayerChannelsService(db, { seeds: [] });
   });
 
@@ -75,10 +75,90 @@ describe("shared player channels", () => {
     expect((await service.resolve([{ pulseCharacterId: "456" }])).players[0].channels.twitch).toBe(TWITCH);
   });
 
+  test("a removal on the account leaves only the channel listed for the very character asked about", async () => {
+    const handles = { 123: "1-S2-1-12345", 456: "2-S2-1-5550001", 789: "3-S2-1-7301003" };
+    await service.saveAdmin(input(), "admin");
+    await db.pulseCharacterLinks.insertMany(Object.entries(handles).map(([pulseCharacterId, toonHandle]) => ({ pulseCharacterId, toonHandle, accountId: "12" })));
+    const reads = jest.spyOn(db.communityReports, "aggregate");
+    const twitchOf = async (...players) => (await service.resolve(players)).players.map(({ channels, displayName }) => [channels.twitch, displayName]);
+    const listed = [TWITCH, "Example Player"], nothing = [undefined, undefined];
+    expect(await twitchOf({ pulseCharacterId: "123" })).toEqual([listed]);
+    // The entry names this character itself, so no account is looked at.
+    expect(reads).not.toHaveBeenCalled();
+    const all = [{ pulseCharacterId: "123" }, { pulseCharacterId: "456" }, { toonHandle: handles[456] }, { pulseCharacterId: "999" }];
+    expect(await twitchOf(...all)).toEqual([listed, listed, listed, nothing]);
+    await db.communityReports.insertOne({ targetType: "opponent", targetId: handles[789], resolution: "remove", resolvedAt: new Date() });
+    expect(await twitchOf(...all)).toEqual([listed, nothing, nothing, nothing]);
+    reads.mockRestore();
+  });
+
+  test("a removal keeps the channel listed for the character when the account leads to another one too", async () => {
+    const [own, sibling] = ["2-S2-1-5550001", "2-S2-1-5550002"];
+    await service.saveAdmin(input({ pulseCharacterIds: [], toonHandles: [own] }), "admin");
+    await service.saveAdmin(input({ displayName: "Sibling", pulseCharacterIds: ["456"], channels: { twitch: "https://www.twitch.tv/siblingdemo" } }), "admin");
+    await db.pulseCharacterLinks.insertMany([["123", own], ["456", sibling]].map(([pulseCharacterId, toonHandle]) => ({ pulseCharacterId, toonHandle, accountId: "12" })));
+    await db.communityReports.insertOne({ targetType: "opponent", targetId: sibling, resolution: "remove", resolvedAt: new Date() });
+    const { players } = await service.resolve([{ toonHandle: own, pulseCharacterId: "123" }]);
+    expect(players[0].channels).toEqual({ twitch: TWITCH });
+  });
+
+  test("a player's own entry names a character only once that is approved", async () => {
+    await db.users.insertOne({ userId: "owner", pulseIds: ["123", "456"], displayName: "Owner" });
+    const submitted = await service.saveSelf("owner", { identities: [{ pulseCharacterId: "123" }], channels: { twitch: TWITCH } });
+    await service.saveAdmin(submitted.entries[0], "admin", submitted.entries[0].id);
+    await service.saveSelf("owner", { channels: { twitch: TWITCH } });
+    await db.pulseCharacterLinks.insertMany(["123", "456"].map((pulseCharacterId) => ({ pulseCharacterId, toonHandle: `2-S2-1-5550${pulseCharacterId}`, accountId: "12" })));
+    const players = ["123", "456"].map((pulseCharacterId) => ({ pulseCharacterId, toonHandle: `2-S2-1-5550${pulseCharacterId}` }));
+    const twitch = async () => (await service.resolve(players)).players.map(({ channels }) => channels.twitch);
+    expect(await twitch()).toEqual([TWITCH, TWITCH]);
+    await db.communityReports.insertOne({ targetType: "opponent", targetId: "2-S2-1-5550456", resolution: "remove", resolvedAt: new Date() });
+    expect(await twitch()).toEqual([TWITCH, undefined]);
+  });
+
+  test("isWithheld says that nothing may be looked up in a player's place", async () => {
+    const [own, sibling] = ["2-S2-1-5550001", "2-S2-1-5550002"];
+    const { entry } = await service.saveAdmin(input(), "admin");
+    await db.pulseCharacterLinks.insertMany([["123", own], ["456", sibling]].map(([pulseCharacterId, toonHandle]) => ({ pulseCharacterId, toonHandle, accountId: "12" })));
+    const players = ["123", "456", "999"].map((pulseCharacterId) => ({ pulseCharacterId }));
+    const isWithheld = async () => (await service.resolve(players)).players.map((player) => player.isWithheld === true);
+    expect(await isWithheld()).toEqual([false, false, false]);
+    await db.communityReports.insertOne({ targetType: "opponent", targetId: sibling, resolution: "remove", resolvedAt: new Date() });
+    expect(await isWithheld()).toEqual([false, true, false]);
+    // An entry an admin took out, and who it was, stays unsaid.
+    await service.removeAdmin(entry.id, "admin");
+    expect((await service.resolve(players)).players.slice(0, 2)).toEqual(players.slice(0, 2).map((player) => ({ ...player, channels: {}, isWithheld: true })));
+  });
+
   test("contradictory known toon and character identities fail closed", async () => {
     await service.saveAdmin(input(), "admin");
     await db.pulseAccounts.insertOne({ toonHandle: TOON, pulseCharacterId: "456" });
     expect((await service.resolve([{ pulseCharacterId: "123", toonHandle: TOON }])).players[0].channels).toEqual({});
+  });
+
+  test("an id that came with an upload never gives a handle another player's channel", async () => {
+    const twitchOf = async (player) => (await service.resolve([player])).players[0].channels.twitch;
+    await service.saveAdmin(input({ pulseCharacterIds: [], proId: "9" }), "admin");
+    await service.saveAdmin(input({ displayName: "Sibling", channels: { twitch: "https://www.twitch.tv/siblingdemo" } }), "admin");
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "456", toonHandle: "1-S2-1-7301001", accountId: "12", proId: "9" });
+    await db.pulseAccounts.insertOne({ toonHandle: TOON, pulseCharacterId: "456" });
+    expect(await twitchOf({ toonHandle: TOON })).toBeUndefined();
+    // What SC2Pulse said of the handle comes first, whichever record holds it.
+    const own = { pulseCharacterId: "123", toonHandle: TOON };
+    await db.pulseCharacterLinks.insertOne({ ...own, accountId: "13" });
+    expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
+    expect(await twitchOf(own)).toBe("https://www.twitch.tv/siblingdemo");
+    await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "123" }, { $set: { pulseCharacterId: "122" } });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $set: { pulseCharacterId: "123", resolvedAt: new Date() } });
+    expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
+  });
+
+  test("a handle whose rating is kept without an id does not hide the channel of the id asked about", async () => {
+    await service.saveAdmin(input({ pulseCharacterIds: [], proId: "9" }), "admin");
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "123", toonHandle: TOON, proId: "9" });
+    await db.pulseAccounts.insertOne({ toonHandle: TOON, mmr: 3400 });
+    for (const player of [{ toonHandle: TOON, pulseCharacterId: "123" }, { toonHandle: TOON }]) {
+      expect((await service.resolve([player])).players[0].channels.twitch).toBe(TWITCH);
+    }
   });
 
   test("never associates a same-name player or name-only request", async () => {
@@ -212,13 +292,59 @@ describe("shared player channels", () => {
     expect(await db.playerChannels.countDocuments({})).toBe(1);
   });
 
-  test("route authorization separates public lookup, owner submissions, and administrator writes", async () => {
-    await service.saveAdmin(input(), "admin");
+  /** The routes, with a session check that fails like the real one (middleware/auth.js). */
+  function appWith(playerChannels) {
     const app = express();
     app.use(express.json());
-    const auth = (req, res, next) => { if (!req.headers.authorization) return res.sendStatus(401); req.auth = { userId: req.headers.authorization }; next(); };
-    app.use("/v1", buildPlayerChannelsRouter({ playerChannels: service, auth, isAdmin: (req) => req.auth?.userId === "admin" }));
+    const auth = (req, res, next) => {
+      const userId = req.headers.authorization;
+      if (userId === "busy") res.setHeader("Retry-After", "5");
+      if (!userId || userId === "busy") return next(Object.assign(new Error("auth"), { status: userId ? 503 : 401 }));
+      req.auth = { userId };
+      return next();
+    };
+    app.use("/v1", buildPlayerChannelsRouter({ playerChannels, auth, isAdmin: (req) => req.auth?.userId === "admin" }));
     app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: { code: err.code } }));
+    return app;
+  }
+
+  test("without a session the lookup gives only the channel listed for the very character asked about", async () => {
+    const { entry } = await service.saveAdmin(input(), "admin");
+    await db.pulseCharacterLinks.insertMany(["123", "456"].map((pulseCharacterId) => ({ pulseCharacterId, accountId: "12", fetchedAt: new Date() })));
+    const fetchImpl = jest.fn(async () => { throw new Error("offline"); });
+    const pulseLinks = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+    const app = appWith(new PlayerChannelsService(db, { seeds: [], pulseLinks }));
+    const players = ["123", "456", "999"].map((pulseCharacterId) => ({ pulseCharacterId }));
+    const lookUp = async (session) => {
+      const asked = request(app).post("/v1/player-channels/resolve").send({ players });
+      return (await (session ? asked.set("Authorization", session) : asked).expect(200)).body.players;
+    };
+    const named = { channels: { twitch: TWITCH }, id: entry.id, displayName: "Example Player" };
+    const [listed, mate, unknown] = players;
+    for (const without of ["", "busy"]) {
+      expect(await lookUp(without)).toEqual([{ ...listed, ...named }, { ...mate, channels: {} }, { ...unknown, channels: {} }]);
+    }
+    // Nor does a stranger make the server ask SC2Pulse.
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await lookUp("viewer")).toEqual([{ ...listed, ...named }, { ...mate, ...named }, { ...unknown, channels: {} }]);
+    expect(fetchImpl).toHaveBeenCalled();
+  });
+
+  test("the lookup tells nobody that an entry was removed or an account is withheld, nor when to sign in again", async () => {
+    const { entry } = await service.saveAdmin(input(), "admin");
+    await service.removeAdmin(entry.id, "admin");
+    for (const session of ["busy", "viewer"]) {
+      const response = await request(appWith(service)).post("/v1/player-channels/resolve").set("Authorization", session)
+        .send({ players: [{ pulseCharacterId: "123" }, { pulseCharacterId: "999" }] }).expect(200);
+      expect(response.body.players).toEqual([{ pulseCharacterId: "123", channels: {} }, { pulseCharacterId: "999", channels: {} }]);
+      expect(response.headers["retry-after"]).toBeUndefined();
+      expect(response.headers["cache-control"]).toBe("no-store");
+    }
+  });
+
+  test("route authorization separates public lookup, owner submissions, and administrator writes", async () => {
+    await service.saveAdmin(input(), "admin");
+    const app = appWith(service);
     const publicResult = await request(app).post("/v1/player-channels/resolve").send({ players: [{ pulseCharacterId: "123" }] }).expect(200);
     expect(publicResult.body.players[0].channels.twitch).toBe(TWITCH);
     await request(app).get("/v1/me/player-channels").expect(401);

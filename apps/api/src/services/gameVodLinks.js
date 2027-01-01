@@ -1,5 +1,7 @@
 "use strict";
 
+const { isBarcodeName } = require("../util/barcodeName");
+
 /**
  * Compose direct provider archive matching with SC2Pulse's participant-level
  * Twitch index. Keeping the adapters separate makes each upstream fail-soft:
@@ -11,8 +13,9 @@ class GameVodLinksService {
    * @param {{
    *   archives: {resolveForGames(userId: string, games: any[], opts?: object): Promise<any>},
    *   pulseMatches?: {resolveForGames(games: any[]): Promise<any>} | null,
+   *   withheldAccounts?: ((players: any[][]) => Promise<boolean[]>) | null,
    *   log?: {warn?: Function} | null,
-   * }} deps
+   * }} deps ``withheldAccounts`` is the check of accountStanding.js
    */
   constructor(deps) {
     if (!deps || !deps.archives) {
@@ -20,6 +23,7 @@ class GameVodLinksService {
     }
     this.archives = deps.archives;
     this.pulseMatches = deps.pulseMatches || null;
+    this.withheldAccounts = deps.withheldAccounts || null;
     this.log = deps.log || null;
   }
 
@@ -59,10 +63,31 @@ class GameVodLinksService {
     }
     mergeLinks(linksByGameId, archiveResult?.linksByGameId);
     mergeLinks(linksByGameId, pulseResult?.linksByGameId);
+    for (const gameId of await this._withheldGames(candidates, linksByGameId)) {
+      linksByGameId[gameId] = linksByGameId[gameId].filter((link) => link.perspective !== "opponent");
+    }
     for (const links of Object.values(linksByGameId)) {
       links.sort(compareLinks);
     }
     return { configuredPlatforms, linksByGameId };
+  }
+
+  /**
+   * A recording of a barcode's side of a game says who plays it. These are
+   * the games where that has to stay unsaid, because of a removal or because
+   * SC2Pulse withholds the account.
+   *
+   * @param {any[]} games @param {Record<string, any[]>} linksByGameId
+   * @returns {Promise<string[]>} their ids
+   */
+  async _withheldGames(games, linksByGameId) {
+    const told = games.filter((game) => isBarcodeName(game?.opponent?.displayName)
+      && linksByGameId[cleanGameId(game.gameId) || ""]?.some((link) => link.perspective === "opponent"));
+    if (told.length === 0 || !this.withheldAccounts) return [];
+    const isWithheld = await this.withheldAccounts(told.map(({ opponent }) => [
+      { toonHandle: opponent.toonHandle || opponent.pulseId, pulseCharacterId: opponent.pulseCharacterId },
+    ]));
+    return told.filter((_game, index) => isWithheld[index]).map((game) => cleanGameId(game.gameId) || "");
   }
 
   /** @param {unknown} err @param {string} source */

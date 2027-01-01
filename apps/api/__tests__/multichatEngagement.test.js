@@ -259,6 +259,58 @@ describe("Crystal Ball predictions", () => {
     expect(dana.oracle.score).toBe(10);
   });
 
+  test("a late replay settles its own game's round, never one of a game that started after it ended", async () => {
+    const start = Date.UTC(2026, 0, 10, 20);
+    const previous = `IIII|Tester|${start - 15 * 60_000}`;
+    const rematch = `IIII|Tester|${start}`;
+    await db.multichatPredictions.insertMany([previous, rematch].map((gameKey, i) => (
+      { token: TOKEN, gameKey, opponent: "IIII", openedAt: new Date(1000 + i), settled: false, picks: {} })));
+    const settled = async () => (await db.multichatPredictions.find({ token: TOKEN, settled: true }).sort({ openedAt: 1 }).toArray())
+      .map((doc) => [doc.gameKey, doc.result]);
+    // It arrives while the rematch is on, under its own id and not under a live key.
+    const late = { gameKey: "replay-1", result: "win", date: new Date(start - 60_000).toISOString() };
+    await svc.settlePrediction([TOKEN], late);
+    expect(await settled()).toEqual([[previous, "win"]]);
+    // Sent once more it finds only the rematch, and leaves that open.
+    await svc.settlePrediction([TOKEN], late);
+    expect(await settled()).toEqual([[previous, "win"]]);
+    await svc.settlePrediction([TOKEN], { gameKey: "replay-2", result: "loss", date: new Date(start + 600_000) });
+    expect(await settled()).toEqual([[previous, "win"], [rematch, "loss"]]);
+  });
+
+  describe("a replay without a round of its own", () => {
+    const MINUTE = 60_000;
+    const endedAt = Date.UTC(2026, 0, 10, 20);
+    const replay = (over) => ({ gameKey: "replay-1", result: "win", date: new Date(endedAt), durationSec: 600, ...over });
+    /** One round per game: when it started, in minutes before the replay ended, and whether it is closed. */
+    const rounds = (...games) => db.multichatPredictions.insertMany(games.map(([minutes, settled], i) => ({
+      token: TOKEN, gameKey: `IIII|Tester|${endedAt - minutes * MINUTE}`, opponent: "IIII", openedAt: new Date(1000 + i), settled, picks: {},
+    })));
+    const open = () => db.multichatPredictions.countDocuments({ token: TOKEN, settled: false });
+
+    test.each([
+      ["when its round was closed by hand", [[300, false], [11, true], [-2, false]]],
+      ["when the round before it was settled already", [[300, false], [40, true]]],
+      ["when only a game long before it left a round open", [[20 * 24 * 60, false]]],
+    ])("settles nothing %s", async (_when, games) => {
+      await rounds(...games);
+      const before = await open();
+      await svc.settlePrediction([TOKEN], replay());
+      expect(await open()).toBe(before);
+      expect(emitted.filter((e) => e.msg.type === "prediction-settled")).toEqual([]);
+    });
+
+    test.each([
+      ["its game's loading screen was up to ten minutes before it began", 20, {}],
+      ["it does not say how long it lasted", 180, { durationSec: undefined }],
+    ])("settles the newest round it can belong to when %s", async (_when, minutes, over) => {
+      await rounds([minutes + 1, false], [minutes, false], [-2, false]);
+      await svc.settlePrediction([TOKEN], replay(over));
+      const settled = await db.multichatPredictions.find({ token: TOKEN, settled: true }).toArray();
+      expect(settled.map((doc) => doc.gameKey)).toEqual([`IIII|Tester|${endedAt - minutes * MINUTE}`]);
+    });
+  });
+
   test("openPrediction is idempotent per gameKey (1 Hz agent posts)", async () => {
     await svc.openPrediction([TOKEN], { gameKey: "g2", opponent: "X" });
     await svc.openPrediction([TOKEN], { gameKey: "g2", opponent: "X" });

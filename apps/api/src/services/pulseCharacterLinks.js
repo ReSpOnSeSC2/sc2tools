@@ -49,6 +49,9 @@ const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Ids SC2Pulse returned nothing for — retried daily so a player who
 // gets ranked (or revealed) later still shows up.
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
+// How long a row remembers the account of a character SC2Pulse no longer
+// returns.
+const PAST_ACCOUNT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const NOOP_LOGGER = {
   info: () => {},
@@ -63,7 +66,9 @@ const NOOP_LOGGER = {
  *   proId: string | null,
  *   proNickname: string | null,
  *   toonHandle?: string | null,
- * }} CharacterLink
+ *   withheldAt?: Date | null,
+ * }} CharacterLink ``withheldAt`` is when SC2Pulse said that it withholds the account or the character. It
+ *   stays in the row, for accountStanding.js
  */
 
 class PulseCharacterLinkService {
@@ -149,19 +154,21 @@ class PulseCharacterLinkService {
 
     for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
       const batch = toFetch.slice(i, i + BATCH_SIZE);
-      const fetched = await this._fetchBatch(batch);
-      if (fetched === null) {
-        // Upstream unreachable — stale-while-error: serve whatever
-        // stale rows we do hold for this batch and flag partial so
-        // the client knows to come back.
+      const { found, isWhole } = await this._fetchBatch(batch);
+      const answered = batch.filter((id) => isWhole || found.has(id));
+      if (answered.length < batch.length) {
+        // Upstream unreachable, or an answer with entries that could not
+        // be read — stale-while-error: serve whatever stale rows we do
+        // hold for the others and flag partial so the client knows to
+        // come back.
         partial = true;
+        const known = new Set(answered);
         for (const id of batch) {
-          const doc = cachedById.get(id);
+          const doc = known.has(id) ? null : cachedById.get(id);
           if (doc) appendLink(links, doc);
         }
-        continue;
       }
-      for (const doc of await this._persistBatch(batch, fetched)) {
+      for (const doc of await this._persistBatch(answered, found, cachedById)) {
         appendLink(links, doc);
       }
     }
@@ -192,6 +199,9 @@ class PulseCharacterLinkService {
             proNickname: 1,
             toonHandle: 1,
             fetchedAt: 1,
+            withheldAt: 1,
+            pastAccountId: 1,
+            goneAt: 1,
           },
         },
       );
@@ -207,19 +217,22 @@ class PulseCharacterLinkService {
   }
 
   /**
-   * Write-through one fetched batch: every requested id gets a row —
+   * Write-through one fetched batch: every answered id gets a row —
    * ids absent from the SC2Pulse response become negative rows (null
-   * linkage) so the miss TTL applies to them. Returns the docs (hit
-   * AND miss) for the caller's links map. A write failure is logged
-   * and swallowed; the data is still served this call and refetched
-   * next time.
+   * linkage) so the miss TTL applies to them. Which account such a
+   * character was on moves to ``pastAccountId``, which nobody follows: a
+   * removal on that account still has to reach it (accountStanding.js).
+   * Returns the docs (hit AND miss) for the caller's links map. A write
+   * failure is logged and swallowed; the data is still served this call
+   * and refetched next time.
    *
    * @private
    * @param {string[]} batch
    * @param {Map<string, CharacterLink>} fetched
+   * @param {Map<string, any>} cachedById the rows as they were
    * @returns {Promise<Array<CharacterLink & {pulseCharacterId: string, fetchedAt: Date}>>}
    */
-  async _persistBatch(batch, fetched) {
+  async _persistBatch(batch, fetched, cachedById) {
     const writeAt = new Date(this.now());
     /** @type {Array<CharacterLink & {pulseCharacterId: string, fetchedAt: Date}>} */
     const docs = [];
@@ -227,14 +240,18 @@ class PulseCharacterLinkService {
     const writes = [];
     for (const id of batch) {
       const entry = fetched.get(id) || null;
+      const before = entry ? null : cachedById.get(id);
       const doc = {
         pulseCharacterId: id,
         accountId: entry ? entry.accountId : null,
         proId: entry ? entry.proId : null,
         proNickname: entry ? entry.proNickname : null,
-        toonHandle: entry?.toonHandle || null,
+        toonHandle: (entry || before)?.toonHandle || null,
         fetchedAt: writeAt,
       };
+      const withheldAt = (entry || before)?.withheldAt || null;
+      const pastAccountId = before?.accountId || before?.pastAccountId || null;
+      const goneAt = pastAccountId ? before.goneAt || writeAt : null;
       docs.push(doc);
       writes.push({
         updateOne: {
@@ -251,6 +268,12 @@ class PulseCharacterLinkService {
               toonHandle: doc.toonHandle,
               fetchedAt: writeAt,
               updatedAt: writeAt,
+              ...(withheldAt && { withheldAt }),
+              ...(pastAccountId && { pastAccountId, goneAt }),
+            },
+            $unset: {
+              ...(!withheldAt && { withheldAt: "" }),
+              ...(!pastAccountId && { pastAccountId: "", goneAt: "" }),
             },
           },
           upsert: true,
@@ -284,17 +307,20 @@ class PulseCharacterLinkService {
   }
 
   /**
-   * One ``group/character/full`` round-trip. Returns a map of the
-   * characters SC2Pulse knows from this batch (ids absent from the
-   * result are negative — deleted or never ranked), or null when the
-   * request failed outright.
+   * One ``group/character/full`` round-trip. ``found`` holds the
+   * characters SC2Pulse knows from this batch. Ids absent from it are
+   * negative — deleted or never ranked — only when the answer could be
+   * read in full (``isWhole``): not after a failed request, and not when
+   * an entry names no character.
    *
    * @private
    * @param {string[]} batch
-   * @returns {Promise<Map<string, CharacterLink> | null>}
+   * @returns {Promise<{ found: Map<string, CharacterLink>, isWhole: boolean }>}
    */
   async _fetchBatch(batch) {
-    if (!this.fetchImpl) return null;
+    /** @type {Map<string, CharacterLink>} */
+    const found = new Map();
+    if (!this.fetchImpl) return { found, isWhole: false };
     const url =
       `${this.baseUrl}/group/character/full` +
       `?characterId=${batch.join(",")}`;
@@ -310,47 +336,78 @@ class PulseCharacterLinkService {
         },
         signal: controller.signal,
       });
-      if (!res.ok) throw new Error(`pulse_http_${res.status}`);
       const text = await res.text();
-      // SC2Pulse answers an all-unknown batch with an empty body.
-      payload = text ? JSON.parse(text) : [];
+      // SC2Pulse answers an all-unknown batch with a 404 that says so
+      // ("…group is empty"): an answer, so the ids are remembered as
+      // unknown instead of being asked for again on every call.
+      const noneKnown = res.status === 404 && /group is empty/i.test(text);
+      if (!res.ok && !noneKnown) throw new Error(`pulse_http_${res.status}`);
+      payload = noneKnown ? [] : JSON.parse(text);
+      if (!Array.isArray(payload)) throw new Error("pulse_answer_not_a_list");
     } catch (err) {
       this.logger.warn(
         { err: String(err), count: batch.length },
         "pulse_links_fetch_failed",
       );
-      return null;
+      return { found, isWhole: false };
     } finally {
       clearTimeout(timer);
     }
-    /** @type {Map<string, CharacterLink>} */
-    const out = new Map();
-    if (!Array.isArray(payload)) return out;
+    const at = new Date(this.now());
+    let isWhole = true;
     for (const entry of payload) {
       const members = entry && entry.members;
       const ch = members && members.character;
-      if (!ch || ch.id === undefined || ch.id === null) continue;
-      const id = String(ch.id);
-      const account = members.account;
-      const accountId =
-        account && account.id !== undefined && account.id !== null
-          ? String(account.id)
-          : null;
-      const proId =
-        members.proId !== undefined && members.proId !== null
-          ? String(members.proId)
-          : null;
-      const proNickname =
-        typeof members.proNickname === "string" && members.proNickname
-          ? members.proNickname
-          : null;
-      const region = /** @type {Record<string,string>} */ ({ US: "1", NA: "1", EU: "2", KR: "3", CN: "5", SEA: "6" })[String(ch.region).toUpperCase()];
-      const toonHandle = region && /^\d+$/.test(String(ch.realm)) && /^\d+$/.test(String(ch.battlenetId))
-        ? `${region}-S2-${ch.realm}-${ch.battlenetId}` : null;
-      out.set(id, { accountId, proId, proNickname, toonHandle });
+      if (ch && ch.id !== undefined && ch.id !== null) found.set(String(ch.id), linkOf(members, at));
+      else isWhole = false;
     }
-    return out;
+    return { found, isWhole };
   }
+}
+
+/**
+ * Forget the accounts that characters were on which SC2Pulse has not
+ * returned for a month. Never throws.
+ *
+ * @param {import('mongodb').Collection} collection the shared ``pulse_character_links`` collection
+ * @param {{now?: () => number, logger?: {warn: Function}}} [opts]
+ * @returns {Promise<void>}
+ */
+async function forgetPastAccounts(collection, { now = Date.now, logger = NOOP_LOGGER } = {}) {
+  const cutoff = new Date(now() - PAST_ACCOUNT_TTL_MS);
+  try {
+    // ``$exists`` lets the sparse index on that field find the few rows.
+    await collection.updateMany({ pastAccountId: { $exists: true }, goneAt: { $lt: cutoff } },
+      { $unset: { pastAccountId: "", goneAt: "", withheldAt: "" } }, { maxTimeMS: 3000 });
+  } catch (err) {
+    logger.warn({ err: String(err) }, "pulse_links_forget_failed");
+  }
+}
+
+/**
+ * Whose a character is, read from the ``members`` of one SC2Pulse
+ * ``group/character/full`` row.
+ *
+ * Who plays a hidden account or a restricted character is not ours to
+ * say, so such a row gives no pro profile, and ``withheldAt`` says why.
+ *
+ * @param {any} members a row's members, with a ``character``
+ * @param {Date} at when SC2Pulse gave the row
+ * @returns {CharacterLink & {toonHandle: string|null, withheldAt: Date|null}}
+ */
+function linkOf(members, at) {
+  const { character: ch, account } = members;
+  const id = (/** @type {unknown} */ value) => (value !== undefined && value !== null ? String(value) : null);
+  const mayName = members.restrictions !== true && account?.hidden !== true;
+  const region = /** @type {Record<string,string>} */ ({ US: "1", NA: "1", EU: "2", KR: "3", CN: "5", SEA: "6" })[String(ch.region).toUpperCase()];
+  return {
+    accountId: id(account?.id),
+    proId: mayName ? id(members.proId) : null,
+    proNickname: mayName && typeof members.proNickname === "string" && members.proNickname ? members.proNickname : null,
+    toonHandle: region && /^\d+$/.test(String(ch.realm)) && /^\d+$/.test(String(ch.battlenetId))
+      ? `${region}-S2-${ch.realm}-${ch.battlenetId}` : null,
+    withheldAt: mayName ? null : at,
+  };
 }
 
 /**
@@ -404,6 +461,6 @@ function appendLink(links, doc) {
 }
 
 module.exports = {
-  PulseCharacterLinkService,
+  PulseCharacterLinkService, linkOf, forgetPastAccounts,
   __internal: { sanitizeIds, BATCH_SIZE, LINK_TTL_MS, MISS_TTL_MS },
 };

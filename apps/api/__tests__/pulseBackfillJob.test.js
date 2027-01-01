@@ -69,7 +69,7 @@ describe("pulseBackfillJob — heals a stuck row in one cycle", () => {
       }
       if (url.includes("/character/340543107/teams")) {
         return [
-          { members: [{ character: { region: "US", battlenetId: 437579 } }] },
+          { members: [{ character: { id: 340543107, realm: 1, region: "US", battlenetId: 437579 } }] },
         ];
       }
       return undefined;
@@ -162,6 +162,56 @@ describe("pulseBackfillJob — heals a stuck row in one cycle", () => {
     expect(game.opponent.region).toBe("NA");
   });
 
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const keptSince = (days, pulseCharacterId) => ({
+    pulseCharacterId, identity: { toonHandle: `2-S2-1-${pulseCharacterId}`, accountName: "Zephyr", at: new Date(Date.now() - days * DAY_MS) },
+  });
+  const accountRecords = async () => (await db.pulseCharacterLinks.find({ identity: { $exists: true } }).toArray()).map((row) => row.pulseCharacterId);
+
+  test("account names from SC2Pulse go after 30 days, even when nobody opens a record", async () => {
+    await db.pulseCharacterLinks.insertMany([keptSince(29, "9001"), keptSince(31, "9002")]);
+    await job.runOnce();
+    expect(await accountRecords()).toEqual(["9001"]);
+  });
+
+  test("so does the past account of a character that SC2Pulse has lost", async () => {
+    await db.pulseCharacterLinks.insertMany([29, 31].map((days) => ({
+      pulseCharacterId: `90${days}`, accountId: null, pastAccountId: `70${days}`, goneAt: new Date(Date.now() - days * DAY_MS),
+    })));
+    await job.runOnce();
+    expect(await db.pulseCharacterLinks.distinct("pastAccountId")).toEqual(["7029"]);
+  });
+
+  test.each([
+    ["an id", "backfillPulseCharacterId", "pulseResolveAttemptedAt", {}],
+    ["the daily check", "backfillRevealedNames", "revealedNameCheckedAt", { pulseCharacterId: "9001" }],
+  ])("the players whose opponents have waited longest for %s come first", async (_what, method, field, row) => {
+    const waiting = (userId, n, days) => ({
+      userId, pulseId: `1-S2-1-${n}`, toonHandle: `1-S2-1-${n}`, displayNameSample: "Ghost", ...row,
+      ...(days === null ? {} : { [field]: new Date(Date.now() - days * DAY_MS) }),
+    });
+    await db.opponents.insertMany([
+      waiting("u_recent", 11, 2), waiting("u_recent", 12, 3), waiting("u_long", 13, 5), waiting("u_long", 14, 2),
+      waiting("u_never", 15, null), waiting("u_never", 16, 2), waiting("u_fresh", 17, 0),
+    ]);
+    const visited = [];
+    const pass = jest.spyOn(opponents, method).mockImplementation(async (userId) => {
+      visited.push(userId);
+      return { scanned: 0, resolved: 0, revealed: 0, updated: 0 };
+    });
+    const other = jest.spyOn(opponents, method === "backfillRevealedNames" ? "backfillPulseCharacterId" : "backfillRevealedNames")
+      .mockResolvedValue({ scanned: 0, resolved: 0, revealed: 0, updated: 0 });
+    opponents.pulseMmr = {};
+    try {
+      await buildPulseBackfillJob({ db, opponents, logger: pino({ level: "silent" }) }).runOnce();
+    } finally {
+      pass.mockRestore();
+      other.mockRestore();
+      opponents.pulseMmr = null;
+    }
+    expect(visited).toEqual(["u_never", "u_long", "u_recent"]);
+  });
+
   test("a second concurrent run does not double-acquire the lock", async () => {
     await db.opponents.insertOne({
       userId: "u_other",
@@ -183,8 +233,11 @@ describe("pulseBackfillJob — heals a stuck row in one cycle", () => {
       expiresAt: future,
       acquiredAt: new Date(),
     });
+    await db.pulseCharacterLinks.insertOne(keptSince(31, "9003"));
     const summary = await job.runOnce();
     expect(summary.ranAsLeader).toBe(false);
+    // The clean-up is the leader's as well.
+    expect(await accountRecords()).toContain("9003");
     // The simulated lock is still there — we did NOT release someone
     // else's claim.
     const lock = await db.db.collection("jobLocks").findOne({

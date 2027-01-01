@@ -108,10 +108,15 @@ class OpponentRecount {
       await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId }, options));
       return;
     }
-    const fields = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    const { pulseCharacterId, ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId },
-      { $set: stampVersion(fields, COLLECTIONS.OPPONENTS) },
+      { $set: stampVersion(counted, COLLECTIONS.OPPONENTS) },
       { ...options, upsert: true }));
+    // A game does not outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js).
+    if (pulseCharacterId) {
+      await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
+        { userId, pulseId, pulseIdConfirmedAt: null }, { $set: { pulseCharacterId } }, options));
+    }
   }
 }
 

@@ -309,8 +309,8 @@ class GameVodsService {
     const opponentYoutube = new Set();
     for (const participant of participants) {
       const row = rows.get(participant.key);
+      if (participant.perspective === "opponent" && (row?.id || row?.isWithheld)) authoritative.add(participant.gameId);
       if (!row || typeof row.id !== "string" || !row.id) continue;
-      if (participant.perspective === "opponent") authoritative.add(participant.gameId);
       const sources = sourcesByGame.get(participant.gameId);
       if (!sources) continue;
       for (const channel of publicProLinks(row.channels)) {

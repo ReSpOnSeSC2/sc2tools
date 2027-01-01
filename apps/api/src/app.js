@@ -244,6 +244,8 @@ const { buildMeRouter } = require("./routes/me");
 const { buildCoachingRouter } = require("./routes/coaching");
 const { buildCoachingService } = require("./services/coaching");
 const { buildOpponentsRouter } = require("./routes/opponents");
+const { buildOpponentAccountRecords } = require("./services/opponentAccountRecord");
+const { withheldAccounts } = require("./services/accountStanding");
 const { buildGamesRouter } = require("./routes/games");
 const { buildBuildIntentsRouter } = require("./routes/buildIntents");
 const { buildGhostBuildsRouter } = require("./routes/ghostBuilds");
@@ -363,7 +365,7 @@ function isCoachingStateJson(req) {
  *   io?: import('socket.io').Server,
  *   pulseMmr?: import('./services/pulseMmr').PulseMmrService,
  *   pulseIntel?: import('./services/pulseOpponentIntel').PulseOpponentIntelService,
- *   pulseLinks?: import('./services/pulseCharacterLinks').PulseCharacterLinkService,
+ *   pulseLinks?: import('./services/pulseCharacterLinks').PulseCharacterLinkService, pulseIdentityCache?: Pick<import('./services/pulseIdentityCache').PulseIdentityCache, 'lookup'>,
  *   fingerprintPopulationCalibration?: import('./services/fingerprintPopulationCalibration').FingerprintPopulationCalibrationService,
  *   runtimeCapacityRegistry?: import('./services/runtimeCapacity').RuntimeCapacityRegistry,
  *   outboundBandwidth?: Pick<import('./services/outboundBandwidth').OutboundBandwidth, "snapshot">,
@@ -569,11 +571,10 @@ function makeServices(deps, clerk, adminClerkIds) {
   // says are the same human). Shared, cross-user collection; the
   // batch fetch budget lives in the service. Injectable for tests so
   // route suites never hit live SC2Pulse.
-  const pulseLinks =
-    deps.pulseLinks ||
-    new PulseCharacterLinkService(deps.db.pulseCharacterLinks, {
-      logger: deps.logger,
-    });
+  const pulseLinks = deps.pulseLinks
+    || new PulseCharacterLinkService(deps.db.pulseCharacterLinks, { logger: deps.logger });
+  // Account records behind barcode opponents (private dossier and list).
+  const accountRecords = buildOpponentAccountRecords(deps.db, { identityCache: deps.pulseIdentityCache, logger: deps.logger });
   const playerChannels = new PlayerChannelsService(deps.db, { pulseLinks });
   const playerIdentities = new PlayerIdentitiesService(deps.db);
   playerChannels.playerIdentities = playerIdentities;
@@ -677,6 +678,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   const gameVods = new GameVodLinksService({
     archives: directGameVods,
     pulseMatches: pulseMatchVods,
+    withheldAccounts: (players) => withheldAccounts(deps.db, players),
     log: deps.logger,
   });
   // TikTok chat relay for the multichat overlay widget — one upstream
@@ -1208,7 +1210,7 @@ function makeServices(deps, clerk, adminClerkIds) {
     analytics,
     pulseMmr,
     pulseIntel,
-    pulseLinks,
+    pulseLinks, accountRecords,
     leaguePercentiles,
     playerGoals, leagueTimingPercentiles, leagueTargets,
     mmrExpectation,
@@ -1902,7 +1904,7 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
       community: services.community,
       auth,
       pulseIntel: services.pulseIntel,
-      pulseLinks: services.pulseLinks,
+      pulseLinks: services.pulseLinks, accountRecords: services.accountRecords,
       // Distinct resolved character ids across the caller's opponent
       // rows — the id set the grouping endpoint asks SC2Pulse about.
       listPulseCharacterIds: async (userId) => {
@@ -1912,13 +1914,10 @@ function mountRoutes(app, deps, services, clerk, adminClerkIds, auth) {
         });
         return ids.filter((id) => typeof id === "string" && id.length > 0);
       },
-      // Lean ownership + identity lookup for the pulse-intel route:
-      // undefined = not the caller's opponent (404), null = theirs but
+      // Lean ownership + identity lookup for the pulse-intel route: null =
+      // not the caller's opponent (404); no ``pulseCharacterId`` = theirs but
       // the SC2Pulse character id hasn't resolved yet (card hidden).
-      resolvePulseCharacterId: async (userId, pulseId) => {
-        const identity = await services.opponents.resolveLadderIdentity(userId, pulseId);
-        return identity ? identity.pulseCharacterId : undefined;
-      },
+      resolveLadderIdentity: (userId, pulseId) => services.opponents.resolveLadderIdentity(userId, pulseId),
     }),
   );
   app.use(

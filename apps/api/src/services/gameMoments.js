@@ -23,7 +23,7 @@ const MAX_HISTORY = 10000, MAX_INFLIGHT = 32, FRESH_MS = 15 * 60_000;
 const UNAVAILABLE = ["overlay_rotation_pending", "overlay_token_resolve_busy", "invalid_overlay_token"];
 const PROJECTION = { _id: 0, userId: 1, gameId: 1, date: 1, result: 1, myToonHandle: 1, myRace: 1, myLadderRace: 1,
   myMmr: 1, myMmrSource: 1, durationSec: 1, playerCount: 1, isLadderGame: 1, _gameMoments: 1, _customBuildRevision: 1,
-  "opponent.pulseId": 1, "opponent.pulseCharacterId": 1, "opponent.toonHandle": 1, "opponent.mmr": 1, "opponent.mmrSource": 1 };
+  "opponent.pulseId": 1, "opponent.pulseCharacterId": 1, "opponent.toonHandle": 1, "opponent.displayName": 1, "opponent.mmr": 1, "opponent.mmrSource": 1 };
 /** @param {Document} game @param {number} now */
 function fresh(game, now) {
   const at = new Date(game.date).getTime();

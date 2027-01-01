@@ -1,5 +1,7 @@
 "use strict";
 const { observeJob } = require("../util/jobLedger");
+const { forgetPastAccounts } = require("../services/pulseCharacterLinks");
+const { PulseIdentityStore } = require("../services/pulseIdentityStore");
 
 /**
  * Pulse-character-id backfill cron.
@@ -10,6 +12,10 @@ const { observeJob } = require("../util/jobLedger");
  * each user with at least one stuck row we call
  * ``OpponentsService.backfillPulseCharacterId(userId, { limit })``,
  * which in turn drives the real cloud-side pulse resolver.
+ *
+ * Each cycle also removes the SC2Pulse names kept for barcode account
+ * records once they are 30 days old, whether or not anybody opens one, and
+ * which account a character was on that SC2Pulse has not returned for as long.
  *
  * Single-instance-safe: claims a Mongo advisory lock document in
  * the ``jobLocks`` collection (TTL'd just under the cycle interval)
@@ -69,6 +75,7 @@ function buildPulseBackfillJob(deps) {
   const logger = deps.logger.child({ component: "pulseBackfillJob" });
   const lockCollection = deps.db.db.collection(LOCK_COLLECTION);
   const opponents = deps.db.opponents;
+  const accountNames = new PulseIdentityStore(deps.db.pulseCharacterLinks, { logger });
   const now = deps.nowFn || (() => Date.now());
 
   /** @type {NodeJS.Timeout | null} */
@@ -201,6 +208,8 @@ function buildPulseBackfillJob(deps) {
         elapsedMs: 0,
       };
       try {
+        await accountNames.forgetOld();
+        await forgetPastAccounts(deps.db.pulseCharacterLinks, { now, logger });
         const userIds = await pickStuckUsers(opponents, usersPerTick);
         summary.users = userIds.length;
         for (const userId of userIds) {
@@ -303,6 +312,29 @@ function buildPulseBackfillJob(deps) {
 }
 
 /**
+ * The users with at least one row that is due, whoever has the row that
+ * waited longest first. Without an order a tick could take the same users
+ * every time, and the rows of the others would never have their turn.
+ *
+ * @param {import('mongodb').Collection} opponents
+ * @param {Record<string, any>} due which rows are
+ * @param {string} checkedAt the field that says when a row last had its turn
+ * @param {number} limit
+ * @returns {Promise<string[]>}
+ */
+async function longestWaiting(opponents, due, checkedAt, limit) {
+  const users = await opponents.aggregate([
+    { $match: due },
+    { $group: { _id: "$userId", since: { $min: { $ifNull: [`$${checkedAt}`, new Date(0)] } } } },
+    // Many users have a row that never had its turn. Among them the lot decides.
+    { $set: { lot: { $rand: {} } } },
+    { $sort: { since: 1, lot: 1 } },
+    { $limit: limit },
+  ]).toArray();
+  return users.map((user) => user._id).filter((id) => typeof id === "string" && id);
+}
+
+/**
  * Distinct user ids that own at least one row needing backfill.
  * Bounded by ``limit`` so a single tick can't try to walk every
  * user in one go.
@@ -330,12 +362,7 @@ async function pickStuckUsers(opponents, limit) {
       },
     ],
   };
-  const distinct = await opponents.aggregate([
-    { $match: filter },
-    { $group: { _id: "$userId" } },
-    { $limit: limit },
-  ]).toArray();
-  return distinct.map((d) => d._id).filter((id) => typeof id === "string" && id);
+  return longestWaiting(opponents, filter, "pulseResolveAttemptedAt", limit);
 }
 
 /**
@@ -360,12 +387,7 @@ async function pickRevealRecheckUsers(opponents, limit) {
       { revealedNameCheckedAt: { $lt: cutoff } },
     ],
   };
-  const distinct = await opponents.aggregate([
-    { $match: filter },
-    { $group: { _id: "$userId" } },
-    { $limit: limit },
-  ]).toArray();
-  return distinct.map((d) => d._id).filter((id) => typeof id === "string" && id);
+  return longestWaiting(opponents, filter, "revealedNameCheckedAt", limit);
 }
 
 /**
