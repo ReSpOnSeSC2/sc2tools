@@ -80,7 +80,7 @@ receipt supports nothing.
 | Earlier processes: every other process in the retained logs shows `shutdown_complete`, or is named | Logs and the event history | | |
 | One cohort: no deploy, restart, flag change or fleet-shape change since the predecessor retired | Deploy and event history | | |
 | Out-of-band freeze: none running, none scheduled, none since the predecessor retired | Owner attestation | | |
-| Writer set: the review re-derives the writers of every covered input at the serving revision. `WRITER_SET_VERSION` reads `2026-10-30.2` (`middleware/userCacheGuard.js:13-15`), and `apps/api/__tests__/opponentsWriterFence.test.js` passes there | Repository review at the serving revision | | |
+| Writer set: the review re-derives the writers of every covered input at the serving revision. `WRITER_SET_VERSION` reads `2027-01-01.1` (`middleware/userCacheGuard.js:13-15`), and `apps/api/__tests__/opponentsWriterFence.test.js` passes there | Repository review at the serving revision | | |
 | Configured flag value and the admin tile reading (Off, Not reported or Enabled) | Dashboard read and the admin tile | | |
 | Overlap guard deployed, with decisions 1-4 accepted | Repository and this review | | |
 

@@ -5,7 +5,10 @@ const { COLLECTIONS } = require("../config/constants");
 const { gameWrite } = require("../util/userRevision");
 const { isBarcodeName } = require("../util/barcodeName");
 
-const ROW_FIELDS = { _id: 0, mmr: 1, mmrFetchedAt: 1, leagueId: 1, pulseCharacterId: 1, pulseIdConfirmedAt: 1 };
+/** What of a barcode's row decides, beside the games, what they change on it. */
+const ROW_FIELDS = ["mmr", "mmrFetchedAt", "leagueId", "pulseCharacterId", "pulseIdConfirmedAt"];
+const PROJECTION = { _id: 0, ...Object.fromEntries(ROW_FIELDS.map((field) => [field, 1])) };
+const MAX_TRIES = 3;
 
 /** @typedef {{mmr: Set<number|undefined>, leagueId: Set<number|undefined>}} Stored */
 
@@ -142,6 +145,25 @@ function ratingsOf(row, { older, stored, ...said }, isLosingId) {
   return set;
 }
 
+/**
+ * What the games change on the row beside its counters. A game does not
+ * outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js). One
+ * that goes takes along what came with it.
+ *
+ * @param {any} row a barcode's as it is, null for a new one, and undefined for a readable name @param {any} bucket
+ * @returns {Record<string, any>}
+ */
+function changesOf(row, bucket) {
+  const { pulseCharacterId, stored } = bucket;
+  const isTaken = Boolean(pulseCharacterId) && pulseCharacterId !== row?.pulseCharacterId && !row?.pulseIdConfirmedAt;
+  const isLosingId = isTaken && Boolean(row?.pulseCharacterId);
+  return {
+    ...(stored ? ratingsOf(row, bucket, isLosingId) : {}),
+    ...(isLosingId ? { revealedName: "", mmrFetchedAt: null, revealedNameCheckedAt: null } : {}),
+    ...(isTaken ? { pulseCharacterId } : {}),
+  };
+}
+
 class OpponentRecount {
   /** @param {import('../db/connect').DbContext} db
    * @param {Pick<import('../util/userRevision').UserRevision, "run">|null} userRevision */
@@ -151,33 +173,35 @@ class OpponentRecount {
   }
 
   /** Only the derived aggregate is replaced or removed. Notes live separately
-   * in opponentNotes, keyed by their original identity.
+   * in opponentNotes, keyed by their original identity. When another request
+   * changes a barcode's row meanwhile, all is read and counted again.
    * @param {string} userId @param {string} pulseId
    * @param {import('mongodb').ClientSession} [session] */
   async recount(userId, pulseId, session) {
+    for (let tries = 0; tries < MAX_TRIES; tries += 1) if (await this._count(userId, pulseId, session)) return;
+  }
+
+  /** @private @param {string} userId @param {string} pulseId @param {import('mongodb').ClientSession} [session]
+   * @returns {Promise<boolean>} false when a barcode's row was no longer as it was read */
+  async _count(userId, pulseId, session) {
     const buckets = await competitiveOpponentBuckets(this.db, userId, pulseId, session);
     const bucket = buckets.get(pulseId);
     const options = session ? { session } : {};
     if (!bucket) {
       await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId }, options));
-      return;
+      return true;
     }
-    const { pulseCharacterId, stored, ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
-    const row = stored && await this.db.opponents.findOne({ userId, pulseId }, { ...options, projection: ROW_FIELDS });
-    const isLosingId = Boolean(row?.pulseCharacterId && pulseCharacterId && row.pulseCharacterId !== pulseCharacterId && !row.pulseIdConfirmedAt);
-    const ratings = stored ? ratingsOf(row, bucket, isLosingId) : {};
-    if (stored) for (const field of ["older", "mmr", "leagueId"]) delete counted[field];
+    const { stored, ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    const row = stored && await this.db.opponents.findOne({ userId, pulseId }, { ...options, projection: PROJECTION });
+    for (const field of ["pulseCharacterId", ...(stored ? ["older", "mmr", "leagueId"] : [])]) delete counted[field];
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId },
       { $set: stampVersion(counted, COLLECTIONS.OPPONENTS) }, { ...options, upsert: true }));
-    // Not over a rating that an upload or the daily check has stored since the row was read.
-    if (Object.keys(ratings).length > 0) await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-      { userId, pulseId, mmr: row?.mmr ?? null, mmrFetchedAt: row?.mmrFetchedAt ?? null }, { $set: ratings }, options));
-    // A game does not outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js). What came with one that goes, goes too.
-    if (pulseCharacterId) {
-      const gone = isLosingId ? { revealedName: "", mmrFetchedAt: null, revealedNameCheckedAt: null } : {};
-      await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-        { userId, pulseId, pulseIdConfirmedAt: null }, { $set: { ...gone, pulseCharacterId } }, options));
-    }
+    const changes = changesOf(row, bucket);
+    if (Object.keys(changes).length === 0) return true;
+    // An id and its rating change in one step, and only on the row they were decided for.
+    const asRead = Object.fromEntries((stored ? ROW_FIELDS : ["pulseIdConfirmedAt"]).map((field) => [field, row?.[field] ?? null]));
+    const { matchedCount } = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId, ...asRead }, { $set: changes }, options));
+    return matchedCount > 0 || !stored;
   }
 }
 

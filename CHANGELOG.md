@@ -50,6 +50,11 @@ corresponding GitHub Release.
   stays. While SC2Pulse is down or busy, this lookup leaves it alone for a
   minute at a time, and **Retry SC2Pulse** says so.
 
+- Fixed rare cases in which a barcode could lose a right rating, or keep
+  another character's, because something else changed it at the same
+  moment: while **Retry SC2Pulse** or the background check waited for an
+  answer, and when a game was hidden, restored or deleted.
+
 - The desktop app's replay lookup asks for the exact character first as
   well. Its older name search now runs only when SC2Pulse's answer cannot
   be read, accepts only the profile with exactly that handle, and stops

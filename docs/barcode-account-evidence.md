@@ -479,20 +479,20 @@ upper limit, which for a barcode meant hundreds of requests.
 
 ### Ids stored earlier
 
-Rows from before this change can hold another player's id, and a desktop
-app that has not updated can still send one.
+Rows from before this change can hold another player's id, and a desktop app
+that has not updated can still send one.
 `apps/api/src/services/opponentCharacterCheck.js` therefore asks SC2Pulse
-whose handle a barcode row has, in three places: in the pass that looks
-for new pro names about once a day, in the sweep that fills in missing
-ids, and when **Retry SC2Pulse** is chosen. One request covers all
-barcodes among the rows of one turn. The scheduled passes run every 15
-minutes, take the rows that waited longest first, and take at most 25 rows
-of 25 players each time. That is 2,400 rows a day for one player and
-60,000 in all, so a longer list, or more players, takes more than a day.
-A barcode SC2Pulse gives no answer for gets no rating or name either, and
-its games are left alone. Its turn in the daily pass comes again in an hour.
-A row so old that it has neither an id nor a handle beside its key has no
-turn. It is checked when the player is met again, or with **Retry SC2Pulse**.
+whose handle a barcode row has, in three places: in the pass that looks for
+new pro names about once a day, in the sweep that fills in missing ids, and
+when **Retry SC2Pulse** is chosen. One request covers a whole turn. The
+scheduled passes run every 15 minutes and take the 25 rows that waited
+longest, of 25 players at most. That is 2,400 rows a day for one player and
+60,000 in all; more take longer. Without an answer a barcode gets no rating
+or name either, its games are left alone, and the daily pass asks again in an
+hour. Only a row without an id then gets one from the sweep or Retry: what
+another user's lookup found within the last day, with its rating and name. A
+row with neither an id nor a handle beside its key has no turn. It is checked
+when the player is met again, or with **Retry SC2Pulse**.
 
 `pulseIdConfirmedAt` on the row says when SC2Pulse last said whose the
 handle is, also when that is nobody. Its answer settles five things:
@@ -763,7 +763,7 @@ npx jest --runInBand barcodeName recentMap accountStanding pulseCharacter pulseG
   opponentIdentityLinkedBy opponentMmrEnrichmentJob opponentsPulse opponentsDiagnostics opponentChannels \
   opponentRecount opponentsRecount playerSearchWithdrawn playerIdentities playerChannels communityFingerprintsFaced \
   communityFingerprintsRankMap fingerprintFinalists liveGameKeyBinding multichatEngagement \
-  gameVodLinks publicReplaysRoute
+  gameVodLinks gameVods publicReplaysRoute opponentsWriterFence
 
 # Website
 cd apps/web
