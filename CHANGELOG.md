@@ -5451,6 +5451,15 @@ release preparation, not a signed or published 0.24.9 installer.
 - Copy a Browser Source link from a Match Room to show the map veto and
   series score with neutral seat labels. The overlay credit is optional.
 
+### Skip to content
+
+- **Skip to content**, the first link on a page for keyboard and screen-reader
+  users, no longer closes an open Match Room. It moves to the page content and
+  leaves the address alone, even if you press it while the page is loading.
+  The same fix keeps a linked SC2 Daily fight open, and the head-to-head view
+  you chose for an opponent. A review opened at a moment no longer jumps back
+  to it.
+
 ### Ladder balance
 
 - Compare the three non-mirror matchups by league tier on the free Balance

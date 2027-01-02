@@ -1,4 +1,5 @@
 import { RAIL_BOOTSTRAP } from "@/components/chrome/railPreference";
+import { SKIP_LINK_SCRIPT } from "@/components/chrome/SkipLink";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AppShell } from "@/app/AppShell";
@@ -105,8 +106,8 @@ export default function RootLayout({
     >
       <head>
         <script
-          // Synchronous theme bootstrap — must run before paint.
-          dangerouslySetInnerHTML={{ __html: NO_FLASH_THEME_SCRIPT + NO_FLASH_APPEARANCE_SCRIPT + RAIL_BOOTSTRAP }}
+          // Synchronous theme bootstrap — must run before paint. The skip link must work before React loads.
+          dangerouslySetInnerHTML={{ __html: NO_FLASH_THEME_SCRIPT + NO_FLASH_APPEARANCE_SCRIPT + RAIL_BOOTSTRAP + SKIP_LINK_SCRIPT }}
         />
       </head>
       <body className="flex min-h-dvh flex-col overflow-x-clip">

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const route = vi.hoisted(() => ({
   pathname: "/app" as string | null,
@@ -74,20 +75,25 @@ vi.mock("@/components/chrome/CommandSearchProvider", () => ({
 }));
 vi.mock("@/components/chrome/AppChrome", () => ({
   AppChrome: ({ children }: { children: ReactNode }) => (
-    <div data-testid="app-chrome">{children}</div>
+    <main id="main-content" tabIndex={-1} data-testid="app-chrome">{children}</main>
   ),
+}));
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
+vi.mock("@/lib/matchRoomClient", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/matchRoomClient")>(),
+  readRoom: vi.fn(),
 }));
 
 import { AppShell } from "./AppShell";
+import RootLayout from "./layout";
+import { MatchRoom } from "@/components/match/MatchRoom";
 import { GA_MEASUREMENT_ID } from "@/lib/analytics/consent";
+import { invitePath, type Room } from "@/lib/matchRoom";
+import { readRoom } from "@/lib/matchRoomClient";
 
-function renderAt(pathname: string | null) {
+function renderAt(pathname: string | null, content: ReactNode = <div data-testid="route-content" />) {
   route.pathname = pathname;
-  return render(
-    <AppShell>
-      <div data-testid="route-content" />
-    </AppShell>,
-  );
+  return render(<AppShell>{content}</AppShell>);
 }
 
 afterEach(() => {
@@ -397,5 +403,84 @@ describe("analytics on excluded surfaces", () => {
 
     expect(screen.queryByTestId("google-analytics")).toBeNull();
     expect(window[disableFlag]).toBe(true);
+  });
+});
+
+describe("Skip to content", () => {
+  const seatA = { id: "r".repeat(32), role: "a", key: "a".repeat(64) } as const;
+  const otherRoom = { id: "o".repeat(32), role: "watch" } as const;
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  const skipLink = () => screen.getByRole("link", { name: "Skip to content" });
+  /** jsdom follows a link in one timer and reports the new hash in a second one. */
+  async function linkFollowed() {
+    for (let timer = 0; timer < 2; timer++) await act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+  }
+
+  function namedRoom(name: string): Room {
+    return {
+      config: { format: 1, preset: "standard", maps: ["Alpha", "Bravo"], practice: false },
+      rev: 1, expiresAt: 90_000, serverTime: 1, phase: "lobby", names: { a: name, b: "" }, ready: { a: false, b: false },
+      score: { a: 0, b: 0 }, first: "a", turn: null, deadline: null, moves: [], order: [], winners: [],
+    };
+  }
+
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    // A page runs the inline script of the root layout before React.
+    const page = new DOMParser().parseFromString(renderToStaticMarkup(<RootLayout>{null}</RootLayout>), "text/html");
+    page.head.querySelectorAll("script").forEach(script => Function(script.textContent ?? "")());
+  });
+  afterAll(() => { Element.prototype.scrollIntoView = scrollIntoView; });
+
+  it.each(["/settings", "/match/room"])("moves to the content of %s and leaves the address alone", async pathname => {
+    window.history.replaceState(null, "", pathname + "#data");
+    renderAt(pathname);
+    const main = screen.getByRole("main"), entries = window.history.length;
+    const scroll = vi.spyOn(main, "scrollIntoView"), focus = vi.spyOn(main, "focus");
+    fireEvent.click(skipLink());
+    await linkFollowed();
+    expect(window.location.pathname + window.location.hash).toBe(pathname + "#data");
+    expect(window.history.length).toBe(entries);
+    expect(document.activeElement).toBe(main);
+    // The top of the content, where the browser goes. A plain focus() may stop elsewhere.
+    expect(scroll).toHaveBeenCalledWith();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    // Without JavaScript the same link still works as an ordinary anchor.
+    expect(skipLink().getAttribute("href")).toBe("#" + main.id);
+  });
+
+  it("keeps a match room open, and a room link still switches to its room", async () => {
+    vi.mocked(readRoom).mockImplementation(async id => namedRoom(id === seatA.id ? "First room" : "Second room"));
+    window.history.replaceState(null, "", invitePath(seatA));
+    renderAt("/match/room", <MatchRoom />);
+    await screen.findByText("First room");
+    fireEvent.click(skipLink());
+    await linkFollowed();
+    expect(screen.queryByRole("heading", { name: "Open a room link" })).toBeNull();
+    expect(screen.getByText("First room")).toBeTruthy();
+    expect(window.location.pathname + window.location.hash).toBe(invitePath(seatA));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+
+    window.location.hash = new URL(invitePath(otherRoom), window.location.origin).hash;
+    expect(await screen.findByText("Second room")).toBeTruthy();
+    expect(screen.queryByText("First room")).toBeNull();
+  });
+
+  // fireEvent returns false once a listener has kept the browser from acting on the click.
+  it.each(["ctrlKey", "metaKey", "shiftKey", "altKey"])("leaves a click with %s to the browser", key => {
+    renderAt("/match/room");
+    expect(fireEvent.click(skipLink(), { [key]: true })).toBe(true);
+  });
+
+  it("leaves the click to the browser while the content has not arrived", () => {
+    renderAt("/match/room");
+    screen.getByRole("main").removeAttribute("id");
+    expect(fireEvent.click(skipLink())).toBe(true);
+  });
+
+  it("leaves every other click alone", () => {
+    renderAt("/match/room");
+    expect(fireEvent.click(screen.getByTestId("route-content"))).toBe(true);
+    expect(fireEvent.click(document)).toBe(true);
   });
 });
