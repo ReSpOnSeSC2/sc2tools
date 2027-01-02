@@ -41,12 +41,14 @@ corresponding GitHub Release.
 - The website now looks a barcode up by its exact Battle.net character and
   never by name. The old name search could settle on another player with
   the same spelling. Barcodes already in your list are checked about once
-  a day, or less often in a very long list. A wrong SC2Pulse profile is
-  replaced, its rating and **Revealed as** name go with it, and an older
-  desktop app can no longer bring it back. Ratings SC2Pulse gave for the
-  wrong profile are taken off your stored games too. A rating that may be
-  the replay's own stays. While SC2Pulse is down or busy, this lookup
-  leaves it alone for a minute at a time, and **Retry SC2Pulse** says so.
+  a day, or less often in a very long list. A very old one without an
+  SC2Pulse profile is checked when you meet that player again, or when you
+  choose **Retry SC2Pulse**. A wrong SC2Pulse profile is replaced, its
+  rating and **Revealed as** name go with it, and an older desktop app can
+  no longer bring it back. Ratings SC2Pulse gave for the wrong profile are
+  taken off your stored games too. A rating that may be the replay's own
+  stays. While SC2Pulse is down or busy, this lookup leaves it alone for a
+  minute at a time, and **Retry SC2Pulse** says so.
 
 - The desktop app's replay lookup asks for the exact character first as
   well. Its older name search now runs only when SC2Pulse's answer cannot
@@ -57,9 +59,9 @@ corresponding GitHub Release.
 - **Revealed as** is no longer taken from an account SC2Pulse hides or a
   character it restricts.
 
-- The **Player identity** search no longer offers a barcode under another
-  player's name or SC2Pulse ID. Players it had turned into "Unnamed player"
-  get their name back.
+- Once a barcode has been checked, the **Player identity** search offers it
+  under its own names and SC2Pulse ID, no longer under another player's.
+  Players it had turned into "Unnamed player" get their name back.
 
 - An opponent without a rank this season no longer holds up the ratings of
   the players you met after them.

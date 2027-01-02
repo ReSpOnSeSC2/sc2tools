@@ -24,7 +24,7 @@ const article: HelpArticle = {
     "alt accounts",
     "all their accounts",
   ],
-  updated: "2026-11-10",
+  updated: "2027-01-01",
   body: [
     { type: "heading", text: "Where to write a note", anchor: "where" },
     { type: "list", items: [

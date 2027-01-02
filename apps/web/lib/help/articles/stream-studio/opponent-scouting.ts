@@ -28,7 +28,7 @@ const article: HelpArticle = {
     "widget empty",
     "overlay",
   ],
-  updated: "2026-12-31",
+  updated: "2027-01-01",
   body: [
     {
       type: "paragraph",

@@ -17,8 +17,8 @@ when the search returns more than 10 same-named characters. When SC2Pulse
 is down, busy or refuses, neither resolver asks for anything for a minute.
 
 Ids stored by the old name search can be another player's. Every barcode
-row is therefore checked by exact handle about once a day, with one
-request for all barcodes of a turn. The answer settles the id, the rating
+row with an id is therefore checked by exact handle about once a day, with
+one request for all barcodes of a turn. The answer settles the id, the rating
 and the **Revealed as** name that came with it. The stored games get the
 id too, and lose a rating SC2Pulse gave for another player's. An old
 rating cannot be had again, so the games lose an id to "nobody" only when

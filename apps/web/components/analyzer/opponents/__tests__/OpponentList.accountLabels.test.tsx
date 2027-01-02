@@ -161,6 +161,16 @@ test.each(CHIPS)("the phone card shows a %s label", (source, text, title) => {
   expect(chipsIn(cards)).toHaveLength(1);
 });
 
+test("on a phone a note opens outside the part that measures itself for the label, so the next row cannot cover it", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  serve([{ ...ROWS[0], notes: "Opens with a proxy." }, ROWS[1], ROWS[2]], labelFor(A, "pro"));
+  render(<OpponentsTab />);
+  const cards = screen.getByRole("list", { name: "Opponent history" }), measured = '[class*="container-type"]';
+  expect(chipsIn(cards)[0].closest(measured)).not.toBeNull();
+  expect(within(cards).getByRole("tooltip").textContent).toBe("Opens with a proxy.");
+  expect(within(cards).getByRole("tooltip").closest(measured)).toBeNull();
+});
+
 test("a grouped row shows the label of the account whose name it carries", () => {
   serve(ROWS, labelFor(B, "character", "DemoTalon"), ["101", "202"]);
   render(<OpponentsTab />);
