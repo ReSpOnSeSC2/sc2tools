@@ -490,7 +490,8 @@ class PulseMmrService {
    */
   async _fetchTeams(pulseIdOrIds, opts = {}) {
     const ids = Array.isArray(pulseIdOrIds) ? pulseIdOrIds : [pulseIdOrIds];
-    const candidates = await this._collectTeamCandidates(ids, { throwOnError: opts.throwOnError, isNoneOn404: true });
+    // A strict caller asks for the region it knows and for no other, whose failure would cost it the answer.
+    const candidates = await this._collectTeamCandidates(ids, { throwOnError: opts.throwOnError, isNoneOn404: true, onlyRegion: opts.throwOnError ? opts.preferredRegion : null });
     if (candidates.length === 0) return null;
     // Region preference: if the caller pinned a region (from the
     // streamer's most recent game), candidates from that region win
@@ -725,7 +726,7 @@ class PulseMmrService {
     }
     const candidates = await this._collectTeamCandidates(numericIds, {
       onlyRegion: preferredRegion,
-      throwOnError: opts.throwOnError === true,
+      throwOnError: opts.throwOnError === true, isNoneOn404: true,
     });
     if (candidates.length === 0) {
       // Stale-while-error: keep the last good breakdown on a miss.

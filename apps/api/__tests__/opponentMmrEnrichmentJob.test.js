@@ -11,6 +11,7 @@ const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
 const { GamesService } = require("../src/services/games");
+const { PulseMmrService } = require("../src/services/pulseMmr");
 const { UserRevision } = require("../src/util/userRevision");
 const {
   buildOpponentMmrEnrichmentJob,
@@ -390,6 +391,24 @@ function pulseFake(responses = {}) {
     await build(pulse).runOnce();
     expect(pulse.calls.filter((id) => id === "801")).toHaveLength(1);
     expect(pulse.calls.filter((id) => id === "802")).toHaveLength(2);
+  });
+
+  test("a player without a team under one of the season numbers is settled in one cycle", async () => {
+    await db.games.insertMany(["901", "902"].map((pulseCharacterId) => game(`pulse-${pulseCharacterId}`, { pulseCharacterId })));
+    const team = { id: 1, region: "EU", league: { type: 5 }, rating: 4321, members: [{ protossGamesPlayed: 9 }] };
+    const fetchImpl = async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith("/season/list/all")) return Response.json([{ battlenetId: 69, region: "EU" }, { battlenetId: 60, region: "CN" }]);
+      const hasTeam = searchParams.get("season") === "69" && searchParams.get("characterId") === "901";
+      return hasTeam ? Response.json([team]) : new Response("", { status: 404 });
+    };
+
+    expect(await build(new PulseMmrService({ fetchImpl })).runOnce()).toMatchObject({ selected: 2, enriched: 1, missed: 1, pulseErrors: 0 });
+
+    const [ranked, unranked] = (await db.games.find({}).sort({ gameId: 1 }).toArray()).map((row) => row.opponent);
+    expect(ranked).toMatchObject({ mmr: 4321, leagueId: 5, mmrLookupAttempted: true });
+    expect(unranked).toMatchObject({ mmrLookupAttempted: true, leagueLookupAttempted: true });
+    expect(unranked).not.toHaveProperty("mmr");
   });
 
   test("selects ladder=true or league-present rows and excludes ineligible rows", async () => {
