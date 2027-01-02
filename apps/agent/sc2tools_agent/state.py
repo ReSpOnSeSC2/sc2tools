@@ -361,6 +361,14 @@ class AgentState:
     weekly_notice_weeks: Dict[str, str] = field(default_factory=dict)
     """Latest delivered ISO week for each hashed owner."""
 
+    last_known_toon_handle: Optional[str] = None
+    """The player's own Battle.net handle (``2-S2-1-267727``) in the newest
+    game this PC knows. Its first number is the server, which the running
+    game never shows, so the live bridge starts from this one."""
+
+    last_known_toon_handle_at: Optional[str] = None
+    """Date of that game. Only a newer one may replace the handle."""
+
     @property
     def is_paired(self) -> bool:
         return bool(self.device_token)
@@ -649,6 +657,8 @@ def _state_from_raw(raw):
         show_scouting_at_loading=raw.get("show_scouting_at_loading") is True,
         last_known_race=raw.get("last_known_race") if raw.get("last_known_race") in ("Protoss", "Terran", "Zerg") else None,
         last_known_race_at=_coerce_str(raw.get("last_known_race_at")),
+        last_known_toon_handle=_coerce_str(raw.get("last_known_toon_handle")),
+        last_known_toon_handle_at=_coerce_str(raw.get("last_known_toon_handle_at")),
         companion_panel_positions=_coerce_panel_positions(raw.get("companion_panel_positions")),
     )
 

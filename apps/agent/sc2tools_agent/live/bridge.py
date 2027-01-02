@@ -104,6 +104,11 @@ class _GameContext:
         self.lookup_token = None
 
 
+_NO_MATCH = (LiveLifecyclePhase.IDLE, LiveLifecyclePhase.MENU)
+# The most a lookup without a server can score (``pulse_lookup.py``). Here
+# and in the cloud, 1.0 stands for the exact opponent.
+_BEST_GUESS_CONFIDENCE = 0.8
+
 # Type alias for the bridge's output bus.
 BridgeListener = Callable[[Dict[str, Any]], None]
 
@@ -164,6 +169,15 @@ class LiveBridge:
             user_toon_handle,
         )
         self._pending_server_transition: bool = False
+        # The match on screen when a switch was noticed. Replays can be
+        # uploaded late, so it may already be on the new server.
+        self._interrupted: Optional[_GameContext] = None
+        # What the poller reported last, None before its first report.
+        self._last_phase: Optional[LiveLifecyclePhase] = None
+        # Whether a game uploaded since StarCraft II was started showed the
+        # server. Until then it is only the last known one: the player may
+        # have switched since.
+        self._server_confirmed: bool = False
         # Output bus: transports subscribe here.
         self.bus: EventBus[Dict[str, Any]] = EventBus()
         self._unsubscribe_lifecycle: Optional[Callable[[], None]] = None
@@ -202,12 +216,11 @@ class LiveBridge:
         """Update the streamer's toon handle and react to a server /
         region transition.
 
-        Called by ``runner.py`` when the player_handle resolves
-        (cloud profile / cache / auto-detect) AND on each subsequent
-        upload that ships a fresh ``myToonHandle`` — that's where a
-        switch from NA to EU first surfaces in the agent's
-        observable state, since the local SC2 ``/game`` API never
-        exposes toon handles.
+        ``runner.py`` passes the handle of the newest known game to
+        the constructor and calls this for each live upload of a newer
+        one (``player_server.py``) — that's where a switch from NA to
+        EU first surfaces in the agent's observable state, since the
+        local SC2 ``/game`` API never exposes toon handles.
 
         Behaviour:
 
@@ -220,7 +233,10 @@ class LiveBridge:
           ``_current`` so the prior server's per-match context can't
           bleed into the new server, and let the next active-phase
           event emit a synthetic ``MENU`` + ``MATCH_LOADING`` prelude
-          before the inbound event.
+          before the inbound event. After a ``MENU`` or ``IDLE``
+          there is nothing left to clear, so none follows. If the
+          next event is the same match again, the match goes on
+          instead: see ``_resume_interrupted_match``.
 
         ``handle=None`` clears the tracked handle without flagging
         a transition (a logout / replay-folder reset isn't a server
@@ -229,6 +245,11 @@ class LiveBridge:
         with self._lock:
             self._user_toon_handle = handle or None
             new_region = region_from_toon_handle(handle)
+            # With the game closed, the next start can be on any server.
+            self._server_confirmed = (
+                new_region is not None
+                and self._last_phase not in (None, LiveLifecyclePhase.IDLE)
+            )
             if (
                 self._user_region is not None
                 and new_region is not None
@@ -239,7 +260,10 @@ class LiveBridge:
                 # server's match can't merge into a fresh one.
                 METRICS.incr("bridge.server_transition_detected")
                 self._user_region = new_region
-                self._pending_server_transition = True
+                self._pending_server_transition = (
+                    self._last_phase not in _NO_MATCH
+                )
+                self._interrupted = self._current or self._interrupted
                 self._current = None
             elif new_region is not None:
                 self._user_region = new_region
@@ -267,9 +291,13 @@ class LiveBridge:
 
         # IDLE / MENU clear the per-match state and emit a "no game"
         # envelope so widgets can hide.
-        if phase in (LiveLifecyclePhase.IDLE, LiveLifecyclePhase.MENU):
+        if phase in _NO_MATCH:
             with self._lock:
+                self._last_phase = phase
+                if phase == LiveLifecyclePhase.IDLE:
+                    self._server_confirmed = False
                 self._current = None
+                self._interrupted = None
                 # IDLE / MENU is the natural transition boundary —
                 # the streamer reached the main menu mid-server-
                 # switch and the synthetic prelude isn't needed
@@ -296,6 +324,26 @@ class LiveBridge:
             self._on_match_ended(event)
             return
 
+    def _resume_interrupted_match(self, event: LiveLifecycleEvent) -> None:
+        """Keep a match going when its server was only learned midway.
+
+        The replay that shows a server switch is usually uploaded
+        between two matches. If it is late, the match on screen is
+        already on the new server. A synthetic ``MENU`` would then end
+        that match for the overlays and the build check-in. Only its
+        opponent lookup used the wrong server, so only that starts
+        over. The caller holds the lock.
+        """
+        ctx, self._interrupted = self._interrupted, None
+        if ctx is not None and ctx.game_key == event.game_key:
+            ctx.profile = None
+            ctx.lookup_token = None
+            self._current = ctx
+        # Also true for a match that was set up just after the switch was
+        # noticed: it is on the new server from its first event.
+        if self._current is not None and self._current.game_key == event.game_key:
+            self._pending_server_transition = False
+
     def _maybe_emit_server_transition_prelude(
         self,
         event: LiveLifecycleEvent,
@@ -311,6 +359,8 @@ class LiveBridge:
         against the correct identity.
         """
         with self._lock:
+            self._last_phase = event.phase
+            self._resume_interrupted_match(event)
             if not self._pending_server_transition:
                 return
             self._pending_server_transition = False
@@ -428,6 +478,8 @@ class LiveBridge:
 
     def _on_match_ended(self, event: LiveLifecycleEvent) -> None:
         with self._lock:
+            self._last_phase = event.phase
+            self._resume_interrupted_match(event)
             ctx = self._current
             if ctx is not None and ctx.game_key != event.game_key:
                 ctx = None
@@ -550,12 +602,18 @@ class LiveBridge:
         if ctx.opponent_toon is not None:
             env["opponent"]["toonHandle"] = ctx.opponent_toon
         if ctx.profile is not None:
-            profile = to_jsonable(ctx.profile)
+            found = ctx.profile
+            if not self._server_confirmed:
+                found = dataclasses.replace(
+                    found,
+                    confidence=min(found.confidence, _BEST_GUESS_CONFIDENCE),
+                )
+            profile = to_jsonable(found)
             # The cloud reads ``opponent.toonHandle`` as the exact account,
             # so a guessed handle never rides along in the profile.
             profile.pop("toon_handle", None)
             env["opponent"]["profile"] = profile
-            toon = unambiguous_toon_handle(ctx.profile, ctx.opponent_name)
+            toon = unambiguous_toon_handle(found, ctx.opponent_name)
             if toon and not ctx.opponent_toon:
                 # Lets the cloud match the opponent row by its toon key
                 # when that row has no SC2Pulse character id yet.

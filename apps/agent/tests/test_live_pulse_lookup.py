@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from sc2tools_agent.live.bridge import _BEST_GUESS_CONFIDENCE
 from sc2tools_agent.live.pulse_lookup import (
     DEFAULT_API_ROOT,
     DEFAULT_QUEUE,
@@ -948,3 +949,14 @@ def test_the_only_exact_name_on_the_server_stays_certain_among_partial_and_forei
     assert profile is not None and profile.pulse_character_id == 1
     assert profile.confidence == 1.0
     assert profile.toon_handle == "1-S2-1-222"
+
+
+def test_without_a_server_the_best_possible_match_is_a_best_guess() -> None:
+    """The bridge gives a match on an unconfirmed server the same limit."""
+    session = _StubSession()
+    session.queue("/season/list/all", _ok([{"battlenetId": 56}]))
+    session.queue("/character/search", _ok([_hit(1, "Bob#1", "US", 222, terranGamesPlayed=300)]))
+    session.queue("/group/team", _ok([{"rating": 4100, "league": 4}]))
+    profile = _make_client(session).resolve(name="Bob", region=None, race="Terran")
+    assert profile is not None and profile.pulse_character_id == 1
+    assert profile.confidence == _BEST_GUESS_CONFIDENCE < 1.0

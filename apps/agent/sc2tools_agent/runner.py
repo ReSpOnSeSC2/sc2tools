@@ -92,6 +92,7 @@ from .player_handle import (
     resolve as resolve_player_handle,
     write_cache as write_player_handle_cache,
 )
+from .player_server import last_known_toon_handle, note_live_upload
 from .replay_finder import (
     detected_replay_folders,
     path_key,
@@ -547,6 +548,10 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
         on_pending_changed=ui.on_pending,
         on_archive_pending_changed=ui.health.set_archive_pending,
         on_game_synced_current=ui.on_game_synced,
+        # Late-bound: the live bridge is built after the queue.
+        on_game_accepted=lambda _path, game, *_accepted: note_live_upload(
+            state, cfg.state_dir, game, live_bridge,
+        ),
     )
     recovery_cell.upload = upload
     upload.set_activity_gate(activity_gate)
@@ -638,6 +643,7 @@ def _run_headless_runtime(cfg, log_dir, *, no_live=False, no_obs=False, support_
         ) = _build_live_bridge(
             on_contact=ui.health.live_contact,
             user_name_hint=resolve_player_handle(cfg.state_dir),
+            user_toon_handle=last_known_toon_handle(state),
             state_dir=cfg.state_dir,
             replay_folders=initial_replay_folders,
             log=log,
@@ -1246,6 +1252,14 @@ def _gui_boot_worker(
         cell.recovery = recovery
         cell.recent_history = _start_desktop_history(cfg, state, ui)
         librarian = getattr(cell, "replay_librarian", None)
+
+        def live_game_accepted(path, game, *accepted):
+            # Late-bound: the live bridge and the build check-in come later.
+            note_live_upload(state, cfg.state_dir, game, cell.live_bridge)
+            _handle_checkin_game_accepted(
+                cfg.state_dir, state, cell, path, game, *accepted,
+            )
+
         upload = UploadQueue(
             on_connection_state=ui.on_connection_state,
             on_auth_outcome=recovery.queue_auth_outcome,
@@ -1259,10 +1273,7 @@ def _gui_boot_worker(
             on_pending_changed=ui.on_pending,
             on_archive_pending_changed=ui.health.set_archive_pending,
             on_game_synced_current=librarian.after_sync(ui.on_game_synced) if librarian else ui.on_game_synced,
-            # Late-bound: the build check-in starts with the live bridge.
-            on_game_accepted=lambda *accepted: _handle_checkin_game_accepted(
-                cfg.state_dir, state, cell, *accepted,
-            ),
+            on_game_accepted=live_game_accepted,
         )
         upload.set_activity_gate(cell.activity_gate)
         upload.set_paused(state.paused)
@@ -1374,6 +1385,7 @@ def _gui_boot_worker(
             ) = _build_live_bridge(
                 on_contact=ui.health.live_contact,
                 user_name_hint=resolve_player_handle(cfg.state_dir),
+                user_toon_handle=last_known_toon_handle(state),
                 state_dir=cfg.state_dir,
                 replay_folders=folders_for_detect,
                 log=log,
@@ -2778,6 +2790,7 @@ def _running_frozen() -> bool:
 def _build_live_bridge(
     *,
     user_name_hint: Optional[str],
+    user_toon_handle: Optional[str] = None,
     log: logging.Logger,
     api: Optional[ApiClient] = None,
     overlay_base_url: Optional[str] = None,
@@ -2839,6 +2852,7 @@ def _build_live_bridge(
         lifecycle_bus=lifecycle_bus,
         pulse=pulse,
         user_name_hint=user_name_hint,
+        user_toon_handle=user_toon_handle,
     )
 
     def _log_subscriber(payload: dict) -> None:
