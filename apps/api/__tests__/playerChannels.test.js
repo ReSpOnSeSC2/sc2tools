@@ -129,6 +129,17 @@ describe("shared player channels", () => {
     expect((await service.resolve(players)).players.slice(0, 2)).toEqual(players.slice(0, 2).map((player) => ({ ...player, channels: {}, isWithheld: true })));
   });
 
+  test("a stored entry whose lists are not lists names nobody, and the others are still found", async () => {
+    await service.saveAdmin(input({ toonHandles: [TOON] }), "admin");
+    const broken = { source: "sc2pulse", displayName: "Broken", channels: { twitch: "https://www.twitch.tv/brokendemo" } };
+    await db.playerChannels.insertOne({ ...broken, id: "broken", identityKeys: ["pulse:456"], pulseCharacterIds: "4567", toonHandles: null });
+    const players = [{ pulseCharacterId: "456" }, { toonHandle: TOON }];
+    for (const opts of [{}, { onlyListed: true, cachedOnly: true }]) {
+      expect((await service.resolve(players, opts)).players[1].channels).toEqual({ twitch: TWITCH });
+    }
+    expect((await service.resolve(players, { onlyListed: true })).players[0].channels).toEqual({});
+  });
+
   test("contradictory known toon and character identities fail closed", async () => {
     await service.saveAdmin(input(), "admin");
     await db.pulseAccounts.insertOne({ toonHandle: TOON, pulseCharacterId: "456" });
@@ -148,10 +159,10 @@ describe("shared player channels", () => {
     expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
     expect(await twitchOf(own)).toBe("https://www.twitch.tv/siblingdemo");
     await db.pulseCharacterLinks.updateOne({ pulseCharacterId: "123" }, { $set: { pulseCharacterId: "122" } });
-    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $set: { pulseCharacterId: "123", resolvedAt: new Date(), resolutionVersion: 1 } });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $set: { pulseCharacterId: "123", resolvedAt: new Date(), resolvedPulseId: "123" } });
     expect(await twitchOf({ toonHandle: TOON })).toBe("https://www.twitch.tv/siblingdemo");
     // A date alone is from before ids were looked up by handle: then it could be a team mate's.
-    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { resolutionVersion: "" } });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { resolvedPulseId: "" } });
     expect(await twitchOf({ toonHandle: TOON })).toBeUndefined();
   });
 

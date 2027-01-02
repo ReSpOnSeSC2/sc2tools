@@ -8,9 +8,10 @@
  * barcodes. Their uploads bring the right SC2Pulse id, another player's or
  * none, and a game has a rating from its replay, one that SC2Pulse gave for
  * that id, or none. SC2Pulse is down, busy or unreadable at times, players
- * appear on it, disappear and get a pro profile, time passes, and the passes
- * and the admin's Retry come in any order. Then SC2Pulse is back, a day goes
- * by, and the scheduled passes run, and once more seven hours later. By then
+ * appear on it, disappear and get a pro profile, time passes, games are
+ * counted again, and the passes and the admin's Retry come in any order.
+ * Then SC2Pulse is back, a day goes by, and the scheduled passes run, and
+ * once more seven hours later. By then
  * each game has its opponent's id, has lost what SC2Pulse gave for another
  * player, and still has all the rest. The seeds fix the histories, so a
  * failure repeats.
@@ -20,6 +21,7 @@ const { isDeepStrictEqual } = require("util");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
+const { GdprService } = require("../src/services/gdpr");
 const { OpponentsService } = require("../src/services/opponents");
 const { PulseDirectoryService } = require("../src/services/pulseDirectory");
 const { PulseMmrService } = require("../src/services/pulseMmr");
@@ -149,7 +151,7 @@ const EVENTS = {
     const userId = world.pick(USERS), player = world.pick(world.players);
     const game = uploadOf(world, player, `g${world.games += 1}`);
     const { pulseId, displayName, pulseCharacterId } = game, rating = ratingFor(world, player, pulseCharacterId);
-    const opponent = { pulseId, displayName, ...(pulseCharacterId ? { pulseCharacterId } : {}), ...rating.fields };
+    const opponent = { pulseId, toonHandle: pulseId, displayName, ...(pulseCharacterId ? { pulseCharacterId } : {}), ...rating.fields };
     world.ratings.set(game.gameId, rating);
     await db.games.insertOne({ userId, gameId: game.gameId, date: new Date(), opponent });
     await service.recordGame(userId, { ...game, result: "Victory" });
@@ -168,6 +170,18 @@ const EVENTS = {
   "daily pass": async ({ pick }, service) => JSON.stringify(await service.backfillRevealedNames(pick(USERS), { limit: pick([1, 2, 5]) })),
   "sweep": async ({ pick }, service) => JSON.stringify(await service.backfillPulseCharacterId(pick(USERS), { limit: pick([1, 2, 5]) })),
   "retry": async ({ pick, players }, service) => JSON.stringify(await service.retryPulseResolution(pick(USERS), pick(players).handle)),
+  async "recount"({ pick, players }) {
+    const userId = pick(USERS), { handle } = pick(players);
+    await new GdprService(db).recountOpponent(userId, handle);
+    return `${userId} ${handle}`;
+  },
+  async "rebuild"({ pick, players, unsure }) {
+    const userId = pick(USERS);
+    await new GdprService(db).rebuildOpponentsForUser(userId);
+    // The new rows do not say which ids SC2Pulse gave before.
+    for (const { handle, isKnown } of players) if (!isKnown) unsure.add(`${userId} ${handle}`);
+    return userId;
+  },
   async "SC2Pulse"(world) { return (world.weather = world.pick(["up", "up", "up", ...Object.keys(WEATHER)])); },
   async "player appears"({ pick, players }) { const player = pick(players); player.isKnown = true; return player.handle; },
   async "player disappears"({ pick, players, unsure }) {

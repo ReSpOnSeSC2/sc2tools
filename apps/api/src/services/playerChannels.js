@@ -105,11 +105,12 @@ function normalizeIdArray(raw, field) {
  * of the same account or player. What a player added to their own entry counts once it is approved.
  * @param {any} entry @param {{pulseCharacterId?:string,toonHandle?:string}} identity */
 function lists(entry, { pulseCharacterId, toonHandle }) {
+  const has = (/** @type {unknown} */ list, /** @type {string|undefined} */ value) => Array.isArray(list) && list.includes(value);
   const named = [
-    ...(entry.pulseCharacterIds?.includes(pulseCharacterId) ? [`pulse:${pulseCharacterId}`] : []),
-    ...(entry.toonHandles?.includes(toonHandle) ? [`toon:${toonHandle}`] : []),
+    ...(has(entry.pulseCharacterIds, pulseCharacterId) ? [`pulse:${pulseCharacterId}`] : []),
+    ...(has(entry.toonHandles, toonHandle) ? [`toon:${toonHandle}`] : []),
   ];
-  return named.some((key) => entry.source !== "self" || entry.approvedIdentityKeys?.includes(key));
+  return named.some((key) => entry.source !== "self" || has(entry.approvedIdentityKeys, key));
 }
 
 /** The entries found for each player. Where nothing may be said through the account (accountStanding.js), only the
@@ -215,7 +216,7 @@ class PlayerChannelsService {
    */
   async expandIdentities(players, opts = {}) {
     const toons = players.map((p) => p.toonHandle).filter(Boolean);
-    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1, resolvedAt: 1, resolutionVersion: 1 } }).toArray() : [];
+    const accounts = toons.length ? await this.db.pulseAccounts.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1, resolvedAt: 1, resolvedPulseId: 1 } }).toArray() : [];
     const cachedToons = toons.length ? await this.db.pulseCharacterLinks.find({ toonHandle: { $in: toons } }, { projection: { toonHandle: 1, pulseCharacterId: 1 } }).toArray() : [];
     // An id that came with an upload or from a search by name (pulseDirectory.js) can be another player's. So SC2Pulse's word replaces it.
     const byToon = new Map([...accounts.filter((row) => !isResolved(row)), ...cachedToons, ...accounts.filter(isResolved)]

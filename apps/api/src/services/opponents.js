@@ -20,6 +20,7 @@ const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
 const { prepareReplayCsv } = require("./replayCsv");
 const { eraForGame } = require("../util/patchEra");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
+const { withdrawFromSearch } = require("./playerIdentityDirectory");
 const { isBarcodeName: isBarcodeLikeName } = require("../util/barcodeName");
 const { takeUploadedId, checkCharacterIds, ownIdsOf } = require("./opponentCharacterCheck");
 const { TOON_RE } = require("./pulseCharacterRecords");
@@ -2018,10 +2019,7 @@ class OpponentsService {
       {
         projection: {
           pulseCharacterId: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1, lastSeen: 1,
-          mmr: 1,
-          mmrFetchedAt: 1,
-          region: 1,
-          toonHandle: 1,
+          mmr: 1, mmrFetchedAt: 1, region: 1, toonHandle: 1, displayNameSample: 1, revealedName: 1,
         },
       },
     );
@@ -2144,6 +2142,9 @@ class OpponentsService {
     await this._storeFetched(userId, game.pulseId, uploaded.id || storedId, set, fetched);
     if (pulseCharIdChange) {
       this.logger.info({ userId, ...pulseCharIdChange }, "opponent_pulse_character_id_upgraded");
+      // The player search is no reason for an upload to fail.
+      await withdrawFromSearch(this.db, { ...prior, pulseId: game.pulseId }, { ...set, ...fetched })
+        .catch((err) => this.logger.warn({ err, userId }, "opponent_search_withdrawal_failed"));
     }
     await this._stampGameRegion(userId, game.gameId, game, set, admission);
     return {
@@ -2450,10 +2451,7 @@ class OpponentsService {
       {
         projection: {
           pulseCharacterId: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1, lastSeen: 1,
-          mmr: 1,
-          mmrFetchedAt: 1,
-          region: 1,
-          toonHandle: 1,
+          mmr: 1, mmrFetchedAt: 1, region: 1, toonHandle: 1, displayNameSample: 1, revealedName: 1,
         },
       },
     );
@@ -2519,6 +2517,8 @@ class OpponentsService {
     await this._storeFetched(userId, game.pulseId, uploaded.id || storedId, set, fetched);
     if (pulseCharIdChange) {
       this.logger.info({ userId, ...pulseCharIdChange }, "opponent_pulse_character_id_upgraded");
+      await withdrawFromSearch(this.db, { ...prior, pulseId: game.pulseId }, { ...set, ...fetched })
+        .catch((err) => this.logger.warn({ err, userId }, "opponent_search_withdrawal_failed"));
     }
     await this._stampGameRegion(userId, game.gameId, game, set, admission);
     return {
@@ -2887,9 +2887,7 @@ class OpponentsService {
     const rows = await this.db.opponents
       .find(filter, {
         projection: {
-          _id: 0, pulseId: 1,
-          toonHandle: 1,
-          displayNameSample: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
+          _id: 0, pulseId: 1, toonHandle: 1, displayNameSample: 1, revealedName: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
         },
       })
       .sort({ pulseResolveAttemptedAt: 1 })
@@ -2981,9 +2979,11 @@ class OpponentsService {
       // Heal stable identity metadata only. Current Pulse MMR never
       // back-stamps prior games; the recent-row enrichment job owns
       // that bounded, race-correct write from this deploy forward.
-      if (isResolved || (check.ownIds && await this._gamesLackId(userId, row.pulseId, ""))) {
+      // An open barcode's games wait for the daily pass, which also takes another player's ratings off them.
+      if ((isResolved && !check.isOpen) || (check.ownIds && await this._gamesLackId(userId, row.pulseId, ""))) {
         await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
+      await withdrawFromSearch(this.db, row, set);
       // Not onto a barcode that got an id from an upload meanwhile: the daily pass checks that one.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
         { userId, pulseId: row.pulseId, ...(isAnswered ? { pulseCharacterId: { $in: [null, ""] } } : {}) },
@@ -3072,8 +3072,7 @@ class OpponentsService {
     for (const [i, row] of rows.entries()) {
       const check = checks[i];
       if (!check || check.isOpen) {
-        // SC2Pulse did not say whose the handle is, so the id may be another player's, and nothing is asked about it.
-        // The row is due again in an hour: until then others have their turn.
+        // SC2Pulse did not say whose the handle is, so the id may be another player's: nothing is asked about it for an hour.
         await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
           { userId, pulseId: row.pulseId, pulseCharacterId: row.pulseCharacterId },
           { $set: { revealedNameCheckedAt: new Date(cutoff.getTime() + REFUSED_RECHECK_MS) } }));
@@ -3118,14 +3117,18 @@ class OpponentsService {
         if (pulseFetched.region) set.region = pulseFetched.region;
         // For a barcode the check has settled the name already.
         if (typeof pulseFetched.revealedName === "string") set.revealedName ??= pulseFetched.revealedName;
+      } else if (check.wasWrong && charId) {
+        // The other player's rating is gone and the right one could not be had: once more in an hour.
+        set.revealedNameCheckedAt = new Date(cutoff.getTime() + REFUSED_RECHECK_MS);
       }
       // A stored game can have another id, or none, also when the row's is right by now.
       if (check.ownIds && await this._gamesLackId(userId, row.pulseId, charId)) {
         await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
-      // Not onto a row that got another id meanwhile: it is due again.
+      await withdrawFromSearch(this.db, row, set);
+      // Not onto a row that got another id or a rating meanwhile: it is due again.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-        { userId, pulseId: row.pulseId, pulseCharacterId: row.pulseCharacterId },
+        { userId, pulseId: row.pulseId, pulseCharacterId: row.pulseCharacterId, mmrFetchedAt: row.mmrFetchedAt ?? null },
         { $set: set },
       ));
       if (res.modifiedCount > 0) updated += 1;
@@ -3365,7 +3368,7 @@ class OpponentsService {
           _id: 0, pulseId: 1,
           toonHandle: 1,
           pulseCharacterId: 1,
-          displayNameSample: 1, mmrFetchedAt: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1,
+          displayNameSample: 1, mmrFetchedAt: 1, pulseIdConfirmedAt: 1, confirmedPulseIds: 1, revealedName: 1,
         },
       },
     );
@@ -3417,7 +3420,7 @@ class OpponentsService {
 
     // Nothing more is asked while SC2Pulse is left alone after an outage, nor for a barcode whose handle it did not
     // settle. A row that has no id yet stays due then.
-    const isOpen = !resolvedNow && (!check || check.isOpen);
+    const isUnsettled = !check || check.isOpen, isOpen = !resolvedNow && isUnsettled;
     let isUnavailable = isOpen || this.pulseResolver?.isPaused?.() === true;
     if (charId || !isUnavailable) set.pulseResolveAttemptedAt = now;
     const derivedRegion = regionFromToonHandle(toon);
@@ -3453,10 +3456,11 @@ class OpponentsService {
     // retry may refresh the opponent profile's current MMR, but it must
     // not turn into an unbounded historical game-MMR backfill. An id that
     // may be another player's is not spread either.
-    const idForGames = isAnswered ? check.ownIds && check.id : !isOpen && charId;
+    const idForGames = isAnswered ? check.ownIds && check.id : !isUnsettled && charId;
     const identity = { region: fetched?.region || set.region, pulseCharacterId: idForGames };
     const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission, check?.ownIds);
 
+    await withdrawFromSearch(this.db, row, { ...set, ...fetched });
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, { $set: set }));
     await this._storeFetched(userId, pulseId, charId, set, fetched);
 

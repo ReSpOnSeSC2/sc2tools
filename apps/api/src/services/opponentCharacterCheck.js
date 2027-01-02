@@ -29,7 +29,8 @@
  * another player's. ``confirmedPulseIds`` on the row keeps every id that
  * SC2Pulse gave for the handle. And "nobody" can be a hiccup on SC2Pulse's
  * side: the row gets over that with the next answer, and the games wait
- * until SC2Pulse has said it twice, ``NOBODY_AGAIN_MS`` apart.
+ * until SC2Pulse has said it twice, ``NOBODY_AGAIN_MS`` apart. A row with
+ * games that wait is asked about also when its name is readable by then.
  */
 
 const { TOON_RE } = require("./pulseCharacterRecords");
@@ -62,10 +63,21 @@ const idOf = (row) => (typeof row?.pulseCharacterId === "string" ? row.pulseChar
 /** @param {Row|null} row @returns {string[]} every id SC2Pulse has given for the row's handle */
 const ownIdsOf = (row) => (Array.isArray(row?.confirmedPulseIds) ? row.confirmedPulseIds : []);
 
-/** @param {Row|null} row @returns {boolean} whether the row's own id outweighs an uploaded one */
+/** @param {Row} row @returns {string|undefined} the row's handle, which an old row has in its key alone */
+const handleOf = (row) => [row.toonHandle, row.pulseId].find((handle) => TOON_RE.test(handle));
+
+/** @param {Row} row @returns {boolean} whether SC2Pulse had nobody with the handle when it was asked last */
+const isWaiting = (row) => !idOf(row) && row.pulseIdConfirmedAt instanceof Date;
+
+/**
+ * Whether the row's own id outweighs an uploaded one. The date is about the
+ * last id SC2Pulse gave: an older server can have put another beside it.
+ * @param {Row|null} row @returns {boolean}
+ */
 function isConfirmed(row) {
   if (!(row?.pulseIdConfirmedAt instanceof Date)) return false;
-  return Date.now() - row.pulseIdConfirmedAt.getTime() < (idOf(row) ? CONFIRMED_FOR_MS : NOBODY_FOR_MS);
+  const id = idOf(row), age = Date.now() - row.pulseIdConfirmedAt.getTime();
+  return id ? ownIdsOf(row).at(-1) === id && age < CONFIRMED_FOR_MS : age < NOBODY_FOR_MS;
 }
 
 /**
@@ -86,8 +98,8 @@ const goesWithId = (row) => ({ revealedName: "", ...(row.mmrFetchedAt ? { mmr: n
  * check at once. That goes for a row without an id too: the check may be
  * confirming another one for it at this very moment.
  *
- * Example: ``takeUploadedId("994", {pulseCharacterId: "452", pulseIdConfirmedAt: new Date()})``
- * → ``{ id: null, isOverruled: true, set: {} }``.
+ * Example: ``takeUploadedId("994", {pulseCharacterId: "452", confirmedPulseIds: ["452"],
+ * pulseIdConfirmedAt: new Date()})`` → ``{ id: null, isOverruled: true, set: {} }``.
  *
  * @param {unknown} sent
  * @param {Row|null} row the stored row, or null for a new opponent
@@ -108,7 +120,8 @@ function takeUploadedId(sent, row) {
  * Ask SC2Pulse whose handles the barcodes among the rows have, and say for
  * every row what to change on it. An id that was another player's goes with
  * the rating that came with it. Nothing changes on a row with a readable
- * name, or when SC2Pulse's answer cannot be read.
+ * name, unless it had none when SC2Pulse had nobody with the handle, or
+ * when SC2Pulse's answer cannot be read.
  *
  * @param {Resolver|null} resolver
  * @param {Row[]} rows
@@ -117,13 +130,12 @@ function takeUploadedId(sent, row) {
  *   about, because SC2Pulse is being left alone after an outage: its turn is still to come
  */
 async function checkCharacterIds(resolver, rows, now) {
-  const handles = rows.filter((row) => TOON_RE.test(row.toonHandle) && isBarcodeName(row.displayNameSample))
-    .map((row) => row.toonHandle);
+  const handles = rows.filter((row) => isBarcodeName(row.displayNameSample) || isWaiting(row)).flatMap((row) => handleOf(row) ?? []);
   const answers = resolver?.confirm && handles.length > 0 ? await resolver.confirm(handles) : new Map();
   return rows.map((row) => {
-    const answer = answers.get(row.toonHandle);
+    const handle = handleOf(row) ?? "", answer = answers.get(handle);
     if (answer) return checked(row, answer, now);
-    const isOpen = Boolean(resolver?.confirm) && handles.includes(row.toonHandle);
+    const isOpen = Boolean(resolver?.confirm) && handles.includes(handle);
     if (isOpen && resolver?.isPaused?.()) return null;
     return { id: idOf(row), isAnswered: false, isOpen, wasWrong: false, set: {} };
   });
@@ -135,8 +147,9 @@ function checked(row, answer, now) {
   const old = idOf(row);
   const ownIds = [...ownIdsOf(row).filter((own) => own !== id), ...(id ? [id] : [])].slice(-MAX_CONFIRMED_IDS);
   // The id goes with its date, so that a date never vouches for an id another request wrote. Where there is none, the
-  // sweep for rows without an id asks again.
+  // sweep for rows without an id asks again. It takes only rows that say their handle.
   const set = {
+    ...(row.toonHandle ? {} : { toonHandle: handleOf(row) }),
     pulseCharacterId: id, pulseIdConfirmedAt: now, revealedName: answer.revealedName,
     ...(id ? { confirmedPulseIds: ownIds } : { pulseResolveAttemptedAt: now }),
   };
@@ -149,7 +162,7 @@ function checked(row, answer, now) {
 
 /** @param {Row} row @param {Date} now @returns {boolean} whether SC2Pulse had nobody with the handle a while ago too */
 function isNobodyAgain(row, now) {
-  return !idOf(row) && row.pulseIdConfirmedAt instanceof Date && now.getTime() - row.pulseIdConfirmedAt.getTime() >= NOBODY_AGAIN_MS;
+  return isWaiting(row) && now.getTime() - row.pulseIdConfirmedAt.getTime() >= NOBODY_AGAIN_MS;
 }
 
 module.exports = { takeUploadedId, checkCharacterIds, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };

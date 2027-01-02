@@ -3,10 +3,19 @@
 const { stampVersion } = require("../db/schemaVersioning");
 const { COLLECTIONS } = require("../config/constants");
 const { gameWrite } = require("../util/userRevision");
+const { isBarcodeName } = require("../util/barcodeName");
+
+/** @param {any} value @returns {number|undefined} */
+const numberOf = (value) => (typeof value === "number" ? value : undefined);
 
 /**
  * Stream the selected competitive history into per-opponent counters. A
  * replay correction must read its own pending game update in the transaction.
+ *
+ * A barcode's row gets only what the replays say of its rating and league.
+ * What SC2Pulse gave for a game can be another player's, and on the row
+ * nothing tells the two apart. The check of its id brings it its own
+ * (opponentCharacterCheck.js).
  * @param {import('../db/connect').DbContext} db
  * @param {string} userId
  * @param {string} [pulseId]
@@ -31,19 +40,23 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
         date: 1,
         result: 1,
         "opponent.pulseId": 1, "opponent.pulseCharacterId": 1,
-        "opponent.displayName": 1, "opponent.race": 1, "opponent.mmr": 1,
-        "opponent.leagueId": 1, "opponent.toonHandle": 1, "opponent.opening": 1,
+        "opponent.displayName": 1, "opponent.race": 1, "opponent.mmr": 1, "opponent.mmrSource": 1,
+        "opponent.leagueId": 1, "opponent.leagueLookupAttempted": 1, "opponent.toonHandle": 1, "opponent.opening": 1,
       },
     },
   );
   /** @type {Map<string, any>} */
   const buckets = new Map();
+  /** @type {Map<string, {mmr?: number, leagueId?: number}>} */
+  const fromReplays = new Map();
   for await (const g of cursor) {
     const opp = g.opponent || {};
     const pulseId = opp.pulseId;
     if (typeof pulseId !== "string" || !pulseId) continue;
     const playedAt = g.date instanceof Date ? g.date : new Date(g.date);
     if (Number.isNaN(playedAt.getTime())) continue;
+    const mmr = numberOf(opp.mmr), leagueId = numberOf(opp.leagueId);
+    const own = { mmr: opp.mmrSource === "pulse" ? undefined : mmr, leagueId: opp.leagueLookupAttempted === true ? undefined : leagueId };
     let bucket = buckets.get(pulseId);
     if (!bucket) {
       bucket = {
@@ -57,13 +70,14 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
         wins: 0,
         losses: 0,
         openings: /** @type {Record<string, number>} */ ({}),
-        mmr: typeof opp.mmr === "number" ? opp.mmr : undefined,
-        leagueId: typeof opp.leagueId === "number" ? opp.leagueId : undefined,
+        mmr,
+        leagueId,
         toonHandle: typeof opp.toonHandle === "string" ? opp.toonHandle : undefined,
         pulseCharacterId:
           typeof opp.pulseCharacterId === "string" ? opp.pulseCharacterId : undefined,
       };
       buckets.set(pulseId, bucket);
+      fromReplays.set(pulseId, own);
     }
     bucket.gameCount += 1;
     if (g.result === "Victory") bucket.wins += 1;
@@ -73,8 +87,10 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
       bucket.lastSeen = playedAt;
       if (opp.displayName) bucket.displayNameSample = opp.displayName;
       if (opp.race) bucket.race = opp.race;
-      if (typeof opp.mmr === "number") bucket.mmr = opp.mmr;
-      if (typeof opp.leagueId === "number") bucket.leagueId = opp.leagueId;
+      if (mmr !== undefined) bucket.mmr = mmr;
+      if (leagueId !== undefined) bucket.leagueId = leagueId;
+      const before = fromReplays.get(pulseId);
+      fromReplays.set(pulseId, { mmr: own.mmr ?? before?.mmr, leagueId: own.leagueId ?? before?.leagueId });
       if (typeof opp.toonHandle === "string") bucket.toonHandle = opp.toonHandle;
       if (typeof opp.pulseCharacterId === "string") {
         bucket.pulseCharacterId = opp.pulseCharacterId;
@@ -84,6 +100,9 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
       const k = String(opp.opening).replace(/[.$ ]/g, "_");
       bucket.openings[k] = (bucket.openings[k] || 0) + 1;
     }
+  }
+  for (const [pulseId, bucket] of buckets) {
+    if (isBarcodeName(bucket.displayNameSample)) Object.assign(bucket, fromReplays.get(pulseId));
   }
   return buckets;
 }

@@ -4,11 +4,10 @@
 /**
  * A barcode's stored SC2Pulse id is its own, and so are its rating and name.
  *
- * The world here has two players with one barcode spelling who play in a
- * team together: ``OWN``, rated 3400, and its team mate ``MATE``, a known
- * pro rated 5600. A row from the time of the name search holds the mate's
- * character id, rating and name. Everything runs for real except SC2Pulse,
- * which is a stand-in for its HTTP answers.
+ * Two players share one barcode spelling (helpers/barcodeAndMate.js). A row
+ * from the time of the name search holds the other one's character id,
+ * rating and name. Everything runs for real except SC2Pulse, which is a
+ * stand-in for its HTTP answers.
  */
 
 const { MongoMemoryServer } = require("mongodb-memory-server");
@@ -18,67 +17,15 @@ const { OpponentsService } = require("../src/services/opponents");
 const { PulseDirectoryService } = require("../src/services/pulseDirectory");
 const { PulseMmrService } = require("../src/services/pulseMmr");
 const { buildPulseResolver } = require("../src/services/pulseResolver");
-const { takeUploadedId, checkCharacterIds, CONFIRMED_FOR_MS, NOBODY_FOR_MS } = require("../src/services/opponentCharacterCheck");
+const { checkCharacterIds, NOBODY_FOR_MS } = require("../src/services/opponentCharacterCheck");
+const { GdprService } = require("../src/services/gdpr");
 const { OpponentRecount } = require("../src/services/opponentRecount");
+const {
+  BARCODE, HANDLE, MATES_HANDLE, OWN, MATE, HOUR_MS, DAY_MS, sc2pulse, withNobody, interrupted, exactRequests, isDown,
+} = require("./helpers/barcodeAndMate");
 
-const BARCODE = "IIIIIIIIIIII";
-const HANDLE = "2-S2-1-5550001";
-const MATES_HANDLE = "2-S2-1-5550002";
-const OWN = { id: 9001, battlenetId: 5550001, rating: 3400 };
-const MATE = { id: 9002, battlenetId: 5550002, rating: 5600, proNickname: "Talonveil" };
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 /** The first player's row once SC2Pulse was asked and the games have the id too. */
 const RIGHT = { pulseCharacterId: "9001", mmr: 3400, revealedName: "", pulseIdConfirmedAt: expect.any(Date) };
-
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
-const memberOf = ({ id, battlenetId, proNickname, hidden, restrictions }) => ({
-  character: { id, realm: 1, region: "EU", battlenetId, name: `${BARCODE}#7` },
-  account: { id: 70000 + id, battleTag: "Owner#1234", hidden: hidden ?? null },
-  raceGames: { TERRAN: 200 },
-  ...(proNickname ? { proId: 5, proNickname } : {}),
-  ...(restrictions === undefined ? {} : { restrictions }),
-});
-
-/** SC2Pulse's answers about the two. ``exact`` replaces the one for handles, ``teams`` the one for
- * ratings. A player who is not ``ranked`` has no team this season. */
-function sc2pulse({ own = OWN, exact, teams } = {}) {
-  const players = [own, MATE];
-  return jest.fn(async (url) => {
-    const { pathname, searchParams } = new URL(url);
-    if (pathname.endsWith("/season/list/all")) return json([{ battlenetId: 60, region: "EU" }]);
-    if (pathname.endsWith("/group/character/full")) {
-      if (exact) return exact();
-      const handles = searchParams.get("toonHandle").split(",");
-      const found = players.filter((player) => handles.includes(`2-S2-1-${player.battlenetId}`));
-      return json(found.map((player) => ({ members: memberOf(player), totalGamesPlayed: 200 })));
-    }
-    if (pathname.endsWith("/group/team")) {
-      if (teams) return teams();
-      const ids = searchParams.getAll("characterId");
-      return json(players.filter((player) => ids.includes(String(player.id)) && player.ranked !== false).map((player) => ({
-        id: player.id, rating: player.rating, region: "EU", lastPlayed: "2026-12-30T10:00:00Z", members: [memberOf(player)],
-      })));
-    }
-    throw new Error(`unexpected url: ${url}`);
-  });
-}
-/** SC2Pulse without the first player. */
-const withNobody = () => sc2pulse({ own: { ...OWN, battlenetId: 1 } });
-/** SC2Pulse, with something else happening just before its first answer to a request with ``part``. */
-function interrupted(part, happens) {
-  const answers = sc2pulse();
-  let isDone = false;
-  return jest.fn(async (url) => {
-    if (url.includes(part) && !isDone) {
-      isDone = true;
-      await happens();
-    }
-    return answers(url);
-  });
-}
-const exactRequests = (fetchImpl) => fetchImpl.mock.calls.filter(([url]) => url.includes("toonHandle=")).length;
-const isDown = () => new Response("", { status: 503 });
 
 let mongo;
 let db;
@@ -86,13 +33,8 @@ beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   db = await connect({ uri: mongo.getUri(), dbName: "opponent_character_check_test" });
 });
-afterAll(async () => {
-  if (db) await db.close();
-  if (mongo) await mongo.stop();
-});
-async function empty() {
-  for (const name of ["opponents", "games", "pulseAccounts"]) await db[name].deleteMany({});
-}
+afterAll(async () => { await db?.close(); await mongo?.stop(); });
+const empty = async () => { for (const name of ["opponents", "games", "pulseAccounts"]) await db[name].deleteMany({}); };
 beforeEach(empty);
 afterEach(() => jest.restoreAllMocks());
 
@@ -162,6 +104,17 @@ describe("the daily pass puts another player's id right", () => {
     // The games wait until SC2Pulse says it again. The sweep asks in six hours.
     expect(row.pulseResolveAttemptedAt).toEqual(row.pulseIdConfirmedAt);
     expect(await idsOfGames()).toEqual(["9002"]);
+  });
+
+  test("a right rating that cannot be had is asked for again in an hour", async () => {
+    await seed();
+    await serviceWith(sc2pulse({ teams: isDown })).backfillRevealedNames("u1");
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "9001", mmr: null, revealedName: "" });
+    expect(await dueInHours()).toBeCloseTo(1, 1);
+    await hoursPass(1.1);
+    await serviceWith(sc2pulse()).backfillRevealedNames("u1");
+    expect(await storedRow()).toMatchObject(RIGHT);
+    expect(await dueInHours()).toBeCloseTo(24, 1);
   });
 
   test("a rating that came from the replay stays", async () => {
@@ -240,14 +193,21 @@ describe("how the daily pass asks", () => {
   });
 });
 
-/** The rows a pass takes when it may take one. ``stamp`` is the date it leaves on them. */
+/** The rows a pass takes when it may take one: the ones it leaves another date on. */
 async function taken(method, stamp) {
-  const before = new Date();
+  const dates = async () => (await db.opponents.find({}).toArray()).map((row) => `${row.pulseId} ${row[stamp]?.getTime()}`);
+  const before = await dates();
   await serviceWith(sc2pulse())[method]("u1", { limit: 1 });
-  return (await db.opponents.find({ [stamp]: { $gte: before } }).toArray()).map((row) => row.pulseId);
+  return (await dates()).filter((row) => !before.includes(row)).map((row) => row.split(" ")[0]);
 }
 
 describe("which rows the daily pass asks about", () => {
+  test("an old one that has its handle in its key alone too, and says it from then on", async () => {
+    await seed({ toonHandle: undefined });
+    await serviceWith(withNobody()).backfillRevealedNames("u1");
+    expect(await storedRow()).toMatchObject({ toonHandle: HANDLE, pulseCharacterId: "", mmr: null, revealedName: "" });
+  });
+
   test("the rows that waited longest come first", async () => {
     const waiting = (days) => ({ revealedNameCheckedAt: new Date(Date.now() - days * DAY_MS) });
     await seed(waiting(2));
@@ -259,13 +219,13 @@ describe("which rows the daily pass asks about", () => {
 
   test.each([
     ["a readable name", { displayNameSample: "Nimbus" }],
-    ["a row without a handle", { toonHandle: undefined }],
+    ["a row without a handle, also in its key", { toonHandle: undefined, pulseId: "9002" }],
   ])("never for %s", async (_label, row) => {
     await seed(row);
     const fetchImpl = sc2pulse();
     await serviceWith(fetchImpl).backfillRevealedNames("u1");
     expect(exactRequests(fetchImpl)).toBe(0);
-    expect((await storedRow()).pulseCharacterId).toBe("9002");
+    expect((await storedRow(row.pulseId)).pulseCharacterId).toBe("9002");
   });
 
   test("a resolver without the check changes nothing", async () => {
@@ -336,7 +296,7 @@ const UPLOADS = [
   ["a new game", "recordGame", { result: "Victory", opening: "Gas first" }],
   ["a game sent again", "refreshMetadata", {}],
 ];
-const CONFIRMED = { pulseCharacterId: "9001", mmr: 3400, revealedName: "", pulseIdConfirmedAt: new Date() };
+const CONFIRMED = { pulseCharacterId: "9001", confirmedPulseIds: ["9001"], mmr: 3400, revealedName: "", pulseIdConfirmedAt: new Date() };
 
 describe("the stored games", () => {
   const pass = (service = serviceWith(sc2pulse())) => service.backfillRevealedNames("u1", { force: true });
@@ -457,6 +417,32 @@ describe("the stored games of a handle that SC2Pulse has nobody with", () => {
   });
 });
 
+describe("the games that wait, whatever happens to the row meanwhile", () => {
+  const MATES_GAME = { pulseCharacterId: "9002", mmr: 5600, mmrSource: "pulse" };
+  const daily = (fetchImpl) => serviceWith(fetchImpl).backfillRevealedNames("u1", { force: true });
+  const ASKS = [["the sweep", (service) => service.backfillPulseCharacterId("u1")], ["Retry", (service) => service.retryPulseResolution("u1", HANDLE)]];
+  const stored = async () => [(await storedRow()).pulseCharacterId, (await storedGame()).pulseCharacterId, (await storedGame()).mmr];
+
+  test.each(ASKS.flatMap(([who, ask]) => [[who, "the right id", sc2pulse, "9001", ask], [who, "nobody again", withNobody, "", ask]]))(
+    "a readable name by then: %s hears of %s, and the other player's rating goes", async (_who, _what, answers, id, ask) => {
+      await seed({}, MATES_GAME);
+      await daily(withNobody());
+      await db.opponents.updateOne({ userId: "u1" }, { $set: { displayNameSample: "Nimbus" } });
+      await hoursPass(7);
+      await ask(serviceWith(answers()));
+      expect(await stored()).toEqual([id, id, undefined]);
+    });
+
+  test.each(ASKS)("an id from another user's lookup alone: %s puts it on the row, and the daily pass on the games", async (_who, ask) => {
+    await seed({ pulseCharacterId: "" }, MATES_GAME);
+    await new PulseDirectoryService(db).recordResolution({ toonHandle: HANDLE, pulseCharacterId: "9001" });
+    await ask(serviceWith(sc2pulse({ exact: () => new Response("<html></html>") })));
+    expect(await stored()).toEqual(["9001", "9002", 5600]);
+    await daily(sc2pulse());
+    expect(await stored()).toEqual(["9001", "9001", undefined]);
+  });
+});
+
 describe("an uploaded id", () => {
   test.each(UPLOADS)("does not replace a confirmed one, and the game itself is put right (%s)", async (_label, method, extra) => {
     await seed(CONFIRMED, { pulseCharacterId: "9001" });
@@ -525,28 +511,6 @@ describe("an uploaded id that takes another's place", () => {
   });
 });
 
-describe("what an uploaded id changes", () => {
-  const now = new Date();
-  // Nobody has confirmed it, and it is due for the check at once.
-  const taken = { id: "9002", isOverruled: false, set: { pulseCharacterId: "9002", pulseIdConfirmedAt: null, revealedNameCheckedAt: null } };
-  const kept = { id: null, isOverruled: false, set: {} };
-  const replaced = { ...taken, set: { ...taken.set, revealedName: "" } };
-
-  test.each([
-    ["for a new opponent", "9002", null, taken],
-    ["for a row without an id", "9002", { mmrFetchedAt: now }, taken],
-    ["when the check is a month old", "9002", { pulseCharacterId: "9001", pulseIdConfirmedAt: new Date(Date.now() - CONFIRMED_FOR_MS) }, replaced],
-    ["just before that", "9002", { pulseCharacterId: "9001", pulseIdConfirmedAt: new Date(Date.now() - CONFIRMED_FOR_MS + DAY_MS) }, { ...kept, isOverruled: true }],
-    ["a day after SC2Pulse had nobody", "9002", { pulseCharacterId: "", pulseIdConfirmedAt: new Date(Date.now() - NOBODY_FOR_MS) }, replaced],
-    ["that the row has already", "9001", { pulseCharacterId: "9001" }, kept],
-    ["that agrees with the confirmed one", "9001", { pulseCharacterId: "9001", pulseIdConfirmedAt: now }, kept],
-    ["that is empty", "", { pulseCharacterId: "9001", pulseIdConfirmedAt: now }, kept],
-    ["that is no text", 9002, null, kept],
-  ])("%s", (_label, sent, row, expected) => {
-    expect(takeUploadedId(sent, row)).toEqual(expected);
-  });
-});
-
 describe("counting one opponent's games again", () => {
   test.each([
     ["keeps the id SC2Pulse confirmed", { pulseCharacterId: "9001", pulseIdConfirmedAt: new Date() }, "9001"],
@@ -564,6 +528,28 @@ describe("counting one opponent's games again", () => {
     await new OpponentRecount(db, null).recount("u1", HANDLE);
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "9002", gameCount: 1 });
   });
+
+  const GIVEN = { mmr: 5600, mmrSource: "pulse", leagueId: 6, leagueLookupAttempted: true };
+  const fromReplay = { userId: "u1", gameId: "older", date: new Date("2026-11-01"), opponent: { pulseId: HANDLE, displayName: "Nimbus", mmr: 4100, mmrSource: "replay", leagueId: 4 } };
+
+  test.each([
+    ["a barcode, whose games can have another player's", BARCODE, { mmr: 4100, leagueId: 4 }],
+    ["a readable name", "Nimbus", { mmr: 5600, leagueId: 6 }],
+  ])("takes the newest rating, and only one from a replay for %s", async (_who, displayName, expected) => {
+    await seed({}, { ...GIVEN, displayName });
+    await db.games.insertOne({ ...fromReplay });
+    await new GdprService(db).rebuildOpponentsForUser("u1");
+    expect(await storedRow()).toMatchObject({ displayNameSample: displayName, gameCount: 2, ...expected });
+  });
+
+  test("does not bring back what the check took off the row, while the games wait for SC2Pulse's second word", async () => {
+    await seed({}, GIVEN);
+    await serviceWith(withNobody()).backfillRevealedNames("u1");
+    await new OpponentRecount(db, null).recount("u1", HANDLE);
+    expect(await storedGame()).toMatchObject(GIVEN);
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "", mmr: null });
+    expect(await storedRow()).not.toHaveProperty("leagueId");
+  });
 });
 
 describe("an old desktop's game arrives while the daily pass is at the row", () => {
@@ -576,6 +562,15 @@ describe("an old desktop's game arrives while the daily pass is at the row", () 
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "9002", pulseIdConfirmedAt: null, revealedNameCheckedAt: null });
     await nextPass();
     expect(await storedRow()).toMatchObject(RIGHT);
+  });
+
+  test("nor beside a rating that came with the row's own wrong id", async () => {
+    await seed({ mmr: undefined, mmrFetchedAt: undefined });
+    const unranked = { own: { ...OWN, ranked: false } };
+    await serviceWith(interrupted("toonHandle=", () => serviceWith(sc2pulse()).recordGame("u1", game), unranked)).backfillRevealedNames("u1");
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "9002", mmr: 5600 });
+    await serviceWith(sc2pulse(unranked)).backfillRevealedNames("u1");
+    expect(await storedRow()).toMatchObject({ pulseCharacterId: "9001", mmr: null, mmrFetchedAt: null });
   });
 
   test("the sweep for rows without an id writes nothing onto the one it brought either", async () => {

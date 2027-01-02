@@ -186,10 +186,13 @@ describe("PulseDirectoryService", () => {
     for (const field of gone) expect(row).not.toHaveProperty(field);
   });
 
-  test("an id from the time of the name search is nobody's word: it is not served, and keeps no rating out", async () => {
-    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "111" });
-    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" });
-    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { resolutionVersion: "" } });
+  test.each([
+    ["an id from the time of the name search", "111", { $unset: { resolvedPulseId: "" } }],
+    ["an id that the release before this one wrote over SC2Pulse's", "640001", { $set: { pulseCharacterId: "111" } }],
+  ])("%s is nobody's word: it is not served, and keeps no rating out", async (_what, resolvedId, olderWrite) => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: resolvedId });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: resolvedId, mmr: 5600, region: "NA" });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, olderWrite);
     expect(await directory.getFreshResolution(TOON)).toBeNull();
     expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
     expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" })).toBe(true);

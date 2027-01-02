@@ -55,12 +55,12 @@ const MMR_TTL_MS = 60 * 60 * 1000;
 // Earlier writers also stored the highest-rated race in the scalar slot.
 // Only values written under the current-team contract are safe to reuse.
 const CURRENT_MMR_VERSION = 1;
-// Earlier writers also dated an id that a search by name had settled on, and for
+// What a row says about the character its handle resolved to. ``resolvedPulseId``
+// is the id again, written only when SC2Pulse itself gave it for the handle:
+// earlier writers also dated an id that a search by name had settled on, and for
 // a barcode that could be a team mate's.
-const RESOLUTION_VERSION = 1;
-// What a row says about the character its handle resolved to.
 const CHARACTER_FIELDS = [
-  "pulseCharacterId", "resolvedAt", "resolutionVersion", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
+  "pulseCharacterId", "resolvedAt", "resolvedPulseId", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
 ];
 
 const NOOP_LOGGER = {
@@ -81,7 +81,7 @@ const NOOP_LOGGER = {
  */
 
 /** @param {any} row @returns {boolean} whether SC2Pulse itself said that the row's id is the handle's */
-const isResolved = (row) => row?.resolvedAt instanceof Date && row.resolutionVersion === RESOLUTION_VERSION;
+const isResolved = (row) => row?.resolvedAt instanceof Date && Boolean(row.pulseCharacterId) && row.resolvedPulseId === row.pulseCharacterId;
 
 class PulseDirectoryService {
   /**
@@ -129,7 +129,7 @@ class PulseDirectoryService {
     try {
       const row = await this.col.findOne(
         { toonHandle: toon },
-        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1, resolutionVersion: 1 } },
+        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1, resolvedPulseId: 1 } },
       );
       if (!row) return null;
       const cid =
@@ -173,7 +173,7 @@ class PulseDirectoryService {
     /** @type {Record<string, any>} */
     const set = {
       pulseCharacterId: cid,
-      resolvedAt: now, resolutionVersion: RESOLUTION_VERSION,
+      resolvedAt: now, resolvedPulseId: cid,
       resolveAttemptedAt: now,
       updatedAt: now,
     };
@@ -239,7 +239,7 @@ class PulseDirectoryService {
           races: 1,
           mmrFetchedAt: 1,
           racesFetchedAt: 1,
-          currentMmrVersion: 1, resolvedAt: 1, resolutionVersion: 1,
+          currentMmrVersion: 1, resolvedAt: 1, resolvedPulseId: 1,
         },
       });
       if (!row) return null;

@@ -37,7 +37,7 @@ function harness({ rows = ROWS, prior = { pulseId: "p1", toonHandle: TOON, displ
   const pulseResolver = { resolve: jest.fn(log("resolver", "777")) };
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
   const revisions = { run: jest.fn(async (_owner, work) => work()) };
-  const db = { users, opponents, opponentNotes: {}, games };
+  const db = { users, opponents, opponentNotes: {}, games, playerIdentityDirectory: { findOne: jest.fn(async () => null) } };
   const service = new OpponentsService(db, Buffer.alloc(32, 1), { logger, pulseResolver, userRevision: revisions,
     pulseMmr: { getCurrentMmr: provider, getCurrentMmrByToon: provider } });
   return { events, ownerId, users, opponents, games, provider, pulseResolver, logger, revisions, service, writer: service.gameStatsWrites };
