@@ -76,6 +76,21 @@ when known. Race selects the ladder team after account identification.
 Shared barcode names skip the lookup entirely. Even a single search
 result can be a different player with the same name and race.
 
+The region is the player's own server. The client API never reports it, so
+[player_server.py](../apps/agent/sc2tools_agent/player_server.py) takes it
+from the player's own handle (`2-S2-…` is Europe) in the newest game this PC
+knows. The bridge gets that handle at start, and then the handle of each
+newer live upload. Older replays copied into the folder and history uploads
+do not move it. The display name is never used, because a player can have
+the same name on several servers. The Public Test Realm has no ladder, so it
+gives no region to filter by.
+
+Until a game has been uploaded since StarCraft II was started, that server
+is only the last known one: the player may have switched. The lookup uses
+it, but the match stays a best guess. Its confidence is 0.8 at most and no
+`opponent.toonHandle` is sent, because the cloud reads a confidence of 1 or
+that handle as the exact account.
+
 ### Rating and record selection
 
 The current match's explicit MMR takes priority over a Pulse rating.
@@ -118,6 +133,13 @@ Key behaviours:
    when the opponent's name is the same and the replay ended after
    that live game started
    ([liveGameKeyBinding.js](../apps/api/src/services/liveGameKeyBinding.js)).
+5. **A server switch clears the old opponent.** An upload can show the
+   player on another server. The player is usually back in the menu by then,
+   and that real `menu` has cleared the widgets. If the next match starts
+   without one, a synthetic `menu` goes in front of it, followed by a
+   `match_loading` if its loading screen was missed. If a match is already
+   running (the replay was uploaded late), it goes on and only its opponent
+   is looked up again.
 
 ## 4. Transports
 
@@ -328,6 +350,11 @@ exfiltrate the streamer's ladder identity.
 
 * **Loading-screen text.** The agent does not capture or read screen
   pixels. A visible rating can still be unavailable in the live feed.
+* **First game after a server switch.** Nothing shows the switch until that
+  game's replay is uploaded. Until then the lookup still uses the old
+  server: it can miss the opponent or find a player with the same name there.
+  After a restart of StarCraft II such a match is only a best guess. After a
+  switch inside the running client it can pass for the exact account.
 * **macOS / Linux.** Windows-first. The `live/` module is platform-
   agnostic; only the agent's tray UI / packaging are Windows-shaped
   today. No Windows-specific calls inside `live/`.

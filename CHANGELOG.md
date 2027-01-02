@@ -440,6 +440,12 @@ corresponding GitHub Release.
   accurate when requests overlap.
 - Post a reviewed battle-report excerpt and link to a configured Discord
   channel. Pending posts respect updated sharing and channel settings.
+- The desktop agent knows which Battle.net server you play on, from your own
+  handle in your newest game. A live opponent whose name exists on several
+  servers is now looked up on yours instead of being skipped. The running
+  game does not say which server it is on, so your first game after a switch
+  is still looked up on the old server. Once that game is uploaded, the agent
+  uses the new one. Ships with the next desktop release.
 
 ### Settings and donations
 

@@ -189,9 +189,12 @@ def test_only_an_unambiguous_pulse_match_sends_the_exact_toon_handle(opp_name, c
     bridge = LiveBridge(lifecycle_bus=lifecycle, pulse=_StubPulseClient(profile=profile),
                         user_name_hint="Streamer")
     seen: List[Dict[str, Any]] = []
-    bridge.bus.subscribe(seen.append)
     bridge.start()
     try:
+        # An upload showed the streamer's server, which confidence 1.0 needs.
+        lifecycle.publish(LiveLifecycleEvent(phase=LiveLifecyclePhase.MENU))
+        bridge.set_user_toon_handle("2-S2-1-9999")
+        bridge.bus.subscribe(seen.append)
         lifecycle.publish(_build_loading_event(opp_name=opp_name, game_key=f"{opp_name}|Streamer|1"))
         if opp_name == "IIIIIIIIIIII":
             assert seen[-1]["opponent"] == {"name": opp_name, "race": "Protoss"}
