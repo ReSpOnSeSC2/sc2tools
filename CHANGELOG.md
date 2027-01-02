@@ -57,6 +57,13 @@ corresponding GitHub Release.
 - **Revealed as** is no longer taken from an account SC2Pulse hides or a
   character it restricts.
 
+- The **Player identity** search no longer offers a barcode under another
+  player's name or SC2Pulse ID. Players it had turned into "Unnamed player"
+  get their name back.
+
+- An opponent without a rank this season no longer holds up the ratings of
+  the players you met after them.
+
 - **Group same player** no longer puts the name of another account next to
   a barcode on the overlay, the Dock or in live scouting, and never lists a
   barcode there as one of the names. The combined record still shows, and
@@ -91,8 +98,11 @@ corresponding GitHub Release.
 - When a profile is removed after a report, the barcode comparison no
   longer shows earlier or linked names for any character known to be on
   the same Battle.net account. Channel links that only the account leads
-  to, and recordings of a barcode's side of a game, are left out too. A
-  shared replay page never shows a recording of a barcode's side.
+  to are left out too, and so are recordings found through SC2Pulse and
+  every recording of a barcode's side of a game. The same goes for an
+  account SC2Pulse hides or that has a character it restricts, except that
+  names from the barcode's own replays still show. A shared replay page
+  never shows a recording of a barcode's side.
 
 - Only signed-in players get a channel that is listed for another character
   of an opponent's account. Without a sign-in, a channel is given only for

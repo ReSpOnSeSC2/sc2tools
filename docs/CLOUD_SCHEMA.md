@@ -109,7 +109,7 @@ counts per opponent so the opponents list page renders without joins.
   "pulseCharacterId": "640001",     // the SC2Pulse character with that handle
   "pulseIdConfirmedAt": ISODate,    // a barcode only: when SC2Pulse last said whose the handle is. An id counts as confirmed for 30 days. null = ask again
                                     // Also set with an empty pulseCharacterId: SC2Pulse knows nobody with the handle, which counts for a day
-  "confirmedPulseIds": ["640001"],  // a barcode only: the ids SC2Pulse ever gave for the handle, at most 10. A stored game keeps a rating given for one of them
+  "confirmedPulseIds": ["640001"],  // a barcode only: the ids SC2Pulse ever gave for the handle, the current one last, at most 10. A stored game keeps a rating given for one of them
   "revealedName": "Emberfall",      // SC2Pulse's pro nickname, the "Revealed as" name. "" = checked, and there is none
   "revealedNameCheckedAt": ISODate, // the daily pass takes the rows that waited longest
   "_schemaVersion": 1
@@ -670,7 +670,7 @@ different writers, so a document can hold either half alone.
   "toonHandle": "1-S2-1-7301001",
   "withheldAt": ISODate | null,     // when SC2Pulse last said that it hides the account or restricts the character, which counts for 30 days. null: it does not
                                     // No such field: written before this was kept. The channel lookup then asks again
-  "pastAccountId": "9100",          // the account the character was on, when SC2Pulse no longer knows it or lists it on another one. Never shown
+  "pastAccountId": "9100",          // the last account the character was on before, when SC2Pulse no longer knows it or lists it on another one. Never shown
   "pastToonHandle": "1-S2-1-7301001", // its handle there
   "goneAt": ISODate,                // since when
   "fetchedAt": ISODate,
@@ -679,7 +679,7 @@ different writers, so a document can hold either half alone.
   "identity": {
     "toonHandle": "1-S2-1-7301001",
     "accountId": "9101",
-    "kin": ["1-S2-1-7301001", "2-S2-1-5550001"], // every handle ever listed on the account. Never shown
+    "kin": ["1-S2-1-7301001", "2-S2-1-5550001"], // every handle ever listed on the account, or on one this character was on before. Never shown
     "withheldAt": ISODate | null,   // when SC2Pulse last withheld the account. A later list of it without a flag clears this
     "at": ISODate,                  // when SC2Pulse was asked
     "accountTag": "readable",       // the account's name: readable, barcode, placeholder or none. hidden = SC2Pulse withholds the account, and there are no names here

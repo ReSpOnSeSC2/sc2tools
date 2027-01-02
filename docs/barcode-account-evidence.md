@@ -289,15 +289,17 @@ character once that character is approved on the entry.
 The check reads the database and asks SC2Pulse nothing. An account's
 characters are those its account record lists and those the older link
 records put on the same account. A character SC2Pulse no longer knows, or
-now lists on another account, stays on the old one here for 30 days, so a
-removal still reaches it. That SC2Pulse withholds an account also counts
-for 30 days, unless a newer full list of it says otherwise. A
-character nobody has looked up yet cannot be taken into account. That is
-why nothing SC2Pulse says is shown before the account's characters have
-been listed, the character's own current name included. Names from
-uploaded replays do not come from SC2Pulse; for an account nobody has
-listed they are checked against the opponent's own profile alone. When the
-check fails, nothing that depends on it is shown.
+now lists on another account, stays on its last account here for 30 days, so
+a removal still reaches it. A record that is renewed keeps every handle it
+ever listed, so a removal can also reach a character that left long ago: too
+much is hidden rather than too little. That SC2Pulse withholds an account
+counts for that account alone, for 30 days, unless a newer full list of it
+says otherwise. A character nobody has looked up yet cannot be taken into
+account. That is why nothing SC2Pulse says is shown before the account's
+characters have been listed, the character's own current name included.
+Names from uploaded replays do not come from SC2Pulse; for an account nobody
+has listed they are checked against the opponent's own profile alone. When
+the check fails, nothing that depends on it is shown.
 
 These keep the rules they had, and none of them looks at the whole account:
 
@@ -349,8 +351,8 @@ request for an account record goes through one bounded door,
 
 - Requests through it start at least 1.1 seconds apart, whoever asked.
   The handle resolver and the older link cache keep their own limits and
-  caches; the resolver now needs one request per barcode instead of one
-  per namesake.
+  caches. The resolver now needs one request per barcode instead of one per
+  namesake, and the link cache asks nothing for a minute after a failure.
 - Two callers that need the same answer share one request, also while it
   still waits for its turn. The one that shares pays nothing for it.
 - One call may start at most four requests and may not start one more
@@ -376,7 +378,10 @@ How answers are read (`pulseCharacterRecords.js`):
 
 The same `404` rule now applies to the older link cache
 (`pulseCharacterLinks.js`) and to the handle resolver, which used to
-treat "nothing found" as an outage and ask again.
+treat "nothing found" as an outage and ask again. For ratings
+(`pulseMmr.js`) a `404` without a body means that the character has no team
+in that season. The rating job and **Retry SC2Pulse** took it for an
+outage, so one such opponent held up the ratings of newer games.
 
 ## What is stored, and for how long
 
@@ -400,7 +405,7 @@ stored. The channel links and the grouping by player lose them too.
   never shown. Without them a removal would stop counting for the rest of
   the account. The older link record does the same for 30 days, in
   `pastAccountId` and `pastToonHandle`, also for a character that SC2Pulse
-  now lists on another account.
+  now lists on another account. It has only the last account before that.
 - `withheldAt`, in both records, says when SC2Pulse last withheld the
   account. Like `pastAccountId` it is read by the removal check alone. A
   link record without this field is older than the rule, and the channel
@@ -476,11 +481,11 @@ barcodes among the rows of one turn. The scheduled passes run every 15
 minutes, take the rows that waited longest first, and take at most 25 rows
 of 25 players each time. That is 2,400 rows a day for one player and
 60,000 in all, so a longer list, or more players, takes more than a day.
-A barcode SC2Pulse gives no answer for gets no rating or name either. Its
-turn in the daily pass comes again in an hour.
+A barcode SC2Pulse gives no answer for gets no rating or name either, and
+its games are left alone. Its turn in the daily pass comes again in an hour.
 
 `pulseIdConfirmedAt` on the row says when SC2Pulse last said whose the
-handle is, also when that is nobody. Its answer settles four things:
+handle is, also when that is nobody. Its answer settles five things:
 
 - **The id.** One that was another player's goes, and the rating that came
   with it. For the next 30 days an upload cannot replace the confirmed id,
@@ -497,20 +502,26 @@ handle is, also when that is nobody. Its answer settles four things:
   stays (`confirmedPulseIds`), and so does one not marked as SC2Pulse's,
   because it can be the replay's own. "Nobody" can be a hiccup, and an old
   game's rating cannot be had again, so the games wait until SC2Pulse has
-  said it twice, at least six hours apart.
+  said it twice, at least six hours apart, whatever the name is by then.
 - **The shared directory** (`pulse_accounts`), which keeps ratings for all
-  players. For 30 days after SC2Pulse gave a handle its id, it refuses a
-  rating asked for under another. A rating asked for under an id that only
-  an upload gave is used for that id, and never for the handle alone.
+  players. For 30 days after SC2Pulse gave a handle its id
+  (`resolvedPulseId`), it refuses a rating asked for under another. One
+  asked for under an id that only an upload gave is never used for the
+  handle alone.
+- **The player search** (`player_identity_directory`). It offers the handle
+  under its own id alone, and under the names it was met with, those of its
+  channel entries and the one SC2Pulse gives.
 
 A game does not say whose id its looked-up rating was for. One sent again
-with another id can therefore keep a wrong rating, or lose a right one
-when the id is put right.
+with another id can therefore keep a wrong rating, or lose a right one when
+the id is put right. And when a barcode's row is counted again from its
+games, it takes only what the replays say. An upload in the seconds that
+**Retry SC2Pulse** takes can still put a wrong rating on the row.
 
-`opponentCharacterHistories.test.js` puts uploads, outages, passes, time
-and players who come and go on SC2Pulse in random order. It checks that
-every barcode row ends with its own id, rating and name, and its games
-with that id and no rating or league of another player.
+`opponentCharacterHistories.test.js` puts uploads, outages, passes,
+recounts, time and players who come and go on SC2Pulse in random order. It
+checks that every barcode row ends with its own id, rating and name, and
+its games with that id and no rating or league of another player.
 
 ## Live games
 
@@ -530,8 +541,9 @@ for that previous opponent, the whole box links to it.
 For a game the hint can be about, the brief holds one line from start to
 end, so nothing in it moves. Besides the hint the line can say "Checking for
 a rematch…", "No sign of a rematch." or "Could not check for a rematch." The
-last stands for a first request that failed, for an unexpected answer, and
-for a game before this one whose replay is still missing after five minutes.
+last stands for a first request that failed, for one that was refused or got
+an unexpected answer, for 50 more that brought none, and for a game before
+this one whose replay is still missing after five minutes.
 
 The rule (`apps/api/src/services/opponentLiveRematch.js`), all of:
 
@@ -747,7 +759,9 @@ npx jest --runInBand __tests__/barcodeName.test.js __tests__/pulseCharacterRecor
   __tests__/communityFingerprintsFaced.test.js __tests__/communityFingerprintsRankMap.test.js \
   __tests__/fingerprintFinalists.test.js __tests__/accountStanding.test.js \
   __tests__/opponentCharacterCheck.test.js __tests__/opponentCharacterHistories.test.js \
-  __tests__/pulseRevealedName.test.js \
+  __tests__/opponentUploadedId.test.js __tests__/playerSearchWithdrawn.test.js \
+  __tests__/pulseMmrSeasons.test.js __tests__/opponentMmrEnrichmentJob.test.js \
+  __tests__/pulseRevealedName.test.js __tests__/playerIdentities.test.js \
   __tests__/pulseBackfillJob.test.js __tests__/multichatEngagement.test.js \
   __tests__/opponentsPulseIntelBarcode.test.js __tests__/pulseDirectory.test.js \
   __tests__/playerChannels.test.js __tests__/opponentChannels.test.js \
@@ -779,8 +793,8 @@ The three browser specs bundle the real components with the app's own styles
 and answer every request from fixtures. They check light and dark at 320,
 390, 768 and 1280 pixels: text stays inside its card, nothing is cut off,
 the page never scrolls sideways, links are at least 44 pixels tall and axe
-finds no serious fault. They cover every state of the card, closed and open;
-the hint in the full brief, the compact one and the second-screen one; and
-the opponents page with its list (phone cards and desktop table), rival
-cards, Rivalries strip and MMR leaders. Each spec also holds the answer back
-and checks that nothing else on the page moves when it arrives.
+finds no serious fault. Short labels also show whole with larger text. They
+cover every state of the card, closed and open; the hint in the full brief,
+the compact one and the second-screen one; and the opponents page with its
+list (phone cards and desktop table), rival cards, Rivalries strip and MMR
+leaders. Each checks that nothing else on the page moves when it arrives.
