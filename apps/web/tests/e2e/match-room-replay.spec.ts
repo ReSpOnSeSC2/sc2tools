@@ -91,6 +91,7 @@ async function installApi(context: BrowserContext) {
         room.reports.push(null);
         room.winners.push(action.winner);
         room.score[action.winner] += 1;
+        if (room.score[action.winner] === 2) room.phase = "complete";
       }
       room.rev += 1;
     }
@@ -181,6 +182,18 @@ async function confirmAndUndo(a: Page, b: Page, watch: Page, info: TestInfo, the
   await captureAccessibility(a, info, "match-replay-manual-score-" + theme, true);
 }
 
+/** Seat A ends the series by hand while Seat B has the replay dialog open. */
+async function endDuringReport(a: Page, b: Page) {
+  await choose(b, "x");
+  await expect(b.getByRole("dialog").getByRole("button", { name: "Close" })).toBeFocused();
+  await a.getByRole("button", { name: "Seat A won" }).click();
+  await expect(a.getByText("Seat A wins the series.")).toBeVisible();
+  await b.bringToFront();
+  await b.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(b.getByRole("heading", { name: "Series score" })).toBeFocused();
+  await expect(b.getByRole("dialog")).toHaveCount(0);
+}
+
 async function openWatch(context: BrowserContext, theme: "light" | "dark") {
   const watch = await context.newPage();
   await start(watch, theme);
@@ -216,6 +229,7 @@ for (const theme of ["light", "dark"] as const) {
     const b = await context.newPage();
     await verifyStaleWrite(b, info, theme, forceStaleWrite);
     await confirmAndUndo(page, b, watch, info, theme);
+    await endDuringReport(page, b);
     await watch.close();
     expect(requests[0]).toEqual(requests[1]);
     expect(requests[0]).toEqual(requests[2]);

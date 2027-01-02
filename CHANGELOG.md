@@ -5380,6 +5380,12 @@ release preparation, not a signed or published 0.24.9 installer.
   where it is, and the page does not scroll. If a veto is refused, its map
   button keeps the focus.
 
+- The name field and the Ready, score, undo, replay and delete buttons keep the
+  focus while they wait for an answer. When the other player's Ready starts the
+  map veto, a focus on your name or Ready button moves to the map veto. When
+  their score ends the series, a focus on the score buttons or in the replay
+  dialog moves to the series score. The page does not scroll.
+
 ### Analytics page titles
 
 - Google Analytics uses fixed page labels so browser titles with player names,
