@@ -107,7 +107,7 @@ export function OpponentHistory({ items, expanded, visibleCount, onMore, sort, c
         <Button variant="ghost" aria-label="Reverse sort direction" onClick={() => sort.setSortExplicit(sort.sortBy, sort.sortDir === "asc" ? "desc" : "asc")}>{sort.sortDir === "asc" ? "↑" : "↓"}</Button>
       </div>
       <ul aria-label="Opponent history" aria-busy={busy || undefined} className="divide-y divide-line">
-        {loading ? <li className="p-3"><Skeleton rows={8} /></li> : rows.map(entry => <li key={`${entry.kind}:${entry.row.pulseId}`} className={entry.kind === "identity" ? "border-l-4 border-l-accent/30 bg-bg-elevated p-3 pl-6" : "p-3"}>
+        {loading ? <li className="p-3"><Skeleton rows={8} /></li> : rows.map(entry => <li key={`${entry.kind}:${entry.row.pulseId}`} className={`[container-type:inline-size] ${entry.kind === "identity" ? "border-l-4 border-l-accent/30 bg-bg-elevated p-3 pl-6" : "p-3"}`}>
           <MobileOpponent row={entry.row} onOpen={onOpen} onPrefetch={onPrefetch} labels={labels} />
           <div className="mt-1 flex flex-wrap items-center gap-1 [&_a]:min-h-11">
             {entry.kind === "parent" ? <>{star(entry.row)}{entry.row.groupSize > 1 ? <AliasChip group={entry.row} expanded={expanded.has(entry.row.pulseId)} onToggle={() => onToggle(entry.row.pulseId)} /> : null}</> : null}

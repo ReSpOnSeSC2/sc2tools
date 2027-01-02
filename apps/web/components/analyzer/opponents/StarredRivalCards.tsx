@@ -17,10 +17,10 @@ export function StarredRivalCards({ rows, summary, keyFor, onOpen, star, channel
   onOpen: OpenOpponent; star: (row: OpponentGroup<Opp>) => ReactNode; channelsFor: ReturnType<typeof usePlayerChannels>; labels?: AccountLabels; totalStars: number;
 }) {
   const byKey = new Map(summary?.rivals.map(item => [item.key, item]));
-  return <section aria-label="Starred rivals"><p className="mb-3 text-caption text-text-dim">Rivals groups each saved player&apos;s accounts; your table grouping choice is kept for other views. Your stars stay saved across filters. Streak and usual opener use at most 20 recent matching meetings, across up to 500 recorded accounts per batch. Pulse movement is an account snapshot cached for 6 hours; missing observations stay unknown.</p>
+  return <section aria-label="Starred rivals" className="[container-type:inline-size]"><p className="mb-3 text-caption text-text-dim">Rivals groups each saved player&apos;s accounts; your table grouping choice is kept for other views. Your stars stay saved across filters. Streak and usual opener use at most 20 recent matching meetings, across up to 500 recorded accounts per batch. Pulse movement is an account snapshot cached for 6 hours; missing observations stay unknown.</p>
     {!totalStars ? <p className="rounded-xl border border-line p-5 text-text-muted">Star an opponent to keep them here.</p> : null}
     {totalStars > rows.length ? <p className="mb-2 text-caption text-text-muted">Some saved rivals have no matching row in this view. Widen your filters or search to find them.</p> : null}
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{rows.map(row => {
+    <div className="grid gap-3 md:max-xl:[@container(min-width:30rem)]:grid-cols-2 xl:grid-cols-3">{rows.map(row => {
       const meta = byKey.get(keyFor(row) || "");
       return <article key={row.pulseId} className="min-w-0 rounded-xl border border-line bg-bg-surface p-4 [container-type:inline-size]"><div className="flex items-center gap-2"><OpponentLink opponent={row} onOpen={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold text-text hover:underline"><span className="truncate">{row.name || "unnamed"}</span><OpponentRace row={row} /></OpponentLink>{star(row)}</div>
         <BarcodeNameLine row={row} labels={labels} />

@@ -47,11 +47,15 @@ const STATUS_LINES: Readonly<Record<UnresolvedAccountRecord["status"] | "unsuppo
   // Said when SC2Pulse failed, and also when the site had too much to ask it at once.
   unavailable: { lead: "No answer from SC2Pulse", why: "SC2Pulse may be down or busy. Try again later." },
   unsupported: { lead: "No account record", why: "SC2Pulse does not track this region." },
-  // An older game's page: this barcode's newest game with the player has another name, or none.
-  not_barcode: { lead: "Last seen under another name", why: "Open the opponent's page to see its newest name." },
+  // The newest game with this opponent has another name than the page, or none.
+  not_barcode: { lead: "Last seen under another name" },
 };
-// The same on the opponent's own page. Its heading is from the newest game on the accounts the player chose to see.
-const NAME_FILTERED_OUT: Line = { ...STATUS_LINES.not_barcode, why: "Clear the Accounts filter to see its newest name." };
+/** Where that name is to be seen. A dossier's heading is from the newest game on the accounts the player chose to see. */
+const NEWEST_NAME = {
+  game: "Open the opponent's page to see its newest name.",
+  dossier: undefined,
+  "filtered dossier": "Clear the Accounts filter to see its newest name.",
+} as const;
 // One sentence for everything else there is no record for. A profile that was
 // removed after a report must read exactly like a request that failed.
 const NO_RECORD: Line = { lead: "Account details are not available." };
@@ -88,11 +92,12 @@ function rating(value: number): string {
  * checking. A withheld record, an unexpected answer and
  * a failed or refused request all read the same. A record already on screen
  * stays when a later re-request fails, unless the API then refuses it (403
- * or 404). `onDossier` says that the card is on the opponent's own page.
+ * or 404). `page` is where the card stands: a game's page, or the opponent's
+ * own, with or without an Accounts filter.
  *
  * Example: `<OpponentAccountEvidence pulseId="2-S2-1-7700001" name="IIIIIIIIIIII" />`
  */
-export function OpponentAccountEvidence({ pulseId, name, onDossier = false }: { pulseId: string; name: string; onDossier?: boolean }) {
+export function OpponentAccountEvidence({ pulseId, name, page = "game" }: { pulseId: string; name: string; page?: keyof typeof NEWEST_NAME }) {
   const barcode = isBarcodeName(name);
   const response = useApi<unknown>(barcode ? accountRecordPath(pulseId) : null, ACCOUNT_REQUEST, ACCOUNT_DEADLINE);
   const { data, error } = response;
@@ -103,7 +108,8 @@ export function OpponentAccountEvidence({ pulseId, name, onDossier = false }: { 
   const checking = usePartialRefetch(incomplete, () => response.mutate(), pulseId);
   if (!barcode) return null;
   const waiting = !record && (response.isLoading === true || (data === undefined && !error));
-  const line = onDossier && record?.status === "not_barcode" ? NAME_FILTERED_OUT : closedLine(record, waiting, checking);
+  const closed = closedLine(record, waiting, checking);
+  const line = record?.status === "not_barcode" ? { ...closed, why: NEWEST_NAME[page] } : closed;
   return (
     <Card padded={false} aria-label={TITLE} aria-busy={waiting || undefined} className="min-w-0 max-w-full [container-type:inline-size]">
       <Card.Header><h2 className="text-caption font-semibold text-text">{TITLE}</h2></Card.Header>

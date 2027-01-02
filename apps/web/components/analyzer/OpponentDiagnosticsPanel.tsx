@@ -153,8 +153,9 @@ export function OpponentDiagnosticsPanel({
         <div id={contentId}>
           <p className="mt-1 text-caption text-text-muted">
             Why the Pulse ID or MMR is missing for this opponent, inferred from
-            stored fields. Retry asks SC2Pulse again now, and tells you when it
-            can&apos;t be reached.
+            stored fields. {hasNoLadder
+              ? "SC2Pulse has no ladder for their region, so there is nothing to retry."
+              : "Retry asks SC2Pulse again now, and tells you when it can't be reached."}
           </p>
 
           {isLoading && !data ? (
@@ -168,7 +169,7 @@ export function OpponentDiagnosticsPanel({
           ) : data ? (
             <div className="mt-3 space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
-                <DiagField label="SC2Pulse profile" value={data.pulseIdStatus === "resolved" ? "Found" : "Not found yet"} />
+                <DiagField label="SC2Pulse profile" value={data.pulseIdStatus === "resolved" ? "Found" : hasNoLadder ? "None for their region" : "Not found yet"} />
                 <DiagField label="Ladder MMR" value={data.mmr !== null ? `${formatNumber(data.mmr)} ${data.region || ""}` : "Unknown"} />
                 <DiagField label="Games with in-replay MMR" value={`${data.inReplayMmrCount} of ${data.gameCount}`} />
               </div>

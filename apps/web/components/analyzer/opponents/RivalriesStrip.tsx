@@ -10,15 +10,17 @@ import type { OpenOpponent } from "./types";
  * Room for a name, the line under a barcode's name and the record, with or
  * without a barcode and before any row is in, so the page below stays put.
  * Two cards side by side on a phone are narrow: the label under a barcode's
- * name takes two lines there, so that the name in it is not cut.
+ * name takes two lines there, so that the name in it is not cut. With larger
+ * text two lines are not enough, so the cards stand one above the other then:
+ * how many share a row goes by the strip's own width in letters.
  */
-const ENTRY = "mt-1 block min-h-[4.25rem] [@container(max-width:12rem)]:min-h-[5.25rem]";
+const ENTRY = "mt-1 block min-h-[4.25rem] [@container(max-width:13rem)]:min-h-[5.25rem]";
 /** Wins and losses already say how many games there were, and a narrow card has one line for the record. */
-const WIDE_ONLY = "[@container(max-width:12rem)]:hidden";
+const WIDE_ONLY = "[@container(max-width:13rem)]:hidden";
 
 export function RivalriesStrip({ rows, onOpen, labels, incomplete, recentAvailable }: { rows: (RivalryRow & LabelledRow)[]; onOpen: OpenOpponent; labels?: AccountLabels; incomplete: boolean; recentAvailable: boolean }) {
   const selected = chooseRivalries(rows);
-  return <section aria-label="Rivalries"><p className="hud-label">Highlights</p><h2 className="mb-1 text-sm font-semibold">Rivalries</h2><p className="mb-2 text-caption text-text-dim">Current filters and grouping. Nemesis and favourite use 95% Wilson bounds on decided games.</p><div className="grid gap-2 min-[360px]:grid-cols-2 xl:grid-cols-4">{([
+  return <section aria-label="Rivalries" className="[container-type:inline-size]"><p className="hud-label">Highlights</p><h2 className="mb-1 text-sm font-semibold">Rivalries</h2><p className="mb-2 text-caption text-text-dim">Current filters and grouping. Nemesis and favourite use 95% Wilson bounds on decided games.</p><div className="grid gap-2 max-xl:[@container(min-width:20.5rem)]:grid-cols-2 xl:grid-cols-4">{([
     ["nemesis", "Nemesis", "At least 4 decided games"], ["favourite", "Favourite opponent", "Highest Wilson lower bound"], ["most-played", "Most played", "Most meetings"], ["hot-rematch", "Hot rematch", "At least 2 meetings in 7 days"],
   ] as const).map(([kind, label, hint]) => {
     const row = selected[kind];

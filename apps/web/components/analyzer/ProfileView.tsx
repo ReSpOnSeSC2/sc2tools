@@ -348,7 +348,7 @@ function ProfileBody({ owner, pulseId, backHref }: { owner: string; pulseId: str
         </div>
       </header>
       {/* Account facts for a barcode: their own request, apart from the gameplay comparison below. */}
-      <OpponentAccountEvidence pulseId={pulseId} name={selectedCharacterName(data)} onDossier />
+      <OpponentAccountEvidence pulseId={pulseId} name={selectedCharacterName(data)} page={filters.accounts ? "filtered dossier" : "dossier"} />
 
       <div className="glass flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line px-3 py-1 text-caption text-text-muted sm:px-4"><span>Showing {summarizeFilters(filters, seasons)}</span><Button variant="ghost" onClick={() => setAllTime(value => !value)}>{allTime ? "Use analyzer dates" : "Show all time"}</Button><LazyHelpLink slug="opponent-dossier">How to read this page</LazyHelpLink><div className="ml-auto min-w-0"><GroupingPreference preference={grouping} /></div></div>
       {data.games?.length === 0 && !!data.series?.games.length ? <p className="text-caption text-text-muted">No games in this range.{data.series.lastSeen ? ` You last met on ${formatDate(new Date(data.series.lastSeen))}.` : ""} <button type="button" className="min-h-11 px-2 text-accent underline" onClick={() => setAllTime(true)}>Show all time</button></p> : null}

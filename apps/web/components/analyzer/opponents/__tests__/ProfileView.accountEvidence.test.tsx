@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BARCODE, HANDLE, readyRecord } from "@/lib/__tests__/opponentAccountRecord.fixture";
+import { FiltersContext, defaultAnalyzerFilters } from "@/lib/filterContext";
 import { ProfileView } from "../../ProfileView";
 
 const useApiMock = vi.hoisted(() => vi.fn());
@@ -91,10 +92,14 @@ test("a grouped dossier goes by the selected character's own name, not the headi
   expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
 });
 
-test("a barcode that only a filter shows: the card names the filter that hides the newest name", () => {
+test.each([
+  ["1-S2-1-123", "Last seen under another nameClear the Accounts filter to see its newest name."],
+  [undefined, "Last seen under another name"],
+])("with the Accounts filter %s, a card for a name that is not the newest names the filter only when it is set", (accounts, line) => {
   serve({ name: BARCODE, displayNameSample: BARCODE }, { status: "not_barcode" });
-  render(<ProfileView pulseId={HANDLE} onBack={vi.fn()} />);
-  expect(screen.getByRole("region", { name: TITLE }).textContent).toContain("Clear the Accounts filter to see its newest name.");
+  const value = { filters: { ...defaultAnalyzerFilters(), accounts }, dbRev: 0, seasons: [], setFilters: vi.fn(), bumpRev: vi.fn() };
+  render(<FiltersContext.Provider value={value}><ProfileView pulseId={HANDLE} onBack={vi.fn()} /></FiltersContext.Provider>);
+  expect(screen.getByRole("region", { name: TITLE }).lastElementChild?.textContent).toBe(line);
 });
 
 test("nothing is asked for while the dossier itself is loading", () => {

@@ -11,13 +11,15 @@ const CHIP_TITLES = [
   "Battle.net account name, not proof of identity.",
 ];
 const CHIPS = CHIP_TITLES.map(title => `[title="${title}"]`).join(",");
+/** Every chip with a name in it, whoever says it. */
+const NAMED_CHIPS = `${CHIPS},[title="Revealed on SC2Pulse"],[title="Confirmed by an admin"]`;
 
 /** Every row of the list in order: the name on its link, its account chip, and any other text it must keep. */
 const expected: Array<{ name: string; chip: string | null; keeps?: string }> = [
   { name: ROW.pro.name, chip: "Pro profile: DemoNimbus" },
   { name: ROW.long.name, chip: "Account: Wolfeschlegelstein" },
-  { name: ROW.twinA.name, chip: "Now named QuillLadder" },
-  { name: ROW.twinA.name, chip: "Now named QuillLadder" },
+  { name: ROW.twinA.name, chip: "Same account: SampleWalker" },
+  { name: ROW.twinA.name, chip: "Same account: SampleWalker" },
   { name: ROW.twinB.name, chip: "Also seen as OldQuill" },
   { name: ROW.revealed.name, chip: null, keeps: "Revealed as DemoNimbus" },
   { name: ROW.confirmed.name, chip: null, keeps: "Confirmed as SampleQuill" },
@@ -26,9 +28,9 @@ const expected: Array<{ name: string; chip: string | null; keeps?: string }> = [
 ];
 /** The other places a name stands. The pair on one account is one opponent there, and the most played. */
 const elsewhere = [
-  { region: "Rivalries", chips: ["Now named QuillLadder", "Now named QuillLadder"], keeps: [] },
+  { region: "Rivalries", chips: ["Same account: SampleWalker", "Same account: SampleWalker"], keeps: [] },
   { region: "Opponent MMR impact", chips: ["Account: Wolfeschlegelstein"], keeps: ["Revealed as DemoNimbus"] },
-  { region: "Starred rivals", chips: ["Pro profile: DemoNimbus", "Account: Wolfeschlegelstein", "Now named QuillLadder"], keeps: ["Revealed as DemoNimbus", "Confirmed as SampleQuill"] },
+  { region: "Starred rivals", chips: ["Pro profile: DemoNimbus", "Account: Wolfeschlegelstein", "Same account: SampleWalker"], keeps: ["Revealed as DemoNimbus", "Confirmed as SampleQuill"] },
 ];
 const chipCount = expected.filter(row => row.chip).length + elsewhere.flatMap(place => place.chips).length;
 
@@ -62,7 +64,7 @@ async function listFaults(page: Page, phone: boolean) {
 }
 
 /** Anywhere on the page: a chip that wraps, spills, is cut although its label is short or without an ellipsis, or leaves the card
- *  it stands in. In a card with less than 12rem for its text, like two side by side on a phone, a chip may take a second line. */
+ *  it stands in. In a card with less than 13rem for its text, like two side by side on a phone, a chip may take a second line. */
 async function chipFaults(page: Page) {
   return page.locator("main").evaluate((main, chips) => {
     const faults: string[] = [], rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -70,7 +72,7 @@ async function chipFaults(page: Page) {
       const inner = chip.getBoundingClientRect(), text = chip.firstElementChild as HTMLElement;
       const outer = chip.closest("article,button,li,td,[aria-label=Rivalries] a")?.getBoundingClientRect(), named = text.textContent?.slice(0, 30);
       const card = chip.closest<HTMLElement>("[class*=container-type]");
-      const isNarrow = card !== null && card.clientWidth - 2 * parseFloat(getComputedStyle(card).paddingLeft) <= 12 * rem;
+      const isNarrow = card !== null && card.clientWidth - 2 * parseFloat(getComputedStyle(card).paddingLeft) <= 13 * rem;
       if (inner.height > (isNarrow ? 2.5 : 1.75) * rem) faults.push(`${named}: wraps`);
       if ((text.textContent ?? "").length < 30 && (text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth)) faults.push(`${named}: cut although it is short`);
       if (chip.scrollWidth > chip.clientWidth + 1) faults.push(`${named}: spills out of the chip`);
@@ -79,7 +81,7 @@ async function chipFaults(page: Page) {
     }
     if (document.documentElement.scrollWidth > innerWidth) faults.push("the page scrolls sideways");
     return faults;
-  }, CHIPS);
+  }, NAMED_CHIPS);
 }
 
 async function expectRows(page: Page, phone: boolean, label: string) {
@@ -122,6 +124,29 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+/** Every label is whole, also when the MMR leaders are two others. */
+async function expectWholeNames(page: Page, fixture: { load: (what: string) => Promise<void> }, label: string) {
+  const leaders = page.getByRole("region", { name: "Opponent MMR impact", exact: true }).locator(NAMED_CHIPS);
+  for (const [which, chips] of [["both leaders", [/^Account: /, /^Revealed as /]], ["other leaders", [/^Same account: /, /^Confirmed as /]]] as const) {
+    await fixture.load(which);
+    await expect(leaders, `${label}: ${which}`).toHaveText([...chips]);
+    expect(await chipFaults(page), `${label}: ${which}`).toEqual([]);
+  }
+}
+
+test("Barcode opponent list: a name is whole wherever it stands, also with larger text", async ({ page }, info) => {
+  const fixture = await openBarcodeOpponentListFixture(page);
+  // Two leaders stand side by side from about 584 px on, each in less room than one has on a phone.
+  const widths = { "mobile-360": [320, 344, 360, 390], "tablet-768": [584, 640, 665, 768] }[info.project.name] ?? [1024, 1280];
+  for (const width of widths) for (const size of ["100", "125"]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fixture.showState("labelled");
+    await page.evaluate(value => document.documentElement.setAttribute("data-text-size", value), size);
+    await expectWholeNames(page, fixture, `${width}px at ${size}%`);
+  }
+  expect(fixture.errors).toEqual([]);
+});
+
 test("Barcode opponent list: the labels are whole on a phone that lays the page out 980 px wide", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile-360", "Phones only.");
   // The app's shell tells the list about such a phone. Without a shell here, the list's own question is answered instead.
@@ -134,10 +159,10 @@ test("Barcode opponent list: the labels are whole on a phone that lays the page 
   // The shell's text size there: 4% of the width, and 5% with the largest text (globals.css, data-wide-phone).
   for (const percent of [4, 5]) {
     await fixture.showState("labelled");
-    await page.addStyleTag({ content: `html { font-size: ${9.8 * percent}px !important; }` });
+    await page.addStyleTag({ content: `html { font-size: ${9.8 * percent}px !important; } main { padding: 1.5rem !important; }` });
     await expect(page.locator(CHIPS)).toHaveCount(chipCount);
     await expect(rows(page, true)).toHaveCount(expected.length);
-    expect(await chipFaults(page), `${percent}%`).toEqual([]);
+    await expectWholeNames(page, fixture, `${percent}%`);
   }
   expect(fixture.errors).toEqual([]);
 });

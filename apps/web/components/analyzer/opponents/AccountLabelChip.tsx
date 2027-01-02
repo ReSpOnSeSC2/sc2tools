@@ -46,7 +46,7 @@ export function AccountLabelChip({ label }: { label?: AccountLabel | null }) {
 export function BarcodeNameLine({ row, labels }: { row: LabelledRow; labels?: AccountLabels }) {
   if (!isBarcodeName(row.name)) return null;
   return (
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-1 [@container(max-width:12rem)]:min-h-10">
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-1 [@container(max-width:13rem)]:min-h-10">
       <RevealedChip name={row.globalIdentity?.displayName || row.revealedName} displayedName={row.name} confirmed={!!row.globalIdentity} />
       <AccountLabelChip label={accountLabelForRow(labels, row)} />
     </span>

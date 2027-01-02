@@ -8,11 +8,16 @@ vi.mock("@/lib/clientApi", () => ({ apiCall: (...args: unknown[]) => h.call(...a
 }, isLoading: false, mutate: h.mutate }) }));
 import { OpponentDiagnosticsPanel, pulseRetrySummary } from "../OpponentDiagnosticsPanel";
 afterEach(() => { cleanup(); vi.clearAllMocks(); h.findings = []; });
-it.each([["pulse_resolve_no_ladder", true], ["pulse_resolve_attempted", false]])("with the finding %s Retry being off is %s", (code, isOff) => {
+it.each([
+  ["pulse_resolve_no_ladder", true, /SC2Pulse has no ladder for their region, so there is nothing to retry\.$/, "None for their region"],
+  ["pulse_resolve_attempted", false, /Retry asks SC2Pulse again now, and tells you when it can't be reached\.$/, "Not found yet"],
+])("with the finding %s Retry being off is %s, and the panel says so", (code, isOff, sentence, profile) => {
   h.findings = [{ code, severity: "info", message: "What was found out." }];
   render(<OpponentDiagnosticsPanel diagnosticsPath="/diagnostics" retryPath="/retry" />);
   expect(screen.getByText("What was found out.")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Retry SC2Pulse" }) as HTMLButtonElement).disabled).toBe(isOff);
+  expect(screen.getByText(sentence)).toBeTruthy();
+  expect(screen.getByText(profile)).toBeTruthy();
 });
 it("uses a controlled accessible disclosure, plain summary, and a loading retry button", async () => {
   let finish!: (response: unknown) => void;

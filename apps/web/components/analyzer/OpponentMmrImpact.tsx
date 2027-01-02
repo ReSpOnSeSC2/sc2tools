@@ -106,17 +106,18 @@ type LeaderKind = "won" | "lost";
  * What a leader's card is made of in every state: an icon, and a heading
  * over the content. The content has room for a name, the line under a
  * barcode's name and the pair count. So the heading always wraps the same,
- * and the list below stays put when the answer arrives.
+ * and the list below stays put when the answer arrives. Where the column is
+ * too narrow for a name's chip on one line, there is room for its second.
  */
 function LeaderLayout({ kind, tone, icon, children }: { kind: LeaderKind; tone: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <>
       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 [container-type:inline-size]">
         <span className="block text-micro uppercase tracking-wider text-text-dim">
           {kind === "won" ? "Most net MMR won from" : "Most net MMR lost to"}
         </span>
-        <span className="flex min-h-16 items-center gap-3">{children}</span>
+        <span className="flex min-h-16 flex-col justify-center [@container(max-width:13rem)]:min-h-20">{children}</span>
       </span>
     </>
   );
@@ -180,19 +181,14 @@ function MmrLeaderCard({
   const openId = opponent.pulseId || opponent.toonHandle || null;
   const content = (
     <LeaderLayout kind={kind} tone={won ? "bg-success/15 text-success" : "bg-danger/15 text-danger"} icon={icon}>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold text-text group-hover:text-accent">
-          {name}
-        </span>
-        <BarcodeNameLine row={{ ...opponent, name, pulseId: openId ?? "" }} labels={labels} />
-        <span className="block truncate text-xs tabular-nums text-text-dim">
-          {opponent.pairs} {opponent.pairs === 1 ? "pair" : "pairs"}
-        </span>
+      <span className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 truncate font-semibold text-text group-hover:text-accent">{name}</span>
+        <span className={`shrink-0 text-lg font-bold leading-6 tabular-nums ${won ? "text-success" : "text-danger"}`}>{formatSignedMmr(value)}</span>
       </span>
-      <span
-        className={`text-lg font-bold tabular-nums ${won ? "text-success" : "text-danger"}`}
-      >
-        {formatSignedMmr(value)}
+      {/* Under the value as well, so that a chip has the whole width of the column. */}
+      <BarcodeNameLine row={{ ...opponent, name, pulseId: openId ?? "" }} labels={labels} />
+      <span className="block truncate text-xs tabular-nums text-text-dim">
+        {opponent.pairs} {opponent.pairs === 1 ? "pair" : "pairs"}
       </span>
     </LeaderLayout>
   );

@@ -1,11 +1,11 @@
 /**
  * The shape and the text of a chip that holds a name: one line, cut with an
- * ellipsis where it ends. In a card too narrow for a name, like two side by
- * side on a phone, the text takes a second line first. The card has to be a
- * size container for that.
+ * ellipsis where it ends. In a card too narrow for the longest lead and a
+ * name of 12 letters, like two side by side on a phone, the text takes a
+ * second line first. The card has to be a size container for that.
  */
-export const NAME_CHIP = "min-w-0 max-w-full shrink-0 [@container(max-width:12rem)]:rounded-lg";
-export const NAME_CHIP_TEXT = "max-w-[14rem] truncate [@container(max-width:12rem)]:line-clamp-2 [@container(max-width:12rem)]:whitespace-normal [@container(max-width:12rem)]:break-words";
+export const NAME_CHIP = "min-w-0 max-w-full shrink-0 [@container(max-width:13rem)]:rounded-lg";
+export const NAME_CHIP_TEXT = "max-w-[14rem] truncate [@container(max-width:13rem)]:line-clamp-2 [@container(max-width:13rem)]:whitespace-normal [@container(max-width:13rem)]:break-words";
 
 /** A confirmed identity is distinct from an unverified SC2Pulse reveal. */
 export function RevealedChip({ name, displayedName, confirmed = false, size = "sm" }: {
