@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { SkeletonBar, SkeletonRegion } from "@/components/ui/Skeleton";
 import { useConfirm } from "@/components/ui/useConfirm";
@@ -44,6 +44,22 @@ function MissingRoom({ invite }: { invite: boolean }) {
   </section>;
 }
 
+/**
+ * Focuses the title of the board on the page after the viewer's own move.
+ * The last veto replaces the veto board with the score, so the focus moves in the
+ * commit that draws the saved room. Any earlier, it lands on the title that is about
+ * to go and drops to the page body. Moves that arrive by polling never take the focus.
+ */
+function useBoardFocus() {
+  const [savedMoves, setSavedMoves] = useState(0);
+  useLayoutEffect(() => {
+    if (savedMoves === 0) return;
+    const title = document.getElementById("match-score-title") ?? document.getElementById("match-veto-title");
+    title?.focus();
+  }, [savedMoves]);
+  return () => setSavedMoves(count => count + 1);
+}
+
 function ActiveRoom({ invite, session, frame }: {
   invite: RoomInvite;
   session: ReturnType<typeof useMatchRoom>;
@@ -52,18 +68,14 @@ function ActiveRoom({ invite, session, frame }: {
   const { reading, actionError, busy } = session;
   const { room, receivedAt } = frame;
   const { confirm, dialog } = useConfirm();
+  const focusBoard = useBoardFocus();
   async function removeRoom() {
     if (await confirm({ title: "Delete this room?", description: "The seat and watch links will stop working immediately.",
       confirmLabel: "Delete room", intent: "danger", focusCancel: true })) await session.mutate("delete", room.rev);
   }
   async function send(action: RoomAction) {
     const saved = await session.mutate(action, room.rev);
-    if (saved && action.type !== "name" && action.type !== "ready") {
-      window.requestAnimationFrame(() => {
-        const title = document.getElementById("match-score-title") ?? document.getElementById("match-veto-title");
-        title?.focus();
-      });
-    }
+    if (saved && action.type !== "name" && action.type !== "ready") focusBoard();
     return saved;
   }
   const role = invite.role;
