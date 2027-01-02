@@ -166,9 +166,14 @@ async function playVeto(context: BrowserContext, seatA: string, seatB: string, t
   const map = a.getByRole("button", { name: "Ban Alpha" });
   await expect(map).toBeVisible();
   await captureAccessibility(a, info, "match-veto-" + theme, true);
+  // Seat B waits on the veto title, where its own veto would leave the focus. The last veto reaches it by polling.
+  await b.getByRole("heading", { name: "Map veto" }).focus();
   await map.focus();
   await a.keyboard.press("Space");
   await expect(a.getByRole("heading", { name: "Series score" })).toBeFocused();
+  await refreshRoom(b);
+  await expect(b.getByRole("heading", { name: "Series score" })).toBeFocused();
+  await a.bringToFront();
   await a.getByRole("button", { name: "Seat A won" }).click();
   await expect(a.getByText("Seat A wins the series.")).toBeVisible();
   await a.close();

@@ -5375,6 +5375,11 @@ release preparation, not a signed or published 0.24.9 installer.
 - After you make the last map veto, the keyboard and screen-reader focus
   always moves to the series score. On a slow device it could get lost.
 
+- When the other player or the turn timer makes the last map veto, a focus on
+  the map veto moves to the series score too. A focus anywhere else stays
+  where it is, and the page does not scroll. If a veto is refused, its map
+  button keeps the focus.
+
 ### Analytics page titles
 
 - Google Analytics uses fixed page labels so browser titles with player names,

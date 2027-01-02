@@ -17,6 +17,28 @@ function canPlay(room: Room, role: Role, seat: Seat) {
   return role === seat || (role === "host" && room.config.practice);
 }
 
+/** Focuses the title of the board on the page: the score, or the map veto until there is one. */
+export function focusBoardTitle(options?: FocusOptions) {
+  const title = document.getElementById("match-score-title") ?? document.getElementById("match-veto-title");
+  title?.focus(options);
+}
+
+/**
+ * Ref for the parts of the veto board that can go without a move by the viewer: the board when
+ * someone else ends the veto, and a map button when its time runs out. If one goes with the focus
+ * inside, the title of the board that is then on the page takes it. The page does not scroll and a
+ * focus anywhere else stays where it is, because the viewer did not ask for the change.
+ */
+function keepFocus(part: HTMLElement | null) {
+  return () => {
+    // React runs this just before it removes the part. By the microtask, the new board is on the
+    // page, and so is a dialog that opened in the same update. The dialog keeps the focus.
+    if (part?.contains(document.activeElement)) queueMicrotask(() => {
+      if (document.activeElement === document.body) focusBoardTitle({ preventScroll: true });
+    });
+  };
+}
+
 function SeatName({ room, seat, blocked, send }: { room: Room; seat: Seat; blocked: boolean; send: Send }) {
   const [name, setName] = useState(room.names[seat]);
   const label = seatLabel(seat);
@@ -65,7 +87,7 @@ export function VetoBoard({ room, role, blocked, send, receivedAt }: BoardProps 
   const canVeto = turn !== null && remaining !== 0 && canPlay(room, role, turn.seat);
   if (room.phase === "play" || room.phase === "complete") return null;
   return (
-    <section className={BOARD} aria-labelledby="match-veto-title">
+    <section ref={keepFocus} className={BOARD} aria-labelledby="match-veto-title">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 tabIndex={-1} id="match-veto-title" className={FOCUS_HEADING}>Map veto</h2>
         {remaining !== null && <p role="timer" aria-label="Turn time remaining" className="font-semibold tabular-nums text-text">{remaining}s</p>}
@@ -79,9 +101,10 @@ export function VetoBoard({ room, role, blocked, send, receivedAt }: BoardProps 
           const move = byMap.get(map);
           return <li key={map} className="min-w-0">
             {!move && turn && canVeto ? (
-              <Button variant="secondary" fullWidth disabled={blocked}
-                className="h-auto min-h-11 justify-start whitespace-normal break-words py-2 text-left"
-                onClick={() => { void send({ type: "veto", as: turn.seat, map }); }}>
+              // aria-disabled, because disabled takes the focus away before keepFocus can see it.
+              <Button ref={keepFocus} variant="secondary" fullWidth aria-disabled={blocked}
+                className="h-auto min-h-11 justify-start whitespace-normal break-words py-2 text-left aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                onClick={() => { if (!blocked) void send({ type: "veto", as: turn.seat, map }); }}>
                 {turn.kind === "ban" ? "Ban " : "Pick "}{name}
               </Button>
             ) : <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-lg border border-line px-3 py-2 text-body text-text">

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { SkeletonBar, SkeletonRegion } from "@/components/ui/Skeleton";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { parseRoomInvite, seatLabel, type RoomAction, type RoomInvite } from "@/lib/matchRoom";
-import { RoomSeats, ScoreBoard, VetoBoard } from "./MatchBoard";
+import { focusBoardTitle, RoomSeats, ScoreBoard, VetoBoard } from "./MatchBoard";
 import { InviteLinks, MatchResultExport } from "./RoomShares";
 import { useMatchRoom } from "./useMatchRoom";
 
@@ -46,16 +46,15 @@ function MissingRoom({ invite }: { invite: boolean }) {
 
 /**
  * Focuses the title of the board on the page after the viewer's own move.
- * The last veto replaces the veto board with the score, so the focus moves in the
- * commit that draws the saved room. Any earlier, it lands on the title that is about
- * to go and drops to the page body. Moves that arrive by polling never take the focus.
+ * The focus moves in the commit that draws the saved room. Any earlier, it lands on
+ * the title that the last veto removes, and a replay dialog that closes takes it back
+ * to its button. Changes that arrive by polling do not count here: they only move a
+ * focus that goes with the veto board, see keepFocus in MatchBoard.
  */
 function useBoardFocus() {
   const [savedMoves, setSavedMoves] = useState(0);
   useLayoutEffect(() => {
-    if (savedMoves === 0) return;
-    const title = document.getElementById("match-score-title") ?? document.getElementById("match-veto-title");
-    title?.focus();
+    if (savedMoves > 0) focusBoardTitle();
   }, [savedMoves]);
   return () => setSavedMoves(count => count + 1);
 }
