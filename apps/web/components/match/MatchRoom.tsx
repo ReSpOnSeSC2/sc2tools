@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { SkeletonBar, SkeletonRegion } from "@/components/ui/Skeleton";
 import { useConfirm } from "@/components/ui/useConfirm";
 import { parseRoomInvite, seatLabel, type RoomAction, type RoomInvite } from "@/lib/matchRoom";
-import { focusBoardTitle, RoomSeats, ScoreBoard, VetoBoard } from "./MatchBoard";
+import { focusBoardTitle, keepFocus, RoomSeats, ScoreBoard, VetoBoard } from "./MatchBoard";
+import { RoomButton } from "./RoomButton";
 import { InviteLinks, MatchResultExport } from "./RoomShares";
 import { useMatchRoom } from "./useMatchRoom";
 
@@ -49,7 +50,7 @@ function MissingRoom({ invite }: { invite: boolean }) {
  * The focus moves in the commit that draws the saved room. Any earlier, it lands on
  * the title that the last veto removes, and a replay dialog that closes takes it back
  * to its button. Changes that arrive by polling do not count here: they only move a
- * focus that goes with the veto board, see keepFocus in MatchBoard.
+ * focus that would get lost, see keepFocus in MatchBoard.
  */
 function useBoardFocus() {
   const [savedMoves, setSavedMoves] = useState(0);
@@ -92,7 +93,7 @@ function ActiveRoom({ invite, session, frame }: {
         replayFeedback={{ actionError, connectionError: reading.error, reconnect: session.retry }} />
       {room.phase === "complete" && <MatchResultExport room={room} />}
       {invite.role === "host" && !room.config.practice && <InviteLinks invite={invite} />}
-      {host && <Button variant="danger" disabled={busy} onClick={() => { void removeRoom(); }}>Delete room now</Button>}
+      {host && <RoomButton variant="danger" blocked={busy} onClick={() => { void removeRoom(); }}>Delete room now</RoomButton>}
       {dialog}
     </>
   );
@@ -104,7 +105,7 @@ function RoomConnection({ invite }: { invite: RoomInvite }) {
   if (reading.gone) return <MissingRoom invite />;
   return (
     <>
-      {reading.error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg-surface p-4">
+      {reading.error && <div ref={keepFocus} role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg-surface p-4">
         <p className="text-body text-text">{reading.error}</p>
         <Button variant="secondary" onClick={session.retry}>Retry connection</Button>
       </div>}

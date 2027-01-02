@@ -153,29 +153,35 @@ async function playVeto(context: BrowserContext, seatA: string, seatB: string, t
   const a = await context.newPage();
   await a.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await a.goto(seatA);
-  await a.getByRole("textbox", { name: "Seat A name" }).fill("Fixture Blue");
-  await a.getByRole("button", { name: "Save name" }).click();
+  const name = a.getByRole("textbox", { name: "Seat A name" });
+  await name.fill("Fixture Blue");
+  await name.press("Enter");
   await expect(a.getByText("(self-declared)")).toBeVisible();
-  await a.getByRole("button", { name: "Ready Seat A" }).click();
-  await expect(a.getByRole("button", { name: "Unready Seat A" })).toBeVisible();
+  await expect(name).toBeFocused();
+  await a.getByRole("button", { name: "Ready Seat A" }).press("Enter");
+  await expect(a.getByRole("button", { name: "Unready Seat A" })).toBeFocused();
   const b = await context.newPage();
   await b.goto(seatB);
-  await b.getByRole("button", { name: "Ready Seat B" }).click();
+  await b.getByRole("button", { name: "Ready Seat B" }).press("Enter");
   await expect(b.getByRole("timer")).toBeVisible();
+  await expect(b.getByRole("heading", { name: "Map veto" })).toBeFocused();
+  // What the other player does reaches a page by polling.
   await refreshRoom(a);
+  await expect(a.getByRole("heading", { name: "Map veto" })).toBeFocused();
   const map = a.getByRole("button", { name: "Ban Alpha" });
   await expect(map).toBeVisible();
   await captureAccessibility(a, info, "match-veto-" + theme, true);
-  // Seat B waits on the veto title, where its own veto would leave the focus. The last veto reaches it by polling.
-  await b.getByRole("heading", { name: "Map veto" }).focus();
   await map.focus();
   await a.keyboard.press("Space");
   await expect(a.getByRole("heading", { name: "Series score" })).toBeFocused();
   await refreshRoom(b);
   await expect(b.getByRole("heading", { name: "Series score" })).toBeFocused();
+  await b.getByRole("button", { name: "Seat B won" }).focus();
   await a.bringToFront();
   await a.getByRole("button", { name: "Seat A won" }).click();
   await expect(a.getByText("Seat A wins the series.")).toBeVisible();
+  await refreshRoom(b);
+  await expect(b.getByRole("heading", { name: "Series score" })).toBeFocused();
   await a.close();
   await b.close();
 }
@@ -236,8 +242,8 @@ async function verifyRecovery(page: Page, context: BrowserContext, theme: "light
   await expect(page.getByRole("button", { name: "Retry connection" })).toBeVisible();
   await captureAccessibility(page, info, "match-retry-" + theme, true);
   expect(attempts).toEqual([expect.stringMatching(/^[0-9a-f]{48}$/), attempts[0]]);
-  await page.getByRole("button", { name: "Retry connection" }).click();
-  await expect(page.getByRole("heading", { name: "Map veto" })).toBeVisible();
+  await page.getByRole("button", { name: "Retry connection" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Map veto" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Ready Seat A" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ready Seat B" })).toBeVisible();
   await expect(page.getByText("Zulu", { exact: true })).toBeVisible();

@@ -1,12 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { invitePath, type Room, type RoomInvite } from "@/lib/matchRoom";
-import { readRoom, RoomRequestError, writeRoom } from "@/lib/matchRoomClient";
+import { deleteRoom, readRoom, RoomRequestError, writeRoom } from "@/lib/matchRoomClient";
 import { readMatchReplay, replayAction } from "@/lib/matchRoomReplay";
 import { MatchRoom } from "../MatchRoom";
 
 vi.mock("@/lib/matchRoomClient", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/matchRoomClient")>(),
+  deleteRoom: vi.fn(),
   readRoom: vi.fn(),
   writeRoom: vi.fn(),
 }));
@@ -19,9 +20,13 @@ vi.mock("@/lib/matchRoomReplay", async importOriginal => ({
 const seatA = { id: "r".repeat(32), role: "a", key: "a".repeat(64) } satisfies RoomInvite;
 const host = { id: seatA.id, role: "host", key: "h".repeat(32) } satisfies RoomInvite;
 const lobby = { phase: "lobby", ready: { a: false, b: false }, turn: null, deadline: null } satisfies Partial<Room>;
+const readyA = { ...lobby, ready: { a: true, b: false } } satisfies Partial<Room>;
 const play = { phase: "play", turn: null, deadline: null, order: [2] } satisfies Partial<Room>;
+const wonB = { phase: "complete", winners: ["b"], score: { a: 0, b: 1 } } satisfies Partial<Room>;
 const turnB = { turn: { seat: "b", kind: "ban" } } satisfies Partial<Room>;
 const replay = { replayScoring: true, reports: [], undoBy: null } satisfies Room["replay"];
+const byHand = { ...replay, reports: [null] } satisfies Room["replay"];
+const reportedB = { ...replay, reports: [{ submittedBy: "b", confirmed: false }] } satisfies Room["replay"];
 
 /** A room in the veto, with Seat A to ban, unless `state` says otherwise. */
 function room(rev: number, state: Partial<Room> = {}): Room {
@@ -35,6 +40,7 @@ function room(rev: number, state: Partial<Room> = {}): Room {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const title = (name: string) => screen.getByRole("heading", { name });
+const nameField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Seat A name" });
 
 async function openRoom(first: Room, invite: RoomInvite = seatA) {
   vi.mocked(readRoom).mockResolvedValueOnce(first).mockResolvedValue(null);
@@ -53,14 +59,37 @@ async function save(control: string, saved: Room) {
   });
 }
 
+/** The viewer's next request stays on its way until the test answers it. */
+function holdRequest() {
+  const request = Promise.withResolvers<Room>();
+  vi.mocked(writeRoom).mockReturnValueOnce(request.promise);
+  return request;
+}
+
+/** A browser takes the focus from a disabled button. jsdom does not, so this checks the buttons themselves. */
+function expectWaiting(...names: string[]) {
+  for (const name of names) {
+    expect(button(name).getAttribute("aria-disabled")).toBe("true");
+    expect(button(name).hasAttribute("disabled")).toBe(false);
+  }
+}
+
+const readAgain = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+
 /** Brings in a change that someone else made, or the turn timer, as polling does. */
 async function poll(next: Room) {
   vi.mocked(readRoom).mockResolvedValueOnce(next);
-  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await readAgain();
 }
 
-function chooseReplay() {
-  fireEvent.change(screen.getByLabelText("Match replay"), { target: { files: [new File(["replay"], "game.SC2Replay")] } });
+async function failPoll() {
+  vi.mocked(readRoom).mockRejectedValueOnce(new RoomRequestError(503));
+  await readAgain();
+}
+
+function chooseReplay(count = 1) {
+  const files = Array.from({ length: count }, () => new File(["replay"], "game.SC2Replay"));
+  fireEvent.change(screen.getByLabelText("Match replay"), { target: { files } });
 }
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.resetAllMocks(); window.history.replaceState(null, "", "/"); });
@@ -164,24 +193,19 @@ test("the focus stays on the board when time runs out on a map button", async ()
 
 test("a veto that the turn timer beats keeps the focus, then the score title takes it", async () => {
   await openRoom(room(1));
-  let refuse!: (error: RoomRequestError) => void;
-  vi.mocked(writeRoom).mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
-  const ban = button("Ban Bravo");
-  ban.focus();
-  fireEvent.click(ban);
-  // A browser takes the focus from a disabled button. jsdom does not, so check the button itself.
-  expect(ban.getAttribute("aria-disabled")).toBe("true");
-  expect(ban.hasAttribute("disabled")).toBe(false);
+  const request = holdRequest();
+  button("Ban Bravo").focus();
+  fireEvent.click(button("Ban Bravo"));
+  expectWaiting("Ban Bravo");
   vi.mocked(readRoom).mockResolvedValueOnce(room(2, play));
-  await act(async () => { refuse(new RoomRequestError(409)); });
+  await act(async () => { request.reject(new RoomRequestError(409)); });
   expect(screen.getByRole("alert").textContent).toMatch(/room changed/i);
   expect(document.activeElement).toBe(title("Series score"));
 });
 
 test("a map button sends nothing while the room cannot be read", async () => {
   await openRoom(room(1));
-  vi.mocked(readRoom).mockRejectedValueOnce(new RoomRequestError(503));
-  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await failPoll();
   expect(button("Retry connection")).toBeTruthy();
   fireEvent.click(button("Ban Bravo"));
   expect(writeRoom).not.toHaveBeenCalled();
@@ -231,8 +255,193 @@ test("the open replay dialog keeps the focus when the other player's report ends
   chooseReplay();
   const close = button("Close");
   expect(document.activeElement).toBe(close);
-  await poll(room(3, { ...play, phase: "complete", winners: ["b"], score: { a: 0, b: 1 },
-    replay: { ...replay, reports: [{ submittedBy: "b", confirmed: false }] } }));
+  await poll(room(3, { ...play, ...wonB, replay: reportedB }));
   expect(screen.getByText("Seat B wins the series.")).toBeTruthy();
   expect(document.activeElement).toBe(close);
+});
+
+test("a name saved with Enter keeps the focus in its field, which then shows the saved name", async () => {
+  await openRoom(room(1, lobby));
+  const request = holdRequest();
+  const field = nameField();
+  field.focus();
+  fireEvent.change(field, { target: { value: " Blue " } });
+  // Enter submits the form. jsdom leaves that to the test.
+  fireEvent.submit(field);
+  expectWaiting("Save name", "Ready Seat A");
+  expect(field.readOnly).toBe(true);
+  expect(field.disabled).toBe(false);
+  await act(async () => { request.resolve(room(2, { ...lobby, names: { a: "Blue", b: "" } })); });
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("Blue");
+  expect(field.readOnly).toBe(false);
+});
+
+test("a refused name keeps its text and the focus", async () => {
+  await openRoom(room(1, lobby));
+  vi.mocked(writeRoom).mockRejectedValueOnce(new RoomRequestError(400));
+  const field = nameField();
+  field.focus();
+  fireEvent.change(field, { target: { value: "Blue" } });
+  await act(async () => { fireEvent.submit(field); });
+  expect(screen.getByRole("alert").textContent).toMatch(/check the name/i);
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("Blue");
+});
+
+test("a name from another device leaves the focus and the typed text alone", async () => {
+  await openRoom(room(1, lobby));
+  const field = nameField();
+  field.focus();
+  await poll(room(2, { ...lobby, names: { a: "Red", b: "" } }));
+  expect(field.value).toBe("Red");
+  fireEvent.change(field, { target: { value: "Blue" } });
+  await poll(room(3, { ...lobby, names: { a: "Green", b: "" } }));
+  expect(screen.getByText("Green")).toBeTruthy();
+  expect(field.value).toBe("Blue");
+  expect(document.activeElement).toBe(field);
+});
+
+test("Enter sends no name that is already saved, and none while the room cannot be read", async () => {
+  await openRoom(room(1, { ...lobby, names: { a: "Blue", b: "" } }));
+  fireEvent.submit(nameField());
+  await failPoll();
+  fireEvent.change(nameField(), { target: { value: "Red" } });
+  fireEvent.submit(nameField());
+  expect(writeRoom).not.toHaveBeenCalled();
+});
+
+test.each([["button", "Unready Seat A"], ["textbox", "Seat A name"]])(
+  "the other player's Ready takes the focus from the %s %s to the veto title and does not scroll", async (role, name) => {
+    await openRoom(room(1, readyA));
+    screen.getByRole(role, { name }).focus();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await poll(room(2));
+    expect(document.activeElement).toBe(title("Map veto"));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+test("the viewer's own Ready focuses the veto title when it starts the veto", async () => {
+  await openRoom(room(1, { ...lobby, ready: { a: false, b: true } }));
+  button("Ready Seat A").focus();
+  await save("Ready Seat A", room(2));
+  expect(document.activeElement).toBe(title("Map veto"));
+});
+
+test.each([["Seat A won", play], ["Choose replay", { ...play, replay }]])(
+  "the other player's deciding score takes the focus from %s to the score title and does not scroll", async (name, state) => {
+    await openRoom(room(1, state));
+    button(name).focus();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await poll(room(2, { ...state, ...wonB }));
+    expect(document.activeElement).toBe(title("Series score"));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+test("the other player's deciding score closes the replay dialog and the score title takes the focus", async () => {
+  vi.mocked(readMatchReplay).mockReturnValue(new Promise(() => undefined));
+  await openRoom(room(1, { ...play, replay }));
+  button("Choose replay").focus();
+  chooseReplay();
+  expect(document.activeElement).toBe(button("Close"));
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  await poll(room(2, { ...play, ...wonB, replay: byHand }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(title("Series score"));
+  expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+});
+
+test("a score that comes too late keeps the focus, then the score title takes it", async () => {
+  await openRoom(room(1, { ...play, replay }));
+  const request = holdRequest();
+  button("Seat A won").focus();
+  fireEvent.click(button("Seat A won"));
+  expectWaiting("Seat A won", "Seat B won", "Choose replay");
+  vi.mocked(readRoom).mockResolvedValueOnce(room(2, { ...play, ...wonB, replay: byHand }));
+  await act(async () => { request.reject(new RoomRequestError(409)); });
+  expect(screen.getByRole("alert").textContent).toMatch(/room changed/i);
+  expect(document.activeElement).toBe(title("Series score"));
+});
+
+test("an undo request that comes too late keeps the focus, then the score title takes it", async () => {
+  await openRoom(room(1, { ...play, ...wonB, replay: byHand }));
+  const request = holdRequest();
+  button("Request score undo").focus();
+  fireEvent.click(button("Request score undo"));
+  expectWaiting("Request score undo");
+  vi.mocked(readRoom).mockResolvedValueOnce(room(2, { ...play, replay }));
+  await act(async () => { request.reject(new RoomRequestError(409)); });
+  expect(screen.queryByRole("button", { name: "Request score undo" })).toBeNull();
+  expect(document.activeElement).toBe(title("Series score"));
+});
+
+test("a game that decides nothing leaves the focus on the score button", async () => {
+  const series = { ...play, order: [2, 1, 0], replay } satisfies Partial<Room>;
+  await openRoom(room(1, series));
+  const won = button("Seat A won");
+  won.focus();
+  await poll(room(2, { ...series, winners: ["b"], score: { a: 0, b: 1 }, replay: byHand }));
+  expect(screen.getByText("Record the winner of game 2.")).toBeTruthy();
+  expect(document.activeElement).toBe(won);
+});
+
+test("the replay button keeps the focus when the other player's report ends the series", async () => {
+  await openRoom(room(1, { ...play, replay }));
+  const choose = button("Choose replay");
+  choose.focus();
+  await poll(room(2, { ...play, ...wonB, replay: reportedB }));
+  expect(screen.getByText("Seat B wins the series.")).toBeTruthy();
+  expect(document.activeElement).toBe(choose);
+});
+
+test.each([["outside of the room", true], ["on nothing", false]])("a focus %s stays there until the series ends", async (_where, outside) => {
+  await openRoom(room(1, readyA));
+  if (outside) button("Site menu").focus();
+  const before = document.activeElement;
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  await poll(room(2));
+  await poll(room(3, { ...play, replay }));
+  await poll(room(4, { ...play, ...wonB, replay: byHand }));
+  expect(screen.getByText("Seat B wins the series.")).toBeTruthy();
+  expect(document.activeElement).toBe(before);
+  expect(focus).not.toHaveBeenCalled();
+});
+
+test("the board title takes the focus from Retry connection when the room can be read again", async () => {
+  await openRoom(room(1));
+  await failPoll();
+  const retry = button("Retry connection");
+  retry.focus();
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  await act(async () => { fireEvent.click(retry); });
+  expect(screen.queryByRole("button", { name: "Retry connection" })).toBeNull();
+  expect(document.activeElement).toBe(title("Map veto"));
+  expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+});
+
+test("the focus does not go behind the open replay dialog when the room can be read again", async () => {
+  await openRoom(room(1, { ...play, replay }));
+  chooseReplay(2);
+  await failPoll();
+  expectWaiting("Choose another replay");
+  const dialog = within(screen.getByRole("dialog"));
+  const retry = dialog.getByRole("button", { name: "Retry connection" });
+  retry.focus();
+  await poll(room(2, { ...play, ...wonB, replay: reportedB }));
+  expect(retry.isConnected).toBe(false);
+  expect(dialog.getByRole("button", { name: "Choose another replay" })).toBeTruthy();
+  expect(document.activeElement).not.toBe(title("Series score"));
+});
+
+test("a room that could not be deleted keeps the focus on the delete button", async () => {
+  const request = Promise.withResolvers<void>();
+  vi.mocked(deleteRoom).mockReturnValueOnce(request.promise);
+  await openRoom(room(1), host);
+  button("Delete room now").focus();
+  fireEvent.click(button("Delete room now"));
+  await act(async () => { fireEvent.click(button("Delete room")); });
+  expectWaiting("Delete room now");
+  await act(async () => { request.reject(new RoomRequestError(503)); });
+  expect(screen.getByRole("alert").textContent).toMatch(/busy/i);
+  expect(document.activeElement).toBe(button("Delete room now"));
 });
