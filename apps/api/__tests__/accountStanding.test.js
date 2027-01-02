@@ -9,8 +9,8 @@
  *     whichever row, id or list the database knows that they belong together
  *   - it still counts after SC2Pulse took an answer back or withheld it
  *   - one row that SC2Pulse marked as withheld counts for the whole account,
- *     until that same account is listed again, and in an older link row for
- *     a month. It counts for no other account its character was on
+ *     for a month, or until that same account is listed again. It counts for
+ *     no other account its character was on, nor for whom it left there
  *   - each account is judged by itself, and a removal that was reversed
  *     later does not count
  *   - a read that fails is an error, never "nothing is known"
@@ -156,7 +156,7 @@ test.each([
   // The list is asked for after the characters, so at the same moment it is the later word.
   ["as old as", 0, []],
 ])("another character's mark that is %s the list of the account decides accordingly", async (_age, days, hidden) => {
-  const listedAt = Date.UTC(2026, 11, 20);
+  const listedAt = Date.now() - 3 * DAY;
   await db.pulseCharacterLinks.insertMany([
     storedRecord(BARCODE, { accountId: "9101", others: [MAIN], at: new Date(listedAt) }),
     storedRecord(MAIN, { accountId: "9101", accountTag: "hidden", at: new Date(listedAt + days * DAY) }),
@@ -168,6 +168,8 @@ test.each([
   ["a link row's own mark", (withheldAt) => [{ ...link(BARCODE, "9101"), withheldAt }]],
   ["a link row's own mark, when SC2Pulse names no account with it,", (withheldAt) => [{ ...link(BARCODE, null), withheldAt }]],
   ["the mark in the link row of another character", (withheldAt) => [link(BARCODE, "9101"), { ...link(MAIN, "9101"), withheldAt }]],
+  // Its row can be renewed for longer than that, when somebody goes on asking for a character that is gone.
+  ["the mark in an account record", (at) => [link(BARCODE, "9101"), storedRecord(MAIN, { accountId: "9101", accountTag: "hidden", at })]],
 ])("%s counts for a month", async (_which, rowsWith) => {
   const ago = (ms) => new Date(Date.now() - ms);
   for (const [withheldAt, hidden] of [[ago(30 * DAY - 60_000), [BARCODE]], [ago(30 * DAY + 60_000), []]]) {
@@ -204,6 +206,24 @@ describe("a mark and a list of two different accounts", () => {
   });
 
   test.each([
+    ["an account record", (when) => storedRecord(BARCODE, { accountId: "9101", others: [MAIN], at: when })],
+    ["a link row", (when) => ({ ...link(BARCODE, "9101"), fetchedAt: when })],
+  ])("a character that moved to a withheld account hides those its record still lists, until SC2Pulse is asked about them again (%s)", async (_which, own) => {
+    const moved = storedRecord(MAIN, { accountId: "9104", accountTag: "hidden", others: [BARCODE], at });
+    const hiddenWith = async (...rows) => {
+      await db.pulseCharacterLinks.deleteMany({});
+      await db.pulseCharacterLinks.insertMany([moved, ...rows]);
+      return (await accountStanding(db, [BARCODE, MAIN])).hidden;
+    };
+    // The barcode can have moved with it: its own row is from before.
+    expect(await hiddenWith(own(new Date(at.getTime() - 1)))).toEqual(new Set([MAIN, BARCODE]));
+    for (const when of [at, later]) expect(await hiddenWith(own(when))).toEqual(new Set([MAIN]));
+    // While no row of its own names the account, that list is all that is known of it.
+    expect(await hiddenWith()).toEqual(new Set([MAIN, BARCODE]));
+    expect(await hiddenWith({ ...link(BARCODE, null), fetchedAt: later })).toEqual(new Set([MAIN, BARCODE]));
+  });
+
+  test.each([
     ["the character's own link row", (row) => [{ ...row, ...link(BARCODE, "9101"), withheldAt: at }]],
     ["the link row of another character of the account", (row) => [row, { ...link(MAIN, "9101"), withheldAt: at }]],
     ["the link row of one that SC2Pulse does not return any more", (row) => [row, { ...vanished(MAIN, "9101"), withheldAt: at }]],
@@ -236,6 +256,12 @@ describe("records the caller has just read", () => {
     await decide(MAIN);
     const record = fresh({ kin: [BARCODE, MAIN, STRANGER] });
     expect(await accountStanding(db, [STRANGER, KOREAN], record)).toEqual({ removed: new Set([STRANGER]), hidden: new Set() });
+  });
+
+  test("outdate what the record of a character that moved away says about them", async () => {
+    await db.pulseCharacterLinks.insertOne(storedRecord(MAIN, { accountId: "9104", accountTag: "hidden", others: [BARCODE], at: new Date(Date.now() - DAY) }));
+    expect((await accountStanding(db, [BARCODE])).hidden).toEqual(new Set([BARCODE]));
+    expect(await accountStanding(db, [BARCODE], fresh({}))).toEqual(NOTHING);
   });
 
   test("outdate an older mark once they list the account", async () => {

@@ -617,11 +617,9 @@ class PulseMmrService {
         `?season=${seasonId}` +
         `&queue=${PULSE_QUEUE}` +
         `&${idsParam}`;
-      const teams = await this._getJson(url, { throwOnError: opts.throwOnError === true }).catch((err) => {
-        // How SC2Pulse says that none of the characters has a team in the season.
-        if (opts.isNoneOn404 && err?.status === 404) return [];
-        throw err;
-      });
+      // A 404 with nothing in it is how SC2Pulse says that none of the characters has a team in the season.
+      const teams = await this._getJson(url, { throwOnError: opts.throwOnError === true })
+        .catch((err) => { if (opts.isNoneOn404 && err?.isBlank404) return []; throw err; });
       if (!Array.isArray(teams)) {
         if (opts.throwOnError) throw new Error("SC2Pulse team response malformed");
         continue;
@@ -1109,7 +1107,9 @@ class PulseMmrService {
       });
       if (!res || !res.ok) {
         const status = res && typeof res.status === "number" ? res.status : "unknown";
-        throw Object.assign(new Error(`SC2Pulse request failed (${status})`), { status });
+        // With a page or a message in it, a 404 says that the address is wrong. No byte is let in, so only nothing is parsed.
+        const isBlank404 = status === 404 && await readBoundedJson(res, 0).then(() => false, (err) => err.name === "SyntaxError");
+        throw Object.assign(new Error(`SC2Pulse request failed (${status})`), { isBlank404 });
       }
       return await readBoundedJson(res, this.responseMaxBytes);
     } finally {

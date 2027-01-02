@@ -20,7 +20,7 @@ const numberOf = (value) => (typeof value === "number" ? value : undefined);
  * @param {string} userId
  * @param {string} [pulseId]
  * @param {import('mongodb').ClientSession} [session]
- * @returns {Promise<Map<string, any>>}
+ * @returns {Promise<Map<string, any>>} a barcode's bucket names in ``older`` the fields that are from a game before its newest
  */
 async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   const cursor = db.games.find(
@@ -47,7 +47,7 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   );
   /** @type {Map<string, any>} */
   const buckets = new Map();
-  /** @type {Map<string, {mmr?: number, leagueId?: number}>} */
+  /** @type {Map<string, Record<string, {value: number, at: Date}>>} the newest of each that a replay says itself */
   const fromReplays = new Map();
   for await (const g of cursor) {
     const opp = g.opponent || {};
@@ -57,6 +57,11 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
     if (Number.isNaN(playedAt.getTime())) continue;
     const mmr = numberOf(opp.mmr), leagueId = numberOf(opp.leagueId);
     const own = { mmr: opp.mmrSource === "pulse" ? undefined : mmr, leagueId: opp.leagueLookupAttempted === true ? undefined : leagueId };
+    const said = fromReplays.get(pulseId) ?? {};
+    for (const [field, value] of Object.entries(own)) {
+      if (value !== undefined && !(said[field]?.at > playedAt)) said[field] = { value, at: playedAt };
+    }
+    fromReplays.set(pulseId, said);
     let bucket = buckets.get(pulseId);
     if (!bucket) {
       bucket = {
@@ -77,7 +82,6 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
           typeof opp.pulseCharacterId === "string" ? opp.pulseCharacterId : undefined,
       };
       buckets.set(pulseId, bucket);
-      fromReplays.set(pulseId, own);
     }
     bucket.gameCount += 1;
     if (g.result === "Victory") bucket.wins += 1;
@@ -89,8 +93,6 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
       if (opp.race) bucket.race = opp.race;
       if (mmr !== undefined) bucket.mmr = mmr;
       if (leagueId !== undefined) bucket.leagueId = leagueId;
-      const before = fromReplays.get(pulseId);
-      fromReplays.set(pulseId, { mmr: own.mmr ?? before?.mmr, leagueId: own.leagueId ?? before?.leagueId });
       if (typeof opp.toonHandle === "string") bucket.toonHandle = opp.toonHandle;
       if (typeof opp.pulseCharacterId === "string") {
         bucket.pulseCharacterId = opp.pulseCharacterId;
@@ -102,7 +104,9 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
     }
   }
   for (const [pulseId, bucket] of buckets) {
-    if (isBarcodeName(bucket.displayNameSample)) Object.assign(bucket, fromReplays.get(pulseId));
+    if (!isBarcodeName(bucket.displayNameSample)) continue;
+    const said = fromReplays.get(pulseId) ?? {}, older = Object.keys(said).filter((field) => said[field].at < bucket.lastSeen);
+    Object.assign(bucket, { mmr: said.mmr?.value, leagueId: said.leagueId?.value, older });
   }
   return buckets;
 }
@@ -127,9 +131,12 @@ class OpponentRecount {
       await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId }, options));
       return;
     }
-    const { pulseCharacterId, ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    const { pulseCharacterId, older = [], ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    // What an older game says is for a new row: one that is there has had a newer rating from SC2Pulse.
+    const atFirst = Object.fromEntries(older.map((/** @type {string} */ field) => [field, counted[field]]));
+    for (const field of older) delete counted[field];
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId },
-      { $set: stampVersion(counted, COLLECTIONS.OPPONENTS) },
+      { $set: stampVersion(counted, COLLECTIONS.OPPONENTS), $setOnInsert: atFirst },
       { ...options, upsert: true }));
     // A game does not outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js).
     if (pulseCharacterId) {

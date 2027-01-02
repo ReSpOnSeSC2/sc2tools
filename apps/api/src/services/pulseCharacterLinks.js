@@ -26,8 +26,9 @@
  * spends at most ``MAX_BATCHES_PER_CALL`` upstream requests — a huge
  * opponent list warms up over a handful of visits instead of firing
  * dozens of requests at once, and the response says ``partial: true``
- * so the caller knows more will resolve later. After a request that
- * failed, nothing is asked for a minute.
+ * so the caller knows more will resolve later. After two requests in a
+ * row that failed, or one that SC2Pulse refused as too many, nothing is
+ * asked for a minute. A batch it rejects (400) does not count.
  *
  * Every failure path degrades to "fewer links known" — never throws
  * into a request handler.
@@ -50,7 +51,7 @@ const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Ids SC2Pulse returned nothing for — retried daily so a player who
 // gets ranked (or revealed) later still shows up.
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
-// How long SC2Pulse is left alone after a request that failed.
+// How long SC2Pulse is left alone once its requests fail.
 const OUTAGE_PAUSE_MS = 60 * 1000;
 // How long a row remembers the account of a character SC2Pulse no longer
 // returns, or returns on another account.
@@ -114,6 +115,8 @@ class PulseCharacterLinkService {
       "sc2tools.com opponent-grouping (+https://sc2tools.com)";
     this.baseUrl = (opts.baseUrl || PULSE_API_ROOT).replace(/\/+$/, "");
     this.pausedUntil = 0;
+    /** How many requests failed since the last answer. */
+    this.failures = 0;
   }
 
   /**
@@ -130,8 +133,9 @@ class PulseCharacterLinkService {
    * Never throws.
    *
  * @param {Array<string|number>} characterIds
-   * @param {{includeIdentity?:boolean}} [opts] with ``includeIdentity`` a row from before handles were stored,
-   *   or from before it said whether SC2Pulse withholds the account, is asked for again
+   * @param {{includeIdentity?:boolean,isUrgent?:boolean}} [opts] with ``includeIdentity`` a row from before handles
+   *   were stored, or from before it said whether SC2Pulse withholds the account, is asked for again. With
+   *   ``isUrgent`` SC2Pulse is asked also while it is being left alone
    * @returns {Promise<{ links: Map<string, CharacterLink>, partial: boolean }>}
    */
   async getLinks(characterIds, opts = {}) {
@@ -161,7 +165,7 @@ class PulseCharacterLinkService {
 
     for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
       const batch = toFetch.slice(i, i + BATCH_SIZE);
-      const { found, isWhole } = await this._fetchBatch(batch);
+      const { found, isWhole } = await this._fetchBatch(batch, opts.isUrgent);
       const answered = batch.filter((id) => isWhole || found.has(id));
       if (answered.length < batch.length) {
         // Upstream unreachable, or an answer with entries that could not
@@ -318,12 +322,13 @@ class PulseCharacterLinkService {
    *
    * @private
    * @param {string[]} batch
+   * @param {boolean} [isUrgent]
    * @returns {Promise<{ found: Map<string, CharacterLink>, isWhole: boolean }>}
    */
-  async _fetchBatch(batch) {
+  async _fetchBatch(batch, isUrgent = false) {
     /** @type {Map<string, CharacterLink>} */
     const found = new Map();
-    if (!this.fetchImpl || this.now() < this.pausedUntil) return { found, isWhole: false };
+    if (!this.fetchImpl || (this.now() < this.pausedUntil && !isUrgent)) return { found, isWhole: false };
     const url =
       `${this.baseUrl}/group/character/full` +
       `?characterId=${batch.join(",")}`;
@@ -348,9 +353,12 @@ class PulseCharacterLinkService {
       if (!res.ok && !noneKnown) throw new Error(`pulse_http_${status}`);
       payload = noneKnown ? [] : JSON.parse(text);
       if (!Array.isArray(payload)) throw new Error("pulse_answer_not_a_list");
+      this.failures = 0;
     } catch (err) {
-      // A batch SC2Pulse rejects (400) says nothing about the next one: one bad id must not hold up everybody's.
-      if (status !== 400) this.pausedUntil = this.now() + OUTAGE_PAUSE_MS;
+      // A batch SC2Pulse rejects (400) says nothing about the next one, and one can also be too slow or break
+      // something by itself. It must not hold up everybody's, so it takes two in a row.
+      if (status !== 400) this.failures += 1;
+      if (status === 429 || (status !== 400 && this.failures > 1)) this.pausedUntil = this.now() + OUTAGE_PAUSE_MS;
       this.logger.warn(
         { err: String(err), count: batch.length },
         "pulse_links_fetch_failed",

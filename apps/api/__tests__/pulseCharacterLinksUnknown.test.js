@@ -12,8 +12,10 @@
  *     asked for again inside the miss TTL
  *   - any other 404, and an answer that is not a list of characters, is a
  *     failed request: nothing is remembered and the call says ``partial``
- *   - after a failed request nothing is asked for a minute, and what is
- *     stored is given at once. A batch that is rejected is no such failure
+ *   - after two failures in a row, or once SC2Pulse says that it was asked
+ *     too much, nothing is asked for a minute, and what is stored is given
+ *     at once. A batch that is rejected is no such failure, and one that
+ *     fails every time does not stop the others
  *   - a character that SC2Pulse knew before and does not return any more is
  *     on no account from then on and has no handle, and is asked about again
  *     after a day. The account it was on and its handle are kept apart for a
@@ -87,10 +89,10 @@ test.each([
 });
 
 test.each([
-  ["an outage", async () => fail(503)],
-  ["too many requests", async () => fail(429)],
-  ["no answer in time", async () => { throw new Error("aborted"); }],
-])("after %s nothing is asked for a minute, and what is stored is given at once", async (_what, answer) => {
+  ["two requests in an outage", 2, async () => fail(503)],
+  ["one that was too many", 1, async () => fail(429)],
+  ["two without an answer in time", 2, async () => { throw new Error("aborted"); }],
+])("after %s nothing is asked for a minute, and what is stored is given at once", async (_what, failed, answer) => {
   const at = Date.UTC(2026, 11, 1);
   // As the release before wrote it: whether the account is withheld is not said, so the row is asked about again.
   await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "444", accountId: "9101", proId: "42", proNickname: "Emberfall", toonHandle: "2-S2-1-5550001", fetchedAt: new Date(at) });
@@ -98,7 +100,7 @@ test.each([
   const fetchImpl = jest.fn(answer);
   const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => now });
   const read = (id) => service.getLinks([id], { includeIdentity: true });
-  for (const [passed, requests] of [[0, 1], [0, 1], [59_999, 1], [1, 2], [0, 2]]) {
+  for (const [passed, requests] of [[0, failed], [0, failed], [59_999, failed], [1, failed + 1], [0, failed + 1]]) {
     now += passed;
     const { links: known, partial } = await read("444");
     expect(known.get("444")).toEqual({ accountId: "9101", proId: "42", proNickname: "Emberfall" });
@@ -110,8 +112,22 @@ test.each([
 test("a batch that SC2Pulse rejects does not keep the next one waiting", async () => {
   const fetchImpl = jest.fn(async (url) => (valuesOf(url).includes("444") ? fail(400) : ok([entry({ id: 555, handle: "2-S2-1-5550002", accountId: 9102 })])));
   const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
-  expect((await service.getLinks(["444"])).partial).toBe(true);
+  for (let again = 0; again < 3; again += 1) expect((await service.getLinks(["444"])).partial).toBe(true);
   expect((await service.getLinks(["555"])).links.get("555").accountId).toBe("9102");
+});
+
+test("a batch that fails every time stops neither the others of its call nor anybody else's", async () => {
+  const everybody = Array.from({ length: 1500 }, (_each, index) => String(index + 1));
+  const answer = (ids) => ok(ids.map((id) => entry({ id: Number(id), handle: `2-S2-1-${id}`, accountId: 9102 })));
+  const fetchImpl = jest.fn(async (url) => (valuesOf(url).includes("1") ? fail(500) : answer(valuesOf(url))));
+  const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+  // Only the first 500 are asked for again on the second visit.
+  for (const [somebodyElses, requests] of [["2000", 4], ["2001", 6]]) {
+    const { links: answered, partial } = await service.getLinks(everybody);
+    expect([answered.size, partial]).toEqual([1000, true]);
+    expect((await service.getLinks([somebodyElses])).links.size).toBe(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(requests);
+  }
 });
 
 const row = (pulseCharacterId) => db.pulseCharacterLinks.findOne({ pulseCharacterId }, { projection: { _id: 0, _schemaVersion: 0, updatedAt: 0 } });

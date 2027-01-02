@@ -133,11 +133,34 @@ describe("shared player channels", () => {
     await service.saveAdmin(input({ toonHandles: [TOON] }), "admin");
     const broken = { source: "sc2pulse", displayName: "Broken", channels: { twitch: "https://www.twitch.tv/brokendemo" } };
     await db.playerChannels.insertOne({ ...broken, id: "broken", identityKeys: ["pulse:456"], pulseCharacterIds: "4567", toonHandles: null });
-    const players = [{ pulseCharacterId: "456" }, { toonHandle: TOON }];
+    await db.playerChannels.insertOne({ ...broken, id: "unread", source: "self", approvedAt: new Date(), identityKeys: ["pulse:789"], approvedIdentityKeys: "pulse:789" });
+    await db.playerChannels.insertOne({ ...broken, id: "keyless", identityKeys: "pulse:777" });
+    await db.playerChannels.insertOne({ ...broken, id: "own", source: "self", approvedAt: new Date(), identityKeys: "pulse:778", approvedIdentityKeys: ["pulse:778"] });
+    const players = [{ pulseCharacterId: "456" }, { toonHandle: TOON }, { pulseCharacterId: "789" }, { pulseCharacterId: "777" }];
     for (const opts of [{}, { onlyListed: true, cachedOnly: true }]) {
-      expect((await service.resolve(players, opts)).players[1].channels).toEqual({ twitch: TWITCH });
+      expect((await service.resolve([...players, { pulseCharacterId: "778" }], opts)).players.slice(1, 4).map(({ channels }) => channels)).toEqual([{ twitch: TWITCH }, {}, {}]);
     }
     expect((await service.resolve(players, { onlyListed: true })).players[0].channels).toEqual({});
+    expect(await service.resolveApprovedExact({ pulseCharacterId: "789" })).toEqual({});
+    await db.users.insertOne({ userId: "owner", pulseIds: ["777", "123"] });
+    expect((await service.getSelf("owner")).identities.map(({ entryId }) => typeof entryId)).toEqual(["undefined", "string"]);
+  });
+
+  test("SC2Pulse is asked about a character that an entry knows through the account only, because it can withhold that since", async () => {
+    const [own, sibling] = ["2-S2-1-5550001", "2-S2-1-5550002"];
+    const hidden = { members: { character: { id: 456, region: "EU", realm: 1, battlenetId: 5550002 }, account: { id: 12, hidden: true } } };
+    const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify([hidden]) }));
+    service = new PlayerChannelsService(db, { seeds: [], pulseLinks: new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl }) });
+    // As the version before this one wrote them: no word about withholding. A character the entry names itself needs none.
+    const rows = [["123", own], ["456", sibling]].map(([pulseCharacterId, toonHandle]) => ({ pulseCharacterId, toonHandle, accountId: "12", proId: null, fetchedAt: new Date() }));
+    await db.pulseCharacterLinks.insertMany(rows);
+    await new PlayerChannelsService(db, { seeds: [] }).saveAdmin(input(), "admin");
+    expect((await db.playerChannels.findOne({})).identityKeys).toContain("pulse:456");
+    const channels = async (player) => (await service.resolve([player])).players[0].channels;
+    expect(await channels({ pulseCharacterId: "123" })).toEqual({ twitch: TWITCH });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    for (let visit = 0; visit < 2; visit += 1) expect(await channels({ pulseCharacterId: "456" })).toEqual({});
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   test("contradictory known toon and character identities fail closed", async () => {
@@ -291,6 +314,27 @@ describe("shared player channels", () => {
     fetchImpl.mockClear();
     expect((await service.resolve([{ toonHandle: TOON }])).players[0].channels.twitch).toBe(TWITCH);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test("whoever saves an entry is told of the player's other one, also while SC2Pulse is being left alone", async () => {
+    const answer = { members: { character: { id: 123, region: "US", realm: 1, battlenetId: 12345 }, account: { id: 88 }, proId: 42 } };
+    let isDown = true;
+    const fetchImpl = jest.fn(async () => (isDown ? { ok: false, status: 503, text: async () => "" } : { ok: true, status: 200, text: async () => JSON.stringify([answer]) }));
+    service = new PlayerChannelsService(db, { seeds: [], pulseLinks: new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl }) });
+    await service.saveAdmin(input({ displayName: "Pro", pulseCharacterIds: [], proId: "42" }), "admin");
+    for (const pulseCharacterId of ["901", "902", "123"]) await service.resolve([{ pulseCharacterId }]);
+    // The third player is not asked about any more, until somebody saves something.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    isDown = false;
+    await db.users.insertOne({ userId: "owner", pulseIds: ["123"] });
+    await expect(service.saveAdmin(input({ pulseCharacterIds: ["123"] }), "admin")).rejects.toMatchObject({ code: "player_identity_conflict" });
+    await db.pulseCharacterLinks.deleteMany({});
+    await expect(service.saveSelf("owner", { channels: { youtube: YOUTUBE } })).rejects.toMatchObject({ code: "player_channels_managed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    // So also while two other lookups are under way, when the rest is answered from what is stored.
+    await db.pulseCharacterLinks.deleteMany({});
+    service.activeLinkReads = 2;
+    await expect(service.saveAdmin(input({ pulseCharacterIds: ["123"] }), "admin")).rejects.toMatchObject({ code: "player_identity_conflict" });
   });
 
   test("game resolution deduplicates players and safely supports reserved game IDs", async () => {

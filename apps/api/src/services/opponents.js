@@ -20,9 +20,9 @@ const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
 const { prepareReplayCsv } = require("./replayCsv");
 const { eraForGame } = require("../util/patchEra");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
-const { withdrawFromSearch } = require("./playerIdentityDirectory");
+const { settleInSearch } = require("./playerIdentityDirectory");
 const { isBarcodeName: isBarcodeLikeName } = require("../util/barcodeName");
-const { takeUploadedId, checkCharacterIds, ownIdsOf } = require("./opponentCharacterCheck");
+const { takeUploadedId, checkCharacterIds, handleOf, ownIdsOf } = require("./opponentCharacterCheck");
 const { TOON_RE } = require("./pulseCharacterRecords");
 const { OPPONENT_RACES, OPPONENT_RACE_LETTER } = require("../util/opponentRaceHistory");
 const {
@@ -2142,9 +2142,8 @@ class OpponentsService {
     await this._storeFetched(userId, game.pulseId, uploaded.id || storedId, set, fetched);
     if (pulseCharIdChange) {
       this.logger.info({ userId, ...pulseCharIdChange }, "opponent_pulse_character_id_upgraded");
-      // The player search is no reason for an upload to fail.
-      await withdrawFromSearch(this.db, { ...prior, pulseId: game.pulseId }, { ...set, ...fetched })
-        .catch((err) => this.logger.warn({ err, userId }, "opponent_search_withdrawal_failed"));
+    } else {
+      await settleInSearch(this.db, { ...prior, pulseId: game.pulseId }, { nickname: fetched?.revealedName }, this.logger);
     }
     await this._stampGameRegion(userId, game.gameId, game, set, admission);
     return {
@@ -2517,8 +2516,8 @@ class OpponentsService {
     await this._storeFetched(userId, game.pulseId, uploaded.id || storedId, set, fetched);
     if (pulseCharIdChange) {
       this.logger.info({ userId, ...pulseCharIdChange }, "opponent_pulse_character_id_upgraded");
-      await withdrawFromSearch(this.db, { ...prior, pulseId: game.pulseId }, { ...set, ...fetched })
-        .catch((err) => this.logger.warn({ err, userId }, "opponent_search_withdrawal_failed"));
+    } else {
+      await settleInSearch(this.db, { ...prior, pulseId: game.pulseId }, { nickname: fetched?.revealedName }, this.logger);
     }
     await this._stampGameRegion(userId, game.gameId, game, set, admission);
     return {
@@ -2983,12 +2982,12 @@ class OpponentsService {
       if ((isResolved && !check.isOpen) || (check.ownIds && await this._gamesLackId(userId, row.pulseId, ""))) {
         await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
-      await withdrawFromSearch(this.db, row, set);
       // Not onto a barcode that got an id from an upload meanwhile: the daily pass checks that one.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
         { userId, pulseId: row.pulseId, ...(isAnswered ? { pulseCharacterId: { $in: [null, ""] } } : {}) },
         { $set: set },
       ));
+      await settleInSearch(this.db, row, { id: isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
       if (res.modifiedCount > 0) updated += 1;
       if (isResolved && res.matchedCount > 0) {
         this.logger.info(
@@ -3078,10 +3077,7 @@ class OpponentsService {
           { $set: { revealedNameCheckedAt: new Date(cutoff.getTime() + REFUSED_RECHECK_MS) } }));
         continue;
       }
-      const toon =
-        typeof row.toonHandle === "string" && row.toonHandle
-          ? row.toonHandle
-          : null;
+      const toon = handleOf(row) ?? (row.toonHandle || null);
       const region =
         typeof row.region === "string" && row.region
           ? row.region
@@ -3125,12 +3121,12 @@ class OpponentsService {
       if (check.ownIds && await this._gamesLackId(userId, row.pulseId, charId)) {
         await this._backfillGameIdentity(userId, row.pulseId, set, admission, check.ownIds);
       }
-      await withdrawFromSearch(this.db, row, set);
       // Not onto a row that got another id or a rating meanwhile: it is due again.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
         { userId, pulseId: row.pulseId, pulseCharacterId: row.pulseCharacterId, mmrFetchedAt: row.mmrFetchedAt ?? null },
         { $set: set },
       ));
+      await settleInSearch(this.db, row, { id: check.isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
       if (res.modifiedCount > 0) updated += 1;
       if (res.matchedCount > 0 && set.revealedName && set.revealedName !== row.revealedName) {
         revealed += 1;
@@ -3203,12 +3199,8 @@ class OpponentsService {
       typeof row.pulseCharacterId === "string" && row.pulseCharacterId.length > 0
         ? row.pulseCharacterId
         : null;
-    const toon =
-      typeof row.toonHandle === "string" && row.toonHandle.length > 0
-        ? row.toonHandle
-        : null;
-    const name =
-      typeof row.displayNameSample === "string" ? row.displayNameSample : "";
+    const name = typeof row.displayNameSample === "string" ? row.displayNameSample : "";
+    const toon = handleOf(row) ?? (row.toonHandle || null);
     const hasMmr = typeof row.mmr === "number" && row.mmr > 0;
     const attemptedAt =
       row.pulseResolveAttemptedAt instanceof Date
@@ -3373,10 +3365,7 @@ class OpponentsService {
       },
     );
     if (!row) return null;
-    const toon =
-      typeof row.toonHandle === "string" && row.toonHandle.length > 0
-        ? row.toonHandle
-        : null;
+    const toon = handleOf(row) ?? (row.toonHandle || null);
     let charId =
       typeof row.pulseCharacterId === "string" && row.pulseCharacterId.length > 0
         ? row.pulseCharacterId
@@ -3460,9 +3449,9 @@ class OpponentsService {
     const identity = { region: fetched?.region || set.region, pulseCharacterId: idForGames };
     const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission, check?.ownIds);
 
-    await withdrawFromSearch(this.db, row, { ...set, ...fetched });
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, { $set: set }));
     await this._storeFetched(userId, pulseId, charId, set, fetched);
+    await settleInSearch(this.db, row, { id: isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
 
     this.logger.info(
       { userId, resolvedNow, pulseCharacterId: charId, mmr: set.mmr ?? null },

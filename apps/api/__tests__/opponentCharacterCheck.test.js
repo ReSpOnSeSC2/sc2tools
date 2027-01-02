@@ -532,14 +532,39 @@ describe("counting one opponent's games again", () => {
   const GIVEN = { mmr: 5600, mmrSource: "pulse", leagueId: 6, leagueLookupAttempted: true };
   const fromReplay = { userId: "u1", gameId: "older", date: new Date("2026-11-01"), opponent: { pulseId: HANDLE, displayName: "Nimbus", mmr: 4100, mmrSource: "replay", leagueId: 4 } };
 
-  test.each([
-    ["a barcode, whose games can have another player's", BARCODE, { mmr: 4100, leagueId: 4 }],
-    ["a readable name", "Nimbus", { mmr: 5600, leagueId: 6 }],
-  ])("takes the newest rating, and only one from a replay for %s", async (_who, displayName, expected) => {
-    await seed({}, { ...GIVEN, displayName });
-    await db.games.insertOne({ ...fromReplay });
-    await new GdprService(db).rebuildOpponentsForUser("u1");
-    expect(await storedRow()).toMatchObject({ displayNameSample: displayName, gameCount: 2, ...expected });
+  const ONE = ["of one", () => new OpponentRecount(db, null).recount("u1", HANDLE)], ALL = ["of all", () => new GdprService(db).rebuildOpponentsForUser("u1")];
+  const ORDERS = [["before", -1], ["after", 1]].flatMap(([word, order]) => [ONE, ALL].map(([what, run]) => [what, word, order, run]));
+
+  describe.each(ORDERS)("%s, with the older game stored %s the newer one", (_what, _word, order, run) => {
+    test.each([
+      ["a barcode, whose games can have another player's", BARCODE, { mmr: 4100, leagueId: 4 }],
+      ["a readable name", "Nimbus", { mmr: 5600, leagueId: 6 }],
+    ])("takes the newest rating, and only one from a replay for %s", async (_who, displayName, expected) => {
+      const games = [() => seed({}, { ...GIVEN, displayName }), () => db.games.insertOne({ ...fromReplay })];
+      for (const store of order > 0 ? games : games.reverse()) await store();
+      await db.opponents.deleteMany({});
+      await run();
+      expect(await storedRow()).toMatchObject({ displayNameSample: displayName, gameCount: 2, ...expected });
+    });
+
+    test("a row that is there keeps its rating where only an older game's replay says one", async () => {
+      const games = [() => seed({ mmr: 5300, leagueId: 5 }, GIVEN), () => db.games.insertOne({ ...fromReplay })];
+      for (const store of order > 0 ? games : games.reverse()) await store();
+      await new OpponentRecount(db, null).recount("u1", HANDLE);
+      expect(await storedRow()).toMatchObject({ gameCount: 2, mmr: 5300, leagueId: 5 });
+      await db.games.updateOne({ gameId: "old-game" }, { $set: { "opponent.mmr": 4500, "opponent.mmrSource": "replay" } });
+      await new OpponentRecount(db, null).recount("u1", HANDLE);
+      expect(await storedRow()).toMatchObject({ mmr: 4500, leagueId: 5 });
+      expect(await storedRow()).not.toHaveProperty("older");
+    });
+
+    test("a barcode gets the newest of what its replays say", async () => {
+      const said = (gameId, day, mmr) => ({ ...fromReplay, gameId, date: new Date(day), opponent: { ...fromReplay.opponent, displayName: BARCODE, mmr } });
+      const games = [said("oldest", "2026-10-01", 3900), said("middle", "2026-10-15", 4000), said("newest", "2026-11-01", 4100)];
+      await db.games.insertMany(order > 0 ? games.reverse() : games);
+      await run();
+      expect(await storedRow()).toMatchObject({ mmr: 4100, gameCount: 3 });
+    });
   });
 
   test("does not bring back what the check took off the row, while the games wait for SC2Pulse's second word", async () => {

@@ -5,6 +5,8 @@ const { COLLECTIONS } = require("../config/constants");
 
 const TOON = /^\d+-S2-\d+-\d+$/;
 const UNNAMED = "Unnamed player";
+// What an entry was found by while it had that for a name.
+const STAND_INS = ["unnamed player", "unnamed", "player"];
 const CID = /^[1-9]\d{0,19}$/;
 
 /** @param {any} row @returns {string} */
@@ -47,17 +49,34 @@ class PlayerIdentityDirectory {
     if (write) await this.col.bulkWrite([write], { ordered: false });
   }
 
-  /** @param {any} row @returns {import('mongodb').AnyBulkWriteOperation|null} */
-  writeFor(row) {
+  /** @param {any} row @param {boolean} [mayRename] @returns {import('mongodb').AnyBulkWriteOperation|null} */
+  writeFor(row, mayRename = true) {
     const identity = playerIdentity(row);
     if (!identity) return null;
     const names = searchNamesOf([nameOf(row), row.displayNameSample, row.displayName, row.revealedName]);
     // A channel seed often knows only a toon. It must not erase a CID/race
     // previously learned from an actual replay or Pulse response. Nor does
     // a row without a name erase the name.
-    const { displayName, ...known } = identity, named = nameOf(row) ? { $set: { displayName } } : { $setOnInsert: { displayName } };
+    const { displayName, ...known } = identity, named = mayRename && nameOf(row) ? { $set: { displayName } } : { $setOnInsert: { displayName } };
     const set = stampVersion(Object.fromEntries(Object.entries({ ...known, updatedAt: new Date() }).filter(([, value]) => value !== null)), COLLECTIONS.PLAYER_IDENTITY_DIRECTORY);
     return { updateOne: { filter: { key: identity.key }, update: { ...named, $set: { ...set, ...named.$set }, $addToSet: { searchNames: { $each: names }, identityKeys: { $each: exactKeys(identity) } } }, upsert: true } };
+  }
+
+  /**
+   * The writes for a row. Until names were kept above, a row without one put
+   * "Unnamed player" on the entry, and its words. They go with the first name.
+   *
+   * @param {any} row @param {boolean} [mayRename] whether the row's name takes the place of another one on the entry
+   * @returns {import('mongodb').AnyBulkWriteOperation[]}
+   */
+  writesFor(row, mayRename = true) {
+    const write = this.writeFor(row, mayRename), displayName = nameOf(row), words = searchNamesOf([displayName, row.displayNameSample]);
+    if (!write || words.length === 0) return write ? [write] : [];
+    const key = playerIdentity(row)?.key, pulled = STAND_INS.filter((word) => !words.includes(word));
+    return [
+      write, { updateOne: { filter: { key, displayName: UNNAMED }, update: { $set: { displayName } } } },
+      { updateOne: { filter: { key, searchNames: STAND_INS[0] }, update: /** @type {any} */ ({ $pullAll: { searchNames: pulled } }) } },
+    ];
   }
 
   /** Stream the initial backfill, then only changed source rows. No full player list in memory. */
@@ -75,17 +94,17 @@ class PlayerIdentityDirectory {
     }
     const since = this.refreshedAt ? new Date(this.refreshedAt - 60_000) : null;
     const sources = [
-      { col: this.db.opponents, time: "lastSeen" },
-      { col: this.db.pulseAccounts, time: "updatedAt" },
+      { col: this.db.opponents, time: "lastSeen", mayRename: true },
+      // It has no nicknames, and each check of a barcode writes it. So it names only who has no entry yet.
+      { col: this.db.pulseAccounts, time: "updatedAt", mayRename: false },
     ];
-    for (const { col, time } of sources) {
+    for (const { col, time, mayRename } of sources) {
       if (!col) continue;
       const cursor = col.find(since ? { [time]: { $gte: since } } : {}, { projection: { pulseId: 1, pulseCharacterId: 1, toonHandle: 1, displayNameSample: 1, revealedName: 1, race: 1, region: 1 } }).sort({ [time]: 1 }).batchSize(500);
       /** @type {import('mongodb').AnyBulkWriteOperation[]} */
       let writes = [];
       for await (const row of cursor) {
-        const write = this.writeFor(row);
-        if (write) writes.push(write);
+        writes.push(...this.writesFor(row, mayRename));
         // Ordered writes preserve the newest name when several users have
         // encountered the same character, with bounded memory/network trips.
         if (writes.length >= 500) { await this.col.bulkWrite(writes); writes = []; }
@@ -100,8 +119,8 @@ class PlayerIdentityDirectory {
         const keys = row.source === "self" ? row.approvedIdentityKeys || [] : row.identityKeys || [];
         if (!name) continue;
         for (const key of keys) {
-          const write = key.startsWith("toon:") ? this.writeFor({ toonHandle: key.slice(5), displayName: name }) : key.startsWith("pulse:") ? this.writeFor({ pulseCharacterId: key.slice(6), displayName: name }) : null;
-          if (write) channelWrites.push(write);
+          if (key.startsWith("toon:")) channelWrites.push(...this.writesFor({ toonHandle: key.slice(5), displayName: name }));
+          else if (key.startsWith("pulse:")) channelWrites.push(...this.writesFor({ pulseCharacterId: key.slice(6), displayName: name }));
           if (channelWrites.length >= 500) { await this.col.bulkWrite(channelWrites); channelWrites = []; }
         }
       }
@@ -149,68 +168,100 @@ class PlayerIdentityDirectory {
       { $group: { _id: "$pulseId", newest: { $top: { sortBy: { lastSeen: -1 }, output } } } },
     ], { maxTimeMS: 5000 }).toArray();
     const named = new Map(rows.map(({ _id, newest }) => [_id, newest]));
-    /** @type {import('mongodb').AnyBulkWriteOperation[]} */
-    const writes = rows.flatMap(({ newest }) => {
-      const write = this.writeFor(newest), words = searchNamesOf([newest.displayNameSample, newest.revealedName]);
-      const pulled = searchNamesOf([UNNAMED]).filter((word) => !words.includes(word));
-      return write ? [write, { updateOne: { filter: { key: `toon:${newest.pulseId}` }, update: /** @type {any} */ ({ $pullAll: { searchNames: pulled } }) } }] : [];
-    });
+    const writes = rows.flatMap(({ newest }) => this.writesFor(newest));
     if (writes.length > 0) await this.col.bulkWrite(writes);
     return entries.map((entry) => (named.has(entry.toonHandle) && entry.displayName === UNNAMED ? { ...entry, displayName: nameOf(named.get(entry.toonHandle)) } : entry));
   }
 }
 
 /**
- * The names a handle has: those it was met under and those of its channel
- * entries.
+ * The names a handle has: those it was met under, by any player, and those
+ * of its channel entries.
  *
  * @param {any} db @param {string} handle @returns {Promise<string[]>}
  */
 async function ownNamesOf(db, handle) {
-  const key = `toon:${handle}`, projection = { _id: 0, source: 1, displayName: 1, approvedDisplayName: 1 };
-  const [met, listed] = await Promise.all([
+  const key = `toon:${handle}`, projection = { _id: 0, source: 1, displayName: 1, approvedDisplayName: 1, approvedIdentityKeys: 1 };
+  const [entries, ...met] = await Promise.all([
+    db.playerChannels.find({ identityKeys: key, removed: { $ne: true } }, { projection }).toArray(),
     db.opponents.distinct("displayNameSample", { pulseId: handle }),
-    db.playerChannels.find({ removed: { $ne: true }, $or: [{ source: { $ne: "self" }, identityKeys: key }, { source: "self", approvedIdentityKeys: key }] }, { projection }).toArray(),
+    db.games.distinct("opponent.displayName", { "opponent.pulseId": handle }),
+    db.pulseAccounts.distinct("displayNameSample", { toonHandle: handle }),
   ]);
-  return [...met, ...listed.map((/** @type {any} */ row) => (row.source === "self" ? row.approvedDisplayName : row.displayName))];
+  const listed = entries.filter((/** @type {any} */ entry) => entry.source !== "self" || entry.approvedIdentityKeys?.includes(key));
+  return [...met.flat(), ...listed.map((/** @type {any} */ entry) => (entry.source === "self" ? entry.approvedDisplayName : entry.displayName))];
 }
 
 /**
- * Make the search offer a handle under its own id and names alone, once its
- * row gets an id or loses a name. Others had been another player's, or
- * SC2Pulse keeps the name to itself now. The search reads a row again only
- * once its player is met again, and never forgets by itself what a row said
- * that was rebuilt or deleted since.
+ * @typedef {{ id?: string, nickname?: string }} Said what SC2Pulse said of a row: whose its handle is, ``""`` for
+ *   nobody's, and nothing where it was not asked by the handle; and the nickname it gives, ``""`` for none
+ */
+
+/** Whether SC2Pulse gives another nickname than the row has. @param {any} row @param {Said} said */
+const isRenamed = (row, { nickname }) => typeof nickname === "string" && nickname !== (row.revealedName || "");
+
+/**
+ * What to change on a handle's entry so that it says what SC2Pulse said.
+ *
+ * @param {any} db @param {string} handle @param {any} entry @param {any} row @param {Said} said
+ * @returns {Promise<any[]>} the updates, in their order
+ */
+async function updatesFor(db, handle, entry, row, said) {
+  const { id, nickname } = said, isAnswered = typeof id === "string";
+  const updates = [], keys = id ? [`toon:${handle}`, `pulse:${id}`] : [`toon:${handle}`];
+  const isMixed = isAnswered && (entry.identityKeys || []).some((/** @type {string} */ known) => !keys.includes(known));
+  if (isMixed || (isAnswered && (entry.pulseCharacterId || "") !== id)) {
+    updates.push(id ? { $set: { pulseCharacterId: id, identityKeys: keys } } : { $set: { identityKeys: keys }, $unset: { pulseCharacterId: "" } });
+  }
+  const lost = row.revealedName && isRenamed(row, said) ? [nameOf(row)] : [], words = entry.searchNames || [];
+  if (isMixed || lost.length > 0) {
+    // The entry does not say which id a name came with. So every one goes that is not known to be the handle's own.
+    const doubted = isAnswered ? [entry.displayName, ...words] : lost;
+    const names = [...await ownNamesOf(db, handle), row.displayNameSample, nickname], own = searchNamesOf(names);
+    const pulled = searchNamesOf(doubted).filter((word) => !own.includes(word));
+    if (pulled.length > 0) updates.push({ $pullAll: { searchNames: pulled } });
+    if (doubted.includes(entry.displayName) && !names.includes(entry.displayName)) {
+      updates.push({ $set: { displayName: nameOf({ ...row, revealedName: nickname }) || UNNAMED } });
+    }
+  }
+  const given = nameOf({ revealedName: nickname }), added = searchNamesOf([given]).filter((word) => !words.includes(word));
+  if (given && (entry.displayName !== given || added.length > 0)) {
+    updates.push({ $set: { displayName: given }, $addToSet: { searchNames: { $each: added } } });
+  }
+  return updates;
+}
+
+/**
+ * Put right what the player search says of a handle, once SC2Pulse said
+ * whose it is, or gives another nickname for the row's id. An entry gathers
+ * what the rows of all players say, also another player's id and name. It
+ * reads a row again only once its player is met again, and by itself it
+ * forgets nothing, not even what a deleted row said.
+ *
+ * After SC2Pulse's word on the handle the entry has that id alone, the
+ * nickname SC2Pulse gives, and no name that was another player's. Without
+ * that word only the nickname is replaced. An uploaded id is nobody's word,
+ * so nothing is taken away for an upload that brings another one.
+ *
+ * Example: ``settleInSearch(db, row, { id: "9001", nickname: "" }, logger)``
+ * takes the id "9002" and the name "Ember Fall" off a barcode that had them
+ * from another player.
  *
  * @param {any} db the whole database, which callers type as the part they use
  * @param {any} row the row as it was
- * @param {Record<string, any>} set what changes on it
+ * @param {Said} said
+ * @param {{ warn: Function }} logger what SC2Pulse said stands also when the search cannot be written
  */
-async function withdrawFromSearch(db, row, set) {
-  const handle = playerIdentity(row)?.toonHandle, key = `toon:${handle}`, hasId = typeof set.pulseCharacterId === "string";
-  const lost = row.revealedName && typeof set.revealedName === "string" && set.revealedName !== row.revealedName ? String(row.revealedName).slice(0, 80) : null;
-  if (!handle || (!hasId && !lost)) return;
-  const entry = await db.playerIdentityDirectory.findOne({ key }, { projection: { _id: 0, displayName: 1, identityKeys: 1, pulseCharacterId: 1 } });
-  if (!entry) return;
-  /** @type {import('mongodb').AnyBulkWriteOperation[]} */
-  const writes = [];
-  const own = hasId ? set.pulseCharacterId : entry.pulseCharacterId, keys = own ? [key, `pulse:${own}`] : [key];
-  const othersKeys = (entry.identityKeys || []).filter((/** @type {string} */ known) => !keys.includes(known));
-  if (othersKeys.length > 0 || (entry.pulseCharacterId || "") !== (own || "")) {
-    writes.push({ updateOne: { filter: { key }, update: own ? { $set: { pulseCharacterId: own, identityKeys: keys } } : { $set: { identityKeys: keys }, $unset: { pulseCharacterId: "" } } } });
+async function settleInSearch(db, row, said, logger) {
+  const handle = playerIdentity(row)?.toonHandle, key = `toon:${handle}`;
+  if (!handle || (typeof said.id !== "string" && !isRenamed(row, said))) return;
+  try {
+    const entry = await db.playerIdentityDirectory.findOne({ key }, { projection: { _id: 0, displayName: 1, searchNames: 1, identityKeys: 1, pulseCharacterId: 1 } });
+    const updates = entry ? await updatesFor(db, handle, entry, row, said) : [];
+    if (updates.length > 0) await db.playerIdentityDirectory.bulkWrite(updates.map((update) => ({ updateOne: { filter: { key }, update } })));
+  } catch (err) {
+    logger.warn({ err }, "player_search_not_settled");
   }
-  if (lost || othersKeys.length > 0) {
-    // The name that the search shows came with an id, unless the handle was met under it. So did words that the
-    // players with those ids are found by.
-    const shown = othersKeys.length > 0 && entry.displayName !== UNNAMED ? entry.displayName : null;
-    const theirs = await db.playerIdentityDirectory.distinct("searchNames", { key: { $ne: key }, identityKeys: { $in: othersKeys } });
-    const names = [...await ownNamesOf(db, handle), row.displayNameSample, set.displayNameSample, set.revealedName], words = searchNamesOf(names);
-    const others = [lost, shown].filter((name) => name && !names.includes(name));
-    const pulled = [...searchNamesOf(others), ...theirs].filter((word) => !words.includes(word));
-    if (pulled.length > 0) writes.push({ updateOne: { filter: { key }, update: /** @type {any} */ ({ $pullAll: { searchNames: pulled } }) } });
-    if (others.includes(entry.displayName)) writes.push({ updateOne: { filter: { key }, update: { $set: { displayName: nameOf({ ...row, ...set }) || UNNAMED } } } });
-  }
-  if (writes.length > 0) await db.playerIdentityDirectory.bulkWrite(writes);
 }
 
-module.exports = { PlayerIdentityDirectory, playerIdentity, exactKeys, withdrawFromSearch };
+module.exports = { PlayerIdentityDirectory, playerIdentity, exactKeys, settleInSearch };

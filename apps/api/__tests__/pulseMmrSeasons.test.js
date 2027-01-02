@@ -10,7 +10,7 @@
  *
  * Invariants:
  *   - that 404 is an answer, also for a caller that wants to hear of failures
- *   - a request that failed is never taken for one
+ *   - a request that failed is never taken for one, nor is a 404 with a page in it
  *   - such a caller asks about the one region it knows, and nothing else
  */
 
@@ -23,6 +23,7 @@ const team = (region = "EU") => () => json([
 ]);
 const none = () => new Response("", { status: 404 });
 const isDown = () => new Response("", { status: 503 });
+const isElsewhere = () => new Response("<html>Not Found</html>", { status: 404 });
 
 /** SC2Pulse with its answer for each season number, and the numbers it was asked about. */
 function pulse(answers) {
@@ -53,6 +54,7 @@ describe("the ratings by race, for a caller that wants to hear of failures", () 
   test.each([
     ["the player's own number", { 69: isDown, 60: none }],
     ["the other number", { 69: team(), 60: isDown }],
+    ["either, once the address has changed", { 69: isElsewhere, 60: isElsewhere }],
   ])("fail with the request for %s", async (_which, answers) => {
     await expect(races(answers)).rejects.toThrow();
   });

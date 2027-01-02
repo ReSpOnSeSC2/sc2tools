@@ -23,28 +23,29 @@
  * that no row and no list names cannot be taken into account.
  *
  * The older record is asked for again after a week at the latest when its
- * character is met. What it says about withholding ends after a month, like
- * the rest of what is remembered here: nobody has asked since.
+ * character is met. What either of them says about withholding ends after a
+ * month, like the rest of what is remembered here: SC2Pulse has not said it
+ * again since.
  */
 
 const { removedProfiles } = require("./communityFingerprints");
 const { TOON_RE } = require("./pulseCharacterRecords");
 
 const READ_MAX_TIME_MS = 2000;
-const LINK_MARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const ROW_FIELDS = {
-  _id: 0, pulseCharacterId: 1, toonHandle: 1, accountId: 1, pastAccountId: 1, pastToonHandle: 1, withheldAt: 1,
-  "identity.toonHandle": 1, "identity.accountId": 1, "identity.kin": 1, "identity.withheldAt": 1, "identity.rosterAt": 1,
+  _id: 0, pulseCharacterId: 1, toonHandle: 1, accountId: 1, pastAccountId: 1, pastToonHandle: 1, withheldAt: 1, fetchedAt: 1,
+  "identity.toonHandle": 1, "identity.accountId": 1, "identity.kin": 1, "identity.withheldAt": 1, "identity.rosterAt": 1, "identity.at": 1,
 };
 
 /**
  * @typedef {Pick<import("../db/connect").DbContext, "communityReports"|"pulseCharacterLinks"|"pulseAccounts">} Database
  * @typedef {import("./pulseIdentityStore").IdentityRecord} IdentityRecord
  * @typedef {{accountId: string|null, at: number}} Said something SC2Pulse said about an account, and when
- * @typedef {{id: string|null, handles: string[], accounts: string[], kin: string[], marks: Said[], lists: Said[]}} Known
- *   what one row says, or one record just read: its character id and handles, the ids of its account, the
- *   handles listed on the account, that SC2Pulse withholds the account, and that it listed the whole account
- *   without withholding anything
+ * @typedef {{id: string|null, handles: string[], accounts: string[], askedAt: number, kin: string[], marks: Said[], lists: Said[]}} Known
+ *   what one row says, or one record just read: its character id and handles, the ids of its account, when
+ *   SC2Pulse was last asked about the character, the handles listed on the account, that SC2Pulse withholds the
+ *   account, and that it listed the whole account without withholding anything
  * @typedef {{handles: string[], known: Known[]}} Player the handles and the rows a player is known by
  */
 
@@ -89,10 +90,26 @@ async function standingsOf(db, players, fresh = []) {
   const characters = all.map((rows, index) => texts([...players[index].handles, ...rows.flatMap(charactersOf)]));
   const asked = texts(characters.flat());
   const removed = asked.length === 0 ? new Set() : await removedProfiles(db, asked);
-  return players.map((_player, index) => ({
+  return players.map((player, index) => ({
     removed: characters[index].some((character) => removed.has(character)),
-    hidden: isWithheld(all[index], texts(mine[index].flatMap((known) => known.accounts))),
+    hidden: isWithheld(all[index], accountsOf(player, mine[index])),
   }));
+}
+
+/**
+ * The accounts of a player whose withholding counts: those the player's own
+ * rows name. The record of another character keeps every handle it ever
+ * listed, so the player can be on it from an account that character has left
+ * since. Until SC2Pulse is asked about the player again, nobody knows which
+ * of them moved, and a doubt must hide. So such a record counts as long as
+ * it is newer than the player's own rows, or none of those names an account.
+ *
+ * @param {Player} player @param {Known[]} rows the player's own, and the others that list the player @returns {string[]}
+ */
+function accountsOf(player, rows) {
+  const own = rows.filter((known) => player.known.includes(known) || known.handles.some((handle) => player.handles.includes(handle)));
+  const askedAt = Math.max(...own.filter((known) => known.accounts.length > 0).map((known) => known.askedAt));
+  return texts(rows.filter((known) => own.includes(known) || known.askedAt > askedAt).flatMap((known) => known.accounts));
 }
 
 /**
@@ -222,22 +239,23 @@ const texts = (/** @type {unknown[]} */ values) => /** @type {string[]} */ ([...
   .filter((value) => typeof value === "string" && value));
 
 /** @param {Record<string, any>} row @param {string[]} [older] handles on record for its id @returns {Known} */
-function fromRow({ pulseCharacterId, toonHandle, accountId, pastAccountId, pastToonHandle, withheldAt, identity }, older = []) {
+function fromRow({ pulseCharacterId, toonHandle, accountId, pastAccountId, pastToonHandle, withheldAt, fetchedAt, identity }, older = []) {
   /** @param {unknown} id @param {unknown} at @returns {Said[]} */
   const said = (id, at) => (at instanceof Date ? [{ accountId: texts([id])[0] || null, at: at.getTime() }] : []);
-  const linkMarks = said(accountId || pastAccountId, withheldAt).filter((mark) => Date.now() - mark.at < LINK_MARK_TTL_MS);
+  const marks = [...said(accountId || pastAccountId, withheldAt), ...said(identity?.accountId, identity?.withheldAt)];
   return {
     id: pulseCharacterId || null,
     handles: texts([toonHandle, pastToonHandle, identity?.toonHandle, ...older]),
     accounts: texts([accountId, pastAccountId, identity?.accountId]),
+    askedAt: Math.max(0, ...[fetchedAt, identity?.at].flatMap((at) => (at instanceof Date ? at.getTime() : []))),
     kin: Array.isArray(identity?.kin) ? texts(identity.kin) : [],
-    marks: [...linkMarks, ...said(identity?.accountId, identity?.withheldAt)],
+    marks: marks.filter((mark) => Date.now() - mark.at < MARK_TTL_MS),
     lists: said(identity?.accountId, identity?.rosterAt),
   };
 }
 
 /** @param {IdentityRecord} record @returns {Known} */
-const fromRecord = (record) => fromRow({ pulseCharacterId: record.pulseCharacterId, identity: record });
+const fromRecord = (record) => fromRow({ pulseCharacterId: record.pulseCharacterId, identity: { ...record, at: record.checkedAt } });
 
 /** Every character a row or a record is about. @param {Known} known */
 const charactersOf = (known) => [...known.handles, ...known.kin];

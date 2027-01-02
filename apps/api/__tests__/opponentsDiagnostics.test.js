@@ -103,6 +103,19 @@ describe("OpponentsService.diagnoseIdentity", () => {
     expect(resolving).toEqual(["pulse_resolve_no_ladder", "pulse_resolve_barcode"]);
   });
 
+  test.each([
+    ["a barcode can be looked up by it", "IIIIIIIIIIII", "2-S2-1-4", "unresolved"],
+    ["a readable name too", "Nimbus", "2-S2-1-4", "unresolved"],
+    ["a key that is no handle says nothing", "IIIIIIIIIIII", "994428", "none"],
+  ])("an old row without a handle beside its key: %s", async (_label, displayNameSample, pulseId, pulseIdStatus) => {
+    const opponents = new OpponentsService(db, Buffer.alloc(32, 1));
+    await db.opponents.insertOne({ userId: "u1", pulseId, displayNameSample });
+    const d = await opponents.diagnoseIdentity("u1", pulseId);
+    expect(d).toMatchObject({ pulseIdStatus, toonHandle: pulseIdStatus === "none" ? null : pulseId });
+    const codes = d.findings.map((f) => f.code);
+    for (const code of ["pulse_id_none", "mmr_no_id"]) expect(codes.includes(code)).toBe(pulseIdStatus === "none");
+  });
+
   test("counts in-replay MMR games and reports pulse-empty when fetched but blank", async () => {
     const opponents = new OpponentsService(db, Buffer.alloc(32, 1));
     await db.opponents.insertOne({
@@ -263,6 +276,19 @@ describe("OpponentsService.retryPulseResolution", () => {
     expect(res.pulseCharacterId).toBeNull();
     expect(pulseMmr.getCurrentMmrByToon).toHaveBeenCalledWith("1-S2-1-6", expect.objectContaining({ throwOnError: true }));
     expect(res.mmr).toBe(4300);
+  });
+
+  test.each([["a barcode", "IIIIIIIIIIII"], ["a readable name", "Nimbus"]])("an old row without a handle beside its key is looked up by the key (%s)", async (_who, displayNameSample) => {
+    const key = "2-S2-1-4", confirm = async () => new Map([[key, { id: "777", revealedName: "" }]]);
+    // Without the region every region's season is asked, and one that fails costs the answer.
+    const pulseMmr = { getCurrentMmr: jest.fn(async () => { throw new Error("another region failed"); }), getCurrentMmrForAny: jest.fn(async () => ({ mmr: 4300, region: "EU" })) };
+    const opponents = new OpponentsService(db, Buffer.alloc(32, 1), { pulseResolver: { confirm, resolve: async ({ toonHandle }) => (toonHandle === key ? "777" : null) }, pulseMmr });
+    for (const row of [{}, { pulseCharacterId: "777" }]) {
+      await db.opponents.deleteMany({});
+      await db.opponents.insertOne({ userId: "u1", pulseId: key, displayNameSample, ...row });
+      expect(await opponents.retryPulseResolution("u1", key)).toMatchObject({ pulseCharacterId: "777", mmr: 4300, region: "EU", isUnavailable: false });
+      expect(pulseMmr.getCurrentMmrForAny).toHaveBeenLastCalledWith(["777"], { preferredRegion: "EU", throwOnError: true });
+    }
   });
 });
 

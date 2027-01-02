@@ -165,4 +165,4 @@ function isNobodyAgain(row, now) {
   return isWaiting(row) && now.getTime() - row.pulseIdConfirmedAt.getTime() >= NOBODY_AGAIN_MS;
 }
 
-module.exports = { takeUploadedId, checkCharacterIds, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };
+module.exports = { takeUploadedId, checkCharacterIds, handleOf, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };
