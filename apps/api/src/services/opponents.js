@@ -22,7 +22,7 @@ const { eraForGame } = require("../util/patchEra");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 const { settleInSearch } = require("./playerIdentityDirectory");
 const { isBarcodeName: isBarcodeLikeName } = require("../util/barcodeName");
-const { takeUploadedId, checkCharacterIds, handleOf, ownIdsOf } = require("./opponentCharacterCheck");
+const { takeUploadedId, checkCharacterIds, keepOwnRating, handleOf, ownIdsOf } = require("./opponentCharacterCheck");
 const { TOON_RE } = require("./pulseCharacterRecords");
 const { OPPONENT_RACES, OPPONENT_RACE_LETTER } = require("../util/opponentRaceHistory");
 const {
@@ -2984,7 +2984,7 @@ class OpponentsService {
       }
       // Not onto a barcode that got an id from an upload meanwhile: the daily pass checks that one.
       const res = await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-        { userId, pulseId: row.pulseId, ...(isAnswered ? { pulseCharacterId: { $in: [null, ""] } } : {}) },
+        { userId, pulseId: row.pulseId, ...(isAnswered || check.isOpen ? { pulseCharacterId: { $in: [null, ""] } } : {}) },
         { $set: set },
       ));
       await settleInSearch(this.db, row, { id: isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
@@ -3453,10 +3453,8 @@ class OpponentsService {
     const identity = { region: fetched?.region || set.region, pulseCharacterId: idForGames };
     const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission, check?.ownIds);
 
-    const before = await gameWrite(this.userRevision, userId, () => this.db.opponents.findOneAndUpdate({ userId, pulseId }, { $set: set }, { projection: { pulseCharacterId: 1, mmrFetchedAt: 1 } }));
-    // An upload can have put another id on the row meanwhile, and a rating for it. None is stored for that id any more.
-    if (isAnswered && before?.mmrFetchedAt && before.pulseCharacterId && before.pulseCharacterId !== charId) await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-      { userId, pulseId, mmrFetchedAt: before.mmrFetchedAt }, { $set: { mmr: null, mmrFetchedAt: null } }));
+    const update = typeof set.pulseCharacterId === "string" ? keepOwnRating(set) : { $set: set };
+    await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, update));
     await this._storeFetched(userId, pulseId, charId, set, fetched);
     await settleInSearch(this.db, row, { id: isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
 

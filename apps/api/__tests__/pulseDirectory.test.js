@@ -211,6 +211,22 @@ describe("PulseDirectoryService", () => {
     write.mockRestore();
   });
 
+  test("it is refused also when the first look at the row fails", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    const look = jest.spyOn(db.pulseAccounts, "findOne").mockRejectedValueOnce(new Error("connection lost"));
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "9006", mmr: 3500 })).toBe(false);
+    look.mockRestore();
+    expect(await directory.getFreshResolution(TOON)).toBe("9010");
+  });
+
+  test("SC2Pulse can give the handle another id, and the rating of the old one goes", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9006" });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "9006", mmr: 5600 });
+    expect(await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" })).toBe(true);
+    expect(await directory.getFreshResolution(TOON)).toBe("9010");
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+  });
+
   test("a rating asked for by handle alone is the handle's own, and stays when SC2Pulse gives the id", async () => {
     await directory.recordMmr({ toonHandle: TOON, mmr: 3900 });
     await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });

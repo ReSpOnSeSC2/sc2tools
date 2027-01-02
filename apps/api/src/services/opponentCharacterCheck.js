@@ -160,9 +160,29 @@ function checked(row, answer, now) {
   };
 }
 
+/**
+ * The update that puts an id on a row that was read a while ago. Other
+ * requests can have changed the row since, so what it has at that very
+ * moment decides about its rating: one that was fetched for another id goes,
+ * and one that was fetched for this id stays. A row without an id has its
+ * rating from its own handle.
+ *
+ * Example: ``keepOwnRating({ pulseCharacterId: "452" })`` takes the fetched rating of
+ * a row that has the id "994", and leaves that of a row that has "452" by now.
+ *
+ * @param {Row} set what changes; the id is empty when SC2Pulse has nobody with the handle
+ * @returns {Row[]} an update pipeline
+ */
+function keepOwnRating(set) {
+  const isOthers = { $and: ["$mmrFetchedAt", { $not: [{ $in: [{ $ifNull: ["$pulseCharacterId", ""] }, ["", set.pulseCharacterId]] }] }] };
+  const answer = Object.entries(set).map(([field, value]) => [field, { $literal: value }]);
+  const rating = ["mmr", "mmrFetchedAt"].map((field) => [field, { $cond: [isOthers, null, `$${field}`] }]);
+  return [{ $set: Object.fromEntries([...answer, ...rating]) }];
+}
+
 /** @param {Row} row @param {Date} now @returns {boolean} whether SC2Pulse had nobody with the handle a while ago too */
 function isNobodyAgain(row, now) {
   return isWaiting(row) && now.getTime() - row.pulseIdConfirmedAt.getTime() >= NOBODY_AGAIN_MS;
 }
 
-module.exports = { takeUploadedId, checkCharacterIds, handleOf, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };
+module.exports = { takeUploadedId, checkCharacterIds, keepOwnRating, handleOf, ownIdsOf, CONFIRMED_FOR_MS, NOBODY_FOR_MS, NOBODY_AGAIN_MS };

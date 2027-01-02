@@ -606,9 +606,11 @@ describe("an old desktop's game arrives while the daily pass is at the row", () 
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "9001", mmr: null, mmrFetchedAt: null });
   });
 
-  test("the sweep for rows without an id writes nothing onto the one it brought either", async () => {
+  test.each([["SC2Pulse", {}], ["another user's lookup", { exact: () => new Response("<html></html>") }]])(
+    "the sweep for rows without an id writes nothing onto the one it brought either, with its own from %s", async (_source, answers) => {
     await seed({ pulseCharacterId: "" });
-    await serviceWith(interrupted("characterId=9001", () => serviceWith(sc2pulse()).recordGame("u1", game))).backfillPulseCharacterId("u1");
+    await new PulseDirectoryService(db).recordResolution({ toonHandle: HANDLE, pulseCharacterId: "9001" });
+    await serviceWith(interrupted("characterId=9001", () => serviceWith(sc2pulse()).recordGame("u1", game), answers)).backfillPulseCharacterId("u1");
     expect(await storedRow()).toMatchObject({ pulseCharacterId: "9002", mmr: 5600, pulseIdConfirmedAt: null, revealedNameCheckedAt: null });
     await nextPass();
     expect(await storedRow()).toMatchObject(RIGHT);

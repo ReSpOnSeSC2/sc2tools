@@ -84,16 +84,53 @@ describe("when the games name another id", () => {
   });
 });
 
-test.each([
-  ["the daily check", new Date("2026-12-01"), { pulseCharacterId: "9001", pulseIdConfirmedAt: FETCHED, mmr: 5600, mmrFetchedAt: FETCHED, leagueId: 6 }],
-  ["an upload", null, { mmr: 4700, leagueId: 5 }],
-])("a rating that %s stores while the games are counted stays", async (_who, mmrFetchedAt, stored) => {
-  const write = db.opponents.updateOne.bind(db.opponents);
-  jest.spyOn(db.opponents, "updateOne").mockImplementationOnce(async (...args) => {
-    await write({ userId: "u1" }, { $set: stored });
-    return write(...args);
+describe("while the games are counted", () => {
+  const ROW = { pulseCharacterId: "9002", mmr: 5600, mmrFetchedAt: new Date("2026-12-01") };
+  const CONFIRMED = { pulseIdConfirmedAt: new Date("2026-12-29") }, OWN = { pulseCharacterId: "9001", ...CONFIRMED };
+  const NEW = { mmr: 5650, mmrFetchedAt: FETCHED }, NONE = { mmr: null, mmrFetchedAt: null };
+  const OF_HIDDEN = { mmr: 4500, mmrFetchedAt: null }, WITH_HIDDEN = [replay(4100, 4), {}, hidden(replay(4500, 5))];
+
+  /** The row at the end, when something is stored on it, and a game with it, between its reading and the first write. */
+  async function interrupted(row, games, meanwhile, game) {
+    const write = db.opponents.updateOne.bind(db.opponents);
+    jest.spyOn(db.opponents, "updateOne").mockImplementationOnce(async (...args) => {
+      if (game) await db.games.insertOne({ userId: "u1", gameId: "new", date: new Date("2026-12-30"), opponent: { pulseId: HANDLE, displayName: BARCODE, ...game } });
+      await write({ userId: "u1" }, { $set: meanwhile });
+      return write(...args);
+    });
+    return recounted(row, games);
+  }
+
+  test.each([
+    ["the right id with its rating: both stay", ROW, [{}], { ...OWN, ...NEW }, { ...OWN, ...NEW }],
+    ["the right id alone: the rating comes from a replay", ROW, [replay(4100, 4)], { ...OWN, ...NONE }, { ...OWN, mmr: 4100 }],
+    ["that the row's own id is right: its rating stays", ROW, [{}], CONFIRMED, { ...ROW, ...CONFIRMED }],
+    ["that, and the rating came from a hidden game: it goes", { ...ROW, ...OF_HIDDEN }, WITH_HIDDEN, CONFIRMED, { ...ROW, ...CONFIRMED, mmr: 4100, mmrFetchedAt: null }],
+    ["a new rating for a confirmed id: it stays", { ...OWN, ...OF_HIDDEN }, WITH_HIDDEN, NEW, { ...OWN, ...NEW }],
+    ["one with the very number that the row had: it stays", { ...OWN, ...OF_HIDDEN }, WITH_HIDDEN, { mmr: 4500, mmrFetchedAt: FETCHED }, { ...OWN, mmr: 4500, mmrFetchedAt: FETCHED }],
+    ["a new rating for the id that goes: both go", ROW, [{}], NEW, { pulseCharacterId: "9001", ...NONE }],
+  ])("SC2Pulse's word is stored, %s", async (_what, row, games, meanwhile, expected) => {
+    expect(await interrupted(row, games, meanwhile)).toMatchObject(expected);
   });
-  expect(await recounted({ pulseCharacterId: "9002", mmr: 5600, mmrFetchedAt }, [{}])).toMatchObject({ ...stored, gameCount: 1 });
+
+  test.each([
+    ["an id and a rating", { pulseCharacterId: "" }, { pulseCharacterId: "9003", ...NEW }, { pulseCharacterId: "9003", mmr: 5650, mmrSource: "pulse" }],
+    ["an id alone", { pulseCharacterId: "" }, { pulseCharacterId: "9003" }, { pulseCharacterId: "9003" }],
+    ["a league alone", { leagueId: 4 }, { leagueId: 5 }, { pulseCharacterId: "9001", leagueId: 5 }],
+  ])("a game comes in with %s, and is counted too", async (_what, row, brought, game) => {
+    expect(await interrupted(row, [{}], brought, game)).toMatchObject({ ...brought, gameCount: 2 });
+  });
+
+  test("a row that never stays as it was read is given up after three tries", async () => {
+    const write = db.opponents.updateOne.bind(db.opponents);
+    let mmr = 5000;
+    const writes = jest.spyOn(db.opponents, "updateOne").mockImplementation(async (...args) => {
+      await write({ userId: "u1" }, { $set: { mmr: (mmr += 1), mmrFetchedAt: FETCHED } });
+      return write(...args);
+    });
+    expect(await recounted(ROW, [{}])).toMatchObject({ pulseCharacterId: "9002", mmr, mmrFetchedAt: FETCHED, gameCount: 1 });
+    expect(writes).toHaveBeenCalledTimes(6);
+  });
 });
 
 test("the row is read and written in the transaction of a replay correction", async () => {
@@ -102,5 +139,5 @@ test("the row is read and written in the transaction of a replay correction", as
   await session.endSession();
   const [[read], writes] = calls.map((spy) => spy.mock.calls);
   for (const call of [read, ...writes]) expect(call.at(-1).session).toBe(session);
-  expect(writes).toHaveLength(3);
+  expect(writes).toHaveLength(2);
 });

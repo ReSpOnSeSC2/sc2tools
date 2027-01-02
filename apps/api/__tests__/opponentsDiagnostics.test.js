@@ -303,28 +303,63 @@ describe("OpponentsService.retryPulseResolution", () => {
   });
 
   const OLD = { mmr: 5600, mmrFetchedAt: new Date("2026-12-01") }, NEW = { mmr: 5650, mmrFetchedAt: new Date("2026-12-02") };
-  test.each([
-    ["one that an upload fetched meanwhile for another id goes", { pulseCharacterId: "888", ...NEW }, { mmr: null, mmrFetchedAt: null }],
-    ["one that an upload fetched meanwhile for this id stays", NEW, NEW],
-    ["one that was fetched meanwhile for the handle alone stays", { pulseCharacterId: "", ...NEW }, NEW],
-    ["the one that was there stays", {}, OLD],
-    ["a replay's that an upload brought with another id stays", { pulseCharacterId: "888", mmr: 4100, mmrFetchedAt: null }, { mmr: 4100, mmrFetchedAt: null }],
-    ["one that is stored as soon as the row has this id again stays", { pulseCharacterId: "888", ...OLD }, NEW, NEW],
-  ])("when SC2Pulse has no rating: %s", async (_what, meanwhile, expected, right = {}) => {
-    const key = "2-S2-1-4", confirm = async () => {
-      await db.opponents.updateOne({ userId: "u1" }, { $set: { toonHandle: key, ...meanwhile } });
-      return new Map([[key, { id: "777", revealedName: "" }]]);
-    };
-    await db.opponents.insertOne({ userId: "u1", pulseId: key, toonHandle: key, displayNameSample: "IIIIIIIIIIII", pulseCharacterId: "777", ...OLD });
-    const write = db.opponents.findOneAndUpdate.bind(db.opponents);
-    jest.spyOn(db.opponents, "findOneAndUpdate").mockImplementationOnce(async (...args) => {
-      const before = await write(...args);
-      await db.opponents.updateOne({ userId: "u1" }, { $set: { toonHandle: key, ...right } });
-      return before;
+  const NONE = { mmr: null, mmrFetchedAt: null }, KEY = "2-S2-1-4";
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Retry on a barcode while SC2Pulse has no rating. ``meanwhile`` is stored while SC2Pulse is asked, ``next`` right after Retry wrote.
+   * Without an ``answer`` the id comes from another user's lookup. */
+  async function retried({ row, answer, meanwhile = {}, next = {} }) {
+    const write = db.opponents.updateOne.bind(db.opponents);
+    const store = (fields) => write({ userId: "u1" }, { $set: { toonHandle: KEY, ...fields } });
+    const confirm = async () => { await store(meanwhile); return new Map(answer && [[KEY, answer]]); };
+    await db.opponents.insertOne({ userId: "u1", pulseId: KEY, toonHandle: KEY, displayNameSample: "IIIIIIIIIIII", ...row });
+    jest.spyOn(db.opponents, "updateOne").mockImplementationOnce(async (...args) => {
+      const result = await write(...args);
+      await store(next);
+      return result;
     });
-    const opponents = new OpponentsService(db, Buffer.alloc(32, 1), { pulseResolver: { confirm }, pulseMmr: { getCurrentMmrForAny: async () => null } });
-    await opponents.retryPulseResolution("u1", key);
-    expect(await db.opponents.findOne({ userId: "u1" })).toMatchObject({ pulseCharacterId: "777", ...expected });
+    const opponents = new OpponentsService(db, Buffer.alloc(32, 1), { pulseResolver: { confirm, resolve: async () => "777" }, pulseMmr: { getCurrentMmrForAny: async () => null } });
+    await opponents.retryPulseResolution("u1", KEY);
+    return db.opponents.findOne({ userId: "u1" });
+  }
+
+  test.each([
+    ["the one that came with another id goes", "888", {}, NONE],
+    ["one that another request fetched for the right id meanwhile stays", "888", { pulseCharacterId: "777", ...NEW }, NEW],
+    ["one that was fetched for a third id meanwhile goes", "888", { pulseCharacterId: "999", ...NEW }, NONE],
+    ["one that an upload fetched meanwhile for another id goes", "777", { pulseCharacterId: "888", ...NEW }, NONE],
+    ["one that an upload fetched meanwhile for this id stays", "777", NEW, NEW],
+    ["one that was fetched meanwhile for the handle alone stays", "777", { pulseCharacterId: "", ...NEW }, NEW],
+    ["the one that was fetched for the handle alone stays when the row never had an id", null, {}, OLD],
+    ["the one that was there stays", "777", {}, OLD],
+    ["a replay's that an upload brought with another id stays", "777", { pulseCharacterId: "888", mmr: 4100, mmrFetchedAt: null }, { mmr: 4100, mmrFetchedAt: null }],
+    ["one that is stored as soon as the row has this id again stays", "777", { pulseCharacterId: "888", ...OLD }, NEW, NEW],
+  ])("when SC2Pulse has no rating: %s", async (_what, id, meanwhile, expected, next = {}) => {
+    const row = await retried({ row: { pulseCharacterId: id, ...OLD }, answer: { id: "777", revealedName: "" }, meanwhile, next });
+    expect(row).toMatchObject({ pulseCharacterId: "777", ...expected });
+  });
+
+  test("one that was fetched for another id meanwhile goes also when Retry has its id from another user's lookup", async () => {
+    const row = await retried({ row: {}, answer: null, meanwhile: { pulseCharacterId: "888", ...NEW } });
+    expect(row).toMatchObject({ pulseCharacterId: "777", ...NONE });
+  });
+
+  test("nothing goes while SC2Pulse does not say whose the handle is", async () => {
+    const row = await retried({ row: { pulseCharacterId: "888", ...OLD }, answer: null });
+    expect(row).toMatchObject({ pulseCharacterId: "888", ...OLD });
+  });
+
+  test.each([
+    ["the row had", { pulseCharacterId: "888", ...OLD }, {}],
+    ["an upload stored meanwhile", {}, { pulseCharacterId: "888", ...NEW }],
+  ])("when SC2Pulse has nobody with the handle, the id that %s goes with its rating", async (_what, row, meanwhile) => {
+    expect(await retried({ row, answer: { id: null, revealedName: "" }, meanwhile })).toMatchObject({ pulseCharacterId: "", ...NONE });
+  });
+
+  test("a row that never had a rating gets no field for one, and a name with a dollar sign stays a name", async () => {
+    const row = await retried({ row: { pulseCharacterId: "888" }, answer: { id: "777", revealedName: "$tormvale" } });
+    expect(row).toMatchObject({ pulseCharacterId: "777", confirmedPulseIds: ["777"], revealedName: "$tormvale", region: "EU" });
+    expect(Object.keys(row).filter((field) => field.startsWith("mmr"))).toEqual([]);
   });
 });
 

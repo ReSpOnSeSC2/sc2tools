@@ -177,11 +177,12 @@ describe.each(WAYS)("whatever happens around %s", (_way, run) => {
     await db.opponents.updateOne({ userId: "u1" }, { $set: { lastSeen: new Date() } });
     await offered("ember");
     const write = db.opponents.updateOne.bind(db.opponents);
-    jest.spyOn(db.opponents, "updateOne").mockImplementation(async (...args) => {
+    const writes = jest.spyOn(db.opponents, "updateOne").mockImplementation(async (...args) => {
       await new PlayerIdentityDirectory(db).refresh();
       return write(...args);
     });
     await run(serviceWith({ id: "9002", revealedName: "" }));
+    expect(writes).toHaveBeenCalled();
     jest.restoreAllMocks();
     expect(await offered("ember")).toEqual([PRO]);
   });
