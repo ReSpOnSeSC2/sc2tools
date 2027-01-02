@@ -244,3 +244,45 @@ for (const theme of ["light", "dark"] as const) {
     await verifyRecovery(page, context, theme, info);
   });
 }
+
+const SEAT_LINK = "/match/room#r=" + ROOM_ID + "&seat=a&key=" + "a".repeat(64);
+
+async function skipToContent(page: Page) {
+  const main = page.locator("#main-content");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(main).toBeFocused();
+  expect(await main.evaluate(node => Math.round(node.getBoundingClientRect().top))).toBe(0);
+  expect(await page.evaluate(() => location.pathname + location.hash)).toBe(SEAT_LINK);
+}
+
+test("Skip to content leaves the room open, and a room link still switches", async ({ page, context }) => {
+  await installFixture(context);
+  await page.goto(SEAT_LINK);
+  const ready = page.getByRole("button", { name: "Ready Seat A" });
+  await expect(ready).toBeVisible();
+  await skipToContent(page);
+  await expect(ready).toBeVisible();
+  await page.evaluate(hash => { location.hash = hash; }, "#r=" + ROOM_ID);
+  await expect(page.getByText("Best of 1 · Watching")).toBeVisible();
+  await expect(ready).toHaveCount(0);
+});
+
+test("Skip to content keeps the room when it is pressed before the app has loaded", async ({ page, context }) => {
+  await installFixture(context);
+  const scripts = Promise.withResolvers<void>();
+  await context.route("**/_next/static/**/*.js", async route => {
+    await scripts.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto(SEAT_LINK, { waitUntil: "commit" });
+    await expect(page.getByText("Loading match room")).toBeAttached();
+    await skipToContent(page);
+  } finally {
+    scripts.resolve();
+  }
+  await expect(page.getByRole("button", { name: "Ready Seat A" })).toBeVisible();
+  await expect(page.locator("#main-content")).toBeFocused();
+});

@@ -439,11 +439,12 @@ universal or element pseudo-class rules that override every control; the cascade
 regression test protects this boundary.
 
 Use native links/buttons and meaningful heading order. The skip link targets
-`main-content`. MobileNav traps focus, ignores hidden/disabled/non-tabbable
-controls, closes with Escape and returns focus to its trigger. Check keyboard
-entry, wrapping, Escape and return focus whenever a menu or dialog changes.
-Use local horizontal reveal for passive tab updates; reserve page navigation for
-an explicit user action.
+`main-content`. `SkipLink` moves there without changing the address, because
+some pages keep data in the hash. MobileNav traps focus, ignores
+hidden/disabled/non-tabbable controls, closes with Escape and returns focus to
+its trigger. Check keyboard entry, wrapping, Escape and return focus whenever a
+menu or dialog changes. Use local horizontal reveal for passive tab updates;
+reserve page navigation for an explicit user action.
 
 The shared motion defaults are `--dur-base: 150ms`,
 `--ease-out: cubic-bezier(0.2, 0, 0, 1)` and

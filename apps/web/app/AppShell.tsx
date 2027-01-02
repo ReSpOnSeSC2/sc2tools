@@ -18,6 +18,7 @@ import { isUntrackedPath } from "@/lib/analytics/pageLocation";
 import { AppChrome } from "@/components/chrome/AppChrome";
 import { isAppSurfacePath } from "@/components/chrome/appNav";
 import { SiteStats } from "@/components/chrome/SiteStats";
+import { SkipLink } from "@/components/chrome/SkipLink";
 import { SitePresence } from "@/components/chrome/SitePresence";
 import { DeviceHistoryGuard } from "@/components/chrome/DeviceHistoryGuard";
 import { RealtimeProvider } from "@/components/realtime/RealtimeProvider";
@@ -116,12 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <RealtimeProvider>
         <ToastProvider>
         <CommandSearchProvider>
-          <a
-            href="#main-content"
-            className="sr-only z-[100] rounded-md bg-bg-surface px-4 py-3 font-semibold text-text shadow-hard focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-none focus:ring-2 focus:ring-accent"
-          >
-            Skip to content
-          </a>
+          <SkipLink />
           <SitePresence />
           <AppearanceAccountSync />
           <HumdingersSync />
@@ -142,12 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <RealtimeProvider>
       <ToastProvider>
       <CommandSearchProvider>
-        <a
-          href="#main-content"
-          className="sr-only z-[100] rounded-md bg-bg-surface px-4 py-3 font-semibold text-text shadow-hard focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-none focus:ring-2 focus:ring-accent"
-        >
-          Skip to content
-        </a>
+        <SkipLink />
         <Header />
         <SignedIn>
           <SitePresence />
