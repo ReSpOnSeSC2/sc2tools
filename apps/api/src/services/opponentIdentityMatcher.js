@@ -10,7 +10,8 @@ const { breakReplayTies } = require("./opponentReplayContext");
 const { isLowActivity, lowActivityFilter } = require("./opponentFingerprintScreen");
 const { combine, measurements } = require("./opponentRaceComparison");
 const { normalizedName, readable } = require("./opponentPreviousName");
-const { targetNameHistory, annotateCandidates } = require("./opponentIdentityNames");
+const { isBarcodeName: isBarcodeLikeName } = require("../util/barcodeName");
+const { targetNameHistory, carriedNames, annotateCandidates } = require("./opponentIdentityNames");
 const { candidateLinkKeys } = require("./opponentCandidateLinks");
 const { regionalPair } = require("./opponentRegionalPair");
 const { canonicalBuildMilestone } = require("./opponentSignatureUpload");
@@ -349,7 +350,7 @@ class OpponentIdentityMatcherService {
     const targetKeys = new Set();
     distinctGames(combined, targetKeys);
     const queryPace = raceSearch?.query ?? paceForGames(combined);
-    const existingNames = aliases ? new Set([target.name, ...(history?.otherNames || []).map(r => r.name)]
+    const existingNames = aliases ? new Set([target.name, ...carriedNames(history)]
       .map(name => normalizedName(readable(name) || ""))) : null;
     const scoreAgainstTarget = this.sampleCache.scorer(combined, targetFacingRace,
       candidateScorer(combined, targetFacingRace));
@@ -526,7 +527,8 @@ class OpponentIdentityMatcherService {
       !aliases && raceSearch && playerKeys && assessment.status === "ambiguous"
         && !raceSearch.openingSeconds && !raceSearch.timing && !top[0]?.routinePriority
         ? regionalPair(this.db.games, top, raceSearch, candidateHandles, playerKeys) : null,
-      this.community && annotateCandidates(this.community.db, target, top, candidateHandles),
+      this.community && annotateCandidates(this.community.db, target, top, candidateHandles, aliases ? null : history,
+        { directory: this.playerIdentities, logger: this.logger, ranks: raceSearch?.ranks }),
     ]);
     durations.annotationsMs = elapsed(annotationStart);
     return {
@@ -1825,15 +1827,6 @@ function linkGroupKey(link) {
 function readableName(value) {
   const clean = cleanString(value);
   return clean && !isBarcodeLikeName(clean) ? clean : null;
-}
-
-/**
- * @param {unknown} value
- * @returns {boolean}
- */
-function isBarcodeLikeName(value) {
-  const clean = cleanString(value);
-  return Boolean(clean && /^[Il1i|ⅠΙＩｌｉ１｜]+$/u.test(clean));
 }
 
 /**

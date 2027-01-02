@@ -24,7 +24,7 @@ const article: HelpArticle = {
     "alt accounts",
     "all their accounts",
   ],
-  updated: "2026-11-10",
+  updated: "2027-01-01",
   body: [
     { type: "heading", text: "Where to write a note", anchor: "where" },
     { type: "list", items: [
@@ -42,7 +42,7 @@ const article: HelpArticle = {
     { type: "paragraph", text: "Suggested tags come from your games and are never added for you. Cheeser is suggested when at least 40% of the player's labelled openings against you were early all-ins, over at least 3 games." },
     { type: "heading", text: "Follow their other accounts", anchor: "scope" },
     { type: "paragraph", text: "Turn on **All their accounts** to show the note when you meet the same player on a linked account. Links come from approved identities and cached SC2Pulse account links, and follow your Group same player setting. Similar names never link accounts." },
-    { type: "paragraph", text: "The account's own note always comes first. On stream, your scouting widget shows that account's own note when it may appear on stream; otherwise the most recently updated on-stream note from a linked account. The dossier and your live brief list linked accounts' notes under From their other accounts." },
+    { type: "paragraph", text: "The account's own note always comes first. On stream, your scouting widget shows that account's own note when it may appear on stream. Otherwise it looks at the first three notes from linked accounts, pinned and most recently updated first, and shows the first of them that may appear on stream. The dossier and your live brief list linked accounts' notes under From their other accounts." },
     { type: "heading", text: "Export and deletion", anchor: "data" },
     { type: "paragraph", text: "Notes are included in your account export and snapshots, and are deleted when you delete your account." },
   ],

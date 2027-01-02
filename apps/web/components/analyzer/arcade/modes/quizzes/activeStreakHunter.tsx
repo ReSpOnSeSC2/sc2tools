@@ -4,6 +4,7 @@ import { useState } from "react";
 import { rivalLabel } from "@/lib/sharePrivacy";
 import { QuizAnswerButton, QuizCard } from "../../shells/QuizCard";
 import { IconFor } from "../../icons";
+import { namedOpponents, printedName } from "../../namedOpponents";
 import {
   longestLossStreak,
   longestWinStreak,
@@ -55,8 +56,8 @@ import type {
  * underlying answer pool collapses to two, but four phrasings keep
  * the question feeling varied round to round.
  *
- * Eligibility gate: ≥20 distinct opponents must carry a 3+ game
- * streak in at least one direction; below that we report
+ * Eligibility gate: ≥20 distinct opponents with a readable name must
+ * carry a 3+ game streak in at least one direction; below that we report
  * "Need more streak data" so the user knows the mode isn't broken,
  * it just doesn't have enough signal yet.
  */
@@ -163,19 +164,19 @@ export async function generateStreakHunter(
     if (!games || games.length === 0) continue;
     all.push({
       pulseId: opp.pulseId,
-      name: opp.name,
+      name: printedName(opp),
       longestWin: longestWinStreak(games),
       longestLoss: longestLossStreak(games),
       games: games.length,
     });
   }
-  const withStreak = all.filter(
+  const withStreak = namedOpponents(all.filter(
     (c) => c.longestWin >= STREAK_FLOOR || c.longestLoss >= STREAK_FLOOR,
-  );
+  ));
   if (withStreak.length < MIN_STREAK_OPPONENTS) {
     return {
       ok: false,
-      reason: `Need more streak data — ${withStreak.length} of ${all.length} opponents have a ${STREAK_FLOOR}-game streak so far. (Need ≥${MIN_STREAK_OPPONENTS}.)`,
+      reason: `Need more streak data — ${withStreak.length} of ${namedOpponents(all).length} opponents with a readable name have a ${STREAK_FLOOR}-game streak so far. (Need ≥${MIN_STREAK_OPPONENTS}.)`,
     };
   }
   // Try variants in shuffled order. Each variant's pool is the
@@ -203,7 +204,7 @@ export async function generateStreakHunter(
   }
   return {
     ok: false,
-    reason: `Need ≥4 opponents with a ${STREAK_FLOOR}-game streak in the same direction.`,
+    reason: `Need ≥4 opponents with a readable name and a ${STREAK_FLOOR}-game streak in the same direction.`,
   };
 }
 

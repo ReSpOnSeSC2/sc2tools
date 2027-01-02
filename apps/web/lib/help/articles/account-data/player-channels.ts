@@ -23,7 +23,7 @@ const article: HelpArticle = {
     "pending review",
     "disconnect",
   ],
-  updated: "2026-10-23",
+  updated: "2027-01-01",
   body: [
     {
       type: "paragraph",
@@ -49,7 +49,7 @@ const article: HelpArticle = {
       items: [
         "A game only gets a watch link when a recording that covers its time is found on a linked channel. Having a channel linked isn't enough on its own.",
         "The link opens the recording at the game's start. You'll find these links in the game header and in the **Streams** column of [Replays](/app/replays).",
-        "Your opponent's recordings show too, when their channel is linked.",
+        "Your opponent's recordings show too, when their channel is linked. When their profile was removed after a report, or SC2Pulse hides their account or restricts a character on it, recordings we found through SC2Pulse are left out. If they played under a barcode name, all of theirs are.",
       ],
     },
     { type: "heading", text: "Change or remove them", anchor: "disconnect" },

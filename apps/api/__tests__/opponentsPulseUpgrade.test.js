@@ -9,6 +9,7 @@
  *   * recordGame replaces a stale pulseCharacterId with a new one
  *   * refreshMetadata follows the same rules without bumping
  *     counters and without upserting
+ *   * a row the resolver did not ask about (SC2Pulse is down) stays due
  *   * backfillPulseCharacterId walks stuck rows, persists hits,
  *     bumps pulseResolveAttemptedAt on misses, and skips rows
  *     attempted within the freshness window
@@ -18,6 +19,7 @@ const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
 const { OpponentsService } = require("../src/services/opponents");
+const { buildPulseResolver } = require("../src/services/pulseResolver");
 
 describe("OpponentsService pulseCharacterId upgrade", () => {
   let mongo;
@@ -138,6 +140,69 @@ describe("OpponentsService pulseCharacterId upgrade", () => {
     const row = await db.opponents.findOne({ userId: "u1", pulseId: baseGame.pulseId });
     expect(row.pulseResolveAttemptedAt).toBeInstanceOf(Date);
     expect(row.pulseResolveAttemptedAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+});
+
+/**
+ * SC2Pulse knowing every handle but the ``unknown`` ones, as character
+ * ``50<id>``, until request number ``failsAt``. The names are readable:
+ * barcodes are asked about together (opponentCharacterCheck.test.js).
+ */
+function pulseUntil(failsAt, unknown = []) {
+  let requests = 0;
+  return jest.fn(async (url) => {
+    requests += 1;
+    if (requests >= failsAt) return new Response("", { status: 503 });
+    const battlenetId = Number(url.split("1-S2-1-")[1]);
+    if (unknown.includes(battlenetId)) {
+      return new Response(JSON.stringify({ status: 404, detail: "Flattened character group is empty" }), { status: 404 });
+    }
+    const character = { region: "US", realm: 1, battlenetId, id: 500 + battlenetId, name: "Nimbus#1" };
+    return new Response(JSON.stringify([{ members: { character } }]), { status: 200 });
+  });
+}
+
+describe("OpponentsService.backfillPulseCharacterId — while SC2Pulse is down", () => {
+  const HANDLES = ["1-S2-1-1", "1-S2-1-2", "1-S2-1-3", "1-S2-1-4"];
+  let mongo;
+  let db;
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    db = await connect({ uri: mongo.getUri(), dbName: "opp_backfill_outage_test" });
+  });
+
+  afterAll(async () => {
+    if (db) await db.close();
+    if (mongo) await mongo.stop();
+  });
+
+  beforeEach(async () => {
+    await db.opponents.deleteMany({});
+    await db.opponents.insertMany(HANDLES.map((handle) => ({ userId: "u1", pulseId: handle, toonHandle: handle, displayNameSample: "Nimbus" })));
+  });
+
+  /** One cycle with a resolver of its own, as after the pause has run out. */
+  const cycle = (fetchImpl) => new OpponentsService(db, Buffer.alloc(32, 1), {
+    pulseResolver: buildPulseResolver({ fetchImpl }),
+  }).backfillPulseCharacterId("u1", { limit: 10 });
+
+  const due = { userId: "u1", pulseResolveAttemptedAt: { $exists: false } };
+
+  test("a row SC2Pulse did not answer for is not marked as tried, so the next cycle takes it", async () => {
+    const failing = pulseUntil(2);
+    expect(await cycle(failing)).toEqual({ scanned: 4, resolved: 1, updated: 1, skipped: 3 });
+    // The second request failed, and nothing was asked after it.
+    expect(failing).toHaveBeenCalledTimes(2);
+    expect(await db.opponents.countDocuments(due)).toBe(3);
+
+    expect(await cycle(pulseUntil(Infinity))).toEqual({ scanned: 3, resolved: 3, updated: 3, skipped: 0 });
+    expect(await db.opponents.countDocuments(due)).toBe(0);
+  });
+
+  test("a row SC2Pulse does not know is marked as tried", async () => {
+    expect(await cycle(pulseUntil(3, [1, 2]))).toEqual({ scanned: 4, resolved: 0, updated: 2, skipped: 2 });
+    expect(await db.opponents.distinct("pulseId", due)).toEqual(HANDLES.slice(2));
   });
 });
 

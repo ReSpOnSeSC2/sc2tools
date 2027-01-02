@@ -666,9 +666,9 @@ def _synthesise_game_key(
     Why not just timestamp: the post-game replay parser doesn't have
     access to our wall-clock match-start (it computes its own gameId
     from the replay header). Including the sorted player names makes
-    it possible to reconcile the two — the cloud can match a live
-    record against a freshly-uploaded replay by checking name overlap
-    + timestamp proximity (within ~5 minutes).
+    it possible to reconcile the two: the cloud gives a fresh replay's
+    result this key when the opponent's name is the same and the replay
+    ended after this start (``liveGameKeyBinding.js`` in the API).
 
     Why not pulseId: at MATCH_LOADING time we may not have resolved
     the opponent's pulse profile yet (Pulse lookup runs in parallel).

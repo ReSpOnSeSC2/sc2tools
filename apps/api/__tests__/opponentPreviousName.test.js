@@ -45,6 +45,14 @@ test("groups each historical name across races and positions with the most recen
   expect(normalizedName(readable(" [TAG]Ｐｉｌｏｔ "))).toBe("pilot");
 });
 
+test("a name is given without its BattleTag number, and not at all when it still holds a number sign", async () => {
+  await db.games.insertMany([game(1, "Ember#1234"), game(2, "Ember", true), game(3, "Em#12ber"), game(4, "Two#Parts"),
+    game(5, "Ash\uFF0377"), game(6, "IIII#1234"), game(7, "#1234")]);
+  expect(await lookup("llllllllllll")).toEqual({ names: [record("Ash", 1, 5), record("Ember", 2, 1, 2)], incomplete: false });
+  // The current name is recognised in either form.
+  expect((await lookup("Ember#987")).names).toEqual([record("Ash", 1, 5)]);
+});
+
 test("one recorded name followed by four barcode games remains a dated historical observation", async () => {
   await db.games.insertMany([game(1, "OldName"), ...[2, 3, 4, 5].map(i => game(i, "llllllllllll"))]);
   expect(await lookup("llllllllllll")).toEqual({ names: [record("OldName", 1, 1)], incomplete: false });

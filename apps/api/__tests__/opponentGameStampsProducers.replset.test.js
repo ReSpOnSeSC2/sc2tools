@@ -135,7 +135,8 @@ test.each(Object.keys(MUTATIONS))("an ingest-forwarded owner never stamps after 
   const record = s.opponents.recordGame(userId, payload(), { statsOwner }); await hold.entered;
   await MUTATIONS[state](s, saved); const mark = commands.length; hold.release(); await record;
   const after = commands.slice(mark);
-  expect(gameUpdates(after)).toEqual([]); expect(after.filter(c => c.update === "opponents")).toHaveLength(1);
+  // The row, and then the rating onto the id it was fetched for.
+  expect(gameUpdates(after)).toEqual([]); expect(after.filter(c => c.update === "opponents")).toHaveLength(2);
   expect(s.log.warn).toHaveBeenCalledWith(expect.objectContaining({ userId, gameId: "g1" }), STAMP_WARNING);
   await MUTATIONS.replacement();
   const before = commands.length; await s.opponents.refreshMetadata(userId, payload(), { statsOwner: refreshOwner });
@@ -166,7 +167,7 @@ test.each([["stamp", "updateOne"], ["heal", "updateMany"]])("a transient %s retr
   if (kind === "stamp") await s.opponents.recordGame(userId, payload({ gameId: "g2" }));
   else expect((await s.opponents.retryPulseResolution(userId, "p1")).gamesRestamped).toBe(2);
   expect(injected).toBe(true); expect(s.mmr).toHaveBeenCalledTimes(1);
-  expect(commands.filter(c => c.update === "opponents")).toHaveLength(1); expect(commands.filter(c => c.commitTransaction)).toHaveLength(1);
+  expect(commands.filter(c => [c.update, c.findAndModify].includes("opponents"))).toHaveLength(2); expect(commands.filter(c => c.commitTransaction)).toHaveLength(1);
   if (kind === "stamp") expect((await db.opponents.findOne({ userId, pulseId: "p1" })).gameCount).toBe(3);
   const [g1, g2] = await Promise.all(["g1", "g2"].map(gameId => db.games.findOne({ gameId })));
   expect(g1.opponent.mmr).toBe(4000); expect(g2.opponent).not.toHaveProperty("mmr");

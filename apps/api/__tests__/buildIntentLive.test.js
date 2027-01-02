@@ -202,6 +202,27 @@ describe("build check-in live records", () => {
       expect((await putLive(userId, { action: "register", phase: "menu" }, { gameKey: rekeyed })).status).toBe(400);
     });
 
+    test("notes the end of a game once, on the record of that game alone", async () => {
+      const userId = await newUser();
+      const ended = { phase: "match_ended", displayTime: 600 };
+      const post = async (over) => { await postEnvelope(userId, envelope(over)); await settle(); };
+      await post(ended);
+      expect(await db.buildIntentLive.countDocuments({ userId })).toBe(0);
+      await post();
+      await post({ ...ended, isReplay: true });
+      expect(await liveDoc(userId)).not.toHaveProperty("endedAt");
+      nowMs += 600_000;
+      await post(ended);
+      const endedAt = new Date(nowMs);
+      nowMs += 1000;
+      await post(ended);
+      expect(await liveDoc(userId)).toMatchObject({ endedAt, updatedAt: endedAt, gameId: null, oppName: envelope().opponent.name });
+      // A record that is bound to its replay is read-only.
+      await db.buildIntentLive.updateOne({ userId }, { $set: { gameId: "uploaded" }, $unset: { endedAt: "" } });
+      await post(ended);
+      expect(await liveDoc(userId)).not.toHaveProperty("endedAt");
+    });
+
     test.each([
       ["a replay", { isReplay: true }],
       ["an in-progress tick", { phase: "match_in_progress" }],

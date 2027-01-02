@@ -44,6 +44,12 @@ const { stampVersion } = require("../db/schemaVersioning");
 // cache so the shared layer doesn't serve a more-stale value than the
 // in-process one.
 const RESOLUTION_TTL_MS = 24 * 60 * 60 * 1000;
+// A rating asked for under another id than the handle's own is not kept
+// for this long after the handle resolved. A barcode's id is checked every
+// day (opponentCharacterCheck.js), so its own stays in force.
+const OWN_ID_MS = 30 * 24 * 60 * 60 * 1000;
+// How often a write is tried when other requests keep changing the row under it.
+const MAX_TRIES = 3;
 // Live ladder data TTL. Matches PulseMmrService's per-race cache — a
 // ladder rating barely moves within an hour and opponent profiles are
 // opened far more often than that.
@@ -51,6 +57,13 @@ const MMR_TTL_MS = 60 * 60 * 1000;
 // Earlier writers also stored the highest-rated race in the scalar slot.
 // Only values written under the current-team contract are safe to reuse.
 const CURRENT_MMR_VERSION = 1;
+// What a row says about the character its handle resolved to. ``resolvedPulseId``
+// is the id again, written only when SC2Pulse itself gave it for the handle:
+// earlier writers also dated an id that a search by name had settled on, and for
+// a barcode that could be a team mate's.
+const CHARACTER_FIELDS = [
+  "pulseCharacterId", "resolvedAt", "resolvedPulseId", "mmr", "mmrFetchedAt", "currentMmrVersion", "leagueId", "races", "racesFetchedAt",
+];
 
 const NOOP_LOGGER = {
   info: () => {},
@@ -68,6 +81,9 @@ const NOOP_LOGGER = {
  *   region: string | null,
  * }} RaceRow
  */
+
+/** @param {any} row @returns {boolean} whether SC2Pulse itself said that the row's id is the handle's */
+const isResolved = (row) => row?.resolvedAt instanceof Date && Boolean(row.pulseCharacterId) && row.resolvedPulseId === row.pulseCharacterId;
 
 class PulseDirectoryService {
   /**
@@ -106,15 +122,16 @@ class PulseDirectoryService {
    * retried instead of being blackholed by the shared layer.
    *
    * @param {string|null|undefined} toonHandle
+   * @param {number} [maxAgeMs] the resolution TTL unless given
    * @returns {Promise<string|null>}
    */
-  async getFreshResolution(toonHandle) {
+  async getFreshResolution(toonHandle, maxAgeMs = this.resolutionTtlMs) {
     const toon = normaliseToon(toonHandle);
     if (!toon) return null;
     try {
       const row = await this.col.findOne(
         { toonHandle: toon },
-        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1 } },
+        { projection: { _id: 0, pulseCharacterId: 1, resolvedAt: 1, resolvedPulseId: 1 } },
       );
       if (!row) return null;
       const cid =
@@ -122,10 +139,7 @@ class PulseDirectoryService {
           ? row.pulseCharacterId
           : null;
       if (!cid) return null;
-      const resolvedAt =
-        row.resolvedAt instanceof Date ? row.resolvedAt.getTime() : null;
-      if (resolvedAt === null) return null;
-      if (this.now() - resolvedAt >= this.resolutionTtlMs) return null;
+      if (!isResolved(row) || this.now() - row.resolvedAt.getTime() >= maxAgeMs) return null;
       return cid;
     } catch (err) {
       this.logger.warn({ err, toonHandle: toon }, "pulse_directory_resolution_read_failed");
@@ -139,7 +153,8 @@ class PulseDirectoryService {
    * Stamps ``resolvedAt`` only when a non-empty id is supplied;
    * ``displayNameSample`` is refreshed opportunistically because the
    * resolver needs a name term and a fresher one improves the next
-   * miss's recovery odds.
+   * miss's recovery odds. Ratings kept under another id go: they are
+   * another character's.
    *
    * @param {{
    *   toonHandle: string,
@@ -160,7 +175,7 @@ class PulseDirectoryService {
     /** @type {Record<string, any>} */
     const set = {
       pulseCharacterId: cid,
-      resolvedAt: now,
+      resolvedAt: now, resolvedPulseId: cid,
       resolveAttemptedAt: now,
       updatedAt: now,
     };
@@ -172,12 +187,34 @@ class PulseDirectoryService {
   }
 
   /**
+   * Forget which character a handle resolved to, and the ratings kept for
+   * it.
+   *
+   * @param {string} toonHandle
+   * @returns {Promise<void>}
+   */
+  async forgetResolution(toonHandle) {
+    try {
+      await this.col.updateOne(
+        { toonHandle: normaliseToon(toonHandle), pulseCharacterId: { $type: "string", $ne: "" } },
+        { $unset: Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, ""])) },
+      );
+    } catch (err) {
+      this.logger.warn({ err, toonHandle }, "pulse_directory_forget_failed");
+    }
+  }
+
+  /**
    * Return fresh live ladder data (current MMR + per-race breakdown)
    * for an opponent, masking each independently when its TTL expires.
    * A race-table refresh cannot renew the scalar rating, or vice versa.
    * Returns null when neither is fresh. Looks up
    * by toon handle first (the natural key); falls back to the sparse
-   * ``pulseCharacterId`` index when only the numeric id is known.
+   * ``pulseCharacterId`` index when only the numeric id is known. What a
+   * handle's row holds for another character than the one asked for is
+   * not given. Nor, when only the handle is asked for, is a rating kept
+   * under an id that came with an upload: SC2Pulse has not said that the
+   * character is this handle's.
    *
    * @param {{ toonHandle?: string|null, pulseCharacterId?: string|null }} args
    * @returns {Promise<{
@@ -195,21 +232,25 @@ class PulseDirectoryService {
       const row = await this.col.findOne(filter, {
         projection: {
           _id: 0,
+          pulseCharacterId: 1,
           mmr: 1,
           region: 1,
           leagueId: 1,
           races: 1,
           mmrFetchedAt: 1,
           racesFetchedAt: 1,
-          currentMmrVersion: 1,
+          currentMmrVersion: 1, resolvedAt: 1, resolvedPulseId: 1,
         },
       });
       if (!row) return null;
+      const now = this.now();
+      const isOwn = args.pulseCharacterId ? row.pulseCharacterId === args.pulseCharacterId
+        : isResolved(row) && now - row.resolvedAt.getTime() < OWN_ID_MS;
+      if (row.pulseCharacterId && !isOwn) return null;
       const mmrFetchedAt =
         row.mmrFetchedAt instanceof Date ? row.mmrFetchedAt.getTime() : null;
       const racesFetchedAt =
         row.racesFetchedAt instanceof Date ? row.racesFetchedAt.getTime() : null;
-      const now = this.now();
       const mmrFresh = row.currentMmrVersion === CURRENT_MMR_VERSION
         && mmrFetchedAt !== null && now - mmrFetchedAt < this.mmrTtlMs;
       const racesFresh = racesFetchedAt !== null
@@ -233,7 +274,10 @@ class PulseDirectoryService {
    * least one of ``mmr`` or a non-empty ``races`` array must be
    * present; otherwise there's nothing worth caching and the call is a
    * no-op. Keyed by toon handle when available (so the row coincides
-   * with the resolution row), else by a synthetic character-id key.
+   * with the resolution row), else by a synthetic character-id key. A
+   * rating is not kept when the handle resolved to another character than
+   * the one it was asked for within ``OWN_ID_MS``. After that time it is,
+   * and all that the row holds for the other character goes.
    *
    * @param {{
    *   toonHandle?: string | null,
@@ -258,6 +302,8 @@ class PulseDirectoryService {
         : null;
     const races = sanitizeRaces(args && args.races);
     if (mmr === null && races.length === 0) return false;
+    const resolved = toon && cid ? await this.getFreshResolution(toon, OWN_ID_MS) : null;
+    if (resolved && resolved !== cid) return false;
     const now = new Date(this.now());
     /** @type {Record<string, any>} */
     const set = { updatedAt: now };
@@ -280,7 +326,8 @@ class PulseDirectoryService {
     const key = toon
       ? { toonHandle: toon }
       : { toonHandle: `cid:${cid}` };
-    return this._upsert(key.toonHandle, set);
+    // SC2Pulse can have given the handle its own id since that was read.
+    return this._upsert(key.toonHandle, set, { resolvedAt: { $gt: new Date(this.now() - OWN_ID_MS) }, resolvedPulseId: { $nin: [null, cid] } });
   }
 
   /**
@@ -314,24 +361,37 @@ class PulseDirectoryService {
   }
 
   /**
+   * Write what is known of a handle. When that names a character, all that
+   * the row holds for another one goes in the same step. Other requests can
+   * write at any moment, about either of them, so each statement says which
+   * row it is for. One that finds another row in its place fails on the
+   * unique handle, and the write starts again. So two at the same moment
+   * end as if one had come after the other.
+   *
    * @private
    * @param {string} toonHandle
    * @param {Record<string, any>} set
-   * @returns {Promise<boolean>}
+   * @param {Record<string, any>} [word] what a row with another id says when it must stay
+   * @returns {Promise<boolean>} whether it was written
    */
-  async _upsert(toonHandle, set) {
-    try {
-      const onInsert = stampVersion({ toonHandle }, COLLECTIONS.PULSE_ACCOUNTS);
-      await this.col.updateOne(
-        { toonHandle },
-        { $setOnInsert: onInsert, $set: set },
-        { upsert: true },
-      );
-      return true;
-    } catch (err) {
-      this.logger.warn({ err, toonHandle }, "pulse_directory_write_failed");
-      return false;
+  async _upsert(toonHandle, set, word) {
+    const id = set.pulseCharacterId;
+    const onInsert = stampVersion({ toonHandle }, COLLECTIONS.PULSE_ACCOUNTS);
+    const gone = Object.fromEntries(CHARACTER_FIELDS.filter((field) => !(field in set)).map((field) => [field, ""]));
+    const others = { toonHandle, pulseCharacterId: { $nin: [null, id] }, ...(word && { $nor: [word] }) };
+    for (let tries = 0; tries < MAX_TRIES; tries += 1) {
+      try {
+        const own = id && await this.col.updateOne({ toonHandle, pulseCharacterId: { $in: [null, id] } }, { $set: set });
+        if (!own) await this.col.updateOne({ toonHandle }, { $setOnInsert: onInsert, $set: set }, { upsert: true });
+        else if (own.matchedCount === 0) await this.col.updateOne(others, { $setOnInsert: onInsert, $set: set, $unset: gone }, { upsert: true });
+        return true;
+      } catch (err) {
+        if (/** @type {any} */ (err)?.code === 11000) continue;
+        this.logger.warn({ err, toonHandle }, "pulse_directory_write_failed");
+        return false;
+      }
     }
+    return false;
   }
 
   /**
@@ -411,6 +471,6 @@ function sanitizeRaces(raw) {
 }
 
 module.exports = {
-  PulseDirectoryService,
-  __internal: { sanitizeRaces, normaliseToon, RESOLUTION_TTL_MS, MMR_TTL_MS },
+  PulseDirectoryService, isResolved,
+  __internal: { sanitizeRaces, normaliseToon, RESOLUTION_TTL_MS, MMR_TTL_MS, OWN_ID_MS },
 };

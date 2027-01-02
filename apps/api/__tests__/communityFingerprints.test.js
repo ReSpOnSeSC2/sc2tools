@@ -830,7 +830,7 @@ test("preserves the exact history while showing independent account, player and 
   });
   await db.pulseCharacterLinks.insertMany([
     link(TARGET, "701", "101"), link(OTHER, "701", null), link(linked, "702", "101"),
-    link(ambiguous, "701", null), link(removed, "701", null),
+    link(ambiguous, "701", null), link(removed, "703", "101"),
   ]);
   await db.pulseAccounts.insertOne({ toonHandle: ambiguous, pulseCharacterId: "555" });
   await db.communityReports.insertOne({ targetId: removed, targetType: "opponent", resolvedAt: new Date(), resolution: "remove" });

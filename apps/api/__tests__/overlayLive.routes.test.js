@@ -397,7 +397,7 @@ describe("POST /v1/games triggers overlay:live broadcast", () => {
       expect(payload).toMatchObject({ result: "win", myMmr: 4310, mmrChangeBetweenStarts: 40 });
       expect(payload).not.toHaveProperty("mmrDelta");
       expect(payload).not.toHaveProperty("myMmrSource");
-      expect(settle).toHaveBeenCalledWith([token.body.token], { result: "win", gameKey: payload.gameKey });
+      expect(settle).toHaveBeenCalledWith([token.body.token], { result: "win", gameKey: payload.gameKey, date: game.date, durationSec });
       if (durationSec === 1300) {
         expect(moment).toHaveBeenCalledTimes(1);
         expect(moment).toHaveBeenCalledWith(token.body.token, expect.objectContaining({ reason: "Victory vs opponent — marathon game" }));

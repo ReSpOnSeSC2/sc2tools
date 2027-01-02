@@ -654,11 +654,11 @@ describe("GameVodsService", () => {
   test.each(["removed", "missing", "unavailable"])("directory %s preserves the appropriate Pulse fallback", async (mode) => {
     const playerChannels = { resolve: jest.fn(async (players) => {
       if (mode === "unavailable") throw new Error("directory unavailable");
-      return { players: players.map((identity) => ({ ...identity, ...(mode === "removed" ? { id: "removed-entry" } : {}), channels: {} })) };
+      return { players: players.map((identity) => ({ ...identity, ...(mode === "removed" ? { isWithheld: true } : {}), channels: {} })) };
     }) };
     const pulseIntel = { getIntel: jest.fn(async () => ({ pro: { nickname: "Pro", links: { twitch: "https://www.twitch.tv/proplayer" } } })) };
     const fetchImpl = jest.fn(async () => jsonResponse(twitchPayload()));
-    const service = new GameVodsService({ users: { getPreferences: async () => ({}) }, playerChannels, pulseIntel, fetchImpl });
+    const service = new GameVodsService({ users: { getPreferences: async () => ({}) }, playerChannels, pulseIntel, fetchImpl, withheldAccounts: async () => [false] });
     const result = await service.resolveForGames("viewer", [{ gameId: "game", startedAt: "2026-08-10T19:00:00.000Z", opponent: { pulseCharacterId: "42" } }], { includeOpponent: true });
     expect(pulseIntel.getIntel).toHaveBeenCalledTimes(mode === "removed" ? 0 : 1);
     expect(result.linksByGameId.game).toHaveLength(mode === "removed" ? 0 : 1);
@@ -1033,7 +1033,7 @@ describe("GameVodsService", () => {
           twitch: { enabled: false, channel: "MyCaster" },
         }),
       },
-      pulseIntel,
+      pulseIntel, withheldAccounts: async () => [false],
       fetchImpl: async (_url, init) => {
         twitchFetches += 1;
         const login = JSON.parse(init.body).variables.login;

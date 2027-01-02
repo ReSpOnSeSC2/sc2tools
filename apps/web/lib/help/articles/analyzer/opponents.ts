@@ -35,7 +35,7 @@ const article: HelpArticle = {
     "macro breakdown",
     "build order date",
   ],
-  updated: "2026-10-25",
+  updated: "2026-12-31",
   body: [
     {
       type: "paragraph",
@@ -46,7 +46,7 @@ const article: HelpArticle = {
       type: "table",
       head: ["Column", "What it shows"],
       rows: [
-        ["Opponent", "Their name in your games. When the player behind a barcode name is known, their real name shows next to it."],
+        ["Opponent", "Their name in your games. When the player behind a barcode name is known, their real name shows next to it. A barcode can also show one small chip with a fact from SC2Pulse or a name from an uploaded replay, such as the account's name or another character on the same account. The chip is an account record, not a confirmed identity."],
         ["Race", "Every known race played by a grouped player's accounts; sorting uses the primary, most recent account's race. Unknown is a dash."],
         ["Pulse ID", "Their SC2Pulse ID, or their toon when SC2Pulse doesn't know them yet. See below."],
         ["W, L, Win rate, Games", "Your record against them."],

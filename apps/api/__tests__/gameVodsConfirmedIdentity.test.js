@@ -47,7 +47,7 @@ describe("confirmed barcode identity to real Strange broadcast", () => {
       targetKeys: [`toon:${TARGET}`, `pulse:${TARGET_CID}`], groupKey: `identity:toon:${TARGET}`, revision: 1,
       target: { key: `toon:${TARGET}`, toonHandle: TARGET, pulseCharacterId: TARGET_CID, displayName: "Strange", region: "EU" },
     });
-    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: TARGET_CID, toonHandle: TARGET, proId: "47", accountId: "fixture-account-47", fetchedAt: new Date() });
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: TARGET_CID, toonHandle: TARGET, proId: "47", accountId: "fixture-account-47", withheldAt: null, fetchedAt: new Date() });
     await db.games.insertMany(REPLAYS.map((row) => ({
       userId: "replay-owner", gameId: row.gameId, date: new Date(row.date), durationSec: row.durationSec,
       myToonHandle: "1-S2-1-267727", opponent: { pulseId: SOURCE, toonHandle: SOURCE, pulseCharacterId: SOURCE_CID, displayName: "IIIIIIIIII" },

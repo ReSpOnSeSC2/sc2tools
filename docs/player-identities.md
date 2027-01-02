@@ -6,7 +6,7 @@ Administrators see immediate **Confirm identity** controls on the same card, inc
 
 ## Persistence and identity resolution
 
-- `player_identity_directory` is an indexed, public-metadata-only character directory. It streams real opponent/Pulse/channel records in batches on first use and then processes changed records at most once per minute. Its checkpoint survives API restarts. Search returns at most 20 characters per page, with exact IDs and race/region for name disambiguation. It never copies private replay statistics or notes into the directory.
+- `player_identity_directory` is an indexed, public-metadata-only character directory. It streams real opponent/Pulse/channel records in batches on first use and then processes changed records at most once per minute. Its checkpoint survives API restarts. Search returns at most 20 characters per page, with exact IDs and race/region for name disambiguation. It never copies private replay statistics or notes into the directory. Once SC2Pulse says whose a barcode's exact handle is, its entry keeps only its own id and names; see [Ids stored earlier](barcode-account-evidence.md#ids-stored-earlier).
 - `player_identity_submissions` stores the user-scoped guess, explanation, review state, and replay snapshot boundary. Evidence is read from that submitter's exact opponent history and excludes replay resumes and later uploads. Deleted games are not resurrected. Account deletion purges submissions; exports include the caller's submissions, and restores cannot restore moderation state.
 - `player_identities` stores admin-approved, shared source-to-target links. Names are labels only; exact toon/Pulse IDs are the join keys. Target-side cached Pulse account/pro relationships participate in the existing grouping feature. Unapproved guesses never enter the global resolver.
 - Graph changes and reviews use MongoDB transactions with a shared revision fence. Production therefore requires a transaction-capable MongoDB replica set (including Atlas). Stale edits return a conflict rather than overwriting a newer decision. Target links are flattened, self-links/cycles are rejected, and removing a link retains a revision tombstone. A profile with other barcode links pointing to it must have those links updated before it can itself be reassigned.
@@ -28,3 +28,7 @@ All identity search and submission routes require authentication. Mutation and s
 - Admin-only `POST /v1/admin/player-identities/:id/review`
 
 This feature changes the cloud API and website only; it does not require a desktop agent version bump.
+
+## Related: account records for barcodes
+
+The **Account record from SC2Pulse** card on a barcode's dossier is not an identity. It lists what SC2Pulse has on record for the exact Battle.net character, and it never writes to `player_identities`, `player_identity_directory`, `player_identity_submissions` or an opponent row. See [barcode-account-evidence.md](barcode-account-evidence.md).

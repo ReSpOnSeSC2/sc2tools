@@ -4,8 +4,9 @@ const { isPrivateSearchPost } = require("./privateSearchBoundary");
 const { isReplayDownloadBatchPost } = require("./replayDownloadBatchBoundary");
 const LEASE_MS = 15 * 60 * 1000;
 // All authenticated user writes participate in erasure exclusion. These
-// operations own their own exclusive fence or act on a different target user.
-const UNFENCED_PATH = /^\/(?:v1\/)?(?:admin(?:\/|$)|webhooks(?:\/|$)|me(?:$|\/(?:backups|repair|games\/wipe)(?:\/|$)))/;
+// operations own their own exclusive fence or act on a different target user,
+// and the channel lookup only reads.
+const UNFENCED_PATH = /^\/(?:v1\/)?(?:admin(?:\/|$)|webhooks(?:\/|$)|player-channels\/resolve\/?$|me(?:$|\/(?:backups|repair|games\/wipe)(?:\/|$)))/;
 // These exact owner controls acquire their own exclusive GDPR lease. Nested
 // replay upload/build-intent paths keep the ordinary authenticated write fence.
 const GAME_CONTROL_PATH = /^\/(?:v1\/)?games\/[^/]+$/;

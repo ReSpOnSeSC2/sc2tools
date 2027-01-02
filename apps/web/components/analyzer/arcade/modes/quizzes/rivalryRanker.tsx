@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { pct1, wrColor } from "@/lib/format";
-import { isBarcodeName } from "@/lib/sc2pulse";
 import { rivalLabel } from "@/lib/sharePrivacy";
+import { namedOpponents, printedName } from "../../namedOpponents";
 import { QuizCard } from "../../shells/QuizCard";
 import { IconFor } from "../../icons";
 import { pickN, registerMode } from "../../ArcadeEngine";
@@ -46,26 +46,12 @@ type A = string[]; // user's ordering of pulseIds
 const ID = "rivalry-ranker";
 registerMode(ID, "multi-entity");
 
-function displayNameFor(c: Pick<Candidate, "name" | "displayName">): string {
-  const resolved = c.displayName?.trim();
-  if (resolved && resolved.length > 0) return resolved;
-  return c.name;
-}
-
-function eligibleForCandidatePool(o: ArcadeOpponent): boolean {
-  if (o.games < 4) return false;
-  const hasResolvedId =
-    typeof o.pulseCharacterId === "string" && o.pulseCharacterId.trim().length > 0;
-  if (hasResolvedId) return true;
-  return !isBarcodeName(o.name);
-}
-
 async function generate(input: GenerateInput): Promise<GenerateResult<Q>> {
-  const eligible = input.data.opponents.filter(eligibleForCandidatePool);
+  const eligible = namedOpponents(input.data.opponents.filter((o) => o.games >= 4));
   if (eligible.length < 4) {
     return {
       ok: false,
-      reason: "Need ≥4 opponents you've played at least 4 times each.",
+      reason: "Need ≥4 opponents with a readable name you've played at least 4 times each.",
     };
   }
   const sample = pickN(eligible, 4, input.rng).map<Candidate>((o) => ({
@@ -227,7 +213,7 @@ function RivalryRankerRender({
             >
               <span>
                 <span className="mr-2 font-mono tabular-nums text-text-dim">#{i + 1}</span>
-                <span className="text-text">{displayNameFor(c)}</span>
+                <span className="text-text">{printedName(c)}</span>
               </span>
               <span
                 className="font-mono tabular-nums"
@@ -280,11 +266,11 @@ function RivalryRankerRender({
                   className="flex items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2"
                 >
                   <span className="font-mono tabular-nums text-text-dim">#{i + 1}</span>
-                  <span className="flex-1 truncate text-body text-text">{displayNameFor(c)}</span>
+                  <span className="flex-1 truncate text-body text-text">{printedName(c)}</span>
                   <span className="text-caption text-text-dim">{c.games} g</span>
                   <button
                     type="button"
-                    aria-label={`Move ${displayNameFor(c)} up`}
+                    aria-label={`Move ${printedName(c)} up`}
                     onClick={() => move(i, i - 1)}
                     disabled={ctx.revealed || i === 0}
                     className="inline-flex h-9 w-9 items-center justify-center rounded border border-border bg-bg-elevated text-text disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -293,7 +279,7 @@ function RivalryRankerRender({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Move ${displayNameFor(c)} down`}
+                    aria-label={`Move ${printedName(c)} down`}
                     onClick={() => move(i, i + 1)}
                     disabled={ctx.revealed || i === order.length - 1}
                     className="inline-flex h-9 w-9 items-center justify-center rounded border border-border bg-bg-elevated text-text disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"

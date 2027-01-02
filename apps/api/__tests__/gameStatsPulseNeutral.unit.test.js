@@ -67,6 +67,16 @@ test("descriptor cannot smuggle a fence/query and BSON IDs cannot normalize or e
   expect(copied).toEqual({ $gt: "not an operator" });
 });
 
+test("a stamp for one character id asks for a game that still has it, and the id is only text", async () => {
+  const h = harness(), stamp = { kind: "pulseGameStamp", id: new ObjectId(), field: "mmr", value: 4100 };
+  await h.writer.write(h.owner, { ...stamp, pulseCharacterId: "2001" });
+  expect(h.db.games.updateOne.mock.calls[0][0]).toMatchObject({ _id: { $eq: stamp.id }, "opponent.pulseCharacterId": "2001" });
+  for (const pulseCharacterId of [undefined, null, 2001, { $ne: "" }]) {
+    await expect(h.writer.write(h.owner, { ...stamp, pulseCharacterId })).rejects.toThrow("game_stats_neutral_operation_invalid");
+  }
+  expect(h.db.games.updateOne).toHaveBeenCalledTimes(1);
+});
+
 test("a BSON document ID is matched literally rather than interpreted as a query operator", async () => {
   const h = harness(), id = { $gt: "literal identity" };
   await h.writer.write(h.owner, { kind: "pulseGameStamp", id, field: "league", value: 4 });

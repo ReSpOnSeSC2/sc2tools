@@ -28,6 +28,7 @@ on:
       - 'apps/web/tests/engine/**'
       - 'apps/web/package.json'
       - 'apps/web/package-lock.json'
+      - 'shared/fixtures/**'
       - '.github/workflows/python-tests.yml'
   push:
     branches: [main]

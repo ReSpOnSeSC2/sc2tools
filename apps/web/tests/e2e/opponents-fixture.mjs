@@ -47,6 +47,7 @@ export async function openOpponentsFixture(page, theme, viewport) {
     ["GET /v1/me/preferences/rivals", { keys: [] }],
     ["GET /v1/opponents", { items, nextBefore: null }],
     ["GET /v1/opponents/pulse-links", { links: {}, partial: false }],
+    ["GET /v1/opponents/account-labels", { labels: {}, partial: false }],
     ["GET /v1/mmr-by-matchup/opponents", { items: impacts, totalOpponents: impacts.length,
       summary: { netMmr: 30, mmrWon: 60, mmrLost: 30, pairs: 6, opponents: 2, mostMmrGainedFrom: impacts[0], mostMmrLostTo: impacts[1] } }],
     ["POST /v1/rivals/summary", { hasAnyGames: true, recentComplete: true, weekGames: { "player-0": 3 }, rivals: [] }],

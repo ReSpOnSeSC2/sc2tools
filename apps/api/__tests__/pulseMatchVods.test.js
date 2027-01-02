@@ -133,7 +133,7 @@ describe("PulseMatchVodsService", () => {
       fetchImpl: async () => response(hupsaiyaRows()),
       resolveTwitchArchive: (id) => archives.resolveTwitchArchive(id),
     });
-    const service = new GameVodLinksService({ archives, pulseMatches });
+    const service = new GameVodLinksService({ archives, pulseMatches, withheldAccounts: async (players) => players.map(() => false) });
     const batch = await service.resolveForGames("u1", [rainfallReplay, lockdownReplay], { includeOpponent: true });
     const single = await service.resolveForGames("u1", [rainfallReplay], { includeOpponent: true });
 

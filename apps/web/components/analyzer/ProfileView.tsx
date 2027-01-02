@@ -23,9 +23,11 @@ import { Button, buttonClasses } from "@/components/ui/Button";
 import { useToastOptional } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { isOpponentKey } from "@/lib/opponentCache";
+import { readablePlayerName } from "@/lib/readablePlayerName";
 import { useApi } from "@/lib/clientApi";
 import { RevealedChip } from "./RevealedChip";
 import { DossierRivalStar } from "./opponents/DossierRivalStar";
+import { OpponentAccountEvidence } from "./opponents/OpponentAccountEvidence";
 import { UnsavedNoteProvider } from "./UnsavedNoteContext";
 import {
   filtersToQuery,
@@ -81,15 +83,15 @@ import { formatDate } from "@/lib/i18n/format";
 
 export { hasUnrevealedBarcodeIdentity };
 
-/** Mirror the replay matcher’s readable-name check, including clan tags and placeholders. */
+/**
+ * True when the selected character has a readable name and no known player yet, so possible
+ * aliases are worth a search. The readable-name rule is the shared one the replay matcher uses.
+ *
+ * Example: `canSearchAliases({ name: "[Clan] SideAccount" })` → `true`; `{ name: "IIlI" }` → `false`.
+ */
 export function canSearchAliases(profile: Pick<OpponentProfileResp, "name" | "displayNameSample" | "revealedName" | "globalIdentity">) {
   if (profile.globalIdentity || profile.revealedName?.trim()) return false;
-  const name = selectedCharacterName(profile);
-  if (name.length > 80 || /[\p{C}\uFFFD]/u.test(name)) return false;
-  const key = name.replace(/^\[[^\]]{1,24}\]\s*/, "").normalize("NFKC").replace(/\s+/gu, "");
-  return /\p{L}/u.test(key) && !isBarcodeName(key) && !/[<>\[\]]/.test(key)
-    && !/^\d+-S2-\d+-\d+$/i.test(key)
-    && !/^(?:anonymous|anonymi[sz]ed|anon|player|opponent|unknown|computer|barcode|redacted|hidden|private)[#_-]?\d*$/i.test(key);
+  return readablePlayerName(selectedCharacterName(profile)) !== null;
 }
 
 export function ProfileView({
@@ -342,13 +344,11 @@ function ProfileBody({ owner, pulseId, backHref }: { owner: string; pulseId: str
           <Stat label={filterActive ? "Games (filtered)" : "Games"} value={t.total || 0} />
           <Stat label={filterActive ? "W (filtered)" : "W"} value={t.wins || 0} color="rgb(var(--success))" />
           <Stat label={filterActive ? "L (filtered)" : "L"} value={t.losses || 0} color="rgb(var(--danger))" />
-          <Stat
-            label={filterActive ? "WR (filtered)" : "WR"}
-            value={pct1(t.winRate)}
-            color={wrColor(t.winRate, t.total)}
-          />
+          <Stat label={filterActive ? "WR (filtered)" : "WR"} value={pct1(t.winRate)} color={wrColor(t.winRate, t.total)} />
         </div>
       </header>
+      {/* Account facts for a barcode: their own request, apart from the gameplay comparison below. */}
+      <OpponentAccountEvidence pulseId={pulseId} name={selectedCharacterName(data)} page={filters.accounts ? "filtered dossier" : "dossier"} />
 
       <div className="glass flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line px-3 py-1 text-caption text-text-muted sm:px-4"><span>Showing {summarizeFilters(filters, seasons)}</span><Button variant="ghost" onClick={() => setAllTime(value => !value)}>{allTime ? "Use analyzer dates" : "Show all time"}</Button><LazyHelpLink slug="opponent-dossier">How to read this page</LazyHelpLink><div className="ml-auto min-w-0"><GroupingPreference preference={grouping} /></div></div>
       {data.games?.length === 0 && !!data.series?.games.length ? <p className="text-caption text-text-muted">No games in this range.{data.series.lastSeen ? ` You last met on ${formatDate(new Date(data.series.lastSeen))}.` : ""} <button type="button" className="min-h-11 px-2 text-accent underline" onClick={() => setAllTime(true)}>Show all time</button></p> : null}
@@ -471,7 +471,7 @@ function ProfileBody({ owner, pulseId, backHref }: { owner: string; pulseId: str
         }}
       />
       </section>
-      <DossierIdentitySection pulseId={pulseId} aliases={aliases} open={identityOpen} onOpenChange={setIdentityOpen} diagnosticsOpen={diagnosticsOpen} submission={identitySubmissionEnabled} candidates={identityCandidatesEnabled} race={data.oppRaceModal} onChanged={() => { void refreshCache(isOpponentKey(pulseId)); }} onRetried={async response => { await refreshCache(isOpponentKey(pulseId)); if (response.resolvedPulseCharacterId) toast?.success("Pulse data refreshed"); else toast?.info("Still couldn't find their SC2Pulse profile"); }} />
+      <DossierIdentitySection pulseId={pulseId} aliases={aliases} open={identityOpen} onOpenChange={setIdentityOpen} diagnosticsOpen={diagnosticsOpen} submission={identitySubmissionEnabled} candidates={identityCandidatesEnabled} race={data.oppRaceModal} onChanged={() => { void refreshCache(isOpponentKey(pulseId)); }} onRetried={async response => { await refreshCache(isOpponentKey(pulseId)); if (response.isUnavailable) toast?.info("SC2Pulse can't be reached right now"); else if (response.pulseCharacterId) toast?.success("Pulse data refreshed"); else toast?.info("Still couldn't find their SC2Pulse profile"); }} />
       </div>
       </div>
 

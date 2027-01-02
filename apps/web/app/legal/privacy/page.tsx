@@ -24,7 +24,7 @@ export const metadata = pageMetadata({
     "How SC2 Tools processes replay data, connected streaming accounts, and private StarCraft II replay files.",
 });
 
-const LAST_UPDATED = "2026-12-29";
+const LAST_UPDATED = "2027-01-01";
 /** Settings tab with export, history deletion and account deletion. */
 const DATA_SETTINGS_HREF = "/settings?tab=backups";
 const LIST_CLASS = "list-disc space-y-2 pl-6";
@@ -532,6 +532,39 @@ function AggregatedOpponentData() {
         strip contributor names and apply k-anonymity: we never publish an
         aggregate row that fewer than 5 unique users have contributed to.
         Pulse IDs are public information from Blizzard&apos;s ladder.
+      </p>
+      <h3 id="barcode-account-records" className="text-h4 font-semibold">Barcode opponents</h3>
+      <p>
+        When an opponent&apos;s name is a barcode (look-alike characters such
+        as IIIIIIII), we look up that exact Battle.net character on SC2Pulse,
+        a public community ladder site. We show you what SC2Pulse lists for
+        the account: a linked pro profile, the character&apos;s current name,
+        the account&apos;s name without its number, and the account&apos;s
+        other ladder characters. We keep this answer for up to 30 days. Two
+        parts are kept longer: which characters share an account, and a
+        linked pro&apos;s nickname. We also show readable names that the same
+        character carried in replays uploaded to SC2 Tools, for as long as we
+        store those games.
+      </p>
+      <p>
+        Only signed-in players see these details, for their own opponents and
+        on private pages. They are account records, not proof of who played.
+        One name can also appear elsewhere: the nickname of a linked pro
+        profile is shown as &ldquo;Revealed as&rdquo;, which can appear on
+        overlays, in chat, in stream titles and in exports.
+      </p>
+      <p>
+        When a profile is removed after a report, we no longer show these
+        details for it, or for other characters we know to be on the same
+        account. A removal does not cover everything. A &ldquo;Revealed
+        as&rdquo; nickname can still appear. The gameplay comparison can still
+        suggest another character of that player, and your own opponents list
+        can still group that player&apos;s characters. The &ldquo;Ladder
+        context&rdquo; card can still show a linked pro profile and the
+        account&apos;s other characters for an opponent with a readable name,
+        or for a barcode whose identity our team has confirmed. To ask for a
+        profile to be removed, email{" "}
+        <a className="underline" href={`mailto:${HELP_SUPPORT_EMAIL}`}>{HELP_SUPPORT_EMAIL}</a>.
       </p>
     </PolicySection>
   );

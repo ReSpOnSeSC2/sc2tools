@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { normaliseGame, normaliseMap } from "../hooks/useArcadeData";
+import { normaliseGame, normaliseMap, normaliseOpponent } from "../hooks/useArcadeData";
 
 describe("useArcadeData — normaliseGame", () => {
   test("aliases API camelCase durationSec onto duration", () => {
@@ -133,6 +133,34 @@ describe("useArcadeData — normaliseGame", () => {
       result: "Victory",
     });
     expect(g.opp_strategy).toBeNull();
+  });
+});
+
+describe("useArcadeData — normaliseOpponent", () => {
+  const row = { pulseId: "2-S2-1-7700001", name: "IIIIllllIIII", wins: 3, losses: 1, winRate: 0.75, lastPlayed: null };
+
+  test("a barcode is named by what its list row is confirmed or revealed as", () => {
+    expect(normaliseOpponent(row).displayName).toBeNull();
+    const revealed = normaliseOpponent({ ...row, revealedName: " DemoNimbus " });
+    expect([revealed.name, revealed.displayName]).toEqual(["IIIIllllIIII", "DemoNimbus"]);
+    const confirmed = { ...row, revealedName: "DemoNimbus", globalIdentity: { displayName: "SampleQuill" } };
+    expect(normaliseOpponent(confirmed).displayName).toBe("SampleQuill");
+    expect(normaliseOpponent({ ...row, revealedName: " ", globalIdentity: null }).displayName).toBeNull();
+  });
+
+  test("an opponent with a readable name keeps it, whatever the row is revealed as", () => {
+    expect(normaliseOpponent({ ...row, name: "SampleHeron", revealedName: "DemoNimbus" }).displayName).toBeNull();
+  });
+
+  test("counts and win rates come from the row, or from its wins and losses", () => {
+    expect(normaliseOpponent(row)).toEqual({
+      pulseId: "2-S2-1-7700001", pulseCharacterId: null, name: "IIIIllllIIII", displayName: null,
+      wins: 3, losses: 1, games: 4, userWinRate: 0.75, opponentWinRate: 0.25, lastPlayed: null,
+    });
+    const older = { pulseId: "a", displayNameSample: "SampleHeron", wins: 0, losses: 0, gameCount: 2, lastSeen: "2026-05-10T12:00:00Z" };
+    expect(normaliseOpponent(older as never)).toMatchObject({
+      name: "SampleHeron", games: 2, userWinRate: 0, opponentWinRate: 0, lastPlayed: "2026-05-10T12:00:00Z",
+    });
   });
 });
 

@@ -157,6 +157,13 @@ test("a Pulse stamp cannot target another account or upsert a missing identity",
   expect(await db.games.countDocuments({})).toBe(2); expect((await row()).gameStats).toEqual(before.gameStats);
 });
 
+test("a stamp does not land on a game that has another character id by now", async () => {
+  const { id } = await seed(), owner = await writer.capture(userId), stamp = { kind: "pulseGameStamp", id, field: "mmr", value: 4100 };
+  expect(await writer.write(owner, { ...stamp, pulseCharacterId: "2002" })).toMatchObject({ matchedCount: 0 });
+  expect((await db.games.findOne({ _id: id })).opponent).not.toHaveProperty("mmr");
+  expect(await writer.write(owner, { ...stamp, pulseCharacterId: "2001" })).toMatchObject({ matchedCount: 1 });
+});
+
 test("a failed transaction rolls back the actual game stamp and carried authority together", async () => {
   const { before, id } = await seed(), update = db.games.updateOne.bind(db.games), fault = new Error("after actual Pulse write");
   jest.spyOn(db.games, "updateOne").mockImplementation(async (...args) => { await update(...args); throw fault; });

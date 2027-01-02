@@ -137,6 +137,17 @@ const COLLECTIONS = Object.freeze({
   // multiple opponent rows that are the same human. NOT keyed by
   // userId — the linkage is public SC2Pulse data, fetched once and
   // shared by everyone. See ``services/pulseCharacterLinks.js``.
+  //
+  // A row may also carry an optional ``identity`` sub-document: what
+  // SC2Pulse lists for the character's exact Battle.net handle (names,
+  // the account's name without its number, the account's other
+  // characters). It is a separate, additive cache owned by
+  // ``services/pulseIdentityStore.js``, which alone writes it. Only
+  // ``services/accountStanding.js`` reads it as well, to apply a removal to
+  // a whole account. It is never served after 30 days, and a row can hold
+  // just ``pulseCharacterId`` and ``identity``. The names in it belong to
+  // people who may not be SC2 Tools users, so it stays off every public
+  // surface. See ``docs/barcode-account-evidence.md``.
   PULSE_CHARACTER_LINKS: "pulse_character_links",
   PLAYER_CHANNELS: "player_channels",
   // Opt-in, admin-approved public supporter wall on /donate.

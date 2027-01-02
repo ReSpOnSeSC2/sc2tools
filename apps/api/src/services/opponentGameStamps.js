@@ -140,7 +140,7 @@ async function stampOpponentGameRegion(writer, revisions, userId, gameId, region
 
 /** Ordinary heals use the generic writer; fenced heals only the repair path.
  * @param {import('./gameStatsWrites').GameStatsWrites} writer @param {import('../util/userRevision').UserRevision|null} revisions
- * @param {string} userId @param {unknown} pulseId @param {{region?:string,pulseCharacterId?:string}} patch
+ * @param {string} userId @param {unknown} pulseId @param {{region?:string,pulseCharacterId?:string,ownIds?:readonly string[]}} patch
  * @param {GameStampAdmission|undefined} admission @returns {Promise<import('mongodb').UpdateResult>} */
 async function healOpponentGameIdentity(writer, revisions, userId, pulseId, patch, admission) {
   const mutation = immutableOpponentGameMutation(/** @type {import('./gameStatsOpponentGame').OpponentGameIdentityMutation} */ (

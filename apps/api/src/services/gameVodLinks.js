@@ -1,5 +1,7 @@
 "use strict";
 
+const { isBarcodeName } = require("../util/barcodeName");
+
 /**
  * Compose direct provider archive matching with SC2Pulse's participant-level
  * Twitch index. Keeping the adapters separate makes each upstream fail-soft:
@@ -11,8 +13,9 @@ class GameVodLinksService {
    * @param {{
    *   archives: {resolveForGames(userId: string, games: any[], opts?: object): Promise<any>},
    *   pulseMatches?: {resolveForGames(games: any[]): Promise<any>} | null,
+   *   withheldAccounts?: (players: any[][]) => Promise<boolean[]>,
    *   log?: {warn?: Function} | null,
-   * }} deps
+   * }} deps ``withheldAccounts`` is the check of accountStanding.js. Without it every account counts as withheld
    */
   constructor(deps) {
     if (!deps || !deps.archives) {
@@ -20,6 +23,7 @@ class GameVodLinksService {
     }
     this.archives = deps.archives;
     this.pulseMatches = deps.pulseMatches || null;
+    this.withheldAccounts = deps.withheldAccounts || (async (/** @type {any[][]} */ players) => players.map(() => true));
     this.log = deps.log || null;
   }
 
@@ -58,11 +62,37 @@ class GameVodLinksService {
       if (gameId) linksByGameId[gameId] = [];
     }
     mergeLinks(linksByGameId, archiveResult?.linksByGameId);
+    const archived = new Set(Object.values(linksByGameId).flat());
     mergeLinks(linksByGameId, pulseResult?.linksByGameId);
+    // A barcode's side says who plays it. What only SC2Pulse's match index has of a player came through the account
+    // too. For a readable name gameVods.js has asked about the rest already.
+    const isTold = (/** @type {any} */ game, /** @type {any} */ link) => link.perspective === "opponent"
+      && (isBarcodeName(game?.opponent?.displayName) || !archived.has(link));
+    for (const { game, gameId } of await this._withheldGames(candidates, linksByGameId, isTold)) {
+      linksByGameId[gameId] = linksByGameId[gameId].filter((link) => !isTold(game, link));
+    }
     for (const links of Object.values(linksByGameId)) {
       links.sort(compareLinks);
     }
     return { configuredPlatforms, linksByGameId };
+  }
+
+  /**
+   * The games with a recording that has to stay unsaid, because the
+   * opponent was removed or SC2Pulse withholds the account.
+   *
+   * @param {any[]} games @param {Record<string, any[]>} linksByGameId
+   * @param {(game: any, link: any) => boolean} isTold whether a link of a game is such a recording
+   * @returns {Promise<{game: any, gameId: string}[]>}
+   */
+  async _withheldGames(games, linksByGameId, isTold) {
+    const told = games.map((game) => ({ game, gameId: cleanGameId(game?.gameId) || "" }))
+      .filter(({ game, gameId }) => linksByGameId[gameId]?.some((link) => isTold(game, link)));
+    if (told.length === 0) return [];
+    const isWithheld = await this.withheldAccounts(told.map(({ game: { opponent } }) => [
+      { toonHandle: opponent?.toonHandle || opponent?.pulseId, pulseCharacterId: opponent?.pulseCharacterId },
+    ]));
+    return told.filter((_game, index) => isWithheld[index]);
   }
 
   /** @param {unknown} err @param {string} source */

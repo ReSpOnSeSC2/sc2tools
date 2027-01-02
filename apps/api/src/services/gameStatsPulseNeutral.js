@@ -5,7 +5,9 @@ const { withUpdatedAt } = require("../util/corpusUpdatedAt");
 const { MMR_FLOOR, MMR_CEILING } = require("../util/mmrBracketing");
 
 const MAX_ID_BYTES = 16 * 1024;
-/** @typedef {{kind:"pulseGameStamp",id:any,field:"mmr"|"league",value:number|null}} PulseStampMutation */
+const STAMP_FIELDS = ["kind", "id", "field", "value"];
+/** ``pulseCharacterId`` is the character SC2Pulse was asked about. A game that got another one since is left alone.
+ * @typedef {{kind:"pulseGameStamp",id:any,field:"mmr"|"league",value:number|null,pulseCharacterId?:string}} PulseStampMutation */
 
 /** Exact BSON identity is captured before owner/provider/floor awaits.
  * A malformed or oversized identity never becomes a broader query.
@@ -23,13 +25,15 @@ function copyPulseId(id) {
  * @returns {Readonly<PulseStampMutation>} */
 function immutablePulseStamp(input, options = {}) {
   if (!stampFields(input) || Object.keys(options).length || !validValue(input.field, input.value)) throw invalid();
-  return Object.freeze({ kind: "pulseGameStamp", id: copyPulseId(input.id), field: input.field, value: input.value });
+  return Object.freeze({ kind: "pulseGameStamp", id: copyPulseId(input.id), field: input.field, value: input.value, ...characterOf(input) });
 }
+/** @param {Readonly<PulseStampMutation>} input @returns {{pulseCharacterId?:string}} */
+function characterOf({ pulseCharacterId }) { return pulseCharacterId === undefined ? {} : { pulseCharacterId }; }
 /** @param {PulseStampMutation} input */
 function stampFields(input) {
   return !!input && Object.getPrototypeOf(input) === Object.prototype && input.kind === "pulseGameStamp"
-    && ["kind", "id", "field", "value"].every(key => Object.hasOwn(input, key))
-    && Object.keys(input).length === 4;
+    && STAMP_FIELDS.every(key => Object.hasOwn(input, key))
+    && Object.keys(input).every(key => STAMP_FIELDS.includes(key) || (key === "pulseCharacterId" && typeof input[key] === "string"));
 }
 /** @param {string} field @param {number|null} value */
 function validValue(field, value) {
@@ -51,8 +55,9 @@ async function applyPulseStamp(db, owner, mutation, session) {
   const set = { [marker]: true };
   if (mutation.value !== null) set[field] = mutation.value;
   if (mutation.field === "mmr" && mutation.value !== null) set["opponent.mmrSource"] = "pulse";
+  const isSamePlayer = mutation.pulseCharacterId === undefined ? {} : { "opponent.pulseCharacterId": mutation.pulseCharacterId };
   const result = await db.games.updateOne({ userId: owner.userId, _id: { $eq: mutation.id },
-    [field]: { $not: { $type: "number" } }, [marker]: { $ne: true } },
+    [field]: { $not: { $type: "number" } }, [marker]: { $ne: true }, ...isSamePlayer },
   withUpdatedAt({ $set: set }), { ...(session ? { session } : {}), upsert: false });
   if (result.acknowledged !== true) throw Object.assign(new Error("game_stats_pulse_write_unacknowledged"), { status: 503 });
   return result;

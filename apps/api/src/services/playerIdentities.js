@@ -5,7 +5,8 @@ const { ObjectId } = require("mongodb");
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
 const { isBarcodeLikeName } = require("./opponentIdentityMatcher");
-const { PlayerIdentityDirectory, playerIdentity, exactKeys } = require("./playerIdentityDirectory");
+const { PlayerIdentityDirectory, playerIdentity, exactKeys, settleInSearch } = require("./playerIdentityDirectory");
+const { linkOf, pastOf, FORGET_PAST } = require("./pulseCharacterLinks");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 
 /** @param {number} status @param {string} message */
@@ -28,9 +29,10 @@ function submissionDto(row, admin = false) {
 }
 
 class PlayerIdentitiesService {
-  /** @param {import('../db/connect').DbContext} db @param {{fetchImpl?:typeof fetch}} [opts] */
+  /** @param {import('../db/connect').DbContext} db @param {{fetchImpl?:typeof fetch,logger?:{warn:Function}}} [opts] */
   constructor(db, opts = {}) {
     this.db = db;
+    this.logger = opts.logger || { warn: () => {} };
     this.links = db.playerIdentities;
     this.submissions = db.playerIdentitySubmissions;
     this.directory = new PlayerIdentityDirectory(db);
@@ -59,13 +61,15 @@ class PlayerIdentitiesService {
     const member = Array.isArray(payload) ? payload.find((entry) => String(entry?.members?.character?.id) === id)?.members : null;
     if (!member?.character || !member.account?.id) throw identityError(404, "SC2Pulse could not find that character. Check the profile link or ID.");
     const ch = member.character;
-    const region = /** @type {Record<string,string>} */ ({ US: "1", NA: "1", EU: "2", KR: "3", CN: "5", SEA: "6" })[String(ch.region).toUpperCase()];
-    const toonHandle = region && /^\d+$/.test(String(ch.realm)) && /^\d+$/.test(String(ch.battlenetId)) ? `${region}-S2-${ch.realm}-${ch.battlenetId}` : null;
-    const displayName = member.proNickname || ch.name;
+    const now = new Date(), link = linkOf(member, now);
+    const displayName = link.proNickname || ch.name;
     if (typeof displayName !== "string" || !displayName.trim()) throw identityError(503, "SC2Pulse returned an incomplete profile. Please try again shortly.");
-    const identity = playerIdentity({ pulseCharacterId: id, toonHandle, displayName, region: ch.region });
-    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, accountId: String(member.account.id), proId: member.proId ? String(member.proId) : null, proNickname: member.proNickname || null, toonHandle, fetchedAt: new Date() }, COLLECTIONS.PULSE_CHARACTER_LINKS) }, { upsert: true });
-    await this.directory.record(identity);
+    const identity = playerIdentity({ pulseCharacterId: id, toonHandle: link.toonHandle, displayName, region: ch.region });
+    const past = pastOf(await this.db.pulseCharacterLinks.findOne({ pulseCharacterId: id }), link.accountId, now);
+    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now, ...past }, COLLECTIONS.PULSE_CHARACTER_LINKS), ...(!past && FORGET_PAST) }, { upsert: true });
+    await this.directory.record({ ...identity, pastedName: ch.name });
+    // SC2Pulse has just said whose the handle is, so what it takes back goes: a nickname from before it hid the account.
+    await settleInSearch(this.db, identity, { id, nickname: link.proNickname || "" }, this.logger);
     return { player: identity };
   }
 

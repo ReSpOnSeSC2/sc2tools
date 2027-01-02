@@ -230,6 +230,9 @@ export type IdentityCandidate = {
   /** Name overlaps are annotations supplied after gameplay ranking. */
   nameMatches?: IdentityNameMatch[];
   associatedNames?: string[];
+  /** Set after ranking when account or player records already tie this
+   * profile to the barcode. A label only: it changes no score or rank. */
+  linkedBy?: "account" | "player";
   source?: "history" | "community";
   /** A database match may lack a public community page. */
   communityProfileAvailable?: boolean;

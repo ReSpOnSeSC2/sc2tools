@@ -7,14 +7,24 @@
  * already stripped by the agent's ``_sanitize_name``).
  */
 
+const { isBarcodeName } = require("./barcodeName");
+
 const LEADING_CLAN_TAG_RE = /^\s*\[[^\]]*\]\s*/u;
 const TRAILING_DISCRIMINATOR_RE = /#\d+$/u;
 
-/** @param {unknown} value */
+/**
+ * A name without one leading ``[TAG]`` clan tag, a trailing ``#1234``
+ * discriminator and the spaces around it. Nothing else changes: letter case
+ * and look-alike glyphs stay, so two barcodes can still be told apart.
+ *
+ * Example: `barePlayerName(" [oM]Ember#123 ")` → "Ember".
+ *
+ * @param {unknown} value
+ * @returns {string} "" for non-strings and blank names
+ */
 function barePlayerName(value) {
   if (typeof value !== "string") return "";
   return value
-    .normalize("NFC")
     .replace(LEADING_CLAN_TAG_RE, "")
     .trim()
     .replace(TRAILING_DISCRIMINATOR_RE, "")
@@ -31,13 +41,8 @@ function barePlayerName(value) {
  * @returns {string} "" for non-strings and blank names
  */
 function normalizePlayerName(value) {
-  return barePlayerName(value).toLowerCase();
+  return typeof value === "string" ? barePlayerName(value.normalize("NFC")).toLowerCase() : "";
 }
 
-/** Match the barcode glyph set used by SC2Pulse scouting, including tagged live names.
- * @param {unknown} value */
-function isLiveBarcode(value) {
-  return /^[Il1i|ⅠΙＩｌｉ１｜]+$/u.test(barePlayerName(value));
-}
-
-module.exports = { normalizePlayerName, isLiveBarcode };
+// A live name is a barcode by the same rule as every stored name.
+module.exports = { barePlayerName, normalizePlayerName, isLiveBarcode: isBarcodeName };

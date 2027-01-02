@@ -9,12 +9,13 @@ const REGION_KIND = "opponentGameRegion", IDENTITY_KIND = "opponentGameIdentity"
 const OPPONENT_REPAIR_KIND = "opponentGameIdentityRepair";
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const REGION_FIELDS = ["kind", "gameId", "region"];
-const IDENTITY_FIELDS = ["kind", "pulseId", "region", "pulseCharacterId"];
+const IDENTITY_FIELDS = ["kind", "pulseId", "region", "pulseCharacterId", "ownIds"];
 const CONTEXT_FIELDS = ["owner", "fenceId", "kind", "handle"];
 
 /** Fixed opponent-game families: only these server-owned paths, never a query.
  * @typedef {{kind:"opponentGameRegion",gameId:string,region:string}} OpponentGameRegionMutation */
-/** @typedef {{kind:"opponentGameIdentity",pulseId:string,region?:string,pulseCharacterId?:string}} OpponentGameIdentityMutation */
+/** ``ownIds`` comes with an id that SC2Pulse itself gave: every one it has given for the handle. See withoutOtherRating.
+ * @typedef {{kind:"opponentGameIdentity",pulseId:string,region?:string,pulseCharacterId?:string,ownIds?:readonly string[]}} OpponentGameIdentityMutation */
 /** @typedef {OpponentGameRegionMutation|OpponentGameIdentityMutation} OpponentGameMutation */
 /** @typedef {{kind:"opponentGameIdentityRepair",identity:Readonly<OpponentGameIdentityMutation>}} OpponentGameIdentityRepairMutation */
 /** @typedef {{owner:import('./gameStatsWrites').GameStatsOwner|null|undefined,fenceId:string,
@@ -59,20 +60,29 @@ function identityMutation(input) {
     || typeof input.pulseId !== "string" || !validPatch(input)) throw invalid();
   return Object.freeze(/** @type {OpponentGameIdentityMutation} */ ({ kind: IDENTITY_KIND, pulseId: input.pulseId,
     ...(Object.hasOwn(input, "region") ? { region: input.region } : {}),
-    ...(Object.hasOwn(input, "pulseCharacterId") ? { pulseCharacterId: input.pulseCharacterId } : {}) }));
+    ...(Object.hasOwn(input, "pulseCharacterId") ? { pulseCharacterId: input.pulseCharacterId } : {}),
+    ...(Object.hasOwn(input, "ownIds") ? { ownIds: copiedIds(input.ownIds) } : {}) }));
 }
 
-/** At least one present patch field, and every present one a string.
+/** @param {unknown} ids @returns {readonly string[]} */
+function copiedIds(ids) {
+  const copy = Array.isArray(ids) ? Array.from(ids) : [null];
+  if (!copy.every(id => typeof id === "string")) throw invalid();
+  return Object.freeze(copy);
+}
+
+/** At least one present patch field, and every present one a string. The own ids go with a character id only.
  * @param {Record<string,unknown>} input */
 function validPatch(input) {
   const region = Object.hasOwn(input, "region"), character = Object.hasOwn(input, "pulseCharacterId");
   return (region || character) && (!region || typeof input.region === "string")
-    && (!character || typeof input.pulseCharacterId === "string");
+    && (!character || typeof input.pulseCharacterId === "string")
+    && (character || !Object.hasOwn(input, "ownIds"));
 }
 
 /** The original filters and $set paths, now with an explicit no-upsert option; the identity write also carries the
- * corpus change stamp, which moves only when the character id changes. No MMR, league, marker, game date,
- * membership or schema field is written.
+ * corpus change stamp, which moves only when a corpus field changes. No game date, membership or schema field is
+ * written, and no rating: one that SC2Pulse gave for another character is only removed (withoutOtherRating).
  * @param {import('../db/connect').DbContext} db @param {import('./gameStatsWrites').GameStatsOwner} owner
  * @param {Readonly<OpponentGameMutation>} mutation @param {import('mongodb').ClientSession|undefined} [session]
  * @returns {Promise<import('mongodb').UpdateResult>} */
@@ -82,8 +92,28 @@ function applyOpponentGameMutation(db, owner, mutation, session) {
     return db.games.updateOne({ userId: owner.userId, gameId: mutation.gameId },
       { $set: { "opponent.region": mutation.region } }, options);
   }
+  const set = Object.fromEntries(Object.entries(identitySet(mutation)).map(([field, value]) => [field, { $literal: value }]));
   return db.games.updateMany({ userId: owner.userId, "opponent.pulseId": mutation.pulseId },
-    withUpdatedAt({ $set: identitySet(mutation) }), options);
+    withUpdatedAt([...withoutOtherRating(mutation), { $set: set }]), options);
+}
+
+/** When SC2Pulse says whose the handle is, a game with another player's character id loses the rating and the league
+ * SC2Pulse gave for that one, and the marks that they were looked up, so that a recent game is looked up again. What
+ * it gave for an id that it once tied to this handle was this player's, and stays: SC2Pulse can give a player a new
+ * id, or stop listing them. Neither counts in any kept statistic (gameStatsPulseNeutral.js), and what the replay
+ * itself says stays. Without SC2Pulse's own word nothing is removed.
+ * @param {Readonly<OpponentGameIdentityMutation>} mutation @returns {Record<string,any>[]} */
+function withoutOtherRating({ pulseCharacterId: id, ownIds }) {
+  if (ownIds === undefined) return [];
+  const own = ["", ...[id, ...ownIds].map(each => ({ $literal: each }))];
+  const isOther = { $and: [{ $eq: [{ $type: "$opponent.pulseCharacterId" }, "string"] }, { $not: [{ $in: ["$opponent.pulseCharacterId", own] }] }] };
+  const gone = (/** @type {string} */ field, /** @type {any} */ from) => ({ $cond: [{ $and: [isOther, from] }, "$$REMOVE", `$opponent.${field}`] });
+  const isPulseRating = { $eq: ["$opponent.mmrSource", "pulse"] }, isLeagueLookedUp = { $eq: ["$opponent.leagueLookupAttempted", true] };
+  return [{ $set: {
+    "opponent.mmr": gone("mmr", isPulseRating), "opponent.mmrSource": gone("mmrSource", isPulseRating),
+    "opponent.leagueId": gone("leagueId", isLeagueLookedUp),
+    "opponent.mmrLookupAttempted": gone("mmrLookupAttempted", true), "opponent.leagueLookupAttempted": gone("leagueLookupAttempted", true),
+  } }];
 }
 
 /** @param {Readonly<OpponentGameIdentityMutation>} mutation */

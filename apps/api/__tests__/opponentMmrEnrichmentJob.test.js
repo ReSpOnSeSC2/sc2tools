@@ -11,6 +11,7 @@ const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
 const { GamesService } = require("../src/services/games");
+const { PulseMmrService } = require("../src/services/pulseMmr");
 const { UserRevision } = require("../src/util/userRevision");
 const {
   buildOpponentMmrEnrichmentJob,
@@ -296,6 +297,35 @@ function pulseFake(responses = {}) {
     expect(row.opponent.leagueLookupAttempted).toBe(true);
   });
 
+  test("a league that is sent with a game is its replay's own, and no longer one that was looked up", async () => {
+    const send = (opponent) => new GamesService(db).upsert("user-1", {
+      gameId: "league-552", date: new Date(NOW_MS - 60_000), result: "Victory", myRace: "Zerg", map: "Amygdala LE",
+      opponent: { pulseCharacterId: "552", race: "Protoss", ...opponent },
+    });
+    await send({});
+    await db.games.updateOne({}, { $set: { "opponent.mmrLookupAttempted": true, "opponent.leagueLookupAttempted": true } });
+    await send({ leagueId: 4 });
+    const { opponent } = await db.games.findOne({});
+    expect(opponent).toMatchObject({ leagueId: 4, mmrLookupAttempted: true });
+    expect(opponent).not.toHaveProperty("leagueLookupAttempted");
+  });
+
+  test("a game whose opponent gets another character id meanwhile waits for that one's rating", async () => {
+    await db.games.insertOne(game("moved-601", { pulseCharacterId: "601" }));
+    const pulse = pulseFake({
+      601: [{ race: "PROTOSS", mmr: 5600, league: "Master" }], 602: [{ race: "PROTOSS", mmr: 3400, league: "Gold" }],
+    });
+    const answer = pulse.getRaceBreakdown.getMockImplementation();
+    pulse.getRaceBreakdown.mockImplementationOnce(async (ids) => {
+      await db.games.updateOne({}, { $set: { "opponent.pulseCharacterId": "602" } });
+      return answer(ids);
+    });
+    await build(pulse).runOnce();
+    expect((await db.games.findOne({})).opponent).toEqual({ pulseCharacterId: "602", race: "Protoss" });
+    await build(pulse).runOnce();
+    expect((await db.games.findOne({})).opponent).toMatchObject({ mmr: 3400, leagueId: 2 });
+  });
+
   test("honors the per-tick cap and processes the remainder next cycle", async () => {
     await db.games.insertMany([
       game("cap-601", { pulseCharacterId: "601" }),
@@ -361,6 +391,24 @@ function pulseFake(responses = {}) {
     await build(pulse).runOnce();
     expect(pulse.calls.filter((id) => id === "801")).toHaveLength(1);
     expect(pulse.calls.filter((id) => id === "802")).toHaveLength(2);
+  });
+
+  test("a player without a team under one of the season numbers is settled in one cycle", async () => {
+    await db.games.insertMany(["901", "902"].map((pulseCharacterId) => game(`pulse-${pulseCharacterId}`, { pulseCharacterId })));
+    const team = { id: 1, region: "EU", league: { type: 5 }, rating: 4321, members: [{ protossGamesPlayed: 9 }] };
+    const fetchImpl = async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith("/season/list/all")) return Response.json([{ battlenetId: 69, region: "EU" }, { battlenetId: 60, region: "CN" }]);
+      const hasTeam = searchParams.get("season") === "69" && searchParams.get("characterId") === "901";
+      return hasTeam ? Response.json([team]) : new Response("", { status: 404 });
+    };
+
+    expect(await build(new PulseMmrService({ fetchImpl })).runOnce()).toMatchObject({ selected: 2, enriched: 1, missed: 1, pulseErrors: 0 });
+
+    const [ranked, unranked] = (await db.games.find({}).sort({ gameId: 1 }).toArray()).map((row) => row.opponent);
+    expect(ranked).toMatchObject({ mmr: 4321, leagueId: 5, mmrLookupAttempted: true });
+    expect(unranked).toMatchObject({ mmrLookupAttempted: true, leagueLookupAttempted: true });
+    expect(unranked).not.toHaveProperty("mmr");
   });
 
   test("selects ladder=true or league-present rows and excludes ineligible rows", async () => {

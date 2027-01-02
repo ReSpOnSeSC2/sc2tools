@@ -24,7 +24,7 @@ const { ladderRegionFromToonHandle } = require("../util/regionFromToonHandle");
 const { isLiveBarcode } = require("../util/playerName");
 const { liveMmr } = require("./liveOpponent");
 const { NotesService } = require("./notes");
-
+const { overlayAliases } = require("./scoutingIdentities");
 const { bucketResult } = aggregations;
 
 /**
@@ -316,7 +316,7 @@ class OverlayLiveService {
     const linked = oppRow && this.scoutingIdentities ? await this.scoutingIdentities.resolve(userId, oppRow) : null;
     const historyOpp = { ...opp, ...(linked ? { pulseIds: linked.pulseIds, characterIds: linked.characterIds } : {}) };
     const record = await replayRecord(this.db.games, userId, { ...oppRow, ...historyOpp }) || linked || oppRow;
-    if (linked && linked.mergedAccounts > 1) { payload.alsoPlaysAs = linked.alsoPlaysAs; payload.mergedAccounts = linked.mergedAccounts; }
+    Object.assign(payload, overlayAliases(linked, payload.oppName));
 
     // This payload goes to every overlay token and the chat bot's cache:
     // only the single stream-safe note, never the private view.
@@ -602,7 +602,7 @@ class OverlayLiveService {
     const record = oppRow
       ? await replayRecord(this.db.games, userId, linked || oppRow) || linked || oppRow
       : directRecord;
-    if (linked && linked.mergedAccounts > 1) { payload.alsoPlaysAs = linked.alsoPlaysAs; payload.mergedAccounts = linked.mergedAccounts; }
+    Object.assign(payload, overlayAliases(linked, opponentName));
 
     payload.opponentIdentityMatched = barcode ? Boolean(record) : oppRow?.matchedBy !== "display_name";
     const notePulseId = opponentToonHandle || (payload.opponentIdentityMatched ? oppRow?.pulseId : null);

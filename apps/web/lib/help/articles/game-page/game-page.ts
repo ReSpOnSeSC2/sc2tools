@@ -45,7 +45,7 @@ const article: HelpArticle = {
     "webm",
     "compare",
   ],
-  updated: "2026-11-10",
+  updated: "2027-01-01",
   body: [
     {
       type: "paragraph",
@@ -62,6 +62,7 @@ const article: HelpArticle = {
         "**My build** and **Opponent strategy** name the openings the replay shows. **Planned** or **Corrected** means you changed them with [Build check-in](/help/build-check-in).",
         "**Share** opens the share menu: copy a link anyone can open without an account, with the map replay and no opponent names, or save the battle card image, which shows your MMR and whether your opponent was higher or lower, rounded to the nearest 100. **Manage share links** turns a link off. See [Sharing a game](/help/game-page-sharing). The download button gets the original .SC2Replay file, and **Ask for a review** asks other players about a moment in the game.",
         "When you or your opponent streamed the game, a link jumps to that moment in the recording.",
+        "Against a barcode, the **Account record from SC2Pulse** card stands below the header. It names the best fact on record for that exact character, or says that you have since seen the opponent under another name. See [Account record for a barcode](/help/opponent-dossier#account-record).",
       ],
     },
     { type: "heading", text: "Share this game", anchor: "sharing" },

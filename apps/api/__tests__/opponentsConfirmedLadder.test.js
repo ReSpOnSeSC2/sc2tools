@@ -64,8 +64,8 @@ describe("Confirmed player current ladder identity", () => {
     const profile = await opponents.get("u1", SOURCE);
     expect(profile).toMatchObject({ pulseId: SOURCE, pulseCharacterId: SOURCE_CID, toonHandle: SOURCE, mmr: 5190 });
     expect((await db.games.findOne({ gameId: "replay-vs-barcode" })).opponent).toMatchObject({ pulseCharacterId: SOURCE_CID, toonHandle: SOURCE, mmr: 5190 });
-    expect((await directory.getFreshMmr({ toonHandle: SOURCE })).races).toEqual(SOURCE_RACES);
-    expect((await directory.getFreshMmr({ toonHandle: TARGET })).races).toEqual(TARGET_RACES);
+    expect((await directory.getFreshMmr({ toonHandle: SOURCE, pulseCharacterId: SOURCE_CID })).races).toEqual(SOURCE_RACES);
+    expect((await directory.getFreshMmr({ toonHandle: TARGET, pulseCharacterId: TARGET_CID })).races).toEqual(TARGET_RACES);
   });
 
   test("current main-profile ratings are shared across users and unlinked accounts use their original ladder data", async () => {

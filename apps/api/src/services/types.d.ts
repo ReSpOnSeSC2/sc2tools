@@ -266,16 +266,15 @@ export interface OpponentsService {
     mmr: number | null;
     region: string | null;
     gamesRestamped: number;
+    isUnavailable: boolean;
   } | null>;
-  resolveLadderIdentity(
-    userId: string,
-    pulseId: string,
-  ): Promise<{
+  resolveLadderIdentity(userId: string, pulseId: string): Promise<{
     pulseCharacterId: string | null;
     toonHandle: string | null;
     displayName: string | null;
     region: string | null;
     confirmed: boolean;
+    replayName: string | null;
   } | null>;
   getPulseRaceBreakdown(
     userId: string,
@@ -297,6 +296,7 @@ export interface OpponentsService {
       displayName: string | null;
       region: string | null;
       confirmed: boolean;
+      replayName: string | null;
     };
   } | null>;
   repairResumedReplayCountersForUser(userId: string): Promise<number>;

@@ -257,7 +257,7 @@ deployed with the R2 stores enabled.
 
    | Name                                       | Default | Purpose                                                                 |
    | ------------------------------------------ | ------- | ----------------------------------------------------------------------- |
-   | `SC2TOOLS_PULSE_BACKFILL_DISABLED`         | unset   | Set to `1` to soft-disable the backfill cron entirely.                  |
+   | `SC2TOOLS_PULSE_BACKFILL_DISABLED`         | unset   | Set to `1` to soft-disable the backfill cron entirely. It also stops the 30-day clean-up of stored SC2Pulse account names. |
    | `SC2TOOLS_PULSE_BACKFILL_INTERVAL_SEC`     | `900`   | Cycle interval. Keep ≥ 60.                                              |
    | `SC2TOOLS_PULSE_BACKFILL_USER_LIMIT`       | `25`    | Max stuck rows touched per user per cycle.                              |
    | `SC2TOOLS_PULSE_BACKFILL_USERS_PER_TICK`   | `25`    | Max distinct users a single cycle walks.                                |

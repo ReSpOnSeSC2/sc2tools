@@ -117,7 +117,20 @@ describe("Opponent Bracket Pick — barcode filter", () => {
     expect(out.ok).toBe(false);
   });
 
-  test("barcode with resolved pulseCharacterId stays in pool with displayName", async () => {
+  test("an SC2Pulse id without a readable name does not let a barcode in", async () => {
+    const real = [opp("p1", "Alice", 3, 1), opp("p2", "Bob", 3, 1), opp("p3", "Carol", 3, 1)];
+    const ask = (displayName: string | null) => opponentBracketPick.generate({
+      rng: mulberry32(1), daySeed: "2026-05-10", tz: "UTC",
+      data: { ...baseDataset, opponents: [...real, opp("b1", "IIlIlI", 3, 1, { pulseCharacterId: "640001", displayName })] },
+    });
+    expect((await ask(null)).ok).toBe(false);
+    expect((await ask("lIlIlIlI")).ok).toBe(false);
+    expect((await ask("DemoNimbus")).ok).toBe(true);
+    // Four accounts under three names would put one name among the answers twice.
+    expect((await ask("Alice")).ok).toBe(false);
+  });
+
+  test("barcode with a resolved displayName stays in pool under that name", async () => {
     const dataset: ArcadeDataset = {
       ...baseDataset,
       opponents: [

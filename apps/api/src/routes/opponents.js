@@ -7,10 +7,35 @@ const { BoundedRateLimitStore } = require("../middleware/boundedRateLimitStore")
 const { SCOPES, VISIBILITIES, normalizeTags } = require("../services/notesPolicy");
 const { parseFilters } = require("../util/parseQuery");
 const { parseAnalysisGameIds } = require("../util/opponentAnalysisMembership");
+const { isBarcodeName, shownPlayerName } = require("../util/barcodeName");
+const { registerBarcodeRoutes, privateAnswer, BARCODE_PATHS } = require("./opponentBarcodeRoutes");
 
 /** @param {{aliases?: unknown, live?: unknown}} query */
 function invalidAliasRequest(query) {
   return query.aliases !== undefined && (query.aliases !== "1" || query.live !== undefined);
+}
+
+/**
+ * The ladder context of a barcode opponent, without what it says about the
+ * account. It cannot tell whether one of the account's characters was
+ * removed after a report, or is withheld by SC2Pulse; the account record
+ * can. So the other characters are left to that record, and the pro profile
+ * stays only when the record shows the same one: the record is about the
+ * exact handle, and the card about an SC2Pulse id that may not have been
+ * checked yet. A check that fails counts as no.
+ *
+ * @param {any} intel
+ * @param {() => Promise<import('../services/opponentAccountRecord').AccountRecord|null>|undefined} readRecord
+ */
+async function withoutUncheckedAccount(intel, readRecord) {
+  let record = null;
+  try {
+    if (intel.pro) record = await readRecord();
+  } catch {
+    // Shown as no profile on record.
+  }
+  const hasPro = record?.status === "ready" && record.pro !== null && record.pro === shownPlayerName(intel.pro.nickname);
+  return { ...intel, pro: hasPro ? intel.pro : null, linkedCharacters: [] };
 }
 
 /**
@@ -22,16 +47,17 @@ function invalidAliasRequest(query) {
  *   liveGameBroker?: Pick<import('../services/liveGameBroker').LiveGameBroker, 'latest'|'isTrustedDeviceGame'>,
  *   auth: import('express').RequestHandler,
  *   pulseIntel?: import('../services/pulseOpponentIntel').PulseOpponentIntelService,
- *   resolvePulseCharacterId?: (userId: string, pulseId: string) => Promise<string|null|undefined>,
+ *   resolveLadderIdentity?: import('../services/types').OpponentsService['resolveLadderIdentity'],
  *   pulseLinks?: import('../services/pulseCharacterLinks').PulseCharacterLinkService,
  *   listPulseCharacterIds?: (userId: string) => Promise<string[]>,
  *   overlayLive?: import('../services/overlayLive').OverlayLiveService,
  *   community?: Pick<import('../services/community').CommunityService, 'opponentProfileAvailable'>,
+ *   accountRecords?: Pick<import('../services/opponentAccountRecord').OpponentAccountRecordService, 'recordFor'|'labelsFor'>,
  * }} deps
  */
 function buildOpponentsRouter(deps) {
-  const router = express.Router();
-  router.use(deps.auth);
+  const router = express.Router().use(BARCODE_PATHS, privateAnswer).use(deps.auth);
+  registerBarcodeRoutes(router, deps);
 
   // Both routes materialize the same detailed replay samples. Keep only
   // one comparison in memory at a time, even if a mobile client disconnects.
@@ -243,27 +269,29 @@ function buildOpponentsRouter(deps) {
   // history, pro identity + linked accounts. One cached upstream call
   // per opponent (PulseOpponentIntelService). ``intel: null`` (200)
   // means the opponent's character id hasn't resolved yet — the card
-  // renders nothing; 404 is reserved for "not your opponent".
+  // renders nothing; 404 is reserved for "not your opponent". A barcode
+  // without an approved identity gets only what its account record shows.
   router.get("/opponents/:pulseId/pulse-intel", async (req, res, next) => {
     try {
       const auth = req.auth;
       if (!auth) throw new Error("auth_required");
-      if (!deps.pulseIntel || !deps.resolvePulseCharacterId) {
+      if (!deps.pulseIntel || !deps.resolveLadderIdentity) {
         res.json({ intel: null });
         return;
       }
-      const characterId = await deps.resolvePulseCharacterId(
-        auth.userId,
-        String(req.params.pulseId),
-      );
-      if (characterId === undefined) {
+      const pulseId = String(req.params.pulseId);
+      const identity = await deps.resolveLadderIdentity(auth.userId, pulseId);
+      if (!identity) {
         res.status(404).json({ error: { code: "not_found" } });
         return;
       }
-      const intel = characterId
-        ? await deps.pulseIntel.getIntel(characterId)
+      const intel = identity.pulseCharacterId
+        ? await deps.pulseIntel.getIntel(identity.pulseCharacterId)
         : null;
-      res.json({ intel });
+      const isUnnamed = !identity.confirmed && isBarcodeName(identity.replayName);
+      res.json({ intel: intel && isUnnamed
+        ? await withoutUncheckedAccount(intel, () => deps.accountRecords?.recordFor(auth.userId, pulseId))
+        : intel });
     } catch (err) {
       next(err);
     }

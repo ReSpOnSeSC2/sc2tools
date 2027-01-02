@@ -16,7 +16,7 @@
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
 const { connect } = require("../src/db/connect");
-const { PulseDirectoryService } = require("../src/services/pulseDirectory");
+const { PulseDirectoryService, __internal: { OWN_ID_MS } } = require("../src/services/pulseDirectory");
 
 describe("PulseDirectoryService", () => {
   let mongo;
@@ -95,7 +95,7 @@ describe("PulseDirectoryService", () => {
     });
     expect(wrote).toBe(true);
 
-    const byToon = await directory.getFreshMmr({ toonHandle: TOON });
+    const byToon = await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "267727" });
     expect(byToon.mmr).toBe(5200);
     expect(byToon.region).toBe("NA");
     expect(byToon.races).toHaveLength(2);
@@ -116,6 +116,165 @@ describe("PulseDirectoryService", () => {
     const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
     expect(row.pulseCharacterId).toBe("267727");
     expect(row.mmr).toBe(5000);
+  });
+
+  test("a handle that resolves to another character loses the ratings kept for the old one", async () => {
+    await directory.recordMmr({
+      toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA", leagueId: 6,
+      races: [{ race: "Zerg", mmr: 5600, games: 9, league: "Grandmaster", region: "NA" }],
+    });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+    const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
+    for (const field of ["mmr", "mmrFetchedAt", "leagueId", "races", "racesFetchedAt"]) expect(row).not.toHaveProperty(field);
+
+    // The same character again keeps them, and they are given by handle alone.
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
+  });
+
+  test("a rating asked for under another id than the handle's is not kept", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(false);
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+
+    // A barcode's own id is checked every day. So it counts for a month, and not just while it need not be looked up.
+    now += OWN_ID_MS - 1;
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(false);
+    now += 1;
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", mmr: 5600, region: "NA" })).toBe(true);
+  });
+
+  test("a handle's rating is not given for another character than its own", async () => {
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    expect(await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "111" })).toBeNull();
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "640001" })).mmr).toBe(3400);
+    // A rating kept before the character was known is the handle's own.
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, { $unset: { pulseCharacterId: "" } });
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "111" })).mmr).toBe(3400);
+  });
+
+  test("by handle alone, a rating is given only for a character SC2Pulse itself gave the handle", async () => {
+    const byHandle = async () => (await directory.getFreshMmr({ toonHandle: TOON }))?.mmr;
+    const keep = () => directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" });
+    // The id came with somebody's upload: it can be another player's.
+    await keep();
+    expect(await byHandle()).toBeUndefined();
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await byHandle()).toBe(3400);
+    for (const [wait, mmr] of [[OWN_ID_MS - 1, 3400], [1, undefined]]) {
+      now += wait;
+      await keep();
+      expect(await byHandle()).toBe(mmr);
+    }
+  });
+
+  const RACES = [{ race: "Zerg", mmr: 5600, games: 9, league: "Grandmaster", region: "NA" }];
+
+  test.each([
+    ["a rating takes the race table of the old id away", { races: RACES }, { mmr: 3400, region: "NA" }, ["races", "racesFetchedAt"]],
+    ["a race table takes the rating of the old id away", { mmr: 5600, region: "NA", leagueId: 6 }, { races: [{ ...RACES[0], mmr: 3400 }] }, ["mmr", "mmrFetchedAt", "leagueId"]],
+  ])("under another id, %s", async (_label, old, next, gone) => {
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "111", ...old });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", ...next });
+    const row = await db.pulseAccounts.findOne({ toonHandle: TOON });
+    expect(row.pulseCharacterId).toBe("640001");
+    for (const field of gone) expect(row).not.toHaveProperty(field);
+  });
+
+  test.each([
+    ["an id from the time of the name search", "111", { $unset: { resolvedPulseId: "" } }],
+    ["an id that the release before this one wrote over SC2Pulse's", "640001", { $set: { pulseCharacterId: "111" } }],
+  ])("%s is nobody's word: it is not served, and keeps no rating out", async (_what, resolvedId, olderWrite) => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: resolvedId });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: resolvedId, mmr: 5600, region: "NA" });
+    await db.pulseAccounts.updateOne({ toonHandle: TOON }, olderWrite);
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400, region: "NA" })).toBe(true);
+    expect((await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "640001" })).mmr).toBe(3400);
+    // SC2Pulse's own word makes it count again.
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001" });
+    expect(await directory.getFreshResolution(TOON)).toBe("640001");
+    expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
+  });
+
+  test("a rating for another id than the handle's is refused without a write", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    const write = jest.spyOn(db.pulseAccounts, "updateOne");
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "9006", mmr: 3500 })).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+
+  test("a rating asked for by handle alone is the handle's own, and stays when SC2Pulse gives the id", async () => {
+    await directory.recordMmr({ toonHandle: TOON, mmr: 3900 });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    expect(await directory.getFreshResolution(TOON)).toBe("9010");
+    expect(await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "9010" })).toMatchObject({ mmr: 3900 });
+  });
+
+  describe("two requests for one handle at the same moment end as if one had come after the other:", () => {
+    const OWN = { toonHandle: TOON, pulseCharacterId: "9010" };
+    const OTHER = { toonHandle: TOON, pulseCharacterId: "9006" };
+    const races = (mmr) => [{ race: "Zerg", mmr, games: 9, league: null, region: null }];
+    const REQUESTS = {
+      "SC2Pulse's word on the id": (store) => store.recordResolution(OWN),
+      "SC2Pulse's word that nobody has the handle": (store) => store.forgetResolution(TOON),
+      "a rating for that id": (store) => store.recordMmr({ ...OWN, mmr: 3900, leagueId: 4 }),
+      "a race table for that id": (store) => store.recordMmr({ ...OWN, races: races(3900) }),
+      "a rating for the handle alone": (store) => store.recordMmr({ toonHandle: TOON, mmr: 3950 }),
+      "a rating for another id": (store) => store.recordMmr({ ...OTHER, mmr: 3500, leagueId: 3, races: races(3500) }),
+    };
+    const names = Object.keys(REQUESTS);
+
+    /** A store that runs `meanwhile` to its end just before its database call number `n`. */
+    function interrupted(n, meanwhile) {
+      let calls = 0;
+      const col = new Proxy(db.pulseAccounts, {
+        get: (target, key) => async (...args) => {
+          calls += 1;
+          if (calls === n) await meanwhile();
+          return target[key](...args);
+        },
+      });
+      return new PulseDirectoryService({ pulseAccounts: col }, { now: () => now });
+    }
+
+    /** What the row holds after the steps, from nothing, and what each of them answered. */
+    async function outcome(before, steps) {
+      await db.pulseAccounts.deleteMany({});
+      for (const name of before) await REQUESTS[name](directory);
+      const answers = {};
+      for (const [who, step] of Object.entries(steps)) answers[who] = await step(answers);
+      return { row: await db.pulseAccounts.findOne({ toonHandle: TOON }, { projection: { _id: 0 } }), ...answers };
+    }
+
+    test.each(names.flatMap((first) => names.map((second) => [second, first])))("%s, during %s", async (second, first) => {
+      const a = () => REQUESTS[first](directory), b = () => REQUESTS[second](directory);
+      for (const before of [[], ...names.map((name) => [name]), ["a rating for that id", "SC2Pulse's word on the id"]]) {
+        const allowed = [await outcome(before, { a, b }), await outcome(before, { b, a })];
+        for (let n = 1, ran = true; ran; n += 1) {
+          ran = false;
+          const overlapping = (answers) => REQUESTS[first](interrupted(n, async () => { ran = true; answers.b = await b(); }));
+          const got = await outcome(before, { a: overlapping });
+          if (ran) expect(allowed).toContainEqual(got);
+        }
+      }
+    });
+  });
+
+  test("forgetResolution drops the id and its ratings, and nothing else", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001", displayName: "Nimbus", region: "NA" });
+    await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400 });
+    await directory.forgetResolution(TOON);
+    expect(await directory.getFreshResolution(TOON)).toBeNull();
+    expect(await directory.getFreshMmr({ toonHandle: TOON })).toBeNull();
+    expect(await db.pulseAccounts.findOne({ toonHandle: TOON })).toMatchObject({ displayNameSample: "Nimbus", region: "NA" });
   });
 
   test("getFreshMmr misses once the MMR TTL elapses", async () => {

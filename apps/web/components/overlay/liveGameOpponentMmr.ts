@@ -1,4 +1,4 @@
-import { isBarcodeName } from "@/lib/sc2pulse";
+import { isBarcodeName } from "@/lib/barcodeName";
 import { historyMatchesToon } from "./mergeLiveGameStreamerHistory";
 import type { LiveGameEnvelope } from "./types";
 
@@ -18,8 +18,8 @@ export function resolveLiveOpponent(liveGame: LiveGameEnvelope | null | undefine
   const name = typeof opponent?.name === "string" ? opponent.name.trim() : "";
   const saved = liveGame?.streamerHistory;
   const savedName = typeof saved?.oppName === "string" ? saved.oppName.trim() : "";
-  // Strip decorations for detection only. Keep the full name for comparing history.
-  const barcode = isBarcodeName((name || savedName).replace(/^\[[^\]]*\]\s*/, "").replace(/#\d+$/, ""));
+  // The shared detector ignores decorations itself. Keep the full name for comparing history.
+  const barcode = isBarcodeName(name || savedName);
   const profile = name && !barcode ? opponent?.profile : null;
   const league = typeof profile?.league === "string" ? profile.league.trim() : "";
   const toon = opponent?.toonHandle;

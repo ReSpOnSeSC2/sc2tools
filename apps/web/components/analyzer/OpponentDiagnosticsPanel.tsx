@@ -39,6 +39,8 @@ export type OpponentRetryPulseResp = {
   mmr: number | null;
   region: string | null;
   gamesRestamped: number;
+  /** SC2Pulse could not be asked who this is. */
+  isUnavailable?: boolean;
 };
 
 const PULSE_ID_STATUS: Record<string, string> = {
@@ -114,6 +116,8 @@ export function OpponentDiagnosticsPanel({
   }
 
   if (error && error.status === 404) return null;
+  // The finding says so, and another try could not change it.
+  const hasNoLadder = data?.findings.some((finding) => finding.code === "pulse_resolve_no_ladder") === true;
 
   return (
     <Card padded>
@@ -134,7 +138,7 @@ export function OpponentDiagnosticsPanel({
           </h2>
         )}
         {open ? (
-          <Button variant="secondary" size="sm" disabled={isLoading} loading={retry.kind === "busy"}
+          <Button variant="secondary" size="sm" disabled={isLoading || hasNoLadder} loading={retry.kind === "busy"}
             iconLeft={<RefreshCcw className="h-4 w-4" aria-hidden />} onClick={runRetry}>
             {retry.kind === "busy" ? "Retrying…" : "Retry SC2Pulse"}
           </Button>
@@ -148,9 +152,10 @@ export function OpponentDiagnosticsPanel({
       ) : (
         <div id={contentId}>
           <p className="mt-1 text-caption text-text-muted">
-            Why the Pulse ID or MMR is missing for this opponent. Inferred from
-            stored fields — Retry forces a fresh SC2Pulse lookup, bypassing the
-            usual throttle window.
+            Why the Pulse ID or MMR is missing for this opponent, inferred from
+            stored fields. {hasNoLadder
+              ? "SC2Pulse has no ladder for their region, so there is nothing to retry."
+              : "Retry asks SC2Pulse again now, and tells you when it can't be reached."}
           </p>
 
           {isLoading && !data ? (
@@ -164,7 +169,7 @@ export function OpponentDiagnosticsPanel({
           ) : data ? (
             <div className="mt-3 space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
-                <DiagField label="SC2Pulse profile" value={data.pulseIdStatus === "resolved" ? "Found" : "Not found yet"} />
+                <DiagField label="SC2Pulse profile" value={data.pulseIdStatus === "resolved" ? "Found" : hasNoLadder ? "None for their region" : "Not found yet"} />
                 <DiagField label="Ladder MMR" value={data.mmr !== null ? `${formatNumber(data.mmr)} ${data.region || ""}` : "Unknown"} />
                 <DiagField label="Games with in-replay MMR" value={`${data.inReplayMmrCount} of ${data.gameCount}`} />
               </div>
@@ -205,7 +210,7 @@ export function OpponentDiagnosticsPanel({
           ) : null}
 
           {retry.kind === "done" ? (
-            <p className="mt-3 rounded-md border border-success/40 bg-success/10 p-2 text-caption text-success">
+            <p className={`mt-3 rounded-md border p-2 text-caption ${retry.resp.isUnavailable ? "border-warning/40 bg-warning/10 text-warning" : "border-success/40 bg-success/10 text-success"}`}>
               {pulseRetrySummary(retry.resp)}
             </p>
           ) : retry.kind === "error" ? (
@@ -256,7 +261,8 @@ function SeverityDot({ severity }: { severity: "ok" | "warn" | "info" }) {
 }
 
 export function pulseRetrySummary(response: OpponentRetryPulseResp): string {
-  if (!response.resolvedPulseCharacterId) return "SC2Pulse doesn't list this player yet. Try again after they play a few ranked games.";
+  if (response.isUnavailable) return "SC2Pulse can't be reached right now. Try again in a minute.";
+  if (!response.pulseCharacterId) return "SC2Pulse doesn't list this player yet. Try again after they play a few ranked games.";
   if (response.mmr === null) return "Found their SC2Pulse profile, but they have no current ladder MMR.";
   return `Found their SC2Pulse profile · MMR ${formatNumber(response.mmr)}${response.region ? ` (${response.region})` : ""} · Updated ${response.gamesRestamped} past games`;
 }

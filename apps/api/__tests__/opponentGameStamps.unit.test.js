@@ -29,15 +29,15 @@ function harness({ rows = ROWS, prior = { pulseId: "p1", toonHandle: TOON, displ
   const log = (name, value) => async () => { events.push(name); return typeof value === "function" ? value() : value; };
   const users = { findOne: jest.fn(log("users.findOne", () => ({ _id: ownerId }))), updateOne: jest.fn(log("users.updateOne", { acknowledged: true, matchedCount: 1 })) };
   const opponents = { findOne: jest.fn(log("opponents.findOne", () => prior && { ...prior })),
-    updateOne: jest.fn(log("opponents.updateOne", { matchedCount: 1, modifiedCount: 1 })),
-    find: jest.fn(() => ({ limit: () => ({ toArray: log("opponents.find", () => rows.map(row => ({ ...row }))) }) })) };
+    updateOne: jest.fn(log("opponents.updateOne", { matchedCount: 1, modifiedCount: 1 })), findOneAndUpdate: jest.fn(log("opponents.findOneAndUpdate", null)),
+    find: jest.fn(() => ({ sort: () => ({ limit: () => ({ toArray: log("opponents.find", () => rows.map(row => ({ ...row }))) }) }) })) };
   const games = { findOne: jest.fn(log("games.findOne", null)), updateOne: jest.fn(log("games.updateOne", result)),
     updateMany: jest.fn(log("games.updateMany", result)) };
   const provider = jest.fn(log("provider", { mmr: 4100, region: "EU" }));
   const pulseResolver = { resolve: jest.fn(log("resolver", "777")) };
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
   const revisions = { run: jest.fn(async (_owner, work) => work()) };
-  const db = { users, opponents, opponentNotes: {}, games };
+  const db = { users, opponents, opponentNotes: {}, games, playerIdentityDirectory: { findOne: jest.fn(async () => null) } };
   const service = new OpponentsService(db, Buffer.alloc(32, 1), { logger, pulseResolver, userRevision: revisions,
     pulseMmr: { getCurrentMmr: provider, getCurrentMmrByToon: provider } });
   return { events, ownerId, users, opponents, games, provider, pulseResolver, logger, revisions, service, writer: service.gameStatsWrites };
@@ -142,7 +142,8 @@ test.each(["recordGame", "refreshMetadata"])("a %s call that cannot stamp perfor
     expect(await h.service[method](userId, game(extra))).toEqual(expected);
     expect(capture).not.toHaveBeenCalled(); expect(h.users.findOne).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
     expect(h.games.updateOne).not.toHaveBeenCalled(); expect(h.users.updateOne).not.toHaveBeenCalled();
-    expect(h.opponents.updateOne).toHaveBeenCalledTimes(1); expect(h.logger.warn).not.toHaveBeenCalled();
+    // The row, and then the rating onto the id it was fetched for.
+    expect(h.opponents.updateOne).toHaveBeenCalledTimes(2); expect(h.logger.warn).not.toHaveBeenCalled();
   }
 });
 
@@ -152,7 +153,7 @@ test.each([["floor unavailable", "game_stats_read_floor_unavailable"], ["transac
     const h = harness(), write = jest.spyOn(h.writer, "write").mockRejectedValue(failure);
     const result = method === "recordGame" ? await h.service.recordGame(userId, game()) : await h.service.backfillPulseCharacterId(userId, { limit: 5 });
     expect(result).toEqual(method === "recordGame" ? { upgraded: false, from: null, to: null, mmr: 4100, region: "EU" } : { scanned: 3, resolved: 3, updated: 3, skipped: 0 });
-    expect(write).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3); expect(h.opponents.updateOne).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3);
+    expect(write).toHaveBeenCalledTimes(method === "recordGame" ? 1 : 3); expect(h.opponents.updateOne).toHaveBeenCalledTimes(method === "recordGame" ? 2 : 3);
     expect(h.logger.warn.mock.calls.map(call => call[0].err)).toEqual(Array(method === "recordGame" ? 1 : 3).fill(failure));
   }
 });
@@ -246,7 +247,7 @@ test("backfill keeps its call-time cutoff and retry its post-read timestamp whil
   r.opponents.findOne.mockImplementationOnce(async () => { jest.setSystemTime(T0 + 20_000); return { pulseId: "p1", toonHandle: TOON }; });
   const retry = r.service.retryPulseResolution(userId, "p1"); await retryHold.entered;
   jest.setSystemTime(T0 + 10_000); retryHold.release(); await retry;
-  expect(r.opponents.updateOne.mock.calls[0][1].$set.pulseResolveAttemptedAt).toEqual(new Date(T0 + 20_000));
+  expect(r.opponents.findOneAndUpdate.mock.calls[0][1].$set.pulseResolveAttemptedAt).toEqual(new Date(T0 + 20_000));
 });
 
 test("mutating producer inputs, options or owners after admission changes no filter, firstSeen or authority", async () => {

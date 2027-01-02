@@ -13,6 +13,107 @@ corresponding GitHub Release.
 
 ### Barcode fingerprints
 
+- A barcode opponent's dossier, and the page of a game against one, now
+  have an **Account record from SC2Pulse** card. One line names the best
+  fact on record and where it comes from. It opens to everything SC2Pulse
+  lists for that exact Battle.net character: a linked pro profile, the
+  character's current name, the account's name without its number and the
+  account's other characters. It also lists names the character carried in
+  uploaded replays. The Opponents page shows the best fact as a small
+  chip, in the list, on rival cards, in Rivalries and in the MMR leaders.
+  Only you see the card and the chips, and no overlay, chat message or
+  export has them. A linked pro's nickname can still appear there as
+  **Revealed as**, as before. These are account records, not proof of who
+  played, and they do not change the gameplay comparison. For such a
+  barcode, the **Ladder context** card leaves the account's other
+  characters to this card.
+
+- Live scouting can show **Possible rematch** for a barcode opponent. It
+  appears when the name and race are exactly those of your last 1v1
+  opponent, and that game ended at most five minutes before this one
+  started. In the replays this was measured on, that was the same account
+  about 94 times in 100. It is a hint, not an identification, and the
+  replay settles it. Otherwise the same line says that it is checking,
+  that there is no sign of a rematch, or that it could not check. Only
+  your signed-in Today and second-screen pages show it; it never reaches
+  an overlay, the Dock, chat or a stream title.
+
+- The website now looks a barcode up by its exact Battle.net character and
+  never by name. The old name search could settle on another player with
+  the same spelling. Barcodes already in your list are checked about once
+  a day, or less often in a very long list. A very old one without an
+  SC2Pulse profile is checked when you meet that player again, or when you
+  choose **Retry SC2Pulse**. A wrong SC2Pulse profile is replaced, its
+  rating and **Revealed as** name go with it, and an older desktop app can
+  no longer bring it back. Ratings SC2Pulse gave for the wrong profile are
+  taken off your stored games too. A rating that may be the replay's own
+  stays. While SC2Pulse is down or busy, this lookup leaves it alone for a
+  minute at a time, and **Retry SC2Pulse** says so.
+
+- The desktop app's replay lookup asks for the exact character first as
+  well. Its older name search now runs only when SC2Pulse's answer cannot
+  be read, accepts only the profile with exactly that handle, and stops
+  rather than read more than 10 same-named profiles. When SC2Pulse is
+  down, busy or refuses, the app waits a minute before it asks again.
+
+- **Revealed as** is no longer taken from an account SC2Pulse hides or a
+  character it restricts.
+
+- Once a barcode has been checked, the **Player identity** search offers it
+  under its own names and SC2Pulse ID, no longer under another player's.
+  Players it had turned into "Unnamed player" get their name back.
+
+- An opponent without a rank this season no longer holds up the ratings of
+  the players you met after them.
+
+- **Group same player** no longer puts the name of another account next to
+  a barcode on the overlay, the Dock or in live scouting, and never lists a
+  barcode there as one of the names. The combined record still shows, and
+  your own opponent pages still list every account.
+
+- One rule now decides what counts as a barcode on the website, in the
+  API and in the desktop app. Names with a clan tag, an invisible
+  character or look-alike letters from another alphabet are recognised
+  everywhere.
+
+- The overlay no longer shows the previous game's result on the current
+  game when that replay uploads late. A result is attached to the live
+  game only when the opponent's name is the same, letter for letter, and
+  the replay ended after that game began. Back-to-back barcode opponents
+  often share one name, so this happened most with them. A late replay
+  also no longer decides the chat prediction of the game after it.
+
+- In the barcode comparison, a suggested profile now carries a **Same
+  account** or **Same player record** mark when the link records SC2
+  Tools already holds tie it to the barcode. The mark is added after
+  ranking. It changes no score, rank or verdict, and a profile without
+  it may still be linked.
+
+- The barcode comparison normally no longer suggests a character that an
+  uploaded replay shows playing against that barcode, whatever race either
+  side played, or one of your own, as seen in your recent desktop uploads.
+  Another character of the same player can still appear. A suggested
+  profile that has since been removed or hidden no longer counts as
+  compared, so it can no longer hold back **No close match in the replay
+  database**.
+
+- When a profile is removed after a report, the barcode comparison no
+  longer shows earlier or linked names for any character known to be on
+  the same Battle.net account. Channel links that only the account leads
+  to are left out too, and so are recordings found through SC2Pulse and
+  every recording of a barcode's side of a game. The same goes for an
+  account SC2Pulse hides or that has a character it restricts, except that
+  names from the barcode's own replays still show. A shared replay page
+  never shows a recording of a barcode's side.
+
+- Only signed-in players get a channel that is listed for another character
+  of an opponent's account. Without a sign-in, a channel is given only for
+  the exact character it is listed for.
+
+- Arcade quizzes that ask you to pick or rank opponents no longer offer
+  barcodes you could not tell apart. A barcode with a **Revealed as** or
+  **Confirmed as** name takes part under that name.
+
 - Opening an Identity link keeps the search running while other dossier
   panels load. If the browser reconnects during a search, it can rejoin
   that comparison. Large searches also reuse shared gameplay calculations.
