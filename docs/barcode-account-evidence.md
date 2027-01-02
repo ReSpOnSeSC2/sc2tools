@@ -286,22 +286,22 @@ documented upstream, so the product fails closed.
 A channel a player added to their own entry counts as listed for a
 character once that character is approved on the entry.
 
-The check reads the database and asks SC2Pulse nothing. An account's
-characters are those its account record lists and those the older link records
-put on the same account. A character SC2Pulse no longer knows, or now lists on
-another account, stays for 30 days on the last account its link record had it
-on, so a removal still reaches it. A record that is renewed keeps every handle
-it ever listed, so a removal can also reach a character that left long ago:
-too much is hidden rather than too little. That SC2Pulse withholds an account
-counts for that account alone, for 30 days, unless a newer full list of it
-says otherwise. When a character moves to such an account, those its record
-still lists are hidden with it until SC2Pulse is asked about them again, and
-once more when that record is renewed without them. When it moves away, the
-others there are known to be withheld only once they are asked about again,
-which is due after a week. A character nobody has looked up yet cannot be
-taken into account. That is why nothing SC2Pulse says is shown before the
-account's characters have been listed, the character's own current name
-included. Names from uploaded replays do not come from SC2Pulse; for an
+The check reads the database and asks SC2Pulse nothing. An account's characters
+are those its account record lists and those the older link records put on the
+same account. A character SC2Pulse no longer knows, or now lists on another
+account, stays for 30 days on the last account its link record had, so a
+removal still reaches it. A record that is renewed keeps every handle it ever
+listed, so a removal can also reach a character that left long ago: too much is
+hidden rather than too little. That SC2Pulse withholds an account counts for 30
+days, unless a newer full list of it says otherwise. A character that leaves it
+takes that along until its new account is listed. When a character moves to
+such an account, those its record still lists are hidden with it until SC2Pulse
+is asked about them again, and once more when that record is renewed without
+them. When it moves away, the others there are known to be withheld only once
+they are asked about again, which is due after a week. A character nobody has
+looked up yet cannot be taken into account, so nothing SC2Pulse says is shown
+before the account's characters are listed, not even the character's own
+current name. Names from uploaded replays do not come from SC2Pulse; for an
 account nobody has listed they are checked against the opponent's own profile
 alone. When the check fails, nothing that depends on it is shown.
 
@@ -513,10 +513,10 @@ handle is, also when that is nobody. Its answer settles five things:
   because it can be the replay's own. "Nobody" can be a hiccup, and an old
   game's rating cannot be had again, so the games wait until SC2Pulse has
   said it twice, at least six hours apart, whatever the name is by then.
-- **The shared directory** (`pulse_accounts`), which keeps ratings for all
-  players. For 30 days after SC2Pulse gave a handle its id
-  (`resolvedPulseId`), it refuses a rating asked for under another. One asked
-  for under an id that only an upload gave is never used for the handle alone.
+- **The shared directory** (`pulse_accounts`) of ratings. For 30 days after
+  SC2Pulse gave a handle its id (`resolvedPulseId`), it refuses one asked for
+  under another. One asked for under an id that only an upload gave is not
+  used for the handle alone, except in the admin's list of players.
 - **The player search** (`player_identity_directory`). It offers the handle
   under its own id alone, and under the names any player met it with, those
   of its channel entries and pasted profiles, and the nickname SC2Pulse

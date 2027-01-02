@@ -29,7 +29,7 @@ function harness({ rows = ROWS, prior = { pulseId: "p1", toonHandle: TOON, displ
   const log = (name, value) => async () => { events.push(name); return typeof value === "function" ? value() : value; };
   const users = { findOne: jest.fn(log("users.findOne", () => ({ _id: ownerId }))), updateOne: jest.fn(log("users.updateOne", { acknowledged: true, matchedCount: 1 })) };
   const opponents = { findOne: jest.fn(log("opponents.findOne", () => prior && { ...prior })),
-    updateOne: jest.fn(log("opponents.updateOne", { matchedCount: 1, modifiedCount: 1 })),
+    updateOne: jest.fn(log("opponents.updateOne", { matchedCount: 1, modifiedCount: 1 })), findOneAndUpdate: jest.fn(log("opponents.findOneAndUpdate", null)),
     find: jest.fn(() => ({ sort: () => ({ limit: () => ({ toArray: log("opponents.find", () => rows.map(row => ({ ...row }))) }) }) })) };
   const games = { findOne: jest.fn(log("games.findOne", null)), updateOne: jest.fn(log("games.updateOne", result)),
     updateMany: jest.fn(log("games.updateMany", result)) };
@@ -247,7 +247,7 @@ test("backfill keeps its call-time cutoff and retry its post-read timestamp whil
   r.opponents.findOne.mockImplementationOnce(async () => { jest.setSystemTime(T0 + 20_000); return { pulseId: "p1", toonHandle: TOON }; });
   const retry = r.service.retryPulseResolution(userId, "p1"); await retryHold.entered;
   jest.setSystemTime(T0 + 10_000); retryHold.release(); await retry;
-  expect(r.opponents.updateOne.mock.calls[0][1].$set.pulseResolveAttemptedAt).toEqual(new Date(T0 + 20_000));
+  expect(r.opponents.findOneAndUpdate.mock.calls[0][1].$set.pulseResolveAttemptedAt).toEqual(new Date(T0 + 20_000));
 });
 
 test("mutating producer inputs, options or owners after admission changes no filter, firstSeen or authority", async () => {

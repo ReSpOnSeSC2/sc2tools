@@ -203,17 +203,36 @@ describe("PulseDirectoryService", () => {
     expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
   });
 
+  test("a rating for another id than the handle's is refused without a write", async () => {
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    const write = jest.spyOn(db.pulseAccounts, "updateOne");
+    expect(await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "9006", mmr: 3500 })).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+
   test("a rating asked for by handle alone is the handle's own, and stays when SC2Pulse gives the id", async () => {
     await directory.recordMmr({ toonHandle: TOON, mmr: 3900 });
     await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    expect(await directory.getFreshResolution(TOON)).toBe("9010");
     expect(await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "9010" })).toMatchObject({ mmr: 3900 });
   });
 
-  describe("two requests for one handle at the same moment", () => {
+  describe("two requests for one handle at the same moment end as if one had come after the other:", () => {
     const OWN = { toonHandle: TOON, pulseCharacterId: "9010" };
-    const OTHER = { toonHandle: TOON, pulseCharacterId: "9006", mmr: 3500, leagueId: 3, races: [{ race: "Zerg", mmr: 3500, games: 9 }] };
+    const OTHER = { toonHandle: TOON, pulseCharacterId: "9006" };
+    const races = (mmr) => [{ race: "Zerg", mmr, games: 9, league: null, region: null }];
+    const REQUESTS = {
+      "SC2Pulse's word on the id": (store) => store.recordResolution(OWN),
+      "SC2Pulse's word that nobody has the handle": (store) => store.forgetResolution(TOON),
+      "a rating for that id": (store) => store.recordMmr({ ...OWN, mmr: 3900, leagueId: 4 }),
+      "a race table for that id": (store) => store.recordMmr({ ...OWN, races: races(3900) }),
+      "a rating for the handle alone": (store) => store.recordMmr({ toonHandle: TOON, mmr: 3950 }),
+      "a rating for another id": (store) => store.recordMmr({ ...OTHER, mmr: 3500, leagueId: 3, races: races(3500) }),
+    };
+    const names = Object.keys(REQUESTS);
 
-    /** Writes as `directory` does, but `meanwhile` runs to its end just before database call number `n`. */
+    /** A store that runs `meanwhile` to its end just before its database call number `n`. */
     function interrupted(n, meanwhile) {
       let calls = 0;
       const col = new Proxy(db.pulseAccounts, {
@@ -226,24 +245,26 @@ describe("PulseDirectoryService", () => {
       return new PulseDirectoryService({ pulseAccounts: col }, { now: () => now });
     }
 
-    const CASES = [1, 2, 3].flatMap((n) => [[n, "nothing"], [n, "another id"], [n, "its own id"]]);
-    const before = { nothing: null, "another id": OTHER, "its own id": { ...OWN, mmr: 3900 } };
+    /** What the row holds after the steps, from nothing, and what each of them answered. */
+    async function outcome(before, steps) {
+      await db.pulseAccounts.deleteMany({});
+      for (const name of before) await REQUESTS[name](directory);
+      const answers = {};
+      for (const [who, step] of Object.entries(steps)) answers[who] = await step(answers);
+      return { row: await db.pulseAccounts.findOne({ toonHandle: TOON }, { projection: { _id: 0 } }), ...answers };
+    }
 
-    test.each(CASES)("before step %i, with %s on record: another id's rating does not pass to the id SC2Pulse gives", async (n, was) => {
-      if (before[was]) await directory.recordMmr(before[was]);
-      await interrupted(n, () => directory.recordMmr(OTHER)).recordResolution(OWN);
-      for (const asked of [{ toonHandle: TOON }, OWN]) {
-        const kept = await directory.getFreshMmr(asked);
-        expect(kept?.mmr ?? 3900).toBe(3900);
-        expect(kept?.races ?? []).toEqual([]);
+    test.each(names.flatMap((first) => names.map((second) => [second, first])))("%s, during %s", async (second, first) => {
+      const a = () => REQUESTS[first](directory), b = () => REQUESTS[second](directory);
+      for (const before of [[], ...names.map((name) => [name]), ["a rating for that id", "SC2Pulse's word on the id"]]) {
+        const allowed = [await outcome(before, { a, b }), await outcome(before, { b, a })];
+        for (let n = 1, ran = true; ran; n += 1) {
+          ran = false;
+          const overlapping = (answers) => REQUESTS[first](interrupted(n, async () => { ran = true; answers.b = await b(); }));
+          const got = await outcome(before, { a: overlapping });
+          if (ran) expect(allowed).toContainEqual(got);
+        }
       }
-    });
-
-    test.each(CASES)("before step %i, with %s on record: another id's race table does not pass to the id a rating is for", async (n, was) => {
-      if (before[was]) await directory.recordMmr(before[was]);
-      await interrupted(n, () => directory.recordMmr(OTHER)).recordMmr({ ...OWN, mmr: 3900 });
-      const kept = await directory.getFreshMmr(OWN);
-      expect([kept?.mmr ?? 3900, kept?.leagueId ?? null, kept?.races ?? []]).toEqual([3900, null, []]);
     });
   });
 

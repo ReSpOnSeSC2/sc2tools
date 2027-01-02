@@ -48,6 +48,8 @@ const RESOLUTION_TTL_MS = 24 * 60 * 60 * 1000;
 // for this long after the handle resolved. A barcode's id is checked every
 // day (opponentCharacterCheck.js), so its own stays in force.
 const OWN_ID_MS = 30 * 24 * 60 * 60 * 1000;
+// How often a write is tried when other requests keep changing the row under it.
+const MAX_TRIES = 3;
 // Live ladder data TTL. Matches PulseMmrService's per-race cache — a
 // ladder rating barely moves within an hour and opponent profiles are
 // opened far more often than that.
@@ -324,7 +326,8 @@ class PulseDirectoryService {
     const key = toon
       ? { toonHandle: toon }
       : { toonHandle: `cid:${cid}` };
-    return this._upsert(key.toonHandle, set);
+    // SC2Pulse can have given the handle its own id since that was read.
+    return this._upsert(key.toonHandle, set, { resolvedAt: { $gt: new Date(this.now() - OWN_ID_MS) }, resolvedPulseId: { $nin: [null, cid] } });
   }
 
   /**
@@ -359,34 +362,36 @@ class PulseDirectoryService {
 
   /**
    * Write what is known of a handle. When that names a character, all that
-   * the row holds for another one goes in the same step: a request about
-   * that other one can write at any moment, and nothing of it may end up
-   * under this character's id.
+   * the row holds for another one goes in the same step. Other requests can
+   * write at any moment, about either of them, so each statement says which
+   * row it is for. One that finds another row in its place fails on the
+   * unique handle, and the write starts again. So two at the same moment
+   * end as if one had come after the other.
    *
    * @private
    * @param {string} toonHandle
    * @param {Record<string, any>} set
-   * @returns {Promise<boolean>}
+   * @param {Record<string, any>} [word] what a row with another id says when it must stay
+   * @returns {Promise<boolean>} whether it was written
    */
-  async _upsert(toonHandle, set) {
-    try {
-      const id = set.pulseCharacterId;
-      if (id) {
-        const own = await this.col.updateOne({ toonHandle, pulseCharacterId: { $in: [null, id] } }, { $set: set });
-        if (own.matchedCount > 0) return true;
+  async _upsert(toonHandle, set, word) {
+    const id = set.pulseCharacterId;
+    const onInsert = stampVersion({ toonHandle }, COLLECTIONS.PULSE_ACCOUNTS);
+    const gone = Object.fromEntries(CHARACTER_FIELDS.filter((field) => !(field in set)).map((field) => [field, ""]));
+    const others = { toonHandle, pulseCharacterId: { $nin: [null, id] }, ...(word && { $nor: [word] }) };
+    for (let tries = 0; tries < MAX_TRIES; tries += 1) {
+      try {
+        const own = id && await this.col.updateOne({ toonHandle, pulseCharacterId: { $in: [null, id] } }, { $set: set });
+        if (!own) await this.col.updateOne({ toonHandle }, { $setOnInsert: onInsert, $set: set }, { upsert: true });
+        else if (own.matchedCount === 0) await this.col.updateOne(others, { $setOnInsert: onInsert, $set: set, $unset: gone }, { upsert: true });
+        return true;
+      } catch (err) {
+        if (/** @type {any} */ (err)?.code === 11000) continue;
+        this.logger.warn({ err, toonHandle }, "pulse_directory_write_failed");
+        return false;
       }
-      const gone = CHARACTER_FIELDS.filter((field) => id && !(field in set)).map((field) => [field, ""]);
-      const onInsert = stampVersion({ toonHandle }, COLLECTIONS.PULSE_ACCOUNTS);
-      await this.col.updateOne(
-        { toonHandle },
-        { $setOnInsert: onInsert, $set: set, ...(gone.length > 0 && { $unset: Object.fromEntries(gone) }) },
-        { upsert: true },
-      );
-      return true;
-    } catch (err) {
-      this.logger.warn({ err, toonHandle }, "pulse_directory_write_failed");
-      return false;
     }
+    return false;
   }
 
   /**
