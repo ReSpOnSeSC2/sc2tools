@@ -69,7 +69,7 @@ const entryKey = { key: `toon:${HANDLE}` };
 const loseName = () => db.playerIdentityDirectory.updateOne(entryKey, { $set: { displayName: "Unnamed player" }, $addToSet: { searchNames: { $each: ["unnamed player", "unnamed", "player"] } } });
 
 /** What the ratings that all players share say of the handle. The lookup by handle writes it each time (pulseDirectory.js). */
-const share = (displayNameSample, pulseCharacterId = "9001") => db.pulseAccounts.insertOne({ toonHandle: HANDLE, pulseCharacterId, displayNameSample, updatedAt: new Date() });
+const share = (displayNameSample, pulseCharacterId = "9001", updatedAt = new Date()) => db.pulseAccounts.insertOne({ toonHandle: HANDLE, pulseCharacterId, displayNameSample, updatedAt });
 
 /** Who the search offers for a term, as [handle, name, id]. */
 const offered = async (term) => (await new PlayerIdentityDirectory(db).search(term)).items.map((item) => [item.toonHandle, item.displayName, item.pulseCharacterId]);
@@ -104,7 +104,7 @@ describe.each(WAYS)("after %s", (_way, run) => {
 
   test.each([
     ["in somebody's game", () => db.games.insertOne({ userId: "u3", gameId: "g0", date: new Date("2026-10-01"), opponent: { pulseId: HANDLE, displayName: "Ember" } })],
-    ["as the shared ratings know", () => share("Ember")],
+    ["as the shared ratings know", () => share("Ember", "9001", new Date("2026-10-01"))],
   ])("a name it was met under before, %s, stays, also where the other player has the same word", async (_where, meet) => {
     await meet();
     await offered("ember");
@@ -164,6 +164,15 @@ describe.each(WAYS)("a readable player, who is not looked up by the handle, afte
 });
 
 describe.each(WAYS)("whatever happens around %s", (_way, run) => {
+  test.each([["withholds by now", "", BARCODE], ["changed since", "Ember Tide", "Ember Tide"]])("a nickname that SC2Pulse %s goes, though only another player's row still has it", async (_what, revealedName, shown) => {
+    await db.opponents.updateOne({ userId: "u1" }, { $set: { revealedName: "" } });
+    await db.opponents.insertOne({ userId: "u3", pulseId: HANDLE, toonHandle: HANDLE, displayNameSample: BARCODE, revealedName: NAME, pulseCharacterId: "9002", lastSeen: new Date("2026-12-02") });
+    expect(await offered("fall")).toEqual([[HANDLE, NAME, "9002"], PRO]);
+    await run(serviceWith({ id: "9002", revealedName }));
+    expect(await offered("fall")).toEqual([PRO]);
+    expect(await offered("iiii")).toEqual([[HANDLE, shown, "9002"]]);
+  });
+
   test("a search at the very moment the row is written does not bring the name back", async () => {
     await db.opponents.updateOne({ userId: "u1" }, { $set: { lastSeen: new Date() } });
     await offered("ember");
@@ -177,15 +186,23 @@ describe.each(WAYS)("whatever happens around %s", (_way, run) => {
     expect(await offered("ember")).toEqual([PRO]);
   });
 
-  test("the row is put right also when the search cannot be written, which the next check makes up for", async () => {
+  test.each(["9001", "9002"])("the row is put right also when the search cannot be written, which the next check makes up for (the id is %s)", async (id) => {
     await offered("ember");
     jest.spyOn(db.playerIdentityDirectory, "bulkWrite").mockRejectedValueOnce(new Error("timed out"));
-    await run(serviceWith({ id: "9001", revealedName: "" }));
-    expect(await db.opponents.findOne({ userId: "u1" })).toMatchObject({ pulseCharacterId: "9001", revealedName: "" });
+    await run(serviceWith({ id, revealedName: "" }));
+    expect(await db.opponents.findOne({ userId: "u1" })).toMatchObject({ pulseCharacterId: id, revealedName: "" });
     expect(await offered("ember")).toHaveLength(2);
-    await serviceWith({ id: "9001", revealedName: "" }).backfillRevealedNames("u1", { force: true });
+    await serviceWith({ id, revealedName: "" }).backfillRevealedNames("u1", { force: true });
     expect(await offered("ember")).toEqual([PRO]);
-    expect(await offered("iiii")).toEqual([[HANDLE, BARCODE, "9001"]]);
+    expect(await offered("iiii")).toEqual([[HANDLE, BARCODE, id]]);
+  });
+
+  test("the in-game name of a profile somebody pasted stays, and the nickname beside it goes", async () => {
+    await new PlayerIdentityDirectory(db).record({ toonHandle: HANDLE, pulseCharacterId: "9001", displayName: "Old Star", pastedName: "Old Star" });
+    await offered("ember");
+    await run(serviceWith({ id: "9001", revealedName: "" }));
+    for (const term of ["old", "star", "iiii"]) expect(await offered(term)).toEqual([[HANDLE, BARCODE, "9001"]]);
+    expect(await offered("ember")).toEqual([PRO]);
   });
 });
 
@@ -209,6 +226,14 @@ describe.each(WAYS)("when the row was rebuilt and does not say the name any more
     await rebuilt();
     await run(serviceWith({ id: "9001", revealedName: "" }));
     await leadToTheProAlone(["ember", "9002"]);
+  });
+
+  test("it goes also when the id is the row's own, and SC2Pulse withholds the name since", async () => {
+    await offered("ember");
+    await rebuilt();
+    await run(serviceWith({ id: "9002", revealedName: "" }));
+    for (const term of ["ember", "fall"]) expect(await offered(term)).toEqual([PRO]);
+    expect(await offered("iiii")).toEqual([[HANDLE, BARCODE, "9002"]]);
   });
 
   test("its words go also when the search shows the barcode again, because another user met it since", async () => {
@@ -337,9 +362,9 @@ test.each([
   expect(await offered("unnamed")).toEqual([]);
 });
 
-test("nothing is written when the row keeps its name and id", async () => {
+test("nothing is written, and no games are read for other names, when the row keeps its name and id", async () => {
   await offered("ember");
-  const write = jest.spyOn(db.playerIdentityDirectory, "bulkWrite");
+  const calls = [jest.spyOn(db.playerIdentityDirectory, "bulkWrite"), jest.spyOn(db.games, "distinct")];
   await serviceWith({ id: "9002", revealedName: NAME }).backfillRevealedNames("u1");
-  expect(write).not.toHaveBeenCalled();
+  for (const call of calls) expect(call).not.toHaveBeenCalled();
 });

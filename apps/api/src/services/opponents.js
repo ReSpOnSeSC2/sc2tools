@@ -3201,6 +3201,8 @@ class OpponentsService {
         : null;
     const name = typeof row.displayNameSample === "string" ? row.displayNameSample : "";
     const toon = handleOf(row) ?? (row.toonHandle || null);
+    // The scheduled passes take a row by its id or by the handle beside its key. An old one can have neither.
+    const isPassedOver = !charId && !row.toonHandle;
     const hasMmr = typeof row.mmr === "number" && row.mmr > 0;
     const attemptedAt =
       row.pulseResolveAttemptedAt instanceof Date
@@ -3252,7 +3254,9 @@ class OpponentsService {
         add(
           "pulse_resolve_not_attempted",
           "info",
-          "Resolution hasn't been attempted yet — the backfill cron hasn't reached this opponent. \"Retry\" forces it now.",
+          isPassedOver
+            ? "Resolution hasn't been attempted yet, and the backfill cron passes over a row this old. \"Retry\" looks it up now, and so does the next game against this player."
+            : "Resolution hasn't been attempted yet — the backfill cron hasn't reached this opponent. \"Retry\" forces it now.",
         );
       }
       if (isBarcodeLikeName(name)) {
@@ -3304,7 +3308,7 @@ class OpponentsService {
         add(
           "mmr_pulse_not_fetched",
           "info",
-          "SC2Pulse MMR hasn't been fetched yet for this opponent. It'll be tried on the next backfill, or use \"Retry\" to fetch now.",
+          `SC2Pulse MMR hasn't been fetched yet for this opponent. ${isPassedOver ? "The backfill cron passes over a row this old;" : "It'll be tried on the next backfill, or"} use "Retry" to fetch now.`,
         );
       }
     }
@@ -3449,7 +3453,10 @@ class OpponentsService {
     const identity = { region: fetched?.region || set.region, pulseCharacterId: idForGames };
     const gamesRestamped = await this._backfillGameIdentity(userId, pulseId, identity, admission, check?.ownIds);
 
-    await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId }, { $set: set }));
+    const before = await gameWrite(this.userRevision, userId, () => this.db.opponents.findOneAndUpdate({ userId, pulseId }, { $set: set }, { projection: { pulseCharacterId: 1, mmrFetchedAt: 1 } }));
+    // An upload can have put another id on the row meanwhile, and a rating for it. None is stored for that id any more.
+    if (isAnswered && before?.mmrFetchedAt && before.pulseCharacterId && before.pulseCharacterId !== charId) await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
+      { userId, pulseId, mmrFetchedAt: before.mmrFetchedAt }, { $set: { mmr: null, mmrFetchedAt: null } }));
     await this._storeFetched(userId, pulseId, charId, set, fetched);
     await settleInSearch(this.db, row, { id: isAnswered ? check.id : undefined, nickname: set.revealedName }, this.logger);
 

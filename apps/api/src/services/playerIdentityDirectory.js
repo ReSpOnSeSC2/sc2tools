@@ -53,12 +53,13 @@ class PlayerIdentityDirectory {
   writeFor(row, mayRename = true) {
     const identity = playerIdentity(row);
     if (!identity) return null;
-    const names = searchNamesOf([nameOf(row), row.displayNameSample, row.displayName, row.revealedName]);
+    const names = searchNamesOf([nameOf(row), row.displayNameSample, row.displayName, row.revealedName, row.pastedName]);
     // A channel seed often knows only a toon. It must not erase a CID/race
     // previously learned from an actual replay or Pulse response. Nor does
     // a row without a name erase the name.
     const { displayName, ...known } = identity, named = mayRename && nameOf(row) ? { $set: { displayName } } : { $setOnInsert: { displayName } };
-    const set = stampVersion(Object.fromEntries(Object.entries({ ...known, updatedAt: new Date() }).filter(([, value]) => value !== null)), COLLECTIONS.PLAYER_IDENTITY_DIRECTORY);
+    const pastedName = row.pastedName || null;
+    const set = stampVersion(Object.fromEntries(Object.entries({ ...known, pastedName, updatedAt: new Date() }).filter(([, value]) => value !== null)), COLLECTIONS.PLAYER_IDENTITY_DIRECTORY);
     return { updateOne: { filter: { key: identity.key }, update: { ...named, $set: { ...set, ...named.$set }, $addToSet: { searchNames: { $each: names }, identityKeys: { $each: exactKeys(identity) } } }, upsert: true } };
   }
 
@@ -207,17 +208,18 @@ const isRenamed = (row, { nickname }) => typeof nickname === "string" && nicknam
  * @returns {Promise<any[]>} the updates, in their order
  */
 async function updatesFor(db, handle, entry, row, said) {
-  const { id, nickname } = said, isAnswered = typeof id === "string";
+  const { id, nickname } = said, isAnswered = typeof id === "string", words = entry.searchNames || [];
   const updates = [], keys = id ? [`toon:${handle}`, `pulse:${id}`] : [`toon:${handle}`];
-  const isMixed = isAnswered && (entry.identityKeys || []).some((/** @type {string} */ known) => !keys.includes(known));
-  if (isMixed || (isAnswered && (entry.pulseCharacterId || "") !== id)) {
+  const isMixed = (entry.identityKeys || []).some((/** @type {string} */ known) => !keys.includes(known));
+  if (isAnswered && (isMixed || (entry.pulseCharacterId || "") !== id)) {
     updates.push(id ? { $set: { pulseCharacterId: id, identityKeys: keys } } : { $set: { identityKeys: keys }, $unset: { pulseCharacterId: "" } });
   }
-  const lost = row.revealedName && isRenamed(row, said) ? [nameOf(row)] : [], words = entry.searchNames || [];
-  if (isMixed || lost.length > 0) {
-    // The entry does not say which id a name came with. So every one goes that is not known to be the handle's own.
-    const doubted = isAnswered ? [entry.displayName, ...words] : lost;
-    const names = [...await ownNamesOf(db, handle), row.displayNameSample, nickname], own = searchNamesOf(names);
+  // The entry does not say where a name came from, and no row may have it any more. So with SC2Pulse's word on the
+  // handle every one goes that is not known to be the handle's own. Without that word only the row's nickname does.
+  const doubted = isAnswered ? [entry.displayName, ...words] : row.revealedName ? [nameOf(row)] : [];
+  const sure = [row.displayNameSample, nickname, entry.pastedName], sureWords = searchNamesOf(sure);
+  if (searchNamesOf(doubted).some((word) => !sureWords.includes(word))) {
+    const names = [...await ownNamesOf(db, handle), ...sure], own = searchNamesOf(names);
     const pulled = searchNamesOf(doubted).filter((word) => !own.includes(word));
     if (pulled.length > 0) updates.push({ $pullAll: { searchNames: pulled } });
     if (doubted.includes(entry.displayName) && !names.includes(entry.displayName)) {
@@ -239,9 +241,10 @@ async function updatesFor(db, handle, entry, row, said) {
  * forgets nothing, not even what a deleted row said.
  *
  * After SC2Pulse's word on the handle the entry has that id alone, the
- * nickname SC2Pulse gives, and no name that was another player's. Without
- * that word only the nickname is replaced. An uploaded id is nobody's word,
- * so nothing is taken away for an upload that brings another one.
+ * nickname SC2Pulse gives now, the in-game name of a profile somebody
+ * pasted, and no other name that is not known to be the handle's. Without
+ * that word only the nickname the row had is replaced. An uploaded id is
+ * nobody's word, so nothing is taken away for an upload that brings another.
  *
  * Example: ``settleInSearch(db, row, { id: "9001", nickname: "" }, logger)``
  * takes the id "9002" and the name "Ember Fall" off a barcode that had them
@@ -256,7 +259,8 @@ async function settleInSearch(db, row, said, logger) {
   const handle = playerIdentity(row)?.toonHandle, key = `toon:${handle}`;
   if (!handle || (typeof said.id !== "string" && !isRenamed(row, said))) return;
   try {
-    const entry = await db.playerIdentityDirectory.findOne({ key }, { projection: { _id: 0, displayName: 1, searchNames: 1, identityKeys: 1, pulseCharacterId: 1 } });
+    const projection = { _id: 0, displayName: 1, searchNames: 1, identityKeys: 1, pulseCharacterId: 1, pastedName: 1 };
+    const entry = await db.playerIdentityDirectory.findOne({ key }, { projection });
     const updates = entry ? await updatesFor(db, handle, entry, row, said) : [];
     if (updates.length > 0) await db.playerIdentityDirectory.bulkWrite(updates.map((update) => ({ updateOne: { filter: { key }, update } })));
   } catch (err) {

@@ -33,19 +33,24 @@ const { TOON_RE } = require("./pulseCharacterRecords");
 
 const READ_MAX_TIME_MS = 2000;
 const MARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// A lookup asks about the characters first and lists their accounts a few seconds later (pulseIdentityCache.js).
+const SAME_LOOKUP_MS = 60 * 1000;
 const ROW_FIELDS = {
   _id: 0, pulseCharacterId: 1, toonHandle: 1, accountId: 1, pastAccountId: 1, pastToonHandle: 1, withheldAt: 1, fetchedAt: 1,
-  "identity.toonHandle": 1, "identity.accountId": 1, "identity.kin": 1, "identity.withheldAt": 1, "identity.rosterAt": 1, "identity.at": 1,
+  "identity.toonHandle": 1, "identity.accountId": 1, "identity.accountTag": 1, "identity.kin": 1,
+  "identity.withheldAt": 1, "identity.rosterAt": 1, "identity.at": 1,
 };
 
 /**
  * @typedef {Pick<import("../db/connect").DbContext, "communityReports"|"pulseCharacterLinks"|"pulseAccounts">} Database
  * @typedef {import("./pulseIdentityStore").IdentityRecord} IdentityRecord
  * @typedef {{accountId: string|null, at: number}} Said something SC2Pulse said about an account, and when
- * @typedef {{id: string|null, handles: string[], accounts: string[], askedAt: number, kin: string[], marks: Said[], lists: Said[]}} Known
- *   what one row says, or one record just read: its character id and handles, the ids of its account, when
- *   SC2Pulse was last asked about the character, the handles listed on the account, that SC2Pulse withholds the
- *   account, and that it listed the whole account without withholding anything
+ * @typedef {{
+ *   id: string|null, handles: string[], accounts: string[], placedAt: number, askedAt: number,
+ *   kin: string[], marks: Said[], lists: Said[],
+ * }} Known what one row says, or one record just read: its character id and handles, the ids of its account, when
+ *   SC2Pulse last put the character on an account, when it was last asked anything about either, the handles listed
+ *   on the account, that SC2Pulse withholds the account, and that it listed it whole without withholding anything
  * @typedef {{handles: string[], known: Known[]}} Player the handles and the rows a player is known by
  */
 
@@ -101,15 +106,20 @@ async function standingsOf(db, players, fresh = []) {
  * rows name. The record of another character keeps every handle it ever
  * listed, so the player can be on it from an account that character has left
  * since. Until SC2Pulse is asked about the player again, nobody knows which
- * of them moved, and a doubt must hide. So such a record counts as long as
- * it is newer than the player's own rows, or none of those names an account.
+ * of them moved, and a doubt must hide. So such a record counts while
+ * anything in it is newer than SC2Pulse's last word on the account of the
+ * very handle it lists. A list of the player's own account is no such word:
+ * the player can be missing from it.
  *
  * @param {Player} player @param {Known[]} rows the player's own, and the others that list the player @returns {string[]}
  */
 function accountsOf(player, rows) {
   const own = rows.filter((known) => player.known.includes(known) || known.handles.some((handle) => player.handles.includes(handle)));
-  const askedAt = Math.max(...own.filter((known) => known.accounts.length > 0).map((known) => known.askedAt));
-  return texts(rows.filter((known) => own.includes(known) || known.askedAt > askedAt).flatMap((known) => known.accounts));
+  const newer = player.handles.flatMap((handle) => {
+    const placedAt = Math.max(0, ...rows.filter((known) => known.handles.includes(handle)).map((known) => known.placedAt));
+    return rows.filter((known) => known.kin.includes(handle) && known.askedAt > placedAt);
+  });
+  return texts([...own, ...newer].flatMap((known) => known.accounts));
 }
 
 /**
@@ -242,12 +252,17 @@ const texts = (/** @type {unknown[]} */ values) => /** @type {string[]} */ ([...
 function fromRow({ pulseCharacterId, toonHandle, accountId, pastAccountId, pastToonHandle, withheldAt, fetchedAt, identity }, older = []) {
   /** @param {unknown} id @param {unknown} at @returns {Said[]} */
   const said = (id, at) => (at instanceof Date ? [{ accountId: texts([id])[0] || null, at: at.getTime() }] : []);
+  /** @param {unknown[]} dates @returns {number} */
+  const newest = (...dates) => Math.max(0, ...dates.map((at) => (at instanceof Date ? at.getTime() : 0)));
   const marks = [...said(accountId || pastAccountId, withheldAt), ...said(identity?.accountId, identity?.withheldAt)];
   return {
     id: pulseCharacterId || null,
     handles: texts([toonHandle, pastToonHandle, identity?.toonHandle, ...older]),
     accounts: texts([accountId, pastAccountId, identity?.accountId]),
-    askedAt: Math.max(0, ...[fetchedAt, identity?.at].flatMap((at) => (at instanceof Date ? at.getTime() : []))),
+    // Once SC2Pulse does not know the character, the link half has no account, and the other one lost its answer.
+    placedAt: newest(accountId && fetchedAt, identity?.accountTag && identity.accountId && identity.at),
+    // A list that came with the answer is no newer than what the same lookup said about the characters on it.
+    askedAt: newest(fetchedAt, identity?.at, ...[identity?.rosterAt, identity?.withheldAt].filter((at) => newest(at) > newest(identity?.at) + SAME_LOOKUP_MS)),
     kin: Array.isArray(identity?.kin) ? texts(identity.kin) : [],
     marks: marks.filter((mark) => Date.now() - mark.at < MARK_TTL_MS),
     lists: said(identity?.accountId, identity?.rosterAt),

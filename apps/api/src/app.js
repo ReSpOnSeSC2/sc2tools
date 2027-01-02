@@ -576,7 +576,7 @@ function makeServices(deps, clerk, adminClerkIds) {
   // Account records behind barcode opponents (private dossier and list).
   const accountRecords = buildOpponentAccountRecords(deps.db, { identityCache: deps.pulseIdentityCache, logger: deps.logger });
   const playerChannels = new PlayerChannelsService(deps.db, { pulseLinks });
-  const playerIdentities = new PlayerIdentitiesService(deps.db);
+  const playerIdentities = new PlayerIdentitiesService(deps.db, { logger: deps.logger });
   playerChannels.playerIdentities = playerIdentities;
   // League-percentile benchmark tables — nightly aggregate over slim
   // game rows (jobs/leaguePercentilesRecomputeJob), served by

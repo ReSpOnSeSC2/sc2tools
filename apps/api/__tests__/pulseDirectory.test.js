@@ -203,6 +203,50 @@ describe("PulseDirectoryService", () => {
     expect((await directory.getFreshMmr({ toonHandle: TOON })).mmr).toBe(3400);
   });
 
+  test("a rating asked for by handle alone is the handle's own, and stays when SC2Pulse gives the id", async () => {
+    await directory.recordMmr({ toonHandle: TOON, mmr: 3900 });
+    await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "9010" });
+    expect(await directory.getFreshMmr({ toonHandle: TOON, pulseCharacterId: "9010" })).toMatchObject({ mmr: 3900 });
+  });
+
+  describe("two requests for one handle at the same moment", () => {
+    const OWN = { toonHandle: TOON, pulseCharacterId: "9010" };
+    const OTHER = { toonHandle: TOON, pulseCharacterId: "9006", mmr: 3500, leagueId: 3, races: [{ race: "Zerg", mmr: 3500, games: 9 }] };
+
+    /** Writes as `directory` does, but `meanwhile` runs to its end just before database call number `n`. */
+    function interrupted(n, meanwhile) {
+      let calls = 0;
+      const col = new Proxy(db.pulseAccounts, {
+        get: (target, key) => async (...args) => {
+          calls += 1;
+          if (calls === n) await meanwhile();
+          return target[key](...args);
+        },
+      });
+      return new PulseDirectoryService({ pulseAccounts: col }, { now: () => now });
+    }
+
+    const CASES = [1, 2, 3].flatMap((n) => [[n, "nothing"], [n, "another id"], [n, "its own id"]]);
+    const before = { nothing: null, "another id": OTHER, "its own id": { ...OWN, mmr: 3900 } };
+
+    test.each(CASES)("before step %i, with %s on record: another id's rating does not pass to the id SC2Pulse gives", async (n, was) => {
+      if (before[was]) await directory.recordMmr(before[was]);
+      await interrupted(n, () => directory.recordMmr(OTHER)).recordResolution(OWN);
+      for (const asked of [{ toonHandle: TOON }, OWN]) {
+        const kept = await directory.getFreshMmr(asked);
+        expect(kept?.mmr ?? 3900).toBe(3900);
+        expect(kept?.races ?? []).toEqual([]);
+      }
+    });
+
+    test.each(CASES)("before step %i, with %s on record: another id's race table does not pass to the id a rating is for", async (n, was) => {
+      if (before[was]) await directory.recordMmr(before[was]);
+      await interrupted(n, () => directory.recordMmr(OTHER)).recordMmr({ ...OWN, mmr: 3900 });
+      const kept = await directory.getFreshMmr(OWN);
+      expect([kept?.mmr ?? 3900, kept?.leagueId ?? null, kept?.races ?? []]).toEqual([3900, null, []]);
+    });
+  });
+
   test("forgetResolution drops the id and its ratings, and nothing else", async () => {
     await directory.recordResolution({ toonHandle: TOON, pulseCharacterId: "640001", displayName: "Nimbus", region: "NA" });
     await directory.recordMmr({ toonHandle: TOON, pulseCharacterId: "640001", mmr: 3400 });

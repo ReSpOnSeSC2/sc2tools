@@ -5,6 +5,10 @@ const { COLLECTIONS } = require("../config/constants");
 const { gameWrite } = require("../util/userRevision");
 const { isBarcodeName } = require("../util/barcodeName");
 
+const ROW_FIELDS = { _id: 0, mmr: 1, mmrFetchedAt: 1, leagueId: 1, pulseCharacterId: 1, pulseIdConfirmedAt: 1 };
+
+/** @typedef {{mmr: Set<number|undefined>, leagueId: Set<number|undefined>}} Stored */
+
 /** @param {any} value @returns {number|undefined} */
 const numberOf = (value) => (typeof value === "number" ? value : undefined);
 
@@ -20,7 +24,8 @@ const numberOf = (value) => (typeof value === "number" ? value : undefined);
  * @param {string} userId
  * @param {string} [pulseId]
  * @param {import('mongodb').ClientSession} [session]
- * @returns {Promise<Map<string, any>>} a barcode's bucket names in ``older`` the fields that are from a game before its newest
+ * @returns {Promise<Map<string, any>>} a barcode's bucket names in ``older`` the fields that are from a game before its
+ *   newest, and has in ``stored`` every rating and league that one of the games has, also those SC2Pulse gave
  */
 async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   const cursor = db.games.find(
@@ -49,6 +54,8 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   const buckets = new Map();
   /** @type {Map<string, Record<string, {value: number, at: Date}>>} the newest of each that a replay says itself */
   const fromReplays = new Map();
+  /** @type {Map<string, Stored>} */
+  const stored = new Map();
   for await (const g of cursor) {
     const opp = g.opponent || {};
     const pulseId = opp.pulseId;
@@ -62,6 +69,8 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
       if (value !== undefined && !(said[field]?.at > playedAt)) said[field] = { value, at: playedAt };
     }
     fromReplays.set(pulseId, said);
+    const all = stored.get(pulseId) ?? { mmr: new Set(), leagueId: new Set() };
+    stored.set(pulseId, { mmr: all.mmr.add(mmr), leagueId: all.leagueId.add(leagueId) });
     let bucket = buckets.get(pulseId);
     if (!bucket) {
       bucket = {
@@ -106,9 +115,31 @@ async function competitiveOpponentBuckets(db, userId, pulseId, session) {
   for (const [pulseId, bucket] of buckets) {
     if (!isBarcodeName(bucket.displayNameSample)) continue;
     const said = fromReplays.get(pulseId) ?? {}, older = Object.keys(said).filter((field) => said[field].at < bucket.lastSeen);
-    Object.assign(bucket, { mmr: said.mmr?.value, leagueId: said.leagueId?.value, older });
+    Object.assign(bucket, { mmr: said.mmr?.value, leagueId: said.leagueId?.value, older, stored: stored.get(pulseId) });
   }
   return buckets;
+}
+
+/**
+ * The rating and league a barcode's row gets when its games are counted
+ * again. The newest game's replay decides. Where that says none, the row
+ * keeps a rating SC2Pulse gave for the id it keeps, and what one of the games
+ * still has. Anything else came from a game that is hidden, deleted or
+ * another player's by now: the newest replay that says one decides then.
+ *
+ * @param {any} row as it is, or null for a new one @param {any} bucket @param {boolean} isLosingId
+ * @returns {Record<string, number|null>} what to change
+ */
+function ratingsOf(row, { older, stored, ...said }, isLosingId) {
+  /** @type {Record<string, number|null>} */
+  const set = {};
+  for (const field of /** @type {const} */ (["mmr", "leagueId"])) {
+    const has = row?.[field] ?? null, next = said[field] ?? null;
+    const isFetched = field === "mmr" && Boolean(row?.mmrFetchedAt);
+    const isKept = has !== null && (isFetched ? !isLosingId : stored[field].has(has));
+    if (next !== has && (!isKept || (next !== null && !older.includes(field)))) set[field] = next;
+  }
+  return set;
 }
 
 class OpponentRecount {
@@ -131,17 +162,21 @@ class OpponentRecount {
       await gameWrite(this.userRevision, userId, () => this.db.opponents.deleteOne({ userId, pulseId }, options));
       return;
     }
-    const { pulseCharacterId, older = [], ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
-    // What an older game says is for a new row: one that is there has had a newer rating from SC2Pulse.
-    const atFirst = Object.fromEntries(older.map((/** @type {string} */ field) => [field, counted[field]]));
-    for (const field of older) delete counted[field];
+    const { pulseCharacterId, stored, ...counted } = Object.fromEntries(Object.entries(bucket).filter(([, value]) => value !== undefined));
+    const row = stored && await this.db.opponents.findOne({ userId, pulseId }, { ...options, projection: ROW_FIELDS });
+    const isLosingId = Boolean(row?.pulseCharacterId && pulseCharacterId && row.pulseCharacterId !== pulseCharacterId && !row.pulseIdConfirmedAt);
+    const ratings = stored ? ratingsOf(row, bucket, isLosingId) : {};
+    if (stored) for (const field of ["older", "mmr", "leagueId"]) delete counted[field];
     await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne({ userId, pulseId },
-      { $set: stampVersion(counted, COLLECTIONS.OPPONENTS), $setOnInsert: atFirst },
-      { ...options, upsert: true }));
-    // A game does not outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js).
+      { $set: stampVersion(counted, COLLECTIONS.OPPONENTS) }, { ...options, upsert: true }));
+    // Not over a rating that an upload or the daily check has stored since the row was read.
+    if (Object.keys(ratings).length > 0) await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
+      { userId, pulseId, mmr: row?.mmr ?? null, mmrFetchedAt: row?.mmrFetchedAt ?? null }, { $set: ratings }, options));
+    // A game does not outweigh an id that SC2Pulse confirmed (opponentCharacterCheck.js). What came with one that goes, goes too.
     if (pulseCharacterId) {
+      const gone = isLosingId ? { revealedName: "", mmrFetchedAt: null, revealedNameCheckedAt: null } : {};
       await gameWrite(this.userRevision, userId, () => this.db.opponents.updateOne(
-        { userId, pulseId, pulseIdConfirmedAt: null }, { $set: { pulseCharacterId } }, options));
+        { userId, pulseId, pulseIdConfirmedAt: null }, { $set: { ...gone, pulseCharacterId } }, options));
     }
   }
 }

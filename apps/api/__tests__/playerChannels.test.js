@@ -409,6 +409,16 @@ describe("shared player channels", () => {
     }
   });
 
+  test("a player saves channels ten times a minute at most, which keeps nobody else from it", async () => {
+    const saveSelf = jest.fn(async () => ({ identities: [], entries: [] }));
+    const app = appWith({ saveSelf });
+    const save = (session) => request(app).put("/v1/me/player-channels").set("Authorization", session).send({});
+    for (let i = 0; i < 10; i += 1) await save("one").expect(200);
+    expect((await save("one").expect(429)).body.error).toMatchObject({ code: "player_channels_save_rate_limited", message: expect.any(String) });
+    await save("another").expect(200);
+    expect(saveSelf.mock.calls.map(([userId]) => userId)).toEqual([...Array(10).fill("one"), "another"]);
+  });
+
   test("route authorization separates public lookup, owner submissions, and administrator writes", async () => {
     await service.saveAdmin(input(), "admin");
     const app = appWith(service);

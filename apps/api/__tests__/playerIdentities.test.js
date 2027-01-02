@@ -163,6 +163,29 @@ describe("reviewed global player identities", () => {
     expect(Object.fromEntries(Object.keys(PAST).filter((field) => field in row).map((field) => [field, row[field]]))).toEqual(past);
   });
 
+  test("a profile pasted again loses the nickname that SC2Pulse withholds by now, and keeps its in-game name", async () => {
+    const warn = jest.fn(), pasting = new PlayerIdentitiesService(db, { logger: { warn } });
+    const character = { id: 99, name: "NewPlayer", region: "EU", realm: 1, battlenetId: 999 };
+    const paste = (hidden) => {
+      pasting.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: 77, hidden }, proId: 42, proNickname: "KnownPro" } }]) });
+      return pasting.importPulse("99");
+    };
+    const found = async (term) => (await pasting.directory.search(term)).items.map(({ toonHandle, displayName, pulseCharacterId }) => [toonHandle, displayName, pulseCharacterId]);
+    await paste(false);
+    for (const name of ["knownpro", "newplayer"]) expect(await found(name)).toEqual([["2-S2-1-999", "KnownPro", "99"]]);
+    // The profile is given also while the search cannot be put right.
+    jest.spyOn(db.playerIdentityDirectory, "findOne").mockRejectedValueOnce(new Error("timed out"));
+    expect((await paste(true)).player.displayName).toBe("NewPlayer");
+    expect(warn).toHaveBeenCalledWith({ err: expect.any(Error) }, "player_search_not_settled");
+    expect(await found("knownpro")).toHaveLength(1);
+    await paste(true);
+    expect(await found("knownpro")).toEqual([]);
+    expect(await found("newplayer")).toEqual([["2-S2-1-999", "NewPlayer", "99"]]);
+    // What the daily check of a row with this handle leaves alone (playerSearchWithdrawn.test.js).
+    expect(await db.playerIdentityDirectory.findOne({ key: "toon:2-S2-1-999" })).toMatchObject({ pastedName: "NewPlayer" });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   test("approved aliases inherit channels without altering replay identities", async () => {
     const channels = new PlayerChannelsService(db, { seeds: [] }); channels.playerIdentities = service;
     await channels.saveAdmin({ displayName: "RealPlayer", toonHandles: [TARGET], channels: { twitch: "https://www.twitch.tv/realplayer" } }, "admin");

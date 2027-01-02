@@ -116,6 +116,17 @@ describe("OpponentsService.diagnoseIdentity", () => {
     for (const code of ["pulse_id_none", "mmr_no_id"]) expect(codes.includes(code)).toBe(pulseIdStatus === "none");
   });
 
+  test.each([
+    ["its key", {}, /backfill cron passes over a row this old.*"Retry" looks it up now, and so does the next game/, /passes over a row this old; use "Retry"/],
+    ["its own field", { toonHandle: "2-S2-1-4" }, /backfill cron hasn't reached this opponent/, /tried on the next backfill, or use "Retry"/],
+  ])("a row that has its handle in %s is told what will look it up", async (_where, row, resolving, rating) => {
+    await db.opponents.insertOne({ userId: "u1", pulseId: "2-S2-1-4", displayNameSample: "IIIIIIIIIIII", ...row });
+    const { findings } = await new OpponentsService(db, Buffer.alloc(32, 1)).diagnoseIdentity("u1", "2-S2-1-4");
+    const message = (code) => findings.find((finding) => finding.code === code)?.message;
+    expect(message("pulse_resolve_not_attempted")).toMatch(resolving);
+    expect(message("mmr_pulse_not_fetched")).toMatch(rating);
+  });
+
   test("counts in-replay MMR games and reports pulse-empty when fetched but blank", async () => {
     const opponents = new OpponentsService(db, Buffer.alloc(32, 1));
     await db.opponents.insertOne({
@@ -289,6 +300,31 @@ describe("OpponentsService.retryPulseResolution", () => {
       expect(await opponents.retryPulseResolution("u1", key)).toMatchObject({ pulseCharacterId: "777", mmr: 4300, region: "EU", isUnavailable: false });
       expect(pulseMmr.getCurrentMmrForAny).toHaveBeenLastCalledWith(["777"], { preferredRegion: "EU", throwOnError: true });
     }
+  });
+
+  const OLD = { mmr: 5600, mmrFetchedAt: new Date("2026-12-01") }, NEW = { mmr: 5650, mmrFetchedAt: new Date("2026-12-02") };
+  test.each([
+    ["one that an upload fetched meanwhile for another id goes", { pulseCharacterId: "888", ...NEW }, { mmr: null, mmrFetchedAt: null }],
+    ["one that an upload fetched meanwhile for this id stays", NEW, NEW],
+    ["one that was fetched meanwhile for the handle alone stays", { pulseCharacterId: "", ...NEW }, NEW],
+    ["the one that was there stays", {}, OLD],
+    ["a replay's that an upload brought with another id stays", { pulseCharacterId: "888", mmr: 4100, mmrFetchedAt: null }, { mmr: 4100, mmrFetchedAt: null }],
+    ["one that is stored as soon as the row has this id again stays", { pulseCharacterId: "888", ...OLD }, NEW, NEW],
+  ])("when SC2Pulse has no rating: %s", async (_what, meanwhile, expected, right = {}) => {
+    const key = "2-S2-1-4", confirm = async () => {
+      await db.opponents.updateOne({ userId: "u1" }, { $set: { toonHandle: key, ...meanwhile } });
+      return new Map([[key, { id: "777", revealedName: "" }]]);
+    };
+    await db.opponents.insertOne({ userId: "u1", pulseId: key, toonHandle: key, displayNameSample: "IIIIIIIIIIII", pulseCharacterId: "777", ...OLD });
+    const write = db.opponents.findOneAndUpdate.bind(db.opponents);
+    jest.spyOn(db.opponents, "findOneAndUpdate").mockImplementationOnce(async (...args) => {
+      const before = await write(...args);
+      await db.opponents.updateOne({ userId: "u1" }, { $set: { toonHandle: key, ...right } });
+      return before;
+    });
+    const opponents = new OpponentsService(db, Buffer.alloc(32, 1), { pulseResolver: { confirm }, pulseMmr: { getCurrentMmrForAny: async () => null } });
+    await opponents.retryPulseResolution("u1", key);
+    expect(await db.opponents.findOne({ userId: "u1" })).toMatchObject({ pulseCharacterId: "777", ...expected });
   });
 });
 

@@ -14,6 +14,8 @@ function withOrWithoutSession(auth) {
 function buildPlayerChannelsRouter(deps) {
   const router = express.Router();
   const resolveLimit = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false, message: { error: { code: "player_channels_rate_limited", message: "Please wait a moment before looking up more player channels." } } });
+  // Each save can ask SC2Pulse about all of a player's characters, also while SC2Pulse is down.
+  const saveLimit = rateLimit({ windowMs: 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, keyGenerator: (/** @type {any} */ req) => req.auth.userId, message: { error: { code: "player_channels_save_rate_limited", message: "Please wait a minute before saving your channels again." } } });
   // Deliberately public, with no tenant data. Without a session it gives only a channel listed for the very character
   // asked about: one found through the account would tell anybody who plays a barcode.
   router.post("/player-channels/resolve", resolveLimit, withOrWithoutSession(deps.auth), async (req, res, next) => {
@@ -25,7 +27,7 @@ function buildPlayerChannelsRouter(deps) {
   router.get("/me/player-channels", deps.auth, async (req, res, next) => {
     try { res.set("Cache-Control", "private, no-store").json(await deps.playerChannels.getSelf(/** @type {any} */ (req.auth).userId)); } catch (err) { next(err); }
   });
-  router.put("/me/player-channels", deps.auth, async (req, res, next) => {
+  router.put("/me/player-channels", deps.auth, saveLimit, async (req, res, next) => {
     try { res.set("Cache-Control", "private, no-store").json(await deps.playerChannels.saveSelf(/** @type {any} */ (req.auth).userId, req.body)); } catch (err) { next(err); }
   });
   router.use("/admin/player-channels", deps.auth, (req, res, next) => {

@@ -295,14 +295,15 @@ it ever listed, so a removal can also reach a character that left long ago:
 too much is hidden rather than too little. That SC2Pulse withholds an account
 counts for that account alone, for 30 days, unless a newer full list of it
 says otherwise. When a character moves to such an account, those its record
-still lists are hidden with it until SC2Pulse is asked about them again. When
-it moves away from one, the others there are known to be withheld only once
-they are asked about again, which is due after a week. A character nobody has
-looked up yet cannot be taken into account. That is why nothing SC2Pulse says
-is shown before the account's characters have been listed, the character's own
-current name included. Names from uploaded replays do not come from SC2Pulse;
-for an account nobody has listed they are checked against the opponent's own
-profile alone. When the check fails, nothing that depends on it is shown.
+still lists are hidden with it until SC2Pulse is asked about them again, and
+once more when that record is renewed without them. When it moves away, the
+others there are known to be withheld only once they are asked about again,
+which is due after a week. A character nobody has looked up yet cannot be
+taken into account. That is why nothing SC2Pulse says is shown before the
+account's characters have been listed, the character's own current name
+included. Names from uploaded replays do not come from SC2Pulse; for an
+account nobody has listed they are checked against the opponent's own profile
+alone. When the check fails, nothing that depends on it is shown.
 
 These keep the rules they had, and none of them looks at the whole account:
 
@@ -518,16 +519,17 @@ handle is, also when that is nobody. Its answer settles five things:
   for under an id that only an upload gave is never used for the handle alone.
 - **The player search** (`player_identity_directory`). It offers the handle
   under its own id alone, and under the names any player met it with, those
-  of its channel entries and the nickname SC2Pulse gives. A nickname that
-  SC2Pulse takes back or changes is replaced as soon as anybody's lookup
-  hears of it. What only an upload brought takes nothing away there.
+  of its channel entries and pasted profiles, and the nickname SC2Pulse
+  gives. Every other name goes with SC2Pulse's next answer about the handle.
+  A row that still has one can bring it back until its own turn comes, within
+  about a day. An upload alone takes nothing away.
 
 A game does not say whose id its looked-up rating was for. One sent again
 with another id can therefore keep a wrong rating, or lose a right one when
-the id is put right. And when a barcode's row is counted again from its
-games, it takes only what the replays say, and one that was there already
-only what the newest of them says. An upload in the seconds that **Retry
-SC2Pulse** takes can still put a wrong rating on the row.
+the id is put right. When a barcode's row is counted again from its games,
+the newest replay decides. Where that says none, the row keeps a rating
+that SC2Pulse gave for its id or that one of its games has. Failing that,
+an older replay decides.
 
 `opponentCharacterHistories.test.js` puts uploads, outages, passes,
 recounts, time and players who come and go on SC2Pulse in random order. It
@@ -759,7 +761,7 @@ npx jest --runInBand barcodeName recentMap accountStanding pulseCharacter pulseG
   pulseIdentity pulseResolver pulseRevealedName pulseMmrSeasons pulseBackfillJob pulseDirectory \
   opponentAccountRecord opponentCharacter opponentUploadedId opponentGameStamps opponentLiveRematch \
   opponentIdentityLinkedBy opponentMmrEnrichmentJob opponentsPulse opponentsDiagnostics opponentChannels \
-  playerSearchWithdrawn playerIdentities playerChannels communityFingerprintsFaced \
+  opponentRecount opponentsRecount playerSearchWithdrawn playerIdentities playerChannels communityFingerprintsFaced \
   communityFingerprintsRankMap fingerprintFinalists liveGameKeyBinding multichatEngagement \
   gameVodLinks publicReplaysRoute
 

@@ -109,10 +109,11 @@ test.each([
   }
 });
 
-test("a batch that SC2Pulse rejects does not keep the next one waiting", async () => {
-  const fetchImpl = jest.fn(async (url) => (valuesOf(url).includes("444") ? fail(400) : ok([entry({ id: 555, handle: "2-S2-1-5550002", accountId: 9102 })])));
+test("a batch that SC2Pulse rejects does not keep the next one waiting, also not together with one that failed", async () => {
+  const refused = { 444: 400, 666: 500 };
+  const fetchImpl = jest.fn(async (url) => (refused[valuesOf(url)[0]] ? fail(refused[valuesOf(url)[0]]) : ok([entry({ id: 555, handle: "2-S2-1-5550002", accountId: 9102 })])));
   const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
-  for (let again = 0; again < 3; again += 1) expect((await service.getLinks(["444"])).partial).toBe(true);
+  for (const id of ["444", "444", "444", "666"]) expect((await service.getLinks([id])).partial).toBe(true);
   expect((await service.getLinks(["555"])).links.get("555").accountId).toBe("9102");
 });
 

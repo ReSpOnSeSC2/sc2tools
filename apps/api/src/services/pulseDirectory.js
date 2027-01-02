@@ -181,22 +181,20 @@ class PulseDirectoryService {
     if (name) set.displayNameSample = name;
     const region = cleanRegion(args.region);
     if (region) set.region = region;
-    await this.forgetResolution(toon, cid);
     return this._upsert(toon, set);
   }
 
   /**
    * Forget which character a handle resolved to, and the ratings kept for
-   * it, unless it is ``exceptId``.
+   * it.
    *
    * @param {string} toonHandle
-   * @param {string} [exceptId]
    * @returns {Promise<void>}
    */
-  async forgetResolution(toonHandle, exceptId = "") {
+  async forgetResolution(toonHandle) {
     try {
       await this.col.updateOne(
-        { toonHandle: normaliseToon(toonHandle), pulseCharacterId: { $type: "string", $ne: exceptId } },
+        { toonHandle: normaliseToon(toonHandle), pulseCharacterId: { $type: "string", $ne: "" } },
         { $unset: Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, ""])) },
       );
     } catch (err) {
@@ -304,7 +302,6 @@ class PulseDirectoryService {
     if (mmr === null && races.length === 0) return false;
     const resolved = toon && cid ? await this.getFreshResolution(toon, OWN_ID_MS) : null;
     if (resolved && resolved !== cid) return false;
-    if (toon && cid) await this.forgetResolution(toon, cid);
     const now = new Date(this.now());
     /** @type {Record<string, any>} */
     const set = { updatedAt: now };
@@ -361,6 +358,11 @@ class PulseDirectoryService {
   }
 
   /**
+   * Write what is known of a handle. When that names a character, all that
+   * the row holds for another one goes in the same step: a request about
+   * that other one can write at any moment, and nothing of it may end up
+   * under this character's id.
+   *
    * @private
    * @param {string} toonHandle
    * @param {Record<string, any>} set
@@ -368,10 +370,16 @@ class PulseDirectoryService {
    */
   async _upsert(toonHandle, set) {
     try {
+      const id = set.pulseCharacterId;
+      if (id) {
+        const own = await this.col.updateOne({ toonHandle, pulseCharacterId: { $in: [null, id] } }, { $set: set });
+        if (own.matchedCount > 0) return true;
+      }
+      const gone = CHARACTER_FIELDS.filter((field) => id && !(field in set)).map((field) => [field, ""]);
       const onInsert = stampVersion({ toonHandle }, COLLECTIONS.PULSE_ACCOUNTS);
       await this.col.updateOne(
         { toonHandle },
-        { $setOnInsert: onInsert, $set: set },
+        { $setOnInsert: onInsert, $set: set, ...(gone.length > 0 && { $unset: Object.fromEntries(gone) }) },
         { upsert: true },
       );
       return true;

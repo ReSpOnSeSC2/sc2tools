@@ -5,7 +5,7 @@ const { ObjectId } = require("mongodb");
 const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
 const { isBarcodeLikeName } = require("./opponentIdentityMatcher");
-const { PlayerIdentityDirectory, playerIdentity, exactKeys } = require("./playerIdentityDirectory");
+const { PlayerIdentityDirectory, playerIdentity, exactKeys, settleInSearch } = require("./playerIdentityDirectory");
 const { linkOf, pastOf, FORGET_PAST } = require("./pulseCharacterLinks");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 
@@ -29,9 +29,10 @@ function submissionDto(row, admin = false) {
 }
 
 class PlayerIdentitiesService {
-  /** @param {import('../db/connect').DbContext} db @param {{fetchImpl?:typeof fetch}} [opts] */
+  /** @param {import('../db/connect').DbContext} db @param {{fetchImpl?:typeof fetch,logger?:{warn:Function}}} [opts] */
   constructor(db, opts = {}) {
     this.db = db;
+    this.logger = opts.logger || { warn: () => {} };
     this.links = db.playerIdentities;
     this.submissions = db.playerIdentitySubmissions;
     this.directory = new PlayerIdentityDirectory(db);
@@ -66,7 +67,9 @@ class PlayerIdentitiesService {
     const identity = playerIdentity({ pulseCharacterId: id, toonHandle: link.toonHandle, displayName, region: ch.region });
     const past = pastOf(await this.db.pulseCharacterLinks.findOne({ pulseCharacterId: id }), link.accountId, now);
     await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now, ...past }, COLLECTIONS.PULSE_CHARACTER_LINKS), ...(!past && FORGET_PAST) }, { upsert: true });
-    await this.directory.record(identity);
+    await this.directory.record({ ...identity, pastedName: ch.name });
+    // SC2Pulse has just said whose the handle is, so what it takes back goes: a nickname from before it hid the account.
+    await settleInSearch(this.db, identity, { id, nickname: link.proNickname || "" }, this.logger);
     return { player: identity };
   }
 

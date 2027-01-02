@@ -208,6 +208,14 @@ describe("which rows the daily pass asks about", () => {
     expect(await storedRow()).toMatchObject({ toonHandle: HANDLE, pulseCharacterId: "", mmr: null, revealedName: "" });
   });
 
+  test("the rating of such an old one is asked for in the region of its key", async () => {
+    await seed({ toonHandle: undefined, region: undefined });
+    const service = serviceWith(sc2pulse()), ratings = jest.spyOn(service.pulseMmr, "getCurrentMmrForAny");
+    await service.backfillRevealedNames("u1");
+    expect(ratings).toHaveBeenCalledWith(["9001"], expect.objectContaining({ preferredRegion: "EU" }));
+    expect(await storedRow()).toMatchObject(RIGHT);
+  });
+
   test("the rows that waited longest come first", async () => {
     const waiting = (days) => ({ revealedNameCheckedAt: new Date(Date.now() - days * DAY_MS) });
     await seed(waiting(2));
@@ -513,13 +521,13 @@ describe("an uploaded id that takes another's place", () => {
 
 describe("counting one opponent's games again", () => {
   test.each([
-    ["keeps the id SC2Pulse confirmed", { pulseCharacterId: "9001", pulseIdConfirmedAt: new Date() }, "9001"],
-    ["keeps that SC2Pulse had nobody", { pulseCharacterId: "", pulseIdConfirmedAt: new Date() }, ""],
-    ["takes the games' id where nobody confirmed one", { pulseCharacterId: "9001", pulseIdConfirmedAt: null }, "9002"],
-  ])("%s", async (_label, row, expected) => {
+    ["keeps the id SC2Pulse confirmed", { pulseCharacterId: "9001", pulseIdConfirmedAt: new Date() }, {}],
+    ["keeps that SC2Pulse had nobody", { pulseCharacterId: "", pulseIdConfirmedAt: new Date() }, {}],
+    ["takes the games' id where nobody confirmed one", { pulseCharacterId: "9001", pulseIdConfirmedAt: null }, { pulseCharacterId: "9002", revealedName: "" }],
+  ])("%s", async (_label, row, changed) => {
     await seed({ ...row, gameCount: 7 });
     await new OpponentRecount(db, null).recount("u1", HANDLE);
-    expect(await storedRow()).toMatchObject({ pulseCharacterId: expected, gameCount: 1, revealedName: "Talonveil" });
+    expect(await storedRow()).toMatchObject({ revealedName: "Talonveil", ...row, ...changed, gameCount: 1 });
   });
 
   test("gives a row that is missing its id from the games", async () => {
@@ -548,13 +556,13 @@ describe("counting one opponent's games again", () => {
     });
 
     test("a row that is there keeps its rating where only an older game's replay says one", async () => {
-      const games = [() => seed({ mmr: 5300, leagueId: 5 }, GIVEN), () => db.games.insertOne({ ...fromReplay })];
+      const games = [() => seed({ mmr: 5300, leagueId: 6 }, GIVEN), () => db.games.insertOne({ ...fromReplay })];
       for (const store of order > 0 ? games : games.reverse()) await store();
       await new OpponentRecount(db, null).recount("u1", HANDLE);
-      expect(await storedRow()).toMatchObject({ gameCount: 2, mmr: 5300, leagueId: 5 });
+      expect(await storedRow()).toMatchObject({ gameCount: 2, mmr: 5300, leagueId: 6 });
       await db.games.updateOne({ gameId: "old-game" }, { $set: { "opponent.mmr": 4500, "opponent.mmrSource": "replay" } });
       await new OpponentRecount(db, null).recount("u1", HANDLE);
-      expect(await storedRow()).toMatchObject({ mmr: 4500, leagueId: 5 });
+      expect(await storedRow()).toMatchObject({ mmr: 4500, leagueId: 6 });
       expect(await storedRow()).not.toHaveProperty("older");
     });
 

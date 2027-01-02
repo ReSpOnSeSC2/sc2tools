@@ -236,6 +236,48 @@ describe("a mark and a list of two different accounts", () => {
   });
 });
 
+describe("another character's record lists the barcode on a withheld account, and", () => {
+  const on = (day) => new Date(Date.now() + (day - 9) * DAY);
+  /** The record of day 2, when it had the mark. */
+  const listing = (extra) => ({ ...storedRecord(MAIN, { accountId: "9104", accountTag: "hidden", others: [BARCODE], at: on(2) }), ...extra });
+  const own = (day, extra) => ({ ...link(BARCODE, "9101"), fetchedAt: on(day), ...extra });
+  const hiddenWith = async (...rows) => {
+    await db.pulseCharacterLinks.insertMany(rows);
+    return [...(await accountStanding(db, [BARCODE])).hidden];
+  };
+  const renewed = (field, day) => { const row = listing(); return { ...row, identity: { ...row.identity, [field]: on(day) } }; };
+
+  test.each([
+    ["SC2Pulse was asked about the barcode later", () => [listing(), own(3)], []],
+    ["the mark is from after that", () => [renewed("withheldAt", 4), own(3)], [BARCODE]],
+    ["the character was asked about again after that", () => [renewed("at", 4), own(3)], [BARCODE]],
+    ["its link row was", () => [listing({ accountId: "9104", fetchedAt: on(4) }), own(3)], [BARCODE]],
+    ["that account was listed again after that, and marked since", () => [renewed("rosterAt", 4), own(3), { ...link(KOREAN, "9104"), withheldAt: on(5) }], [BARCODE]],
+    ["SC2Pulse does not know the barcode any more", () => [listing(), { ...vanished(BARCODE, "9101"), fetchedAt: on(5) }], [BARCODE]],
+    ["its answer about the barcode was taken back", () => [listing(), storedRecord(BARCODE, { accountId: "9101", accountTag: null, at: on(5) })], [BARCODE]],
+    ["the barcode's account was listed again, which does not say that the barcode is still on it",
+      () => { const row = storedRecord(BARCODE, { accountId: "9101", others: [KOREAN], at: on(1) }); return [listing(), { ...row, identity: { ...row.identity, rosterAt: on(5) } }]; }, [BARCODE]],
+  ])("%s", async (_when, rows, expected) => { expect(await hiddenWith(...rows())).toEqual(expected); });
+
+  // The lists are asked for after the characters. Both barcodes of one page are renewed together, every week.
+  test.each([["a few seconds", 5_000, []], ["an hour", 3_600_000, [BARCODE]]])("both were asked about together, and that account was listed %s later", async (_time, ms, expected) => {
+    const listedAt = new Date(on(4).getTime() + ms);
+    const withList = (row, dates) => ({ ...row, identity: { ...row.identity, ...dates } });
+    expect(await hiddenWith(
+      withList(storedRecord(MAIN, { accountId: "9104", accountTag: "hidden", others: [BARCODE], at: on(4) }), { withheldAt: listedAt }),
+      withList(storedRecord(BARCODE, { accountId: "9101", others: [KOREAN], at: on(4) }), { rosterAt: listedAt }),
+    )).toEqual(expected);
+  });
+
+  test("the other character of a player who has two was asked about later, which says nothing about the barcode", async () => {
+    await db.pulseCharacterLinks.insertMany([listing(), { ...link(KOREAN, "9101"), fetchedAt: on(5) }]);
+    const player = [{ toonHandle: BARCODE }, { toonHandle: KOREAN }];
+    expect(await withheldAccounts(db, [player, [player[1]]])).toEqual([true, false]);
+    await db.pulseCharacterLinks.insertOne(own(3));
+    expect(await withheldAccounts(db, [player])).toEqual([false]);
+  });
+});
+
 describe("records the caller has just read", () => {
   const fresh = (extra) => new Map([[BARCODE, {
     toonHandle: BARCODE, accountId: "7001", accountTag: "readable", kin: [], rosterAt: null, checkedAt: new Date(), ...extra,
