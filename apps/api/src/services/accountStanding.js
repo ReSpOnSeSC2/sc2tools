@@ -91,21 +91,25 @@ async function standingsOf(db, players, fresh = []) {
   const removed = asked.length === 0 ? new Set() : await removedProfiles(db, asked);
   return players.map((_player, index) => ({
     removed: characters[index].some((character) => removed.has(character)),
-    hidden: isWithheld(all[index]),
+    hidden: isWithheld(all[index], texts(mine[index].flatMap((known) => known.accounts))),
   }));
 }
 
 /**
- * Whether SC2Pulse withholds an account these rows are on. A list is kept
- * only for an account none of which is withheld, so it outdates every older
- * mark of the same account.
+ * Whether SC2Pulse withholds one of a player's accounts. The row of a
+ * character that left one of them for another account can have a mark about
+ * that other one, which says nothing about the player. A list is kept only
+ * for an account none of which is withheld, so it outdates every older mark
+ * of the same account.
  *
- * @param {Known[]} rows
+ * @param {Known[]} rows the player's own, and the others about the accounts
+ * @param {string[]} accounts
  */
-function isWithheld(rows) {
+function isWithheld(rows, accounts) {
   const lists = rows.flatMap((known) => known.lists);
   return rows.some((known) => known.marks.some((mark) => (
-    !lists.some((list) => list.accountId === mark.accountId && list.at >= mark.at)
+    (mark.accountId === null || accounts.includes(mark.accountId))
+    && !lists.some((list) => list.accountId === mark.accountId && list.at >= mark.at)
   )));
 }
 

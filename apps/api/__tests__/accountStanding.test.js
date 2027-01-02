@@ -10,7 +10,7 @@
  *   - it still counts after SC2Pulse took an answer back or withheld it
  *   - one row that SC2Pulse marked as withheld counts for the whole account,
  *     until that same account is listed again, and in an older link row for
- *     a month
+ *     a month. It counts for no other account its character was on
  *   - each account is judged by itself, and a removal that was reversed
  *     later does not count
  *   - a read that fails is an error, never "nothing is known"
@@ -166,6 +166,7 @@ test.each([
 
 test.each([
   ["a link row's own mark", (withheldAt) => [{ ...link(BARCODE, "9101"), withheldAt }]],
+  ["a link row's own mark, when SC2Pulse names no account with it,", (withheldAt) => [{ ...link(BARCODE, null), withheldAt }]],
   ["the mark in the link row of another character", (withheldAt) => [link(BARCODE, "9101"), { ...link(MAIN, "9101"), withheldAt }]],
 ])("%s counts for a month", async (_which, rowsWith) => {
   const ago = (ms) => new Date(Date.now() - ms);
@@ -189,6 +190,17 @@ describe("a mark and a list of two different accounts", () => {
     // Once the link row is read again it has the new account too.
     await db.pulseCharacterLinks.updateOne({}, { $set: { accountId: "9102" } });
     expect(await accountStanding(db, [BARCODE])).toEqual(NOTHING);
+  });
+
+  test("the mark of a character that moved hides it, and the players on the account it is about, not those it left behind", async () => {
+    const moved = { ...link(MAIN, "9104"), ...left(MAIN, "9101"), withheldAt: at };
+    await db.pulseCharacterLinks.insertMany([moved, link(BARCODE, "9101"), link(KOREAN, "9104")]);
+    const hidden = async () => (await accountStanding(db, [BARCODE, MAIN, KOREAN])).hidden;
+    expect(await hidden()).toEqual(new Set([MAIN, KOREAN]));
+    // A mark about the account it left reaches it there too.
+    await db.pulseCharacterLinks.updateOne({ toonHandle: MAIN }, { $set: { withheldAt: null } });
+    await db.pulseCharacterLinks.updateOne({ toonHandle: BARCODE }, { $set: { withheldAt: at } });
+    expect(await hidden()).toEqual(new Set([BARCODE, MAIN]));
   });
 
   test.each([

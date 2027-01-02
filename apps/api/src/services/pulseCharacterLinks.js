@@ -26,7 +26,8 @@
  * spends at most ``MAX_BATCHES_PER_CALL`` upstream requests — a huge
  * opponent list warms up over a handful of visits instead of firing
  * dozens of requests at once, and the response says ``partial: true``
- * so the caller knows more will resolve later.
+ * so the caller knows more will resolve later. After a request that
+ * failed, nothing is asked for a minute.
  *
  * Every failure path degrades to "fewer links known" — never throws
  * into a request handler.
@@ -49,6 +50,8 @@ const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Ids SC2Pulse returned nothing for — retried daily so a player who
 // gets ranked (or revealed) later still shows up.
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
+// How long SC2Pulse is left alone after a request that failed.
+const OUTAGE_PAUSE_MS = 60 * 1000;
 // How long a row remembers the account of a character SC2Pulse no longer
 // returns, or returns on another account.
 const PAST_ACCOUNT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -110,6 +113,7 @@ class PulseCharacterLinkService {
       opts.userAgent ||
       "sc2tools.com opponent-grouping (+https://sc2tools.com)";
     this.baseUrl = (opts.baseUrl || PULSE_API_ROOT).replace(/\/+$/, "");
+    this.pausedUntil = 0;
   }
 
   /**
@@ -273,7 +277,7 @@ class PulseCharacterLinkService {
               updatedAt: writeAt,
               ...past,
             },
-            ...(!past && { $unset: { pastAccountId: "", pastToonHandle: "", goneAt: "" } }),
+            ...(!past && FORGET_PAST),
           },
           upsert: true,
         },
@@ -309,8 +313,8 @@ class PulseCharacterLinkService {
    * One ``group/character/full`` round-trip. ``found`` holds the
    * characters SC2Pulse knows from this batch. Ids absent from it are
    * negative — deleted or never ranked — only when the answer could be
-   * read in full (``isWhole``): not after a failed request, and not when
-   * an entry names no character.
+   * read in full (``isWhole``): not after a failed request or in the
+   * pause that follows one, and not when an entry names no character.
    *
    * @private
    * @param {string[]} batch
@@ -319,14 +323,14 @@ class PulseCharacterLinkService {
   async _fetchBatch(batch) {
     /** @type {Map<string, CharacterLink>} */
     const found = new Map();
-    if (!this.fetchImpl) return { found, isWhole: false };
+    if (!this.fetchImpl || this.now() < this.pausedUntil) return { found, isWhole: false };
     const url =
       `${this.baseUrl}/group/character/full` +
       `?characterId=${batch.join(",")}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     if (typeof timer.unref === "function") timer.unref();
-    let payload;
+    let payload, status = null;
     try {
       const res = await this.fetchImpl(url, {
         headers: {
@@ -335,15 +339,18 @@ class PulseCharacterLinkService {
         },
         signal: controller.signal,
       });
+      status = res.status;
       const text = await res.text();
       // SC2Pulse answers an all-unknown batch with a 404 that says so
       // ("…group is empty"): an answer, so the ids are remembered as
       // unknown instead of being asked for again on every call.
-      const noneKnown = res.status === 404 && /group is empty/i.test(text);
-      if (!res.ok && !noneKnown) throw new Error(`pulse_http_${res.status}`);
+      const noneKnown = status === 404 && /group is empty/i.test(text);
+      if (!res.ok && !noneKnown) throw new Error(`pulse_http_${status}`);
       payload = noneKnown ? [] : JSON.parse(text);
       if (!Array.isArray(payload)) throw new Error("pulse_answer_not_a_list");
     } catch (err) {
+      // A batch SC2Pulse rejects (400) says nothing about the next one: one bad id must not hold up everybody's.
+      if (status !== 400) this.pausedUntil = this.now() + OUTAGE_PAUSE_MS;
       this.logger.warn(
         { err: String(err), count: batch.length },
         "pulse_links_fetch_failed",
@@ -364,11 +371,15 @@ class PulseCharacterLinkService {
   }
 }
 
+/** Takes away what a row remembers of an account its character was on. */
+const FORGET_PAST = Object.freeze({ $unset: { pastAccountId: "", pastToonHandle: "", goneAt: "" } });
+
 /**
  * What a row remembers of the account its character was on, once SC2Pulse
  * returns the character on another account, or not at all. Nobody follows
  * it to the account or from the handle: it is there so that a removal on
- * that account still reaches the character (accountStanding.js).
+ * that account still reaches the character (accountStanding.js). Only the
+ * last account before the present one is remembered.
  *
  * @param {any} before the row as it was, if there was one
  * @param {string|null} accountId the account the character is on now
@@ -481,6 +492,6 @@ function appendLink(links, doc) {
 }
 
 module.exports = {
-  PulseCharacterLinkService, linkOf, forgetPastAccounts,
-  __internal: { sanitizeIds, BATCH_SIZE, LINK_TTL_MS, MISS_TTL_MS },
+  PulseCharacterLinkService, linkOf, pastOf, FORGET_PAST, forgetPastAccounts,
+  __internal: { sanitizeIds, BATCH_SIZE, LINK_TTL_MS, MISS_TTL_MS, OUTAGE_PAUSE_MS },
 };

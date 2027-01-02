@@ -14,6 +14,8 @@ const SOURCE = "1-S2-1-111";
 const TARGET = "1-S2-1-222";
 const OTHER = "2-S2-1-333";
 const reason = "The same distinctive opening appears in these replays.";
+/** What a link row keeps of an account its character left. */
+const PAST = { pastAccountId: "70", pastToonHandle: "2-S2-1-998", goneAt: new Date(0) };
 
 describe("reviewed global player identities", () => {
   let mongo, db, service, app;
@@ -147,14 +149,18 @@ describe("reviewed global player identities", () => {
     expect(await db.pulseCharacterLinks.findOne({ pulseCharacterId: "99" })).toMatchObject({ accountId: "77", toonHandle: "2-S2-1-999", ...pro });
   });
 
-  test("an imported character is no longer one that SC2Pulse had lost", async () => {
-    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "99", accountId: null, pastAccountId: "70", pastToonHandle: "2-S2-1-998", goneAt: new Date() });
+  test.each([
+    ["is imported on another account remembers the one it left, where a removal still reaches it", { accountId: null, ...PAST }, 77, PAST],
+    ["moved remembers that as well", { accountId: "70", toonHandle: "2-S2-1-998" }, 77, { ...PAST, goneAt: expect.any(Date) }],
+    ["is back on its account has nothing to remember", { accountId: null, ...PAST }, 70, {}],
+  ])("a character that %s", async (_what, before, accountId, past) => {
+    await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "99", ...before });
     const character = { id: 99, name: "NewPlayer", region: "EU", realm: 1, battlenetId: 999 };
-    service.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: 77 } } }]) });
+    service.fetchImpl = async () => ({ ok: true, text: async () => JSON.stringify([{ members: { character, account: { id: accountId } } }]) });
     await service.importPulse("99");
     const row = await db.pulseCharacterLinks.findOne({ pulseCharacterId: "99" });
-    expect(row.accountId).toBe("77");
-    for (const field of ["pastAccountId", "pastToonHandle", "goneAt"]) expect(row).not.toHaveProperty(field);
+    expect(row).toMatchObject({ accountId: String(accountId), toonHandle: "2-S2-1-999" });
+    expect(Object.fromEntries(Object.keys(PAST).filter((field) => field in row).map((field) => [field, row[field]]))).toEqual(past);
   });
 
   test("approved aliases inherit channels without altering replay identities", async () => {

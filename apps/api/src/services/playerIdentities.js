@@ -6,7 +6,7 @@ const { COLLECTIONS } = require("../config/constants");
 const { stampVersion } = require("../db/schemaVersioning");
 const { isBarcodeLikeName } = require("./opponentIdentityMatcher");
 const { PlayerIdentityDirectory, playerIdentity, exactKeys } = require("./playerIdentityDirectory");
-const { linkOf } = require("./pulseCharacterLinks");
+const { linkOf, pastOf, FORGET_PAST } = require("./pulseCharacterLinks");
 const { opponentGamesFilter } = require("../util/opponentIdentity");
 
 /** @param {number} status @param {string} message */
@@ -64,7 +64,8 @@ class PlayerIdentitiesService {
     const displayName = link.proNickname || ch.name;
     if (typeof displayName !== "string" || !displayName.trim()) throw identityError(503, "SC2Pulse returned an incomplete profile. Please try again shortly.");
     const identity = playerIdentity({ pulseCharacterId: id, toonHandle: link.toonHandle, displayName, region: ch.region });
-    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now }, COLLECTIONS.PULSE_CHARACTER_LINKS), $unset: { pastAccountId: "", pastToonHandle: "", goneAt: "" } }, { upsert: true });
+    const past = pastOf(await this.db.pulseCharacterLinks.findOne({ pulseCharacterId: id }), link.accountId, now);
+    await this.db.pulseCharacterLinks.updateOne({ pulseCharacterId: id }, { $set: stampVersion({ pulseCharacterId: id, ...link, fetchedAt: now, ...past }, COLLECTIONS.PULSE_CHARACTER_LINKS), ...(!past && FORGET_PAST) }, { upsert: true });
     await this.directory.record(identity);
     return { player: identity };
   }

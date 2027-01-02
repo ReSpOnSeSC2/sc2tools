@@ -12,6 +12,8 @@
  *     asked for again inside the miss TTL
  *   - any other 404, and an answer that is not a list of characters, is a
  *     failed request: nothing is remembered and the call says ``partial``
+ *   - after a failed request nothing is asked for a minute, and what is
+ *     stored is given at once. A batch that is rejected is no such failure
  *   - a character that SC2Pulse knew before and does not return any more is
  *     on no account from then on and has no handle, and is asked about again
  *     after a day. The account it was on and its handle are kept apart for a
@@ -28,7 +30,7 @@ const { MongoMemoryServer } = require("mongodb-memory-server");
 const { connect } = require("../src/db/connect");
 const { PulseCharacterLinkService, forgetPastAccounts } = require("../src/services/pulseCharacterLinks");
 
-const { entry, none, ok, valuesOf } = require("./helpers/pulseCharacterRows");
+const { entry, fail, none, ok, valuesOf } = require("./helpers/pulseCharacterRows");
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -74,12 +76,42 @@ test.each([
   ["an object", 200, JSON.stringify({ error: "maintenance" })],
 ]))("%s is a failed request, not an answer", async (_name, status, body) => {
   const fetchImpl = jest.fn(async () => ({ ok: status === 200, status, text: async () => body }));
-  const links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+  let now = Date.UTC(2026, 11, 1);
+  const links = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => now });
   const { partial } = await links.getLinks(["444"]);
   expect(partial).toBe(true);
   expect(await db.pulseCharacterLinks.countDocuments({})).toBe(0);
+  now += 60_000;
   await links.getLinks(["444"]);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ["an outage", async () => fail(503)],
+  ["too many requests", async () => fail(429)],
+  ["no answer in time", async () => { throw new Error("aborted"); }],
+])("after %s nothing is asked for a minute, and what is stored is given at once", async (_what, answer) => {
+  const at = Date.UTC(2026, 11, 1);
+  // As the release before wrote it: whether the account is withheld is not said, so the row is asked about again.
+  await db.pulseCharacterLinks.insertOne({ pulseCharacterId: "444", accountId: "9101", proId: "42", proNickname: "Emberfall", toonHandle: "2-S2-1-5550001", fetchedAt: new Date(at) });
+  let now = at + DAY;
+  const fetchImpl = jest.fn(answer);
+  const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl, now: () => now });
+  const read = (id) => service.getLinks([id], { includeIdentity: true });
+  for (const [passed, requests] of [[0, 1], [0, 1], [59_999, 1], [1, 2], [0, 2]]) {
+    now += passed;
+    const { links: known, partial } = await read("444");
+    expect(known.get("444")).toEqual({ accountId: "9101", proId: "42", proNickname: "Emberfall" });
+    expect([partial, (await read("555")).partial]).toEqual([true, true]);
+    expect(fetchImpl).toHaveBeenCalledTimes(requests);
+  }
+});
+
+test("a batch that SC2Pulse rejects does not keep the next one waiting", async () => {
+  const fetchImpl = jest.fn(async (url) => (valuesOf(url).includes("444") ? fail(400) : ok([entry({ id: 555, handle: "2-S2-1-5550002", accountId: 9102 })])));
+  const service = new PulseCharacterLinkService(db.pulseCharacterLinks, { fetchImpl });
+  expect((await service.getLinks(["444"])).partial).toBe(true);
+  expect((await service.getLinks(["555"])).links.get("555").accountId).toBe("9102");
 });
 
 const row = (pulseCharacterId) => db.pulseCharacterLinks.findOne({ pulseCharacterId }, { projection: { _id: 0, _schemaVersion: 0, updatedAt: 0 } });
