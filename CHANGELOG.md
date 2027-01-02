@@ -5367,6 +5367,9 @@ release preparation, not a signed or published 0.24.9 installer.
 
 - Create a StarCraft II best-of room, share player and watch links, run a timed map veto and copy the series score.
 
+- After you make the last map veto, the keyboard and screen-reader focus
+  always moves to the series score. On a slow device it could get lost.
+
 ### Analytics page titles
 
 - Google Analytics uses fixed page labels so browser titles with player names,
